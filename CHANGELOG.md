@@ -31,11 +31,11 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
-- Local voice dictation gives the trusted project vocabulary priority when frequent global names would otherwise fill Whisper’s prompt window.
+- Local voice dictation gives the trusted project vocabulary priority when frequent global names would otherwise fill Whisper’s prompt window. (#1205)
 
 ### Internal
 
-- Fix daily CI by using native path separators in the XXX harvest evidence test and correcting the Copilot instructions' relative link to `AGENTS.md`.
+- Fix daily CI by using native path separators in the XXX harvest evidence test and correcting the Copilot instructions' relative link to `AGENTS.md`. (#1207)
 - Pull requests and the merge queue run vitest's affected tests on the hosted Linux job, stop at the first failure, and write that test's file and line into the step summary. A full local `npm test` is no longer required before every push. The daily Linux, Windows and macOS matrix is unchanged.
 - CI Gate keeps reporting on fork pull requests and in the merge queue. The fast job pins checkout and setup-node so a read-only Actions cache is a skipped save, the full test matrix is not evaluated when its planner did not run, and the diff secret scan refuses to shrink to the last commit when the base commit is missing.
 - `CONTRIBUTING.md` now says what `lexicon test-select` actually narrows: test files and the few reviewed paths in its mapping table; any other change (every other `src/` file, docs, packs, scripts, config) prints `npm test`, so contributors run the module's own test file while iterating. The CODEOWNERS list now also names `CODEOWNERS` itself and the secret-shape scan fixtures.
@@ -49,7 +49,6 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Surface the shipped `--json=v1` envelope in README and agent guidance, correct the voice JSON failure contract and clipboard signal-exit guidance, label the historical TextEdit capture, and extend source-backed checks for maintained command examples and JSON documentation.
 - Agent install guidance (`llms.txt`, `llms-full.txt`, both `AGENTS.md`, README FAQ, `COPY-PASTE.md`, `FIRST-RUN.md`, the site's `/llms-full.txt`) now warns that `lexicon setup` with no terminal or with `--json` asks nothing and takes the `--yes` defaults, installing into every detected client, so the install script's `run: lexicon setup` line is for the user, not for an agent to follow unprompted.
 - `docs/PACKS.md` and the `DELETE /packs/:name` row in `docs/LOCAL-API.md` now describe `shared`: a term another installed pack also has stays when one pack is removed (and is reported as `kept` when the other goes), matching `lexicon pack remove` and the server's response.
-
 - README shows live growth badges and a "Join the mission" section, and `docs/GROWING.md` collects the ways terms get into a lexicon (starter packs, harvest, learned corrections, suggestions, review). (#1167, #1168)
 - Any-agent instruction files: `GEMINI.md`, `.github/copilot-instructions.md` and `.cursor/rules/agents.mdc` point other coding agents at the same repo rules as `AGENTS.md`, and the pull request template has an optional `Agent used` field. (#1176)
 - Every third-party action in the CI, release, Pages, macOS app and Windows app workflows is pinned to a 40-hex commit SHA. (#1179)
