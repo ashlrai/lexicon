@@ -53,7 +53,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - README shows live growth badges and a "Join the mission" section, and `docs/GROWING.md` collects the ways terms get into a lexicon (starter packs, harvest, learned corrections, suggestions, review). (#1167, #1168)
 - Any-agent instruction files: `GEMINI.md`, `.github/copilot-instructions.md` and `.cursor/rules/agents.mdc` point other coding agents at the same repo rules as `AGENTS.md`, and the pull request template has an optional `Agent used` field. (#1176)
 - Every third-party action in the CI, release, Pages, macOS app and Windows app workflows is pinned to a 40-hex commit SHA. (#1179)
-- Dev-dependency group bump (lockfile only). (#1116)
+- Dev-dependency group bumps (lockfile only; `@types/chrome` 0.3.8 and `@types/node`). (#1116, #1206)
 - Added regression tests for harvest marker handling (`TODO`, `FIXME`, `HACK`, `XXX` and adjacent markers), voice transcript cleanup (bracketed tags and asterisks), schema note handling, and the Windows and macOS menu bar apps' burst detector and app exclusions. No behavior change. (#1181 to #1197)
 
 ## 0.5.13 (2026-11-21)
