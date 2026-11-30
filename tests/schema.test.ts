@@ -1558,6 +1558,18 @@ describe('hardening (lexicon content reaches model context)', () => {
     );
   });
 
+  it('counts internal spaces toward the 80-character alias limit', () => {
+    const firstWord = 'a'.repeat(39);
+    const secondWord = 'b'.repeat(40);
+    const alias = `${firstWord} ${secondWord}`;
+    const input = (value: string) => ({ terms: [{ canonical: 'Example', aliases: [value] }] });
+
+    expect(parseLexicon(input(alias)).terms[0].aliases).toEqual([alias]);
+    expect(() => parseLexicon(input(`${firstWord}  ${secondWord}`))).toThrow(
+      'Invalid lexicon:\n  - terms[0].aliases[0]: must be at most 80 characters',
+    );
+  });
+
   it.each([
     { field: 'canonical', input: (word: string) => ({ terms: [{ canonical: word }] }), path: ['terms', 0, 'canonical'] },
     { field: 'aliases', input: (word: string) => ({ terms: [{ canonical: 'X', aliases: [word] }] }), path: ['terms', 0, 'aliases', 0] },
