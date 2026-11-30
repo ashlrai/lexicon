@@ -129,6 +129,17 @@ describe('contract never-count limit', () => {
     ]);
   });
 
+  it('accepts 80 Unicode code points in a never entry and rejects 81', () => {
+    // Supplementary-plane characters occupy two UTF-16 code units each.
+    const atLimit = '𠮷'.repeat(80);
+    const input = (word: string) => ({ terms: [{ canonical: 'SaaS', never: ['guard', word] }] });
+
+    expect(parseLexicon(input(atLimit)).terms[0].never).toEqual(['guard', atLimit]);
+    expect(() => parseLexicon(input(`${atLimit}𠮷`))).toThrow(
+      new Error('Invalid lexicon:\n  - terms[0].never[1]: must be at most 80 characters'),
+    );
+  });
+
   it('reports a later term\'s overflow at its own index', () => {
     const raw = {
       terms: [
