@@ -51,6 +51,20 @@ describe('notes text length boundary', () => {
     }
   });
 
+  it('preserves a 200-code-point note and rejects an extra combining mark', () => {
+    const notes = `${'n'.repeat(198)}e\u0301`;
+    const overLimit = `${notes}\u0327`;
+
+    expect([...notes]).toHaveLength(200);
+    expect([...overLimit]).toHaveLength(201);
+    expect(TermSchema.parse({ canonical: 'X', notes }).notes).toBe(notes);
+
+    const result = TermSchema.safeParse({ canonical: 'X', notes: overLimit });
+    expect(result.error?.issues).toMatchObject([
+      { code: 'too_big', path: ['notes'], maximum: 200 },
+    ]);
+  });
+
   it('measures the boundary after trimming and stripping invisible characters', () => {
     const limit = Number(match![1]);
     const atLimit = 'n'.repeat(limit);
