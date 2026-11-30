@@ -6,8 +6,11 @@ import { harvestRepo } from '../src/core/harvest.js';
 
 const dirs: string[] = [];
 async function repoWith(source: string): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-note-'));
-  dirs.push(dir);
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-note-'));
+  dirs.push(base);
+  // The generic root name keeps directory-name candidates out of the fixture.
+  const dir = path.join(base, 'repo');
+  await fs.mkdir(dir);
   await fs.writeFile(path.join(dir, 'marker.ts'), source);
   return dir;
 }
@@ -29,10 +32,10 @@ describe('harvest NOTE marker', () => {
     }
   });
 
-  it('does not propose NOTE even when it is the only comment word', async () => {
-    const dir = await repoWith('// NOTE\nexport const x = 1;\n');
+  it('excludes a standalone NOTE comment and harvests the declaration below it', async () => {
+    const dir = await repoWith('// NOTE\nexport class QuasarWidget {}\n');
     const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
-    expect(candidates.map((c) => c.canonical)).not.toContain('NOTE');
+    expect(candidates.map((c) => c.canonical)).toEqual(['QuasarWidget']);
   });
 
   it('ignores NOTE in block comments and the doc prose scan', async () => {
