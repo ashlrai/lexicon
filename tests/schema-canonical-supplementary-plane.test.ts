@@ -21,6 +21,12 @@ describe('a supplementary-plane character in a term name', () => {
     expect(TermSchema.parse({ canonical }).canonical).toBe(canonical);
   });
 
+  it('preserves a supplementary CJK compatibility ideograph in a canonical word', () => {
+    // NFC would replace U+2F800 with U+4E3D, changing the written name.
+    const canonical = '\u{2F800}華';
+    expect(TermSchema.parse({ canonical }).canonical).toBe(canonical);
+  });
+
   it('writes the pair as its two surrogate code units', () => {
     expect(rocket).toHaveLength(2);
     expect(rocket.charCodeAt(0)).toBe(0xd83d);
