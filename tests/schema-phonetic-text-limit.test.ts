@@ -37,10 +37,16 @@ describe('phonetic text length boundary', () => {
     expect(LIMITS.text).toBe(200);
   });
 
-  it('preserves all 200 characters of a phonetic hint with IPA and spaces', () => {
+  it('preserves a 200-code-point IPA hint and rejects one additional combining mark', () => {
     const phonetic = `${'ˈæʃ.lər '.repeat(24)}ˌeɪ.ˈaɪz`;
-    expect(phonetic).toHaveLength(200);
+    expect(Array.from(phonetic)).toHaveLength(200);
     expect(TermSchema.parse({ canonical: 'Ashlr.AI', phonetic }).phonetic).toBe(phonetic);
+
+    // The IPA syllabic mark attaches to the final consonant and adds one code point.
+    const overLimit = `${phonetic}\u0329`;
+    expect(() => TermSchema.parse({ canonical: 'Ashlr.AI', phonetic: overLimit })).toThrow(
+      'must be at most 200 characters',
+    );
   });
 
   it.each([
