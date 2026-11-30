@@ -42,6 +42,15 @@ describe('U+FFFE in a canonical word', () => {
     );
   });
 
+  it('rejects U+FFFE while preserving its literal escape spelling in a canonical term', () => {
+    const literal = 'Ash\\uFFFElr';
+
+    expect(parseLexicon({ terms: [{ canonical: literal }] }).terms[0]?.canonical).toBe(literal);
+    expect(() => parseLexicon({ terms: [{ canonical: 'Ash\uFFFElr' }] })).toThrow(
+      `terms[0].canonical: ${reason} in term "${literal}"`,
+    );
+  });
+
   it('accepts the neighbouring code points U+FFFD and U+FFFC', () => {
     expect(TermSchema.safeParse({ canonical: 'Ash�lr￼' }).success).toBe(true);
   });
