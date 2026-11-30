@@ -248,6 +248,8 @@ describe('transcribeFile', () => {
     ['stdout', '[background noise]'],
     ['json', '*door slams*'],
     ['stdout', '*door slams*'],
+    ['json', '*door slams loudly*'],
+    ['stdout', '*door slams loudly*'],
   ] as const)('removes %s transcript annotation %s between spoken words before normalization', async (source, annotation) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-test-'));
     try {
