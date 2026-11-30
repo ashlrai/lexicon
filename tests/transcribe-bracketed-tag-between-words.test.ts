@@ -84,6 +84,12 @@ describe('transcribeFile empty bracketed tag', () => {
 });
 
 describe('transcribeFile bracketed tag inside a phrase', () => {
+  it('preserves spoken words in order when they also appear inside the tag', async () => {
+    const result = await transcribe({ segments: ['Turn the lights off [lights off] then turn the lights on.'] });
+    expect(result.raw).toBe('Turn the lights off then turn the lights on.');
+    expect(result.output).toBe(result.raw);
+  });
+
   it('joins the words around a tag that spans lines', async () => {
     const result = await transcribe({ segments: [' send [MUSIC\nPLAYING] report '] });
     expect(result.raw).toBe('send report');
