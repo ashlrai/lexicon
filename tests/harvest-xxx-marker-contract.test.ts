@@ -25,6 +25,22 @@ async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
 }
 
 describe('XXX marker contract', () => {
+  it('scans a source file containing only a standalone XXX comment without counting any names', async () => {
+    await withRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'marker.ts'), '// XXX\n');
+
+      for (const symbols of [false, true]) {
+        expect(await harvestReport(repo, { git: false, symbols })).toEqual({
+          candidates: [],
+          truncated: false,
+          filesScanned: 1,
+          belowMinCount: 0,
+          symbolsOnly: 0,
+        });
+      }
+    });
+  });
+
   it('counts the name in an XXX comment as source evidence, never the marker', async () => {
     await withRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// XXX: revisit QuasarWidget\n');
