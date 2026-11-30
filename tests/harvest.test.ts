@@ -260,6 +260,18 @@ describe('harvestRepo', () => {
     expect(await harvestRepo(dir, { git: false, minCount: 1, symbols: true })).toEqual([]);
   });
 
+  it('returns only the identifier found in a source file without markers', async () => {
+    const dir = path.join(tmp, 'unmarked-source', 'repo');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'plain.ts'), '// QuasarWidget: handles retries\nclass QuasarWidget {}\n');
+
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+    expect(candidates).toEqual([expect.objectContaining({
+      canonical: 'QuasarWidget', category: 'identifier', source: 'harvest:repo',
+      count: 2, evidence: ['plain.ts'],
+    })]);
+  });
+
   it('filters NOTE itself while scanning marked and unmarked comments alike', async () => {
     const dir = path.join(tmp, 'note-contract', 'repo');
     await fs.mkdir(dir, { recursive: true });
