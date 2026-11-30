@@ -112,6 +112,20 @@ describe('unpaired surrogate display in validation errors', () => {
     }
   });
 
+  it('reports a lone high surrogate beyond the term name preview without throwing', () => {
+    const prefix = 'A'.repeat(38);
+    // The rocket straddles the preview cut, and the lone unit starts at index 41.
+    const canonical = `${prefix}🚀x\uD800tail`;
+    const result = LexiconSchema.safeParse({ terms: [{ canonical }] });
+
+    if (result.success) throw new Error('Expected the long canonical to be rejected');
+    const { issues } = result.error;
+    expect(issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['terms', 0, 'canonical'], message: `must not contain U+D800 (${REASON}) in term "${prefix}…"` },
+    ]);
+    expectDisplaySafe(issues[0].message);
+  });
+
   it('displays the escaped unit for a surrogate spelled as a YAML escape, the way a file carries it', () => {
     // No UTF-8 file can hold a raw lone surrogate; a double-quoted YAML scalar
     // spells one as \uD83D and the parser hands the decoded unit to the schema.
