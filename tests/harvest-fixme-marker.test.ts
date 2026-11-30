@@ -55,6 +55,14 @@ describe('harvest FIXME marker', () => {
     }
   });
 
+  it.each(['FIXME', '// FIXME'])('ignores %j as the entire file without a final newline', async (source) => {
+    const dir = await repoWith(source);
+    expect(await harvestReport(dir, { git: false, minCount: 1, symbols: true })).toEqual({
+      candidates: [], filesScanned: 1, truncated: false,
+      symbolsOnly: 0, belowMinCount: 0,
+    });
+  });
+
   it('ignores FIXME in block comments and the doc prose scan', async () => {
     const dir = await repoWith('/* FIXME: drain NebulaQueue */\nclass NebulaQueue {}\n');
     await fs.writeFile(path.join(dir, 'NOTES.md'), 'FIXME: tune NebulaQueue.\n');
