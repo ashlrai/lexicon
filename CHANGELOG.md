@@ -29,6 +29,18 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Added
+
+- `bash scripts/setup.sh` (macOS and Linux) and `powershell -File scripts/setup.ps1` (Windows) are the one-command dev setup: Node 20 when PATH has no Node 20 or newer, then `node scripts/setup.mjs` for the lockfile install and the smoke test. `.devcontainer/devcontainer.json` runs the Node script when a dev container is created.
+- Windows install wrapper: `irm https://raw.githubusercontent.com/ashlrai/lexicon/main/scripts/install.ps1 | iex`. It runs the same `npm install -g @ashlr/lexicon` as the other installs. `brew install ashlrai/tap/lexicon` stays the Homebrew install on macOS.
+
+### Changed
+
+- CONTRIBUTING.md links to The Dev Shack on Discord (`https://discord.gg/jBQrSU6XeD`), the public invite already in the README, and the README header badge uses that same invite. The README and CONTRIBUTING.md list install and dev setup under macOS, Windows and Linux headings.
+- Harvest runs `git.exe` when a Windows PATH would otherwise select `git.cmd`, and joins git's `/` paths with `path.win32` on Windows. Companion probes copy `USERPROFILE` and `APPDATA`, and they read `Path` as well as `PATH`.
+- Dev setup installs with `npm ci --ignore-scripts` and then builds explicitly. Node downloads stay on HTTPS if a redirect is offered.
+- Windows client configs for Claude Desktop and VS Code are joined with `path.win32`. The recommended install on macOS and Windows is `npm install -g @ashlr/lexicon`. Homebrew remains documented for macOS. The npm package is the Windows install. The tray app in `apps/windows/` is not part of that package.
+
 ### Fixed
 
 - Local voice dictation gives the trusted project vocabulary priority when frequent global names would otherwise fill Whisper’s prompt window. (#1205)
