@@ -35,6 +35,19 @@ describe('harvest TODO marker', () => {
     expect(candidates.map((c) => c.canonical)).not.toContain('TODO');
   });
 
+  it('harvests names on both sides of lowercase todo in a source string', async () => {
+    const dir = await repoWith('const message = "QuasarWidget todo: NebulaQueue";\nclass QuasarWidget {}\n');
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+
+    // Lowercase todo fails the PascalCase pattern. The scanner still reads the whole string.
+    expect(candidates.map(({ canonical }) => canonical.toLowerCase())).not.toContain('todo');
+    const identifiers = candidates.filter(({ category }) => category === 'identifier');
+    expect(Object.fromEntries(identifiers.map(({ canonical, count }) => [canonical, count]))).toEqual({
+      QuasarWidget: 2,
+      NebulaQueue: 1,
+    });
+  });
+
   it('ignores TODO in block comments and the doc prose scan', async () => {
     const dir = await repoWith('/* TODO: drain NebulaQueue */\nclass NebulaQueue {}\n');
     await fs.writeFile(path.join(dir, 'README.md'), 'TODO: tune NebulaQueue.\n');
