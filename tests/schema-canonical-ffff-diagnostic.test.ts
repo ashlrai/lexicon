@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LexiconSchema, TermSchema, UNENCODABLE_NOTE, parseLexicon } from '../src/core/schema.js';
+import { LexiconSchema, LIMITS, TermSchema, UNENCODABLE_NOTE, parseLexicon } from '../src/core/schema.js';
 
 const reason = `must not contain U+FFFF (${UNENCODABLE_NOTE})`;
 const RAW = '￿';
@@ -33,6 +33,17 @@ describe('U+FFFF diagnostic escaping in a canonical word', () => {
     const text = thrown instanceof Error ? thrown.message : '';
     expect(text).toContain(`terms[0].canonical: ${reason}`);
     expect(text).not.toContain(RAW);
+  });
+
+  it('identifies U+FFFF at the canonical length limit, beyond the visible preview', () => {
+    const prefix = 'a'.repeat(LIMITS.word - 1);
+    expect(TermSchema.safeParse({ canonical: `${prefix}b` }).success).toBe(true);
+
+    const result = TermSchema.safeParse({ canonical: `${prefix}\uFFFF` });
+    if (result.success) throw new Error('Expected U+FFFF to be rejected');
+    expect(result.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['canonical'], message: `${reason} in term "${prefix.slice(0, 39)}…"` },
+    ]);
   });
 
   it('LexiconSchema issues carry no raw U+FFFF in any message', () => {
