@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { harvestRepo } from '../src/core/harvest.js';
+import { harvestRepo, harvestReport } from '../src/core/harvest.js';
 
 const dirs: string[] = [];
 async function repoWith(source: string): Promise<string> {
@@ -36,6 +36,18 @@ describe('harvest NOTE marker', () => {
     const dir = await repoWith('// NOTE\nexport class QuasarWidget {}\n');
     const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
     expect(candidates.map((c) => c.canonical)).toEqual(['QuasarWidget']);
+  });
+
+  it('scans a file containing only a standalone NOTE comment without finding a name', async () => {
+    const dir = await repoWith('// NOTE');
+    const report = await harvestReport(dir, { git: false, minCount: 1, symbols: true });
+
+    expect(report).toMatchObject({
+      filesScanned: 1,
+      candidates: [],
+      belowMinCount: 0,
+      symbolsOnly: 0,
+    });
   });
 
   it('keeps the neighboring term in the top result even when NOTE appears more often', async () => {
