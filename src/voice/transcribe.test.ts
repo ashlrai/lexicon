@@ -34,6 +34,10 @@ describe('cleanTranscript', () => {
     expect(cleanTranscript('Ship it, *laughs* then deploy.')).toBe('Ship it, then deploy.');
   });
 
+  it('removes a sound cue between spoken phrases without removing spoken copies of the word', () => {
+    expect(cleanTranscript('I heard a cough. *cough* Please continue.')).toBe('I heard a cough. Please continue.');
+  });
+
   describe('a bracketed tag at the beginning of the text', () => {
     it.each([
       ['a whisper tag', '[BLANK_AUDIO] Please send the report', 'Please send the report'],
