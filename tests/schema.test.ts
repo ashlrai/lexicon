@@ -1448,15 +1448,15 @@ describe('hardening (lexicon content reaches model context)', () => {
   });
 
   it('accepts an 80-character canonical word and rejects an 81-character word', () => {
-    const canonical = 'a'.repeat(80);
-    expect(TermSchema.parse({ canonical }).canonical).toBe(canonical);
-    const result = TermSchema.safeParse({ canonical: `${canonical}a` });
+    const atLimit = 'a'.repeat(80);
+    expect(TermSchema.parse({ canonical: atLimit }).canonical).toBe(atLimit);
+
+    const result = TermSchema.safeParse({ canonical: 'a'.repeat(81) });
     expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({ path: ['canonical'], message: 'must be at most 80 characters' }),
-      ]));
-    }
+    if (result.success) throw new Error('Expected the 81-character canonical to be rejected');
+    expect(result.error.issues).toMatchObject([
+      { code: 'too_big', path: ['canonical'], maximum: 80, message: 'must be at most 80 characters' },
+    ]);
   });
 
   it('enforces length limits: canonical/alias 80, notes/phonetic 200', () => {
