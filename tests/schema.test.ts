@@ -1022,6 +1022,15 @@ describe('hardening (lexicon content reaches model context)', () => {
     ]);
   });
 
+  it('rejects a YAML canonical made up of only one high surrogate', () => {
+    const input = parseYaml('terms:\n  - canonical: Rocket\n  - canonical: "\\uD842"\n');
+
+    expect(() => parseLexicon(input)).toThrow(new Error(
+      'Invalid lexicon:\n  - terms[1].canonical: must not contain U+D842 ' +
+      '(U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "\\uD842"',
+    ));
+  });
+
   it('reports an unpaired high surrogate immediately before a valid pair', () => {
     const canonical = 'Rocket \uDBFF\uD83D\uDE80';
 
