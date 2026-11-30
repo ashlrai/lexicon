@@ -55,6 +55,27 @@ describe('harvest FIXME marker', () => {
     }
   });
 
+  it('counts source identifiers on both sides of a standalone FIXME line', async () => {
+    const dir = await repoWith('QuasarWidget();\nFIXME\nQuasarWidget();\n');
+
+    // Both occurrences are needed to meet the default minimum count of two.
+    const report = await harvestReport(dir, { git: false, symbols: true });
+    expect(report).toEqual({
+      candidates: [{
+        canonical: 'QuasarWidget',
+        category: 'identifier',
+        source: 'harvest:repo',
+        count: 2,
+        evidence: ['marker.ts'],
+        suggestedAliases: [],
+      }],
+      filesScanned: 1,
+      truncated: false,
+      symbolsOnly: 0,
+      belowMinCount: 0,
+    });
+  });
+
   it.each(['FIXME', '// FIXME'])('ignores %j as the entire file without a final newline', async (source) => {
     const dir = await repoWith(source);
     expect(await harvestReport(dir, { git: false, minCount: 1, symbols: true })).toEqual({
