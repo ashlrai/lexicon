@@ -38,6 +38,21 @@ describe('harvest NOTE marker', () => {
     expect(candidates.map((c) => c.canonical)).toEqual(['QuasarWidget']);
   });
 
+  it('counts identifiers on both sides of a standalone NOTE line in a block comment', async () => {
+    const dir = await repoWith([
+      '/*',
+      'Check OrbitRelay and QuartzLoader.',
+      'NOTE',
+      'Retry OrbitRelay.',
+      '*/',
+    ].join('\n'));
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+    expect(candidates).toEqual([
+      expect.objectContaining({ canonical: 'OrbitRelay', category: 'identifier', count: 2, evidence: ['marker.ts'] }),
+      expect.objectContaining({ canonical: 'QuartzLoader', category: 'identifier', count: 1, evidence: ['marker.ts'] }),
+    ]);
+  });
+
   it('ignores NOTE in block comments and the doc prose scan', async () => {
     const dir = await repoWith('/* NOTE: drain NebulaQueue */\nclass NebulaQueue {}\n');
     await fs.writeFile(path.join(dir, 'NOTES.md'), 'NOTE: tune NebulaQueue.\n');
