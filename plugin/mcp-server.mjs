@@ -32196,37 +32196,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -32487,7 +32456,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -32711,18 +32679,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -32759,9 +32725,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -32803,15 +32766,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -32849,13 +32811,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -32864,7 +32825,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -32880,9 +32841,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -32929,33 +32890,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -33011,8 +32954,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -33040,7 +32984,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -33068,7 +33012,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -37060,15 +37004,6 @@ var init_mcp = __esm({
         this._promptHandlersInitialized = false;
         this.server = new Server(serverInfo, options);
         this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-        if (options?.capabilities?.tools) {
-          this.setToolRequestHandlers();
-        }
-        if (options?.capabilities?.resources) {
-          this.setResourceRequestHandlers();
-        }
-        if (options?.capabilities?.prompts) {
-          this.setPromptRequestHandlers();
-        }
       }
       /**
        * Access experimental features.
@@ -38129,6 +38064,19 @@ function unencodableMessage(found) {
 function escapeUnencodable(s) {
   return s.replace(UNENCODABLE_RE_G, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
 }
+function showTermEntry(value) {
+  return escapeUnencodable(JSON.stringify(value) ?? String(value));
+}
+function assertNoBlankTermEntries(term) {
+  for (const field of ["aliases", "never", "context"]) {
+    const list = term[field] ?? [];
+    const at = list.findIndex((s) => typeof s !== "string" || BLANK_ENTRY_RE.test(s));
+    if (at < 0) continue;
+    throw new InputError(
+      `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
+    );
+  }
+}
 function showTermName(s) {
   const shown = escapeUnencodable(s).replace(
     CONTROL_RE_G,
@@ -38307,12 +38255,13 @@ ${lines.join("\n")}`);
 function emptyLexicon() {
   return { version: 1, terms: [] };
 }
-var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS, TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES;
+var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, BLANK_ENTRY_RE, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS, TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES;
 var init_schema = __esm({
   "src/core/schema.ts"() {
     init_zod();
     init_caps();
     init_types3();
+    init_errors4();
     init_record2();
     init_caps();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
@@ -38324,6 +38273,7 @@ var init_schema = __esm({
     UNENCODABLE_RE = /[\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
     UNENCODABLE_RE_G = new RegExp(UNENCODABLE_RE.source, "g");
     UNENCODABLE_NOTE = "U+FFFE, U+FFFF and unpaired surrogates fit no file format";
+    BLANK_ENTRY_RE = /^[\s\p{Cf}]*$/u;
     CONTROL_ESCAPES = { "\n": "\\n", "\r": "\\r", "	": "\\t" };
     MODEL_PATH_MAX_CHARS = 120;
     TERM_TEXT_FIELDS = ["canonical", "aliases", "never", "context", "phonetic", "notes", "createdAt"];
@@ -53796,7 +53746,7 @@ async function projectWriteTrusted(opts = {}) {
 function prepareIncoming(term) {
   const trimmed = term.canonical.trim();
   if (!trimmed) throw new InputError("canonical must not be empty");
-  assertNoBlankEntries(term);
+  assertNoBlankTermEntries(term);
   const canonical = clean(trimmed) || trimmed;
   const prepared = { ...term, canonical, aliases: dedupeAliases((term.aliases ?? []).map(clean), canonical) };
   if (typeof term.phonetic === "string") prepared.phonetic = clean(term.phonetic);
@@ -53813,19 +53763,6 @@ function prepareIncoming(term) {
 function clean(s) {
   return typeof s === "string" ? stripInvisible(s).trim() : s;
 }
-function showEntry(value) {
-  return escapeUnencodable(JSON.stringify(value) ?? String(value));
-}
-function assertNoBlankEntries(term) {
-  for (const field of ["aliases", "never", "context"]) {
-    const list = term[field] ?? [];
-    const at = list.findIndex((s) => typeof s !== "string" || BLANK_ENTRY_RE.test(s));
-    if (at < 0) continue;
-    throw new InputError(
-      `term not added: ${field}[${at}] (${showEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
-    );
-  }
-}
 function assertTermFields(term) {
   try {
     parseLexicon({ version: 1, terms: [term] });
@@ -53834,7 +53771,7 @@ function assertTermFields(term) {
       const at = /^(aliases|never|context)\[(\d+)\]/.exec(issue2);
       const value = at ? (term[at[1]] ?? [])[Number(at[2])] : void 0;
       if (value === void 0) return issue2;
-      const shown = showEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
+      const shown = showTermEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
       return issue2.replace(/^[^:]+/, (field) => `${field} (${shown})`);
     });
     if (issues.length === 0) throw err;
@@ -54116,7 +54053,7 @@ function dedupeCaseInsensitive(values) {
   }
   return out;
 }
-var import_node_fs6, import_node_os3, import_node_path6, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError, BLANK_ENTRY_RE;
+var import_node_fs6, import_node_os3, import_node_path6, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs6 = __toESM(require_node_fs());
@@ -54186,7 +54123,6 @@ var init_store = __esm({
         this.status = status;
       }
     };
-    BLANK_ENTRY_RE = /^[\s\p{Cf}]*$/u;
   }
 });
 

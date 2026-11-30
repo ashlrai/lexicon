@@ -7,6 +7,7 @@ import {
   LexiconSchema,
   LexiconSettingsSchema,
   TermSchema,
+  assertNoBlankTermEntries,
   emptyLexicon,
   escapeUnencodable,
   findUnencodableChar,
@@ -208,6 +209,12 @@ describe('parseLexicon', () => {
 });
 
 describe('schemas', () => {
+  it.each(['', '   ', '\u200B'])('rejects a blank alias %j before a term is written', (alias) => {
+    expect(() => assertNoBlankTermEntries({ canonical: 'Ashlr.AI', aliases: ['Ashler', alias] })).toThrow(
+      `term not added: aliases[1] (${JSON.stringify(alias)}) is blank`,
+    );
+  });
+
   it('TermSchema accepts every optional field', () => {
     const term = TermSchema.parse({
       canonical: 'Ashlr.AI',
