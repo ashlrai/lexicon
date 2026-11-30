@@ -1022,6 +1022,18 @@ describe('hardening (lexicon content reaches model context)', () => {
     ]);
   });
 
+  it('safely reports a YAML never entry consisting only of a lone high surrogate', () => {
+    const input = parseYaml('terms:\n  - canonical: Rocket\n    never: ["\\U0001F680", "\\uD800"]\n');
+    const message = 'must not contain U+D800 (U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "Rocket"';
+    const result = LexiconSchema.safeParse(input);
+
+    if (result.success) throw new Error('Expected the lone high surrogate in never to be rejected');
+    expect(result.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['terms', 0, 'never', 1], message },
+    ]);
+    expect(() => parseLexicon(input)).toThrow(new Error('Invalid lexicon:\n  - terms[0].never[1]: ' + message));
+  });
+
   it('reports an unpaired high surrogate immediately before a valid pair', () => {
     const canonical = 'Rocket \uDBFF\uD83D\uDE80';
 
