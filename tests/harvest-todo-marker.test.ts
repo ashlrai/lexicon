@@ -2,12 +2,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { harvestRepo } from '../src/core/harvest.js';
+import { harvestRepo, harvestReport } from '../src/core/harvest.js';
 
 const dirs: string[] = [];
 async function repoWith(source: string): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-todo-'));
-  dirs.push(dir);
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-todo-'));
+  dirs.push(base);
+  // The generic root name keeps directory-name candidates out of the fixture.
+  const dir = path.join(base, 'repo');
+  await fs.mkdir(dir);
   await fs.writeFile(path.join(dir, 'marker.ts'), source);
   return dir;
 }
@@ -33,6 +36,18 @@ describe('harvest TODO marker', () => {
     const dir = await repoWith('// TODO\nexport const x = 1;\n');
     const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
     expect(candidates.map((c) => c.canonical)).not.toContain('TODO');
+  });
+
+  it('scans a file containing only a standalone TODO comment without finding a name', async () => {
+    const dir = await repoWith('// TODO');
+    const report = await harvestReport(dir, { git: false, minCount: 1, symbols: true });
+
+    expect(report).toMatchObject({
+      filesScanned: 1,
+      candidates: [],
+      belowMinCount: 0,
+      symbolsOnly: 0,
+    });
   });
 
   it('harvests names on both sides of lowercase todo in a source string', async () => {
