@@ -19,8 +19,14 @@ describe('a supplementary-plane character in an alias', () => {
   });
 
   it('accepts a pair written as two surrogate escapes and keeps it as one character', () => {
-    const term = TermSchema.parse({ canonical: 'Rocket', aliases: ['go 🚀'] });
+    const term = TermSchema.parse({ canonical: 'Rocket', aliases: ['go \uD83D\uDE80'] });
     expect(term.aliases).toEqual([`go ${rocket}`]);
+  });
+
+  it('accepts adjacent surrogate pairs inside a single alias', () => {
+    const alias = `go${rocket}\u{20000}now`;
+    const term = TermSchema.parse({ canonical: 'Rocket', aliases: [alias] });
+    expect(term.aliases).toEqual([alias]);
   });
 
   it('survives trimming around the pair', () => {
