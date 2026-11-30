@@ -351,6 +351,18 @@ describe('hardening (lexicon content reaches model context)', () => {
     }]);
   });
 
+  it('reports the exact low surrogate in a standalone term with a valid alias', () => {
+    const result = TermSchema.safeParse({ canonical: 'Rock\uDE80et', aliases: ['launch'] });
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('Expected the unpaired low surrogate to be rejected');
+    expect(result.error.issues).toEqual([{
+      code: 'custom',
+      path: ['canonical'],
+      message: 'must not contain U+DE80 (U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "Rock\\uDE80et"',
+    }]);
+  });
+
   it.each([
     ['canonical', { canonical: 'Ash\uD83Dlr' }, ['canonical'], 'U+D83D', 'Ash\\uD83Dlr'],
     ['an alias', { canonical: 'Ashlr.AI', aliases: ['ok', 'Ash\uDE80ler'] }, ['aliases', 1], 'U+DE80', 'Ashlr.AI'],
