@@ -22,6 +22,7 @@ describe('cleanTranscript bracketed tag between words', () => {
     ['a tag touching the first word', 'send[MUSIC] report', 'send report'],
     ['a tag touching the second word', 'send [MUSIC]report', 'send report'],
     ['a tag spanning a newline', 'before[one\ntwo]after', 'before after'],
+    ['a tag between nonbreaking spaces', 'send\u00a0[door closes]\u00a0report', 'send report'],
     ['punctuation on the surrounding words', 'send, [MUSIC] report.', 'send, report.'],
     ['non-ASCII words', 'Zoë [phone rings] Méndez', 'Zoë Méndez'],
   ])('removes %s between two ordinary words and preserves both', (_label, input, expected) => {
