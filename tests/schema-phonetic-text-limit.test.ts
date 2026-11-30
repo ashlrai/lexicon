@@ -37,6 +37,12 @@ describe('phonetic text length boundary', () => {
     expect(LIMITS.text).toBe(200);
   });
 
+  it('preserves all 200 characters of a phonetic hint with IPA and spaces', () => {
+    const phonetic = `${'ˈæʃ.lər '.repeat(24)}ˌeɪ.ˈaɪz`;
+    expect(phonetic).toHaveLength(200);
+    expect(TermSchema.parse({ canonical: 'Ashlr.AI', phonetic }).phonetic).toBe(phonetic);
+  });
+
   it.each([
     ['TermSchema', TermSchema, (term: object) => term, ['phonetic']],
     ['LexiconSchema', LexiconSchema, (term: object) => ({ terms: [term] }), ['terms', 0, 'phonetic']],
