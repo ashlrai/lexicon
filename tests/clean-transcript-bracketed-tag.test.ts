@@ -15,6 +15,7 @@ describe('cleanTranscript bracketed tag between words', () => {
 
   it.each([
     ['a sound tag', 'send [MUSIC] report', 'send report'],
+    ['a tag matching the next spoken word', 'play [music] music', 'play music'],
     ['an arbitrary tag', 'before [speaker 2: hello] after', 'before after'],
     ['a multi-word tag', 'Keep [this important phrase] please', 'Keep please'],
     ['an empty tag', 'Keep [] here', 'Keep here'],
