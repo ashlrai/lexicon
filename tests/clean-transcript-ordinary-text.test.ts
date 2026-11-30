@@ -47,6 +47,10 @@ describe('cleanTranscript ordinary text', () => {
     expect(cleanTranscript(transcript)).toBe('First I heard music, then silence, then music again.');
   });
 
+  it('preserves ordinary words on separate lines in their original order', () => {
+    expect(cleanTranscript('Please\nsend\nthe\nreport')).toBe('Please send the report');
+  });
+
   it.each([
     '  Please   review\nthe \tcafé   menu.  ',
     'First we ship.\nThen we tell the team.\tAfter that, we rest.',
