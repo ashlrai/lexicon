@@ -59,6 +59,11 @@ describe('cleanTranscript asterisk boundaries', () => {
       .toBe('Before keep *these four spoken words* after today.');
   });
 
+  it('preserves a four-word span across a line break and collapses its whitespace', () => {
+    expect(cleanTranscript('Please keep *these four\nspoken\twords* intact.'))
+      .toBe('Please keep *these four spoken words* intact.');
+  });
+
   it('normalizes whitespace in punctuation-bearing content without removing it', () => {
     expect(cleanTranscript('  Before\n*door,\t slams*\tafter  ')).toBe('Before *door, slams* after');
   });
