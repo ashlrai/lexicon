@@ -243,10 +243,15 @@ describe('cleanTranscript', () => {
 });
 
 describe('transcribeFile', () => {
-  it.each(['json', 'stdout'] as const)('removes a tag between spoken words from %s before normalization', async (source) => {
+  it.each([
+    ['json', '[background noise]'],
+    ['stdout', '[background noise]'],
+    ['json', '*door slams*'],
+    ['stdout', '*door slams*'],
+  ] as const)('removes %s transcript annotation %s between spoken words before normalization', async (source, annotation) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-test-'));
     try {
-      const transcript = 'Please ask Ashler [background noise] to send the report.';
+      const transcript = `Please ask Ashler ${annotation} to send the report.`;
       const result = await transcribeFile(path.join(dir, 'capture.wav'), {
         lexicon: { version: 1, terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }] },
         whisperCli: 'whisper-cli',
