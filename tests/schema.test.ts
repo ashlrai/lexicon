@@ -226,6 +226,16 @@ describe('schemas', () => {
     expect(term.never).toEqual(['ashes']);
   });
 
+  it('TermSchema rejects an empty canonical word', () => {
+    const result = TermSchema.safeParse({ canonical: '', aliases: ['Example'] });
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('Expected an empty canonical word to be rejected');
+    expect(result.error.issues).toMatchObject([
+      { code: 'too_small', path: ['canonical'], minimum: 1, message: 'must not be empty' },
+    ]);
+  });
+
   it('LexiconSettingsSchema bounds minConfidence', () => {
     expect(LexiconSettingsSchema.safeParse({ minConfidence: 0.5 }).success).toBe(true);
     expect(LexiconSettingsSchema.safeParse({ minConfidence: -0.1 }).success).toBe(false);
