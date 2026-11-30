@@ -82,6 +82,21 @@ describe('harvestRepo', () => {
     }
   });
 
+  it('harvests names from ordinary prose without marker words', async () => {
+    const dir = path.join(tmp, 'marker-free-prose', 'app');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'README.md'),
+      'We connect Mastodon and Quasar for conversations. Mastodon keeps the community connected.\n');
+
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1 });
+    expect(byName(candidates, 'Mastodon')).toMatchObject({
+      canonical: 'Mastodon', category: 'brand', source: 'harvest:repo', count: 2, evidence: ['README.md'],
+    });
+    expect(byName(candidates, 'Quasar')).toMatchObject({
+      canonical: 'Quasar', category: 'brand', source: 'harvest:repo', count: 1, evidence: ['README.md'],
+    });
+  });
+
   it('ignores TODO in ordinary prose while retaining a valid brand', async () => {
     const dir = path.join(tmp, 'todo-prose', 'repo');
     await fs.mkdir(dir, { recursive: true });
