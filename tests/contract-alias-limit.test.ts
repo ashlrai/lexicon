@@ -67,6 +67,15 @@ describe('contract alias-count limit', () => {
     expect(parseLexicon({ terms: [{ canonical: 'X', aliases: ALIASES }] }).terms[0].aliases).toEqual(ALIASES);
   });
 
+  it('preserves 64 aliases at the code-point limit, including supplementary characters', () => {
+    const aliases = ALIASES.map((prefix) => prefix + '🚀'.repeat(LIMITS.word - prefix.length));
+    expect(aliases).toHaveLength(64);
+    const term = { canonical: 'Zephyr', aliases };
+
+    expect(TermSchema.parse(term)).toStrictEqual(term);
+    expect(parseLexicon({ terms: [term] }).terms).toStrictEqual([term]);
+  });
+
   it('validates a term with 64 aliases read from a YAML lexicon file', () => {
     // The real file path: YAML text into a document before the schema sees it.
     const yaml = ['version: 1', 'terms:', '  - canonical: X', '    aliases:', ...ALIASES.map((a) => `      - ${a}`), ''].join('\n');
