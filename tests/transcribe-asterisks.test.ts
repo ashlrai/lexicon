@@ -25,6 +25,10 @@ describe('transcribe asterisks: annotations', () => {
     expect(cleanTranscript(input)).toBe(expected);
   });
 
+  it('removes two adjacent one-word annotations touching the surrounding speech', () => {
+    expect(cleanTranscript('Please send*laughs**coughs*the report today.')).toBe('Please send the report today.');
+  });
+
   describe.each(['laughs', 'door slams', 'door slams loudly'])('tag *%s* adjacent to speech', (tag) => {
     it.each([
       ['preceding word', `Please*${tag}* continue speaking.`],
