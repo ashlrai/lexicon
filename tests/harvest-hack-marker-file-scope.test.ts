@@ -41,7 +41,8 @@ describe('HACK marker across file types', () => {
 
   it('never proposes the marker from README prose while the adjacent name is brand evidence', async () => {
     await withRepo(async (repo) => {
-      await fs.writeFile(path.join(repo, 'README.md'), 'We revisit QuasarWidget after HACK reviews.\n');
+      const readme = path.join(repo, 'README.md');
+      await fs.writeFile(readme, 'We track HACK QuasarWidget here.\n');
 
       const candidates = await harvestRepo(repo, { git: false, minCount: 1 });
       expect(candidates.map(({ canonical, category, source, count, evidence }) =>
@@ -49,6 +50,14 @@ describe('HACK marker across file types', () => {
         canonical: 'QuasarWidget', category: 'brand', source: 'harvest:repo',
         count: 1, evidence: ['README.md'],
       }]);
+
+      await fs.appendFile(readme, 'We track HACK QuasarWidget again.\n');
+      expect(await harvestRepo(repo, { git: false })).toEqual([
+        expect.objectContaining({
+          canonical: 'QuasarWidget', category: 'brand', source: 'harvest:repo',
+          count: 2, evidence: ['README.md'],
+        }),
+      ]);
     });
   });
 });
