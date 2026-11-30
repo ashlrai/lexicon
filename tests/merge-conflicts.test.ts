@@ -111,18 +111,24 @@ afterEach(() => {
 beforeEach(setupEnv);
 
 describe('.gitattributes', () => {
-  it('scopes every attribute line to merge=union on CHANGELOG paths only', () => {
+  it('scopes merge=union to CHANGELOG paths and line endings to scripts', () => {
     const lines = readFileSync(ATTRS, 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
-    expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) {
+    const merges = lines.filter((line) => line.includes('merge='));
+    expect(merges.length).toBeGreaterThan(0);
+    for (const line of merges) {
       const [pattern, ...attrs] = line.split(/\s+/);
       expect(pattern).toMatch(/CHANGELOG/i);
       // The amendment: union only. No binary, -diff, -text, filter= or diff=.
       expect(attrs).toEqual(['merge=union']);
     }
+    expect(lines.filter((line) => !line.includes('merge='))).toEqual([
+      'scripts/*.sh text eol=lf',
+      'scripts/*.mjs text eol=lf',
+      'scripts/*.ps1 text eol=crlf',
+    ]);
   });
 });
 

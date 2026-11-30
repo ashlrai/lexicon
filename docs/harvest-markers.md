@@ -2,17 +2,17 @@
 
 The repository harvester looks for candidate names, not task comments. In
 [`src/core/harvest.ts`](../src/core/harvest.ts), the
-[generic identifier set](../src/core/harvest.ts#L69) (`GENERIC_IDENTIFIERS`,
+[generic identifier set](../src/core/harvest.ts#L71) (`GENERIC_IDENTIFIERS`,
 identifiers considered too generic to teach an STT engine) ends with these
 exact uppercase TODO-style literals:
 
 | Marker | Source |
 | --- | --- |
-| `TODO` | [Generic identifier set](../src/core/harvest.ts#L133) |
-| `FIXME` | [Generic identifier set](../src/core/harvest.ts#L133) |
-| `NOTE` | [Generic identifier set](../src/core/harvest.ts#L133) |
-| `HACK` | [Generic identifier set](../src/core/harvest.ts#L133) |
-| `XXX` | [Generic identifier set](../src/core/harvest.ts#L133) |
+| `TODO` | [Generic identifier set](../src/core/harvest.ts#L135) |
+| `FIXME` | [Generic identifier set](../src/core/harvest.ts#L135) |
+| `NOTE` | [Generic identifier set](../src/core/harvest.ts#L135) |
+| `HACK` | [Generic identifier set](../src/core/harvest.ts#L135) |
+| `XXX` | [Generic identifier set](../src/core/harvest.ts#L135) |
 
 They are part of that set, not a separate marker configuration, and the set
 holds other generic identifiers too. Its lookup compares the whole candidate
