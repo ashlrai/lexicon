@@ -16,6 +16,11 @@ describe('a supplementary-plane character in a term name', () => {
     expect(term.canonical).toBe(name);
   });
 
+  it('preserves adjacent supplementary characters inside a canonical word', () => {
+    const canonical = `Roc${rocket}\u{20000}ket`;
+    expect(TermSchema.parse({ canonical }).canonical).toBe(canonical);
+  });
+
   it('writes the pair as its two surrogate code units', () => {
     expect(rocket).toHaveLength(2);
     expect(rocket.charCodeAt(0)).toBe(0xd83d);
