@@ -190,6 +190,14 @@ describe('a valid surrogate pair is accepted', () => {
     expect(findUnencodableChar(`${PAIR}${s}${PAIR}`)).toBeUndefined();
   });
 
+  it('accepts and preserves a supplementary character in a never entry', () => {
+    // NFC would replace U+2F800 with U+4E3D, changing the spelling.
+    const never = ['大\u{2F800}華'];
+    const lexicon = parseLexicon({ terms: [{ canonical: 'Dahua', never }] });
+
+    expect(lexicon.terms[0].never).toEqual(['大\u{2F800}華']);
+  });
+
   it('accepts a lexicon mixing pairs in every free-text field', () => {
     const lexicon = parseLexicon({
       terms: [
