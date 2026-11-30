@@ -50,6 +50,11 @@ describe('cleanTranscript bracketed tags', () => {
     expect(cleanTranscript('Please [MUSIC][inaudible] continue speaking.')).toBe('Please continue speaking.');
   });
 
+  it('keeps spoken words that also appear inside adjacent bracketed tags', () => {
+    expect(cleanTranscript('Play music[background music][pause]after the pause.'))
+      .toBe('Play music after the pause.');
+  });
+
   it('removes several consecutive bracketed tags while preserving surrounding speech', () => {
     expect(cleanTranscript('Please [MUSIC][inaudible][static] continue speaking.')).toBe('Please continue speaking.');
     expect(cleanTranscript('Please [MUSIC] [inaudible] [laughter] continue speaking.')).toBe('Please continue speaking.');

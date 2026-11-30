@@ -47,6 +47,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Internal
 
+- Verify that transcript cleanup removes two adjacent bracketed tags and preserves matching words in the surrounding speech.
 - Verify that harvest excludes a standalone `// NOTE` marker while keeping the declaration below it.
 - Fix daily CI by using native path separators in the XXX harvest evidence test and correcting the Copilot instructions' relative link to `AGENTS.md`. (#1207)
 - Pull requests and the merge queue run vitest's affected tests on the hosted Linux job, stop at the first failure, and write that test's file and line into the step summary. A full local `npm test` is no longer required before every push. The daily Linux, Windows and macOS matrix is unchanged.
