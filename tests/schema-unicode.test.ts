@@ -44,6 +44,19 @@ describe('U+FFFE is rejected', () => {
     ]);
   });
 
+  it('identifies U+FFFE when it is the only character left after alias cleanup', () => {
+    const canonical = 'Rocket';
+    expect(TermSchema.parse({ canonical, aliases: ['ship', ' \u200B '] }).aliases).toEqual(['ship']);
+
+    const result = TermSchema.safeParse({ canonical, aliases: ['ship', ' \u200B\uFFFE '] });
+    expect(result).toMatchObject({
+      success: false,
+      error: {
+        issues: [{ path: ['aliases', 1], message: `${reason('U+FFFE')} in term "Rocket"` }],
+      },
+    });
+  });
+
   it.each(['\uFFFD', '\u{10000}'])('accepts nearby valid character %j', (character) => {
     expect(findUnencodableChar(character)).toBeUndefined();
     const result = TermSchema.safeParse({ canonical: `word${character}` });
