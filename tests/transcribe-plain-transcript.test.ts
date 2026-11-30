@@ -93,6 +93,7 @@ describe('transcribeFile plain transcript', () => {
     ['starred words holding a digit', 'Please keep *room 2* ready.'],
     ['a spoken parenthetical', 'Please review (the new build) today.'],
     ['a parenthetical holding a digit', 'Call +1 (555) 010-2030, or meet at 5 (not 6) pm.'],
+    ['an unmatched opening asterisk', 'Please keep *the draft'],
     ['an unmatched opening bracket', 'Please keep [unfinished speech.'],
     ['an unmatched closing bracket', 'Please keep unfinished] speech.'],
   ])('preserves %s, which is not an annotation, through the whole stage', async (_label, sentence) => {
