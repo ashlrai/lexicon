@@ -25,6 +25,11 @@ describe('transcribe asterisks: annotations', () => {
     expect(cleanTranscript(input)).toBe(expected);
   });
 
+  it('keeps spoken words that also appear in a three-word aside', () => {
+    expect(cleanTranscript('The phone rings twice, *phone rings twice* then goes quiet.'))
+      .toBe('The phone rings twice, then goes quiet.');
+  });
+
   it('removes two adjacent one-word annotations touching the surrounding speech', () => {
     expect(cleanTranscript('Please send*laughs**coughs*the report today.')).toBe('Please send the report today.');
   });
