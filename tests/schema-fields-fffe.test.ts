@@ -66,6 +66,17 @@ describe('U+FFFE in a free-text field', () => {
     expect(() => parseLexicon({ terms: [term] })).toThrow(`Invalid lexicon:\n  - ${printed}: ${reason} in term "${name}"`);
   });
 
+  it('rejects a never entry that reduces to U+FFFE during cleanup', () => {
+    const input = { terms: [{ canonical: 'Rocket', never: ['safe', ' \u200B\uFFFE '] }] };
+    const message = `${reason} in term "Rocket"`;
+
+    expect(LexiconSchema.safeParse(input)).toMatchObject({
+      success: false,
+      error: { issues: [{ path: ['terms', 0, 'never', 1], message }] },
+    });
+    expect(() => parseLexicon(input)).toThrow(`terms[0].never[1]: ${message}`);
+  });
+
   it('rejects U+FFFE in every field of one term at its own path, in field order', () => {
     const result = LexiconSchema.safeParse({
       terms: [
