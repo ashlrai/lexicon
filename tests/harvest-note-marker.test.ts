@@ -38,6 +38,15 @@ describe('harvest NOTE marker', () => {
     expect(candidates.map((c) => c.canonical)).toEqual(['QuasarWidget']);
   });
 
+  it('keeps the neighboring term in the top result even when NOTE appears more often', async () => {
+    const dir = await repoWith('// NOTE: retry in QuasarWidget\n// NOTE: revisit later\n');
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true, limit: 1 });
+
+    expect(candidates).toEqual([
+      expect.objectContaining({ canonical: 'QuasarWidget', count: 1, evidence: ['marker.ts'] }),
+    ]);
+  });
+
   it('counts identifiers on both sides of a standalone NOTE line in a block comment', async () => {
     const dir = await repoWith([
       '/*',
