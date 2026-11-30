@@ -59,6 +59,19 @@ describe('schema error preview documentation', () => {
       .toContain(`in term "${label}"`);
   });
 
+  it.each([
+    { padding: 26, expectedEnding: '\\uFFFF🚀…' },
+    { padding: 27, expectedEnding: '\\uFFFF…' },
+  ])('keeps the error preview well-formed with $padding letters before an escape and emoji', ({ padding, expectedEnding }) => {
+    const prefix = 'Acme ' + 'A'.repeat(padding);
+    const canonical = `${prefix}\uFFFF🚀 release candidate`;
+
+    expect(errorMessage({ terms: [{ canonical }] })).toBe(
+      'Invalid lexicon:\n' +
+      `  - terms[0].canonical: must not contain U+FFFF (U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "${prefix}${expectedEnding}"`,
+    );
+  });
+
   it('uses the cleaned canonical as the name for another invalid field', () => {
     const message = errorMessage({ terms: [{ canonical: '  \u200bAcme\uFFFE🚀  ', notes: 'bad\uDC00' }] });
     expect(message).toContain('terms[0].notes: must not contain U+DC00');
