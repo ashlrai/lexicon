@@ -42,6 +42,11 @@ describe('cleanTranscript ordinary text', () => {
     expect(cleanTranscript(sentence)).toBe(sentence);
   });
 
+  it('preserves repeated words and their order in unannotated speech', () => {
+    const transcript = 'First I heard music,\nthen silence,\tthen music again.';
+    expect(cleanTranscript(transcript)).toBe('First I heard music, then silence, then music again.');
+  });
+
   it.each([
     '  Please   review\nthe \tcafé   menu.  ',
     'First we ship.\nThen we tell the team.\tAfter that, we rest.',
