@@ -14,9 +14,10 @@ describe('alias length regression: hard-coded boundary against documented limit'
     expect(LIMITS.word).toBe(80);
   });
 
-  it('accepts an 80-character alias', () => {
-    const alias80 = 'a'.repeat(80);
-    expect(TermSchema.safeParse({ canonical: 'X', aliases: [alias80] }).success).toBe(true);
+  it('accepts an 80-character alias and preserves its full spelling', () => {
+    const alias = `${'Cloud Sync '.repeat(7)}API`;
+    expect(alias).toHaveLength(80);
+    expect(TermSchema.parse({ canonical: 'X', aliases: [alias] }).aliases).toEqual([alias]);
   });
 
   it('rejects an 81-character alias as exceeding the documented limit', () => {
