@@ -31,6 +31,7 @@ describe('cleanTranscript multiple bracketed tags', () => {
     ['an unmatched bracket surviving among the tags', 'One [noise] two [music] three [unfinished', 'One two three [unfinished'],
     ['a nested-looking span among the tags', 'A [outer [inner] B [tail] C', 'A B C'],
     ['punctuation on the spoken words', 'Send it, [door closes] then leave. [phone rings] Really.', 'Send it, then leave. Really.'],
+    ['tags before punctuation and between words', 'Can you hear me [static]? Yes[door shuts]I can hear you [echo].', 'Can you hear me? Yes I can hear you.'],
   ])('removes every tag with %s while the spoken words remain', (_label, input, expected) => {
     expect(cleanTranscript(input)).toBe(expected);
   });
