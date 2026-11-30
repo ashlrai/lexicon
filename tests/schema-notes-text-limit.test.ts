@@ -51,6 +51,18 @@ describe('notes text length boundary', () => {
     }
   });
 
+  it('counts a combining mark separately at the documented 200-code-point boundary', () => {
+    const atLimit = `${'n'.repeat(198)}e\u0301`;
+    const overLimit = `n${atLimit}`;
+    const composed = overLimit.normalize('NFC');
+
+    expect(TermSchema.parse({ canonical: 'X', notes: atLimit }).notes).toBe(atLimit);
+    expect(TermSchema.parse({ canonical: 'X', notes: composed }).notes).toBe(composed);
+    expect(() => parseLexicon({ terms: [{ canonical: 'X', notes: overLimit }] })).toThrow(
+      'terms[0].notes: must be at most 200 characters',
+    );
+  });
+
   it('measures the boundary after trimming and stripping invisible characters', () => {
     const limit = Number(match![1]);
     const atLimit = 'n'.repeat(limit);
