@@ -3,7 +3,31 @@
  * use is re-exported from here. Keep this the only cross-module import path.
  */
 export * from './types.js';
-export * from './schema.js';
+export {
+  DISPLAY_MAX_CHARS,
+  LIMITS,
+  LexiconSchema,
+  LexiconSettingsSchema,
+  MAX_LISTED_ISSUES,
+  MODEL_PATH_MAX_CHARS,
+  TermCategorySchema,
+  TermSchema,
+  TermScopeSchema,
+  TermSourceSchema,
+  UNENCODABLE_NOTE,
+  emptyLexicon,
+  escapeUnencodable,
+  findUnencodableChar,
+  hasControlChars,
+  neutralizeForModel,
+  neutralizeMarkup,
+  parseLexicon,
+  pathForModel,
+  sanitizeForDisplay,
+  sanitizeForDisplayMax,
+  stripControlChars,
+  stripInvisible,
+} from './schema.js';
 export * from './store.js';
 export * from './edit-check.js';
 export * from './trust.js';

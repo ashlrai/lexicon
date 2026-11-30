@@ -17,7 +17,8 @@
 import * as z from 'zod';
 import { LIMITS } from './caps.js';
 import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
-import type { Lexicon } from './types.js';
+import type { Lexicon, Term } from './types.js';
+import { InputError } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
 export { LIMITS } from './caps.js';
@@ -98,6 +99,26 @@ function unencodableMessage(found: string): string {
  */
 export function escapeUnencodable(s: string): string {
   return s.replace(UNENCODABLE_RE_G, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+}
+
+// Whitespace and format characters include zero-width space, joiners and BOM.
+const BLANK_ENTRY_RE = /^[\s\p{Cf}]*$/u;
+
+/** Render an entry for a write error, keeping quotes, whitespace and unencodable units visible. */
+export function showTermEntry(value: unknown): string {
+  return escapeUnencodable(JSON.stringify(value) ?? String(value));
+}
+
+/** Reject blank aliases, never words and context words before a term is written. */
+export function assertNoBlankTermEntries(term: Term): void {
+  for (const field of ['aliases', 'never', 'context'] as const) {
+    const list: readonly unknown[] = term[field] ?? [];
+    const at = list.findIndex((s) => typeof s !== 'string' || BLANK_ENTRY_RE.test(s));
+    if (at < 0) continue;
+    throw new InputError(
+      `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`,
+    );
+  }
 }
 
 const CONTROL_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };

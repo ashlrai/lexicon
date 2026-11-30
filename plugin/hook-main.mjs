@@ -6237,6 +6237,18 @@ var init_caps = __esm({
   }
 });
 
+// src/util/errors.ts
+function errorMessage(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+function isEnoent(err) {
+  return typeof err === "object" && err !== null && err.code === "ENOENT";
+}
+var init_errors3 = __esm({
+  "src/util/errors.ts"() {
+  }
+});
+
 // src/util/record.ts
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -19965,18 +19977,6 @@ var require_node_async_hooks = __commonJS({
 var require_node_crypto = __commonJS({
   "builtin-cjs:node:crypto"(exports, module) {
     module.exports = __require("node:crypto");
-  }
-});
-
-// src/util/errors.ts
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err);
-}
-function isEnoent(err) {
-  return typeof err === "object" && err !== null && err.code === "ENOENT";
-}
-var init_errors3 = __esm({
-  "src/util/errors.ts"() {
   }
 });
 

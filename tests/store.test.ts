@@ -20,15 +20,13 @@ const schemaOverride = vi.hoisted(() => ({
   parseLexicon: undefined as ((raw: unknown) => unknown) | undefined,
 }));
 
-vi.mock('../src/core/schema.js', () => ({
+vi.mock('../src/core/schema.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/core/schema.js')>(),
   parseLexicon: (raw: unknown): Lexicon => {
     if (schemaOverride.parseLexicon) return schemaOverride.parseLexicon(raw) as Lexicon;
     const obj = (raw ?? {}) as Partial<Lexicon>;
     return { ...obj, version: 1, terms: Array.isArray(obj.terms) ? obj.terms : [] };
   },
-  emptyLexicon: (): Lexicon => ({ version: 1, terms: [] }),
-  stripInvisible: (s: string): string => s.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ''),
-  escapeUnencodable: (s: string): string => s,
 }));
 
 /**
