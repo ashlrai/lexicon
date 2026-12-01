@@ -129,6 +129,18 @@ describe('parseLexicon', () => {
     );
   });
 
+  it('accepts an 80-character canonical from YAML and locates an 81-character canonical', () => {
+    const prefix = 'a'.repeat(79);
+    const yaml = (tail: string) => parseYaml(
+      `terms:\n  - canonical: Example\n  - canonical: "${prefix}\\U00020BB7${tail}"\n`,
+    );
+
+    expect(parseLexicon(yaml('')).terms[1].canonical).toBe(`${prefix}\u{20BB7}`);
+    expect(() => parseLexicon(yaml('b'))).toThrow(
+      new Error('Invalid lexicon:\n  - terms[1].canonical: must be at most 80 characters'),
+    );
+  });
+
   it('enforces the alias word limit on hand-edited YAML after cleanup', () => {
     const yaml = (alias: string) => parseYaml(
       `terms:\n  - canonical: Example\n    aliases: [valid, " ${alias}\\u200B "]\n`,
