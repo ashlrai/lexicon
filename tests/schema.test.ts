@@ -366,6 +366,7 @@ describe('hardening (lexicon content reaches model context)', () => {
   it.each([
     ['canonical', { canonical: 'Ash\uD83Dlr' }, ['canonical'], 'U+D83D', 'Ash\\uD83Dlr'],
     ['an alias', { canonical: 'Ashlr.AI', aliases: ['ok', 'Ash\uDE80ler'] }, ['aliases', 1], 'U+DE80', 'Ashlr.AI'],
+    ['an alias consisting of a lone high surrogate', { canonical: 'Ashlr.AI', aliases: ['\uDBFF\uDFFF', '\uDBFF'] }, ['aliases', 1], 'U+DBFF', 'Ashlr.AI'],
     ['a never entry', { canonical: 'Ashlr.AI', never: ['x\uD800'] }, ['never', 0], 'U+D800', 'Ashlr.AI'],
     ['a context entry', { canonical: 'Ashlr.AI', context: ['a\uDBFFb'] }, ['context', 0], 'U+DBFF', 'Ashlr.AI'],
   ] as const)('rejects an unpaired surrogate in %s and names the code unit', (_where, term, path, unit, shown) => {
