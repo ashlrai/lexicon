@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnencodableChar, LexiconSchema, UNENCODABLE_NOTE } from '../src/core/schema.js';
+import { findUnencodableChar, LexiconSchema, parseLexicon, UNENCODABLE_NOTE } from '../src/core/schema.js';
 
 // A single term field can carry two distinct invalid code units. The
 // diagnostic must name the first one the walker encounters, not the
@@ -21,5 +21,14 @@ describe('two different invalid code units', () => {
     expect(result.error.issues).toHaveLength(1);
     expect(result.error.issues[0]?.path).toEqual(['terms', 0, 'notes']);
     expect(result.error.issues[0]?.message).toContain(reason);
+  });
+
+  it('reports the first invalid code unit even when both are beyond the term preview', () => {
+    const prefix = 'a'.repeat(40);
+    const canonical = `${prefix}\uDC2A then \uD800`;
+
+    expect(() => parseLexicon({ terms: [{ canonical }] })).toThrow(new Error(
+      `Invalid lexicon:\n  - terms[0].canonical: must not contain U+DC2A (${UNENCODABLE_NOTE}) in term "${prefix.slice(0, 39)}…"`,
+    ));
   });
 });
