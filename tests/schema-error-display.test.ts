@@ -112,6 +112,15 @@ describe('unpaired surrogate display in validation errors', () => {
     }
   });
 
+  it('escapes lone copies of the same code units that form a valid pair in the term name', () => {
+    const message = thrownMessage({ terms: [{ canonical: 'Rocket \uD83D🚀\uDE80' }] });
+
+    expect(message).toBe(
+      `Invalid lexicon:\n  - terms[0].canonical: must not contain U+D83D (${REASON}) in term "Rocket \\uD83D🚀\\uDE80"`,
+    );
+    expectDisplaySafe(message);
+  });
+
   it('reports a lone high surrogate beyond the term name preview without throwing', () => {
     const prefix = 'A'.repeat(38);
     // The rocket straddles the preview cut, and the lone unit starts at index 41.
