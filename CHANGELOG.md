@@ -43,6 +43,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- Rebuild the committed plugin server bundle so it matches the locked `@modelcontextprotocol/sdk` and `fast-uri`. The previous rebuild had dropped the SDK's capability-time handler registration and fast-uri's relative dot-segment and malformed-host checks.
 - Local voice dictation gives the trusted project vocabulary priority when frequent global names would otherwise fill Whisper’s prompt window. (#1205)
 
 ### Internal
