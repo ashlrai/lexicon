@@ -20,6 +20,7 @@ import {
   defaultClipboardExec,
   detectClipboardBackend,
   parseBackendName,
+  CLIPBOARD_BACKEND_NAMES,
   isClipboardTooLarge,
   powershellShell,
 } from './clipboard-backends.js';
@@ -687,7 +688,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     }
     else if (arg === '--backend') {
       const value = argv[++i];
-      if (value === undefined) throw new Error('--backend expects a name');
+      if (value === undefined) {
+        throw new Error(`--backend expects a name; expected one of: ${CLIPBOARD_BACKEND_NAMES.join(', ')}`);
+      }
       opts.backend = parseBackendName(value);
     } else if (arg.startsWith('--backend=')) {
       opts.backend = parseBackendName(arg.slice('--backend='.length));
@@ -711,7 +714,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       process.stdout.write(USAGE);
       return;
     } else {
-      throw new Error(`unknown argument: ${arg}`);
+      throw new Error(`unknown argument: ${arg}; rerun with --help to see the options`);
     }
   }
   const code = await runDaemonCommand(opts);

@@ -1088,6 +1088,10 @@ describe('a clipboard too large to correct', () => {
 // the next flag as the directory (`--cwd --once` set cwd to "--once").
 describe('standalone main --cwd', () => {
   it('refuses --cwd with no value, an empty value or a flag in its place', async () => {
+    await expect(daemonMain(['--backend'])).rejects.toThrow(
+      '--backend expects a name; expected one of: pbcopy, wl, xclip, xsel, powershell',
+    );
+    await expect(daemonMain(['--once', '--nope'])).rejects.toThrow('unknown argument: --nope; rerun with --help');
     await expect(daemonMain(['--cwd'])).rejects.toThrow('--cwd expects a directory (got nothing); run: lexicon daemon --cwd <dir>');
     await expect(daemonMain(['--cwd', '--once'])).rejects.toThrow('--cwd expects a directory (got "--once")');
     await expect(daemonMain(['--cwd='])).rejects.toThrow('--cwd expects a directory (got "")');
