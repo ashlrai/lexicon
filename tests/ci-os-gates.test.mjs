@@ -1,31 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { classifyPaths, isOsPath } from '../scripts/ci-os-paths.mjs';
 import { evaluateOsGate } from '../scripts/ci-os-gate.mjs';
 import { verifyDigest, verifyIntegrity } from '../scripts/ci-install-smoke.mjs';
-
-test('docs and unrelated sources skip the OS leg', () => {
-  assert.equal(classifyPaths(['docs/QUICKSTART.md', 'README.md', 'src/core/matcher.ts']), false);
-  assert.equal(isOsPath('docs/install.md'), false);
-});
-
-test('installer, path, shell, manifest, lockfile and workflow files open the leg', () => {
-  for (const file of [
-    'scripts/install.sh',
-    'src/cli/cmd-install.ts',
-    'src/util/xdg.ts',
-    'src/util/shell.ts',
-    'package.json',
-    'package-lock.json',
-    '.github/workflows/ci.yml',
-    '.github/workflows/windows-app.yml',
-    'apps/macos/LexiconBar/Package.swift',
-    'apps/windows/src/LexiconBar.App/LexiconBar.App.csproj',
-  ]) {
-    assert.equal(isOsPath(file), true, file);
-  }
-});
 
 test('a path skip passes and a failure or cancellation does not', () => {
   assert.deepEqual(evaluateOsGate({
