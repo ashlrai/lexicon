@@ -4,8 +4,8 @@
 class Lexicon < Formula
   desc "Personal lexicon for voice-to-agents: fixes the words STT gets wrong"
   homepage "https://github.com/ashlrai/lexicon"
-  url "https://github.com/ashlrai/lexicon/archive/refs/tags/v0.5.12.tar.gz"
-  sha256 "f92311db6b036edf1c6abe3637eb302e6d17a21f1a61ef0f1a42f14762a6c613"
+  url "https://github.com/ashlrai/lexicon/archive/refs/tags/v0.5.14.tar.gz"
+  sha256 "adf9dae9754d880233f4123c58b47fa17280f894ff197d4fd63c8e015f5407f7"
   license "MIT"
   head "https://github.com/ashlrai/lexicon.git", branch: "main"
 
