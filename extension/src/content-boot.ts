@@ -9,7 +9,7 @@ import { builtinPage, guardActive } from './adapters.js';
 import { installContent } from './content-core.js';
 import type { ContentHandle } from './content-core.js';
 import { coerceSettings, siteEnabled } from './shared.js';
-import type { NormalizeReply, Request, Settings } from './shared.js';
+import type { NormalizeReply, NormalizeRequest, Settings } from './shared.js';
 
 /** The parts of a window `frameScope` reads. A real `Window` fits. */
 export interface FrameWindow {
@@ -132,7 +132,7 @@ export interface BootDeps {
   loadSettings(): Promise<unknown>;
   /** Calls `fn` with each new stored settings value. */
   onSettings(fn: (raw: unknown) => void): void;
-  send(req: Request): Promise<NormalizeReply>;
+  send(req: NormalizeRequest): Promise<NormalizeReply>;
   /** Overrides for tests. */
   frame?: FrameWindow;
   pollMs?: number;

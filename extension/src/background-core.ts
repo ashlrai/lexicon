@@ -3,10 +3,10 @@
  * embedded engine. Pure apart from the injected fetch/storage so tests can
  * run it under jsdom with a fake server.
  */
+import { isRecord } from '../../src/util/record.js';
 import { builtinPage } from './adapters.js';
 import { createEmbedded, learnIntoYaml, lexiconToYaml } from './embedded.js';
 import { conflictNote, conflictRemoveCommand, parseLexicon, redactSecrets } from './core.js';
-import type { NormalizeIncomplete } from './core.js';
 import {
   ANY_SITE_HOSTS_LIMIT,
   API_MAX_BODY_BYTES,
@@ -15,12 +15,14 @@ import {
   errorMessage,
   FETCH_TIMEOUT_MS,
   HEALTH_TTL_MS,
+  isCorrection,
+  isIncomplete,
+  isLexiconHealth,
   LEXICON_TIMEOUT_MS,
   pairableBaseUrl,
   pairPortOrigins,
   PAIR_PATH,
   hostKey,
-  isCorrection,
   RECENT_LIMIT,
   STORAGE_KEYS,
   TOKEN_BACKOFF_MAX_MS,
@@ -37,12 +39,26 @@ import type {
   PairPortReply,
   PairReply,
   Reply,
+  ReplyFor,
   Request,
+  RequestReplyMap,
   ServerHealth,
   Settings,
   StatusReply,
   SyncReply,
 } from './shared.js';
+
+export { isLexiconHealth };
+
+/** The minimal `Response` surface the background reads from `deps.fetch`. */
+export interface FetchResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
+/** Injectable fetch signature; global `fetch` and minimal test doubles both satisfy it. */
+export type FetchFn = (url: string, init: RequestInit) => Promise<FetchResponse>;
 
 /** What `handle` reads of `chrome.runtime.MessageSender`. */
 export interface MessageSender {
@@ -55,7 +71,7 @@ export interface KeyValueStore {
 }
 
 export interface BackgroundDeps {
-  fetch: typeof fetch;
+  fetch: FetchFn;
   store: KeyValueStore;
   defaultYaml: string;
   now?: () => number;
@@ -71,7 +87,9 @@ export interface BackgroundDeps {
 
 export interface Background {
   /** `sender.url`: the page of the tab the request came from, as the browser reports it (never the request's own word). */
-  handle(req: Request, sender?: MessageSender): Promise<Reply>;
+  handle<R extends Request>(req: R, sender?: MessageSender): Promise<ReplyFor<R>>;
+  /** Validate and route an untrusted runtime message (`chrome.runtime.onMessage`). */
+  handleMessage(raw: unknown, sender?: MessageSender): Promise<Reply>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<Settings>;
 }
@@ -93,20 +111,9 @@ interface Rejection {
   message: string;
 }
 
-interface ApiNormalize {
-  input?: string;
-  output: string;
-  changed: boolean;
-  replacements: Correction[];
-  summary?: string;
-  incomplete?: unknown;
-}
-
-/** A well-formed `incomplete` field from the API (src/serve/server.ts), ignoring anything else. */
-function isIncomplete(value: unknown): value is NormalizeIncomplete {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Partial<NormalizeIncomplete>;
-  return Array.isArray(v.reasons) && typeof v.totalChars === 'number' && typeof v.note === 'string';
+/** True for an AbortController timeout error (Error, DOMException or plain object with `name: 'AbortError'`). */
+function isAbortError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
 }
 
 /** A 401 from the API: the server is up but the stored token is not its token. */
@@ -155,18 +162,6 @@ export function tooLargeForApiMessage(bytes: number): string {
   return `the text is ${bytes} bytes as a request, over the 1 MB lexicon serve accepts, so the embedded lexicon checked it`;
 }
 
-/**
- * A /health body with lexicon serve's shape (src/serve/server.ts
- * HealthResponse): a boolean `ok`, a non-empty `version` string and a
- * whole-number `terms`. Any `{ ok: true }` used to count, so another program
- * on the port read as the server and every correction was posted to it.
- */
-export function isLexiconHealth(raw: unknown): raw is { ok: boolean; version: string; terms: number } {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
-  const r = raw as { ok?: unknown; version?: unknown; terms?: unknown };
-  return typeof r.ok === 'boolean' && typeof r.version === 'string' && r.version.length > 0 && Number.isInteger(r.terms) && (r.terms as number) >= 0;
-}
-
 /** What status and a fallback say when something other than lexicon serve answers /health. */
 export function foreignHealthMessage(baseUrl: string): string {
   return `something answered ${baseUrl}/health, but not as lexicon serve does; another program may hold the port. Run \`lexicon serve --status\` to check, or point Options at the port lexicon serve uses`;
@@ -178,10 +173,10 @@ export function unreachableMessage(baseUrl: string): string {
 }
 
 /** The `error` string of a failed API reply (`{ error }`, see src/serve/server.ts), or undefined. */
-async function apiErrorDetail(res: Response, token: string): Promise<string | undefined> {
+async function apiErrorDetail(res: FetchResponse, token: string): Promise<string | undefined> {
   try {
-    const body = (await res.json()) as { error?: unknown } | null;
-    const error = body?.error;
+    const body = await res.json();
+    const error = isRecord(body) ? body.error : undefined;
     // A server at baseUrl that is not lexicon serve may quote the bearer token back.
     return typeof error === 'string' && error.trim() ? redactSecrets(error.trim(), [token]).slice(0, 300) : undefined;
   } catch {
@@ -225,7 +220,7 @@ export function createBackground(deps: BackgroundDeps): Background {
   async function getRecent(): Promise<Correction[]> {
     const raw = await deps.store.get([STORAGE_KEYS.recent]);
     const list = raw[STORAGE_KEYS.recent];
-    return Array.isArray(list) ? (list as unknown[]).filter(isCorrection) : [];
+    return Array.isArray(list) ? list.filter(isCorrection) : [];
   }
 
   async function recordRecent(corrections: Correction[]): Promise<void> {
@@ -258,7 +253,7 @@ export function createBackground(deps: BackgroundDeps): Background {
         if (held && !probe) throw new TokenRejectedError(held.message);
         headers.Authorization = `Bearer ${settings.token}`;
       }
-      let res: Response;
+      let res: FetchResponse;
       try {
         res = await deps.fetch(`${settings.baseUrl}${path}`, { ...init, headers, signal: ctrl.signal });
       } catch (err) {
@@ -292,9 +287,9 @@ export function createBackground(deps: BackgroundDeps): Background {
         const detail = await apiErrorDetail(res, settings.token);
         throw new Error(detail ? `API ${path}: ${detail}` : `API ${path} returned HTTP ${res.status}; ${SERVE_STATUS_STEP}`);
       }
-      return (await res.json()) as unknown;
+      return await res.json();
     } catch (err) {
-      if ((err as { name?: string }).name === 'AbortError') {
+      if (isAbortError(err)) {
         healthCache = null;
         throw new Error(`API ${path} timed out after ${timeoutMs} ms; ${SERVE_STATUS_STEP}`);
       }
@@ -307,7 +302,7 @@ export function createBackground(deps: BackgroundDeps): Background {
   async function health(settings: Settings, force = false): Promise<HealthCache> {
     if (!force && healthCache && healthCache.baseUrl === settings.baseUrl && now() - healthCache.at < HEALTH_TTL_MS) return healthCache;
     try {
-      const raw = (await fetchJson(settings, '/health', { auth: false })) as unknown;
+      const raw = await fetchJson(settings, '/health', { auth: false });
       if (!isLexiconHealth(raw)) {
         healthCache = { at: now(), baseUrl: settings.baseUrl, health: null, error: foreignHealthMessage(settings.baseUrl) };
         return healthCache;
@@ -338,10 +333,10 @@ export function createBackground(deps: BackgroundDeps): Background {
   }
 
   async function apiNormalize(settings: Settings, body: string, text: string): Promise<NormalizeReply> {
-    const raw = (await fetchJson(settings, '/normalize', { method: 'POST', body })) as Partial<ApiNormalize>;
+    const raw = await fetchJson(settings, '/normalize', { method: 'POST', body });
     // Each entry too: one of another shape was kept in "recent" and broke
     // the popup's list, and the content script rewrites from these.
-    if (typeof raw.output !== 'string' || !Array.isArray(raw.replacements) || !(raw.replacements as unknown[]).every(isCorrection)) {
+    if (!isRecord(raw) || typeof raw.output !== 'string' || !Array.isArray(raw.replacements) || !raw.replacements.every(isCorrection)) {
       throw new Error(NORMALIZE_SHAPE_MESSAGE);
     }
     return {
@@ -454,21 +449,17 @@ export function createBackground(deps: BackgroundDeps): Background {
     if (useApi && skipped === undefined) {
       try {
         // Server reply: { term, created, aliasAdded, path, conflict?, untrustedProject? } (src/serve/server.ts LearnResponse).
-        const raw = (await fetchJson(settings, '/learn', { method: 'POST', body: JSON.stringify({ heard, meant }), timeoutMs: WRITE_TIMEOUT_MS })) as {
-          term?: { canonical?: string };
-          created?: boolean;
-          aliasAdded?: boolean;
-          conflict?: unknown;
-          untrustedProject?: unknown;
-        };
+        const raw = await fetchJson(settings, '/learn', { method: 'POST', body: JSON.stringify({ heard, meant }), timeoutMs: WRITE_TIMEOUT_MS });
         healthCache = null; // term count changed
-        const canonical = raw?.term?.canonical ?? meant;
-        const message = raw?.created
+        const rec = isRecord(raw) ? raw : undefined;
+        const term = rec && isRecord(rec.term) ? rec.term : undefined;
+        const canonical = typeof term?.canonical === 'string' ? term.canonical : meant;
+        const message = rec?.created === true
           ? `Added new term ${canonical} with alias "${heard}".`
-          : raw?.aliasAdded
+          : rec?.aliasAdded === true
             ? `Added "${heard}" as an alias of ${canonical}.`
             : `"${heard}" is already an alias of ${canonical}.`;
-        return { ok: true, mode: 'api', message: message + learnWarnings(heard, raw?.conflict, raw?.untrustedProject) };
+        return { ok: true, mode: 'api', message: message + learnWarnings(heard, rec?.conflict, rec?.untrustedProject) };
       } catch (err) {
         // Only a rejected token falls back; a 400 or 403 is the server refusing
         // this correction, which the embedded copy must not quietly accept.
@@ -489,17 +480,17 @@ export function createBackground(deps: BackgroundDeps): Background {
   async function syncReq(): Promise<SyncReply | Failure> {
     const settings = await getSettings();
     try {
-      const raw = (await fetchJson(settings, '/lexicon', { timeoutMs: LEXICON_TIMEOUT_MS })) as { lexicon?: unknown; skippedProject?: unknown; projectTrust?: unknown } | null;
-      const body = raw?.lexicon;
-      if (!body || typeof body !== 'object' || !Array.isArray((body as { terms?: unknown }).terms)) return { ok: false, error: LEXICON_SHAPE_MESSAGE };
+      const raw = await fetchJson(settings, '/lexicon', { timeoutMs: LEXICON_TIMEOUT_MS });
+      const body = isRecord(raw) ? raw.lexicon : undefined;
+      if (!isRecord(body) || !Array.isArray(body.terms)) return { ok: false, error: LEXICON_SHAPE_MESSAGE };
       const lexicon = parseLexicon(body);
       const yaml = lexiconToYaml(lexicon);
       await saveSettings({ yaml });
       // GET /lexicon names a repo file it left out (untrusted or changed) by
       // path only; pass it on so Options can say the sync is missing its terms.
-      const skippedProject =
-        typeof raw?.skippedProject === 'string' && raw.skippedProject
-          ? { path: raw.skippedProject, trust: raw.projectTrust === 'changed' ? ('changed' as const) : ('untrusted' as const) }
+      const skippedProject: SyncReply['skippedProject'] =
+        isRecord(raw) && typeof raw.skippedProject === 'string' && raw.skippedProject
+          ? { path: raw.skippedProject, trust: raw.projectTrust === 'changed' ? 'changed' : 'untrusted' }
           : undefined;
       return { ok: true, terms: lexicon.terms.length, yaml, ...(skippedProject ? { skippedProject } : {}) };
     } catch (err) {
@@ -527,8 +518,8 @@ export function createBackground(deps: BackgroundDeps): Background {
     const candidate: Settings = { ...(await getSettings()), baseUrl, token, mode: 'api' };
     let terms: number;
     try {
-      const stats = (await fetchJson(candidate, '/stats')) as { termCount?: unknown };
-      terms = typeof stats.termCount === 'number' ? stats.termCount : 0;
+      const stats = await fetchJson(candidate, '/stats');
+      terms = isRecord(stats) && typeof stats.termCount === 'number' ? stats.termCount : 0;
     } catch (err) {
       return { ok: false, error: errorMessage(err) };
     }
@@ -573,43 +564,65 @@ export function createBackground(deps: BackgroundDeps): Background {
     await deps.store.set({ [STORAGE_KEYS.anySiteHosts]: [host, ...stored.filter((h) => h !== host)].slice(0, ANY_SITE_HOSTS_LIMIT) });
   }
 
-  async function handle(req: Request, sender?: MessageSender): Promise<Reply> {
-    if (!req || typeof req !== 'object' || typeof (req as { type?: unknown }).type !== 'string') {
+  type RequestByType = { [K in Request['type']]: Extract<Request, { type: K }> };
+  type HandlerMap = { [K in Request['type']]: (req: RequestByType[K], sender?: MessageSender) => Promise<RequestReplyMap[K]> };
+
+  const handlers: HandlerMap = {
+    normalize: async (req, sender) => {
+      try {
+        await rememberAnySiteHost(sender?.url);
+      } catch {
+        // A storage failure must not cost the check.
+      }
+      return normalizeReq(req.text, req.dryRun === true);
+    },
+    status: (req) => statusReq(req.probe === true),
+    learn: (req) => learnReq(String(req.heard ?? ''), String(req.meant ?? '')),
+    sync: () => syncReq(),
+    pair: (req, sender) => pairReq(req.baseUrl, req.token, sender?.url),
+    pairPort: (req) => pairPortReq(req.baseUrl),
+    anySite: async (req) => {
+      try {
+        await deps.setAnySite?.(req.enabled === true);
+        await saveSettings({ anySite: req.enabled === true });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: errorMessage(err) };
+      }
+    },
+  };
+
+  async function handleMessage(raw: unknown, sender?: MessageSender): Promise<Reply> {
+    if (!isRecord(raw) || typeof raw.type !== 'string') {
       return { ok: false, error: 'bad request' };
     }
-    switch (req.type) {
+    switch (raw.type) {
       case 'normalize':
-        try {
-          await rememberAnySiteHost(sender?.url);
-        } catch {
-          // A storage failure must not cost the check.
-        }
-        return normalizeReq(req.text, req.dryRun === true);
+        if (typeof raw.text !== 'string') return { ok: false, error: 'text must be a string' };
+        return handlers.normalize({ type: 'normalize', text: raw.text, dryRun: raw.dryRun === true }, sender);
       case 'status':
-        return statusReq(req.probe === true);
+        return handlers.status({ type: 'status', probe: raw.probe === true }, sender);
       case 'learn':
-        return learnReq(String(req.heard ?? ''), String(req.meant ?? ''));
+        return handlers.learn({ type: 'learn', heard: String(raw.heard ?? ''), meant: String(raw.meant ?? '') }, sender);
       case 'sync':
-        return syncReq();
+        return handlers.sync({ type: 'sync' }, sender);
       case 'pair':
-        return pairReq(req.baseUrl, req.token, sender?.url);
+        return handlers.pair({ type: 'pair', baseUrl: String(raw.baseUrl ?? ''), token: String(raw.token ?? '') }, sender);
       case 'pairPort':
-        return pairPortReq(req.baseUrl);
-      case 'anySite': {
-        try {
-          await deps.setAnySite?.(req.enabled === true);
-          await saveSettings({ anySite: req.enabled === true });
-          return { ok: true };
-        } catch (err) {
-          return { ok: false, error: errorMessage(err) };
-        }
-      }
+        return handlers.pairPort({ type: 'pairPort', baseUrl: String(raw.baseUrl ?? '') }, sender);
+      case 'anySite':
+        return handlers.anySite({ type: 'anySite', enabled: raw.enabled === true }, sender);
       default:
-        return { ok: false, error: `unknown request type ${(req as { type: string }).type}` };
+        return { ok: false, error: `unknown request type ${raw.type}` };
     }
   }
 
-  return { handle, getSettings, saveSettings };
+  function handle<R extends Request>(req: R, sender?: MessageSender): Promise<ReplyFor<R>>;
+  function handle(req: Request, sender?: MessageSender): Promise<Reply> {
+    return handleMessage(req, sender);
+  }
+
+  return { handle, handleMessage, getSettings, saveSettings };
 }
 
 /**
@@ -632,19 +645,17 @@ export function embeddedOnlyNote(reason: string, again = 'once paired'): string 
  */
 export function learnWarnings(heard: string, conflict: unknown, untrustedProject: unknown): string {
   let out = '';
-  const c = conflict as { canonical?: unknown; scope?: unknown; as?: unknown; spelling?: unknown } | null | undefined;
-  if (c && typeof c.canonical === 'string' && (c.scope === 'global' || c.scope === 'project')) {
-    const spelling = typeof c.spelling === 'string' ? c.spelling : heard;
+  if (isRecord(conflict) && typeof conflict.canonical === 'string' && (conflict.scope === 'global' || conflict.scope === 'project')) {
+    const spelling = typeof conflict.spelling === 'string' ? conflict.spelling : heard;
     out +=
-      c.as === 'alias'
-        ? ` But "${spelling}" is also an alias of ${c.canonical} (${c.scope} lexicon), so it may still be corrected to that (to drop it, run: ${conflictRemoveCommand({ canonical: c.canonical, scope: c.scope, as: 'alias', spelling })}).`
+      conflict.as === 'alias'
+        ? ` But "${spelling}" is also an alias of ${conflict.canonical} (${conflict.scope} lexicon), so it may still be corrected to that (to drop it, run: ${conflictRemoveCommand({ canonical: conflict.canonical, scope: conflict.scope, as: 'alias', spelling })}).`
         : // The core's sentence (CLI audience), so the popup names the same
           // remove step as learn --json, add --json and serve POST /learn.
-          ` But ${conflictNote([{ canonical: c.canonical, scope: c.scope, as: 'canonical', spelling }])}.`;
+          ` But ${conflictNote([{ canonical: conflict.canonical, scope: conflict.scope, as: 'canonical', spelling }])}.`;
   }
-  const u = untrustedProject as { path?: unknown; trust?: unknown } | null | undefined;
-  if (u && typeof u.path === 'string') {
-    out += ` The project lexicon ${u.path} is ${u.trust === 'changed' ? 'changed since it was trusted' : 'not trusted'} and also claims "${heard}"; once it is trusted its term wins (review it with: lexicon trust).`;
+  if (isRecord(untrustedProject) && typeof untrustedProject.path === 'string') {
+    out += ` The project lexicon ${untrustedProject.path} is ${untrustedProject.trust === 'changed' ? 'changed since it was trusted' : 'not trusted'} and also claims "${heard}"; once it is trusted its term wins (review it with: lexicon trust).`;
   }
   return out;
 }

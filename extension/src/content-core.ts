@@ -21,7 +21,7 @@ import {
 import type { SiteAdapter } from './adapters.js';
 import { applyCorrections, caretOffset, codeRanges, composerTooLarge, invertCorrections, maskCode, performEnterDefault, readText, setCaret, snapshot } from './editable.js';
 import { incompleteNotice, LIVE_DEBOUNCE_MS, PRECHECK_DEBOUNCE_MS } from './shared.js';
-import type { Correction, NormalizeReply, Request } from './shared.js';
+import type { Correction, NormalizeReply, NormalizeRequest } from './shared.js';
 import { removeToast, showToast } from './toast.js';
 
 /** The toast line when a known site took neither the replayed Enter nor a send-button click. */
@@ -38,7 +38,7 @@ export interface ContentSettings {
 export interface ContentDeps {
   doc: Document;
   hostname: string;
-  send(req: Request): Promise<NormalizeReply>;
+  send(req: NormalizeRequest): Promise<NormalizeReply>;
   settings: ContentSettings;
   /** Optional: overrides for tests. */
   liveDebounceMs?: number;
@@ -327,7 +327,7 @@ export function installContent(deps: ContentDeps): ContentHandle {
       bubbles: true,
       cancelable: true,
       composed: true,
-    } as KeyboardEventInit;
+    };
 
     guard(() =>
       correctThen(composer, text, () => {
@@ -356,7 +356,7 @@ export function installContent(deps: ContentDeps): ContentHandle {
           // a search box never submitted. Sites that listen for keypress
           // get that first, as they would from a real Enter.
           if (adapter.send || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-          if (!composer.dispatchEvent(new KeyboardEvent('keypress', { ...init, charCode: 13 } as KeyboardEventInit))) return;
+          if (!composer.dispatchEvent(new KeyboardEvent('keypress', { ...init, charCode: 13 }))) return;
           performEnterDefault(doc, composer);
         });
       }, ranges),
@@ -452,7 +452,8 @@ export function installContent(deps: ContentDeps): ContentHandle {
     schedulePrecheck(composer);
     // An input event inside a composition (IME, some dictation) is not a
     // finished word: live mode waits for compositionend.
-    if (settings.live && !composing && (ev as InputEvent).isComposing !== true) scheduleLive(composer);
+    const eventComposing = 'isComposing' in ev && ev.isComposing === true;
+    if (settings.live && !composing && !eventComposing) scheduleLive(composer);
   }
 
   function onCompositionStart(): void {

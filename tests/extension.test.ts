@@ -7,11 +7,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADAPTERS, GENERIC, adapterFor, builtinPage, composerFromTarget, findComposer, findSendButton, guardActive, siteNote } from '../extension/src/adapters.js';
-import { LEXICON_SHAPE_MESSAGE, createBackground, isPairPageOf, learnWarnings, tooLargeForApiMessage } from '../extension/src/background-core.js';
+import { ADAPTERS, GENERIC, adapterFor, builtinPage, composerFromTarget, findComposer, findSendButton, guardActive, isEditable, isTextField, sendButtonFromTarget, siteNote } from '../extension/src/adapters.js';
+import { LEXICON_SHAPE_MESSAGE, NORMALIZE_SHAPE_MESSAGE, createBackground, isPairPageOf, learnWarnings, tooLargeForApiMessage } from '../extension/src/background-core.js';
 import { MAX_BODY_BYTES as SERVER_MAX_BODY_BYTES } from '../src/serve/server.js';
 import { conflictNote } from '../src/core/index.js';
-import type { KeyValueStore } from '../extension/src/background-core.js';
+import type { FetchResponse, KeyValueStore } from '../extension/src/background-core.js';
 import { sendToBackground } from '../extension/src/chrome-store.js';
 import { installContent } from '../extension/src/content-core.js';
 import type { ContentHandle } from '../extension/src/content-core.js';
@@ -22,7 +22,7 @@ import { ANY_SITE_SCRIPT_ID, setAnySite } from '../extension/src/any-site.js';
 import type { AnySiteApi, AnySiteScript } from '../extension/src/any-site.js';
 import { prunePairPorts, registerPairPort } from '../extension/src/pair-port.js';
 import type { PairPortApi } from '../extension/src/pair-port.js';
-import { ANY_SITE_DENIED_MESSAGE, STORAGE_KEYS, API_MAX_BODY_BYTES, PAIR_PORT_DENIED_MESSAGE, pairPortOrigins, pairScriptMatches, coerceSettings, connectionTestLine, recentRows, countOf, extensionRequestFailedLine, hostKey, pairUrl, pairableBaseUrl, siteEnabled, statusFailedView, statusView, sitesAfterChange, syncedLine, PAIR_META, withConnection, withSiteSwitch, yamlBoxAfterChange } from '../extension/src/shared.js';
+import { ANY_SITE_DENIED_MESSAGE, STORAGE_KEYS, API_MAX_BODY_BYTES, PAIR_PORT_DENIED_MESSAGE, pairPortOrigins, pairScriptMatches, coerceSettings, connectionTestLine, isCorrection, parseReplyFor, recentRows, countOf, extensionRequestFailedLine, hostKey, pairUrl, pairableBaseUrl, siteEnabled, statusFailedView, statusView, sitesAfterChange, syncedLine, PAIR_META, withConnection, withSiteSwitch, yamlBoxAfterChange } from '../extension/src/shared.js';
 import type { Correction, Failure, LearnReply, NormalizeReply, PairReply, Request, StatusReply } from '../extension/src/shared.js';
 import { TOAST_ID, showToast } from '../extension/src/toast.js';
 import { setMessage } from '../extension/src/rich-text.js';
@@ -603,9 +603,9 @@ describe('message routing (mock chrome.runtime) and background', () => {
       throw new TypeError('Failed to fetch');
     });
     const store = memoryStore();
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
     chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
-      void bg.handle(msg as Request).then(sendResponse);
+      void bg.handleMessage(msg).then(sendResponse);
       return true;
     });
 
@@ -615,7 +615,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     handle = installContent({
       doc: document,
       hostname: 'chatgpt.com',
-      send: (req) => sendToBackground<NormalizeReply>(req),
+      send: (req) => sendToBackground(req),
       settings: { enabled: true, live: false },
     });
     composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -624,7 +624,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     expect(toastText()).toContain('embedded');
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:41733/health', expect.anything());
 
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(status.activeMode).toBe('embedded');
     expect(status.server).toBeNull();
     expect(status.recent[0]).toMatchObject({ original: 'ashler', replacement: 'Ashlr.AI' });
@@ -636,12 +636,12 @@ describe('message routing (mock chrome.runtime) and background', () => {
     const fetchMock = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'a'.repeat(64) } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'a'.repeat(64) } }), defaultYaml: EXAMPLE_YAML });
     const expected = 'cannot reach lexicon serve at http://127.0.0.1:41733; start it with `lexicon serve` (or `lexicon serve --install` to start it at login)';
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(status.serverError).toBe(expected);
     expect(await bg.handle({ type: 'sync' })).toEqual({ ok: false, error: expected });
-    const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply;
+    const reply = await bg.handle({ type: 'normalize', text: 'ping ashler' });
     expect(reply.ok && reply.fallback).toBe(expected);
   });
 
@@ -653,7 +653,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
       throw new TypeError('Failed to fetch');
     });
     const store = memoryStore({ settings: { token: 'a'.repeat(64) } });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
     const learn = (await bg.handle({ type: 'learn', heard: 'quorbix', meant: 'Quorbyx' })) as LearnReply;
     expect(learn).toMatchObject({ ok: true, mode: 'embedded' });
     expect(learn.message).toContain(
@@ -661,7 +661,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     );
     expect(await bg.handle({ type: 'normalize', text: 'ping quorbix' })).toMatchObject({ ok: true, mode: 'embedded', output: 'ping Quorbyx' });
     // The Embedded mode never meant to use the server: nothing to warn about.
-    const embedded = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { mode: 'embedded' } }), defaultYaml: EXAMPLE_YAML });
+    const embedded = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { mode: 'embedded' } }), defaultYaml: EXAMPLE_YAML });
     const quiet = (await embedded.handle({ type: 'learn', heard: 'quorbix', meant: 'Quorbyx' })) as LearnReply;
     expect(quiet).toMatchObject({ ok: true, mode: 'embedded' });
     expect(quiet.message).not.toContain('embedded lexicon only');
@@ -670,8 +670,8 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // Catches: with no token stored, learn and sync said only to paste the
   // `lexicon serve --show` token, never `lexicon serve --pair`, the one-step fix.
   it('a missing token names lexicon serve --pair first, then the manual paste', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, version: '1', terms: 1 }) }) as unknown as Response);
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore(), defaultYaml: EXAMPLE_YAML });
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, version: '1', terms: 1 }) }));
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore(), defaultYaml: EXAMPLE_YAML });
     const expected = 'No API token set: run `lexicon serve --pair` to pair this browser, or paste the token `lexicon serve --show` prints into Options.';
     const learn = (await bg.handle({ type: 'learn', heard: 'Ashlur', meant: 'Ashlr.AI' })) as LearnReply;
     expect(learn.message).toContain(expected);
@@ -682,7 +682,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // fell back to the embedded YAML while Learn failed outright, so the word the
   // popup said it could not learn was also never in the copy every send used.
   it('learn falls back to the embedded YAML exactly when normalize does, and says the server did not get it', async () => {
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     let learnStatus = 401;
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '1', terms: 1 });
@@ -692,7 +692,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     for (const token of ['', 'stale-token']) {
       learnStatus = 401;
       const store = memoryStore({ settings: { token } });
-      const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+      const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
       expect(await bg.handle({ type: 'normalize', text: 'ping quorbix' })).toMatchObject({ ok: true, mode: 'embedded', output: 'ping quorbix' });
       const learn = (await bg.handle({ type: 'learn', heard: 'quorbix', meant: 'Quorbyx' })) as LearnReply;
       expect(learn).toMatchObject({ ok: true, mode: 'embedded' });
@@ -704,15 +704,14 @@ describe('message routing (mock chrome.runtime) and background', () => {
       // embedded copy. A fresh background: this one backs off from the token
       // the server just rejected, so it would not ask.
       learnStatus = 400;
-      const fresh = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token } }), defaultYaml: EXAMPLE_YAML });
+      const fresh = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token } }), defaultYaml: EXAMPLE_YAML });
       if (token) expect(await fresh.handle({ type: 'learn', heard: 'Hetznr', meant: 'Hetzner' })).toMatchObject({ ok: false });
     }
   });
 
   it('uses the local API with the bearer token when /health is ok, and learn/sync hit the right routes', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
-    const json = (body: unknown, status = 200): Response =>
-      ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       if (url.endsWith('/health')) return json({ ok: true, version: '9.9.9', terms: 3 });
@@ -735,14 +734,14 @@ describe('message routing (mock chrome.runtime) and background', () => {
       return json({ error: 'nope' }, 404);
     });
     const store = memoryStore({ settings: { token: 'secret-token' } });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
 
-    const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply;
+    const reply = await bg.handle({ type: 'normalize', text: 'ping ashler' });
     expect(reply.ok && reply.mode).toBe('api');
     expect(reply.ok && reply.output).toBe('ping Ashlr.AI');
     expect(reply.ok && reply.incomplete).toBeUndefined();
     // The server's budget signal reaches the content script.
-    const cut = (await bg.handle({ type: 'normalize', text: 'ping ashler long' })) as NormalizeReply;
+    const cut = await bg.handle({ type: 'normalize', text: 'ping ashler long' });
     expect(cut.ok && cut.incomplete).toMatchObject({ reasons: ['time'], totalChars: 16 });
     const normalizeCall = calls.find((c) => c.url.endsWith('/normalize'))!;
     expect((normalizeCall.init.headers as Record<string, string>).Authorization).toBe('Bearer secret-token');
@@ -751,7 +750,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     const healthCall = calls.find((c) => c.url.endsWith('/health'))!;
     expect((healthCall.init.headers as Record<string, string>).Authorization).toBeUndefined();
 
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(status.activeMode).toBe('api');
     expect(status.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
 
@@ -771,7 +770,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // Catches: sync dropped GET /lexicon's skippedProject, so Options could not
   // say that an untrusted repo lexicon was left out of what it synced.
   it('sync passes on the project lexicon the server skipped, path and trust only', async () => {
-    const json = (body: unknown): Response => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+    const json = (body: unknown): FetchResponse => ({ ok: true, status: 200, json: async () => body });
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '1', terms: 1 });
       return json({
@@ -781,7 +780,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
         skippedProject: '/repo/.lexicon.yaml',
       });
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
     const sync = await bg.handle({ type: 'sync' });
     expect(sync).toMatchObject({ ok: true, terms: 1, skippedProject: { path: '/repo/.lexicon.yaml', trust: 'changed' } });
   });
@@ -791,9 +790,9 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // embedded YAML.
   it('sync leaves the embedded lexicon alone when GET /lexicon carries no lexicon', async () => {
     for (const body of [{}, { lexicon: null }, { lexicon: { version: 1 } }, null, { lexicon: 'terms: []' }]) {
-      const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => body }) as unknown as Response);
+      const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => body }));
       const store = memoryStore({ settings: { token: 'secret-token', yaml: EXAMPLE_YAML } });
-      const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+      const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
       expect(await bg.handle({ type: 'sync' })).toEqual({ ok: false, error: LEXICON_SHAPE_MESSAGE });
       expect((await bg.getSettings()).yaml).toBe(EXAMPLE_YAML);
     }
@@ -801,18 +800,18 @@ describe('message routing (mock chrome.runtime) and background', () => {
 
   it('a rejected token falls back to embedded and says why', async () => {
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.endsWith('/health')) return { ok: true, status: 200, json: async () => ({ ok: true, version: '1', terms: 1 }) } as unknown as Response;
-      return { ok: false, status: 401, json: async () => ({}) } as unknown as Response;
+      if (url.endsWith('/health')) return { ok: true, status: 200, json: async () => ({ ok: true, version: '1', terms: 1 }) };
+      return { ok: false, status: 401, json: async () => ({}) };
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'bad' } }), defaultYaml: EXAMPLE_YAML });
-    const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply;
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'bad' } }), defaultYaml: EXAMPLE_YAML });
+    const reply = await bg.handle({ type: 'normalize', text: 'ping ashler' });
     expect(reply.ok && reply.mode).toBe('embedded');
     expect(reply.ok && reply.fallback).toMatch(/401/);
     expect(reply.ok && reply.output).toBe('ping Ashlr.AI');
   });
 
   it('status proves the stored token: a 401 on /stats is reported, not "Connected"', async () => {
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     let token = 'wrong-token';
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '9.9.9', terms: 3 });
@@ -820,9 +819,9 @@ describe('message routing (mock chrome.runtime) and background', () => {
       return auth === `Bearer ${token}` && token === 'right-token' ? json({ termCount: 3 }) : json({ error: 'missing or invalid bearer token' }, 401);
     });
     const store = memoryStore({ settings: { token } });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
 
-    const bad = (await bg.handle({ type: 'status' })) as StatusReply;
+    const bad = await bg.handle({ type: 'status' });
     expect(bad.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
     expect(bad.activeMode).toBe('embedded');
     expect(bad.tokenError).toMatch(/rejected the token \(401\)/);
@@ -830,7 +829,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
     // Catches: with no token stored, status said "Local API" while every
     // /normalize fell back to the embedded lexicon.
     await bg.saveSettings({ token: '' });
-    const none = (await bg.handle({ type: 'status' })) as StatusReply;
+    const none = await bg.handle({ type: 'status' });
     expect(none.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
     expect(none.tokenSet).toBe(false);
     expect(none.activeMode).toBe('embedded');
@@ -838,7 +837,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
 
     token = 'right-token';
     await bg.saveSettings({ token });
-    const good = (await bg.handle({ type: 'status' })) as StatusReply;
+    const good = await bg.handle({ type: 'status' });
     expect(good.activeMode).toBe('api');
     expect(good.tokenError).toBeUndefined();
   });
@@ -848,13 +847,13 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // ignored, so status said Local API and Test connection said Connected
   // while every /normalize fell back to the embedded lexicon.
   it('status reports a /stats failure other than 401 instead of Connected', async () => {
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '9.9.9', terms: 3 });
       return json({ error: 'nope' }, 404);
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'a'.repeat(32) } }), defaultYaml: EXAMPLE_YAML });
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'a'.repeat(32) } }), defaultYaml: EXAMPLE_YAML });
+    const status = await bg.handle({ type: 'status' });
     expect(status.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
     expect(status.activeMode).toBe('embedded');
     expect(status.tokenError).toBeUndefined();
@@ -871,7 +870,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // "cannot reach lexicon serve" and left status saying Connected while every
   // /normalize fell back to the embedded lexicon.
   it('a stored token no header can carry is reported as a token problem, not an unreachable server', async () => {
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '9.9.9', terms: 3 });
       // What Chromium does with a header value outside ISO-8859-1.
@@ -879,8 +878,8 @@ describe('message routing (mock chrome.runtime) and background', () => {
       if ([...auth].some((ch) => ch.charCodeAt(0) > 0xff)) throw new TypeError("Failed to execute 'fetch' on 'WorkerGlobalScope': String contains non ISO-8859-1 code point.");
       return json({ termCount: 3 });
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: '\u201c' + 'a'.repeat(32) + '\u201d' } }), defaultYaml: EXAMPLE_YAML });
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: '\u201c' + 'a'.repeat(32) + '\u201d' } }), defaultYaml: EXAMPLE_YAML });
+    const status = await bg.handle({ type: 'status' });
     expect(status.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
     expect(status.activeMode).toBe('embedded');
     expect(status.tokenError).toMatch(/token/);
@@ -895,10 +894,10 @@ describe('message routing (mock chrome.runtime) and background', () => {
   // spelling (or whose `untrustedProject` claims it) showed a bare "Added ..."
   // in the popup, so the user trusted a correction that may not win.
   it('a learn that conflicts with another term says so, with the remove command', async () => {
-    const json = (body: unknown): Response => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+    const json = (body: unknown): FetchResponse => ({ ok: true, status: 200, json: async () => body });
     let body: Record<string, unknown> = {};
     const fetchMock = vi.fn(async (url: string) => (url.endsWith('/health') ? json({ ok: true, version: '1', terms: 1 }) : json(body)));
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
     body = {
       term: { canonical: 'Ashley', aliases: ['Ashler'] },
       created: true,
@@ -938,7 +937,7 @@ describe('message routing (mock chrome.runtime) and background', () => {
   });
 
   it("a refused learn shows the server's reason, and a 403 is not reported as a bad token", async () => {
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     let learnStatus = 400;
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith('/health')) return json({ ok: true, version: '1', terms: 1 });
@@ -953,9 +952,9 @@ describe('message routing (mock chrome.runtime) and background', () => {
         json: async () => {
           throw new SyntaxError('not json');
         },
-      } as unknown as Response;
+      };
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: 'secret-token' } }), defaultYaml: EXAMPLE_YAML });
 
     expect(await bg.handle({ type: 'learn', heard: 'Ashlr.AI', meant: 'Ashlr.AI' })).toEqual({
       ok: false,
@@ -990,18 +989,18 @@ describe('extension errors name the next step', () => {
     const aborting = vi.fn(async () => {
       throw Object.assign(new Error('aborted'), { name: 'AbortError' });
     });
-    const bg = createBackground({ fetch: aborting as unknown as typeof fetch, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: aborting, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
     expect(await bg.handle({ type: 'sync' })).toEqual({ ok: false, error: 'API /lexicon timed out after 10000 ms; run `lexicon serve --status` to check the server' });
 
     const notOk = vi.fn(async () => json({ ok: false, version: '1', terms: 0 }));
-    const bg2 = createBackground({ fetch: notOk as unknown as typeof fetch, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
-    const status = (await bg2.handle({ type: 'status' })) as StatusReply;
+    const bg2 = createBackground({ fetch: notOk, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
+    const status = await bg2.handle({ type: 'status' });
     expect(status.serverError).toBe('server reports not ok; run `lexicon serve --status` to check the server');
   });
 
   it('a /normalize reply of another shape says the releases differ and to update one', async () => {
     const fetchMock = vi.fn(async (url: string) => (url.endsWith('/health') ? json({ ok: true, version: '9.9.9', terms: 1 }) : json({ text: 'x' })));
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: storeWith({ token }), defaultYaml: EXAMPLE_YAML });
     const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply & { fallback?: string };
     expect(reply).toMatchObject({ ok: true, mode: 'embedded' });
     expect(reply.fallback).toBe(
@@ -1017,7 +1016,7 @@ describe('extension errors name the next step', () => {
       url.endsWith('/health') ? json({ ok: true, version: '9.9.9', terms: 1 }) : json({ output: 'ping Ashlr.AI', changed: true, replacements: [null, { original: 1 }] }),
     );
     const store = storeWith({ token });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
     const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply & { fallback?: string };
     expect(reply).toMatchObject({ ok: true, mode: 'embedded', output: 'ping Ashlr.AI' });
     expect(reply.fallback).toContain('API /normalize returned an unexpected shape');
@@ -1026,7 +1025,7 @@ describe('extension errors name the next step', () => {
     expect(stored[0]).toMatchObject({ original: 'ashler', replacement: 'Ashlr.AI' });
 
     await store.set({ recent: [null, 'x', { original: 'a' }, ...stored] });
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(status.recent).toHaveLength(1);
     expect(status.recent[0]).toMatchObject({ original: 'ashler', replacement: 'Ashlr.AI' });
   });
@@ -1038,7 +1037,7 @@ describe('extension errors name the next step', () => {
   });
 
   it('an embedded lexicon that does not parse says where to fix it', async () => {
-    const bg = createBackground({ fetch: vi.fn() as unknown as typeof fetch, store: storeWith({ mode: 'embedded', yaml: 'terms: [' }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: vi.fn(), store: storeWith({ mode: 'embedded', yaml: 'terms: [' }), defaultYaml: EXAMPLE_YAML });
     const reply = (await bg.handle({ type: 'normalize', text: 'ping ashler' })) as Failure;
     expect(reply.ok).toBe(false);
     expect(reply.error.startsWith('Embedded lexicon does not parse (fix the YAML under Options > Embedded lexicon, or press Sync from local API there again): ')).toBe(true);
@@ -1088,25 +1087,32 @@ describe('extension errors name the next step', () => {
   // never reached on a site other than the built-in ones.
   it('the any-site registration reaches about:blank frames where the browser accepts it, and falls back where not', async () => {
     const fakeApi = (acceptsFallback: boolean, initial: AnySiteScript[] = []): { api: AnySiteApi; scripts: Map<string, AnySiteScript>; registers: number } => {
-      const state = { api: undefined as unknown as AnySiteApi, scripts: new Map(initial.map((s) => [s.id, s])), registers: 0 };
-      state.api = {
+      const scripts = new Map(initial.map((s) => [s.id, s]));
+      let registers = 0;
+      const api: AnySiteApi = {
         scripting: {
-          getRegisteredContentScripts: async (filter) => [...state.scripts.values()].filter((s) => !filter?.ids || filter.ids.includes(s.id)),
+          getRegisteredContentScripts: async (filter) => [...scripts.values()].filter((s) => !filter?.ids || filter.ids.includes(s.id)),
           registerContentScripts: async (list) => {
             for (const s of list) {
               if (!acceptsFallback && 'matchOriginAsFallback' in s) throw new Error('Type error for parameter scripts: Unexpected property "matchOriginAsFallback"');
-              if (state.scripts.has(s.id)) throw new Error(`Duplicate script ID '${s.id}'`);
-              state.scripts.set(s.id, s);
-              state.registers += 1;
+              if (scripts.has(s.id)) throw new Error(`Duplicate script ID '${s.id}'`);
+              scripts.set(s.id, s);
+              registers += 1;
             }
           },
           unregisterContentScripts: async (filter) => {
-            for (const id of filter?.ids ?? [...state.scripts.keys()]) state.scripts.delete(id);
+            for (const id of filter?.ids ?? [...scripts.keys()]) scripts.delete(id);
           },
         },
         permissions: { contains: async () => true },
       };
-      return state;
+      return {
+        api,
+        scripts,
+        get registers() {
+          return registers;
+        },
+      };
     };
     const chromeLike = fakeApi(true);
     await setAnySite(chromeLike.api, true);
@@ -1141,20 +1147,22 @@ describe('extension errors name the next step', () => {
   // script again, since the registration never matched the one with the key.
   it('the any-site reconcile leaves a registration alone where the browser refused the key', async () => {
     const fake = (acceptsFallback: () => boolean, browser: string, data?: Record<string, unknown>) => {
-      const state = { scripts: new Map<string, AnySiteScript>(), registers: 0, unregisters: 0, api: undefined as unknown as AnySiteApi };
-      state.api = {
+      const scripts = new Map<string, AnySiteScript>();
+      let registers = 0;
+      let unregisters = 0;
+      const api: AnySiteApi = {
         scripting: {
-          getRegisteredContentScripts: async (filter) => [...state.scripts.values()].filter((s) => !filter?.ids || filter.ids.includes(s.id)),
+          getRegisteredContentScripts: async (filter) => [...scripts.values()].filter((s) => !filter?.ids || filter.ids.includes(s.id)),
           registerContentScripts: async (list) => {
             for (const s of list) {
               if (!acceptsFallback() && 'matchOriginAsFallback' in s) throw new Error('Type error for parameter scripts: Unexpected property "matchOriginAsFallback"');
-              state.scripts.set(s.id, s);
-              state.registers += 1;
+              scripts.set(s.id, s);
+              registers += 1;
             }
           },
           unregisterContentScripts: async (filter) => {
-            for (const id of filter?.ids ?? [...state.scripts.keys()]) state.scripts.delete(id);
-            state.unregisters += 1;
+            for (const id of filter?.ids ?? [...scripts.keys()]) scripts.delete(id);
+            unregisters += 1;
           },
         },
         permissions: { contains: async () => true },
@@ -1168,7 +1176,16 @@ describe('extension errors name the next step', () => {
             }
           : {}),
       };
-      return state;
+      return {
+        api,
+        scripts,
+        get registers() {
+          return registers;
+        },
+        get unregisters() {
+          return unregisters;
+        },
+      };
     };
     let accepts = false;
     const data: Record<string, unknown> = {};
@@ -1265,7 +1282,7 @@ describe('pairing (/pair page content script + background)', () => {
 
   it('the background proves the token on GET /stats, then stores baseUrl, token and mode api', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
-    const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+    const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       const auth = (init.headers as Record<string, string>).Authorization;
@@ -1283,7 +1300,7 @@ describe('pairing (/pair page content script + background)', () => {
         },
       };
     })();
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
 
     const reply = await bg.handle({ type: 'pair', baseUrl: 'http://127.0.0.1:41733/', token: TOKEN }, { url: 'http://127.0.0.1:41733/pair' });
     expect(reply).toEqual({ ok: true, baseUrl: 'http://127.0.0.1:41733', terms: 26, version: '9.9.9' });
@@ -1294,13 +1311,13 @@ describe('pairing (/pair page content script + background)', () => {
     // The embedded YAML and the rest of the settings survive pairing.
     expect(settings.yaml).toBe('version: 1\nterms: []\n');
     // Status now reports the API without a second /health round trip being required.
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(status.activeMode).toBe('api');
     expect(status.tokenSet).toBe(true);
   });
 
   it('the background stores nothing when the server rejects the token or the URL is not loopback', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }) as unknown as Response);
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }));
     const data: Record<string, unknown> = { settings: { token: 'keep-me', baseUrl: 'http://127.0.0.1:41733', mode: 'api' } };
     const store: KeyValueStore = {
       get: async (keys) => Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])),
@@ -1308,7 +1325,7 @@ describe('pairing (/pair page content script + background)', () => {
         Object.assign(data, items);
       },
     };
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
 
     const rejected = await bg.handle({ type: 'pair', baseUrl: 'http://127.0.0.1:41733', token: 'b'.repeat(32) }, PAIR_PAGE);
     expect(rejected).toMatchObject({ ok: false, error: expect.stringContaining('401') });
@@ -1333,7 +1350,7 @@ describe('pairing (/pair page content script + background)', () => {
   // never checked against the tab that sent it, so a page could point the
   // extension (and its token) at another loopback server.
   it('the background pairs only with the origin of the /pair page that asked', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ termCount: 1 }) }) as unknown as Response);
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ termCount: 1 }) }));
     const data: Record<string, unknown> = { settings: { token: 'keep-me', baseUrl: 'http://127.0.0.1:41733', mode: 'api' } };
     const store: KeyValueStore = {
       get: async (keys) => Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])),
@@ -1341,7 +1358,7 @@ describe('pairing (/pair page content script + background)', () => {
         Object.assign(data, items);
       },
     };
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
     const req = { type: 'pair' as const, baseUrl: 'http://127.0.0.1:5000', token: 'b'.repeat(32) };
     for (const sender of [undefined, {}, { url: 'http://127.0.0.1:41733/pair' }, { url: 'http://localhost:5000/pair' }, { url: 'http://127.0.0.1:5000/other' }, { url: 'https://chat.example/pair' }, { url: 'not a url' }]) {
       const reply = await bg.handle(req, sender);
@@ -1963,7 +1980,7 @@ describe('background: text too large for the server request limit', () => {
       },
     };
   }
-  const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+  const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
 
   // Catches: every debounced keystroke in a composer holding more than the
   // server's 1 MB body limit POSTed the whole text to /normalize, got a 413,
@@ -1975,10 +1992,10 @@ describe('background: text too large for the server request limit', () => {
       if (url.endsWith('/normalize')) return json({ error: 'request body exceeds 1048576 bytes' }, 413);
       return json({ error: 'nope' }, 404);
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
     const big = 'ping ashler ' + 'x'.repeat(API_MAX_BODY_BYTES);
     for (const dryRun of [true, false, true]) {
-      const reply = (await bg.handle({ type: 'normalize', text: big, dryRun })) as NormalizeReply;
+      const reply = await bg.handle({ type: 'normalize', text: big, dryRun });
       expect(reply).toMatchObject({ ok: true, mode: 'embedded' });
       expect(reply.ok && reply.replacements[0]).toMatchObject({ original: 'ashler', replacement: 'Ashlr.AI' });
       expect(reply.ok && reply.incomplete).toBeUndefined();
@@ -1990,28 +2007,28 @@ describe('background: text too large for the server request limit', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/health'))).toHaveLength(1);
     // Multi-byte text is measured in UTF-8 bytes, as the server counts it.
     const wide = 'é'.repeat(API_MAX_BODY_BYTES / 2);
-    expect((await bg.handle({ type: 'normalize', text: wide })) as NormalizeReply).toMatchObject({ ok: true, mode: 'embedded', fallback: expect.stringContaining('1 MB') });
+    expect(await bg.handle({ type: 'normalize', text: wide })).toMatchObject({ ok: true, mode: 'embedded', fallback: expect.stringContaining('1 MB') });
   });
 
   it('a server that is down is still reported as down for large text, and text under the limit still goes to the API', async () => {
     const down = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
-    const bg = createBackground({ fetch: down as unknown as typeof fetch, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
-    const reply = (await bg.handle({ type: 'normalize', text: 'x'.repeat(API_MAX_BODY_BYTES + 1) })) as NormalizeReply;
+    const bg = createBackground({ fetch: down, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
+    const reply = await bg.handle({ type: 'normalize', text: 'x'.repeat(API_MAX_BODY_BYTES + 1) });
     expect(reply.ok && reply.fallback).toContain('cannot reach lexicon serve');
 
     const up = vi.fn(async (url: string) =>
       url.endsWith('/health') ? json({ ok: true, version: '1', terms: 1 }) : json({ input: 'hi', output: 'hi', changed: false, replacements: [] }),
     );
-    const bg2 = createBackground({ fetch: up as unknown as typeof fetch, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
+    const bg2 = createBackground({ fetch: up, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
     expect(await bg2.handle({ type: 'normalize', text: 'x'.repeat(API_MAX_BODY_BYTES - 100) })).toMatchObject({ ok: true, mode: 'api' });
   });
 
   it('reports budget expiry and keeps partial corrections when oversized text falls back', async () => {
     vi.mocked(performance.now).mockReturnValueOnce(0).mockReturnValue(EMBEDDED_MATCH_BUDGET_MS);
     const fetchMock = vi.fn(async (_url: string) => json({ ok: true, version: '1', terms: 1 }));
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: storeWith({ token: 'a'.repeat(64) }), defaultYaml: EXAMPLE_YAML });
     const text = 'ashler ' + 'x'.repeat(API_MAX_BODY_BYTES) + ' ashler';
     const reply = await bg.handle({ type: 'normalize', text });
     expect(reply).toMatchObject({
@@ -2256,7 +2273,7 @@ describe('pairing with lexicon serve on another --port', () => {
       },
     };
     const setPairPort = vi.fn(async (_origins: string[] | undefined) => undefined);
-    const bg = createBackground({ fetch: vi.fn() as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML, setPairPort });
+    const bg = createBackground({ fetch: vi.fn(), store, defaultYaml: EXAMPLE_YAML, setPairPort });
     expect(await bg.handle({ type: 'pairPort', baseUrl: 'http://127.0.0.1:5000' })).toEqual({ ok: true, origins: ['http://127.0.0.1:5000/*', 'http://localhost:5000/*'] });
     expect(setPairPort).toHaveBeenLastCalledWith(['http://127.0.0.1:5000/*', 'http://localhost:5000/*']);
     expect(await bg.handle({ type: 'pairPort', baseUrl: 'http://127.0.0.1:41733' })).toEqual({ ok: true });
@@ -2375,5 +2392,100 @@ describe('extension form labels', () => {
         || [...(control as HTMLInputElement).labels ?? []].map((label) => label.textContent?.trim()).filter(Boolean).join(' ');
       expect(name, `${file}: #${control.id || control.getAttribute('name')}`).toBeTruthy();
     }
+  });
+});
+
+describe('extension boundary validation', () => {
+  it('coerceSettings and withSiteSwitch drop non-boolean or array sites', () => {
+    expect(coerceSettings({ sites: ['bad'] }, '').sites).toEqual({});
+    expect(coerceSettings({ sites: { 'claude.ai': false, 'evil.example': 'yes', 'num.example': 1 } }, '').sites).toEqual({
+      'claude.ai': false,
+    });
+    expect(coerceSettings(['not', 'an', 'object'], 'default-yaml')).toMatchObject({ yaml: 'default-yaml', sites: {} });
+    expect(withSiteSwitch({ sites: ['bad'] }, 'chatgpt.com', false)).toEqual({ sites: { 'chatgpt.com': false } });
+    expect(withSiteSwitch({ sites: { 'claude.ai': false, broken: 'no' } }, 'chatgpt.com', true)).toEqual({
+      sites: { 'claude.ai': false, 'chatgpt.com': true },
+    });
+  });
+
+  it('isCorrection rejects arrays and unknown match reasons', () => {
+    const valid = { start: 0, end: 6, original: 'ashler', replacement: 'Ashlr.AI', canonical: 'Ashlr.AI', reason: 'alias', confidence: 1 };
+    expect(isCorrection(valid)).toBe(true);
+    expect(isCorrection({ ...valid, reason: 'phonetic' })).toBe(true);
+    expect(isCorrection({ ...valid, reason: 'fuzzy' })).toBe(true);
+    expect(isCorrection({ ...valid, reason: 'invented' })).toBe(false);
+    expect(isCorrection(Object.assign([], valid))).toBe(false);
+    expect(isCorrection({ ...valid, start: 7, end: 6 })).toBe(false);
+  });
+
+  it('handleMessage validates untrusted messages and null API payloads without throwing', async () => {
+    const data: Record<string, unknown> = { settings: { token: 'a'.repeat(32), mode: 'api' } };
+    const store: KeyValueStore = {
+      get: async (keys) => Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])),
+      set: async (items) => {
+        Object.assign(data, items);
+      },
+    };
+    const fetchMock = vi.fn(async (url: string): Promise<FetchResponse> => {
+      if (url.endsWith('/health')) return { ok: true, status: 200, json: async () => ({ ok: true, version: '1.0.0', terms: 1 }) };
+      return { ok: true, status: 200, json: async () => null };
+    });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
+
+    expect(await bg.handleMessage(null)).toEqual({ ok: false, error: 'bad request' });
+    expect(await bg.handleMessage(['array'])).toEqual({ ok: false, error: 'bad request' });
+    expect(await bg.handleMessage({ type: 42 })).toEqual({ ok: false, error: 'bad request' });
+    expect(await bg.handleMessage({ type: 'unknown' })).toEqual({ ok: false, error: 'unknown request type unknown' });
+    expect(await bg.handleMessage({ type: 'normalize', text: 123 })).toEqual({ ok: false, error: 'text must be a string' });
+
+    // A null /normalize body falls back with NORMALIZE_SHAPE_MESSAGE instead of throwing a TypeError.
+    const norm = await bg.handle({ type: 'normalize', text: 'ping ashler' });
+    expect(norm).toMatchObject({ ok: true, mode: 'embedded', fallback: NORMALIZE_SHAPE_MESSAGE });
+    // A null /learn body still returns a well-formed reply using the requested spelling.
+    expect(await bg.handle({ type: 'learn', heard: 'Ashlur', meant: 'Ashlr.AI' })).toEqual({
+      ok: true,
+      mode: 'api',
+      message: '"Ashlur" is already an alias of Ashlr.AI.',
+    });
+    // A null /stats body during pairing falls back to 0 terms instead of throwing.
+    expect(await bg.handle({ type: 'pair', baseUrl: 'http://127.0.0.1:41733', token: 'a'.repeat(32) }, { url: 'http://127.0.0.1:41733/pair' })).toEqual({
+      ok: true,
+      baseUrl: 'http://127.0.0.1:41733',
+      terms: 1,
+      version: '1.0.0',
+    });
+  });
+
+  it('parseReplyFor and sendToBackground reject missing or malformed background replies', async () => {
+    expect(parseReplyFor('status', undefined)).toBeNull();
+    expect(parseReplyFor('normalize', { ok: true, output: 'x' })).toBeNull();
+    expect(parseReplyFor('pairPort', { ok: true, origins: [123] })).toBeNull();
+    expect(parseReplyFor('sync', { ok: false, error: 'nope' })).toEqual({ ok: false, error: 'nope' });
+
+    const prev = (globalThis as { chrome?: unknown }).chrome;
+    try {
+      let nextReply: unknown = undefined;
+      (globalThis as { chrome?: unknown }).chrome = {
+        runtime: {
+          lastError: undefined,
+          sendMessage: (_msg: unknown, cb: (r: unknown) => void) => cb(nextReply),
+        },
+      };
+      await expect(sendToBackground({ type: 'status' })).rejects.toThrow('no response');
+      nextReply = { ok: true, wrong: true };
+      await expect(sendToBackground({ type: 'status' })).rejects.toThrow('unexpected reply from background');
+      nextReply = { ok: false, error: 'denied' };
+      await expect(sendToBackground({ type: 'anySite', enabled: true })).resolves.toEqual({ ok: false, error: 'denied' });
+    } finally {
+      if (prev === undefined) delete (globalThis as { chrome?: unknown }).chrome;
+      else (globalThis as { chrome?: unknown }).chrome = prev;
+    }
+  });
+
+  it('DOM guards reject non-Node EventTargets and non-HTML elements safely', () => {
+    expect(composerFromTarget(window, GENERIC)).toBeNull();
+    expect(sendButtonFromTarget(window, adapterFor('chatgpt.com'))).toBeNull();
+    expect(isTextField({ tagName: 'TEXTAREA' })).toBe(false);
+    expect(isEditable(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))).toBe(false);
   });
 });

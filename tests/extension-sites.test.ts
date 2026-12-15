@@ -27,7 +27,7 @@ function memoryStore(initial: Record<string, unknown> = {}): KeyValueStore & { d
 }
 
 function background(store: KeyValueStore) {
-  return createBackground({ fetch: (() => Promise.reject(new Error('no network'))) as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+  return createBackground({ fetch: () => Promise.reject(new Error('no network')), store, defaultYaml: EXAMPLE_YAML });
 }
 
 describe('Options lists a site reached through "Any site"', () => {

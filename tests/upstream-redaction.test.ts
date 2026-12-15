@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBackground } from '../extension/src/background-core.js';
 import type { KeyValueStore } from '../extension/src/background-core.js';
+import type { Request as ExtRequest } from '../extension/src/shared.js';
 import { loadRegistryIndex } from '../src/core/registry.js';
 import { probeHealth } from '../src/serve/config.js';
 
@@ -89,17 +90,18 @@ describe('extension: an API error never carries the bearer token', () => {
         return jsonResponse(status, { error: quoteRequest(url, init) });
       });
       const bg = createBackground({
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: fetchMock,
         store: memoryStore({ settings: { token: EXT_TOKEN, mode: 'api' } }),
         defaultYaml: 'terms: []\n',
       });
       const found: string[] = [];
-      for (const req of [
+      const reqs: ExtRequest[] = [
         { type: 'sync' },
         { type: 'learn', heard: 'Ashler', meant: 'Ashley' },
         { type: 'normalize', text: 'hello Ashler', dryRun: true },
-      ]) {
-        found.push(...leaks(req.type, await observe(() => bg.handle(req as never))));
+      ];
+      for (const req of reqs) {
+        found.push(...leaks(req.type, await observe(() => bg.handle(req))));
       }
       expect(reached).toBeGreaterThan(0);
       expect(found).toEqual([]);

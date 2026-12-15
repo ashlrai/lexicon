@@ -34,7 +34,7 @@ describe('Firefox review data disclosure', () => {
       const body = url.endsWith('/health') ? { ok: true, version: '1.0.0', terms: 1 }
         : url.endsWith('/normalize') ? { input: 'hello', output: 'hello', changed: false, replacements: [] }
         : { term: { canonical: 'Ashlr.AI' }, created: true };
-      return { ok: true, status: 200, json: async () => body } as Response;
+      return { ok: true, status: 200, json: async () => body };
     });
     const bg = createBackground({ fetch: fetchMock, store, defaultYaml: 'version: 1\nterms: []\n' });
     expect(await bg.handle({ type: 'normalize', text: 'hello' })).toMatchObject({ ok: true, mode: 'api' });
