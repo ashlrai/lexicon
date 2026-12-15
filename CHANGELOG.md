@@ -47,10 +47,12 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 ### Fixed
 
 - Rebuild the committed plugin server bundle so it matches the locked `@modelcontextprotocol/sdk` and `fast-uri`. The previous rebuild had dropped the SDK's capability-time handler registration and fast-uri's relative dot-segment and malformed-host checks.
+- A term name in a schema validation error is escaped (`\n`, `\t`, `\uXXXX` for control characters and unencodable code units) before it is cut to 40 characters, so a canonical holding a newline cannot split the error across lines or add a line of its own.
 - Local voice dictation gives the trusted project vocabulary priority when frequent global names would otherwise fill Whisper’s prompt window. (#1205)
 
 ### Internal
 
+- The blank alias, `never` and `context` entry check (`assertNoBlankTermEntries`, `showTermEntry`) moved from `store.ts` into `schema.ts`, and `core/index.ts` re-exports `schema.ts` by name instead of `export *`. The `term not added` message is unchanged.
 - Verify that transcript cleanup removes two adjacent bracketed tags and preserves matching words in the surrounding speech.
 - Verify that harvest excludes a standalone `// NOTE` marker while keeping the declaration below it.
 - Fix daily CI by using native path separators in the XXX harvest evidence test and correcting the Copilot instructions' relative link to `AGENTS.md`. (#1207)
