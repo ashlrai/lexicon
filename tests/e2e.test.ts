@@ -362,17 +362,21 @@ describe.skipIf(process.env.LEXICON_SKIP_E2E).concurrent('e2e: normalize', () =>
     expect(r.stdout).toBe('line one Ashlr.AI\n\nline three, Ashlr.AI.\n');
   });
 
-  it('--json prints the NormalizeResult with offsets and reasons', async () => {
-    const r = await runCli(['normalize', '--json', 'ping Ashler'], { env: shared.env });
+  it('runs the README quickstart against an empty personal lexicon', async () => {
+    const h = await freshHome('readme-quickstart');
+    const add = await runCli(['add', 'Ashlr.AI', 'Ashler'], { env: h.env });
+    expect(add.code, add.stderr).toBe(0);
+
+    const input = 'ask Ashler to ship it';
+    const r = await runCli(['normalize', input, '--json'], { env: h.env });
     expect(r.code).toBe(0);
     const result = JSON.parse(r.stdout) as NormalizeResult;
-    expect(result.input).toBe('ping Ashler');
-    expect(result.output).toBe('ping Ashlr.AI');
+    expect(result).toMatchObject({ ok: true, input, output: 'ask Ashlr.AI to ship it' });
     expect(result.changed).toBe(true);
     expect(result.replacements).toEqual([
       expect.objectContaining({
-        start: 5,
-        end: 11,
+        start: 4,
+        end: 10,
         original: 'Ashler',
         replacement: 'Ashlr.AI',
         canonical: 'Ashlr.AI',

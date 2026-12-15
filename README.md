@@ -23,7 +23,7 @@ Lexicon is one YAML file of the words you actually say. It rewrites the transcri
 
 ## Start here (60 seconds)
 
-Install Lexicon with Node.js 20 or newer, add a name and its common mishearing, then try a correction:
+With Node.js 20 or newer, install the CLI, save an alias in your personal lexicon, and try a correction.
 
 ```bash
 npm install -g @ashlr/lexicon
@@ -31,19 +31,17 @@ lexicon add Ashlr.AI Ashler
 lexicon normalize "ask Ashler to ship it" --json
 ```
 
-Lexicon is the voice layer of the [Ashlr.AI ecosystem](#part-of-the-ashlrai-ecosystem): an agent-run software factory where the person dictating is the board member, not the operator.
+The JSON includes `"changed":true` and `"output":"ask Ashlr.AI to ship it"`. Replace `Ashlr.AI` and `Ashler` with your own spelling and what your dictation app writes.
 
 ## Set up for an agent
 
-For guided setup, run `lexicon setup`. Agents should preview the plan and show it before applying it. The preview writes nothing; JSON output starts with `ok`.
+Agents should preview guided setup, show the plan, and wait for approval before applying it. Read `ok` in the JSON result.
 
 ```bash
 lexicon setup --dry-run --json
-lexicon normalize "ask ashler to deploy kuber netties with post gressql" --json
-lexicon setup --yes --packs developer,ai --json
 ```
 
-`--packs`, `--harvest` and `--serve` stay opt-in even with `--yes`, because each writes a lot or installs a service.
+Run `lexicon setup` in a terminal to choose your clients and optional packs. With `--json` or without a terminal, setup takes the defaults and registers every detected client. Packs, harvesting, and the local service are opt-in. See [guided setup](docs/QUICKSTART.md).
 
 ![Speech-to-text wrote ashler, kuber netties and post gressql. Lexicon rewrites them to Ashlr.AI, Kubernetes and PostgreSQL. The rest of the sentence stays put.](docs/assets/hero.svg)
 
@@ -162,6 +160,7 @@ With `--diff`, the replacement summary goes to stderr and the corrected line goe
 
 ```bash
 lexicon normalize --diff "ask ashler to deploy kuber netties with post gressql"
+lexicon normalize "ask ashler to deploy kuber netties with post gressql" --json
 ```
 
 Rules: [docs/MATCHING.md](docs/MATCHING.md).
@@ -350,4 +349,4 @@ Found a name it gets wrong? [Open a misheard term issue](https://github.com/ashl
 
 ## License
 
-MIT. Copyright 2026 AshlrAI, Inc.
+[MIT License](LICENSE). Copyright 2026 AshlrAI, Inc.

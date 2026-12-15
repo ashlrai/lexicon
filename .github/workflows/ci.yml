@@ -61,121 +61,36 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: node scripts/ci-affected-tests.mjs
 
-  # ---------------------------------------------------------------------------
-  # The portable suite: every platform, and the three supported Node majors on
-  # Linux so the matrix stays five jobs rather than nine. Node 22 is the version
-  # macOS and Windows run, because that is the floor for the jsdom extension
-  # suite (see vitest.config.ts) -- a Windows job on Node 20 would silently skip
-  # it and the Windows column would mean less than it appears to.
-  # ---------------------------------------------------------------------------
-  # Which rows `test` runs. Pushes: Linux only; schedule and workflow_dispatch: all five. Pull
-  # requests: Linux + Windows, plus macOS only when the PR carries the
-  # `ci:macos` label or touches the timing-sensitive paths below (the hook and
-  # its wall-clock budgets, correction parsing, the matcher and normalizer and
-  # their perf tests, and this workflow). #197 was a macOS-only failure of a
-  # wall-clock budget in the hook that no PR row could have caught.
-  # Since RQ-FAST-GATE the matrix runs only on schedule and workflow_dispatch,
-  # where plan selects all five rows.
+  # The full suite runs on schedule and manual dispatch. Windows and macOS
+  # use Node 22 so the jsdom tests run on both platforms.
   plan:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
     outputs:
       include: ${{ steps.rows.outputs.include }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
-        with:
-          fetch-depth: 0
-      - name: Pick rows
+      - name: Select the full matrix
         id: rows
         shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          REF: ${{ github.ref }}
         run: |
-          LABELED=false
-          if [ "$EVENT" = "pull_request" ]; then
-            # Live labels, so a re-run picks up a label added after the push.
-            # An unreadable label list falls back to the event payload's.
-            if labels="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')"; then
-              printf '%s\n' "$labels" | grep -qx 'ci:macos' && LABELED=true
-            else
-              LABELED='${{ contains(github.event.pull_request.labels.*.name, 'ci:macos') }}'
-            fi
-          fi
-          base='{"os":"ubuntu-latest","node":20},{"os":"ubuntu-latest","node":22},{"os":"ubuntu-latest","node":24}'
-          win_row='{"os":"windows-latest","node":22}'
-          mac_row='{"os":"macos-latest","node":22}'
-          # Windows row (RQ-CI-FANOUT): pushes always; PRs only with the
-          # `ci:full` or `ci:windows` label or a Windows-relevant change
-          # (paths, spawn and install code, package manifests, this workflow).
-          # None of the Windows or macOS rows is a required check.
-          WIN_LABELED=false
-          if [ "$EVENT" = "pull_request" ]; then
-            if [ -n "${labels:-}" ]; then
-              printf '%s\n' "$labels" | grep -Eqx 'ci:(full|windows)' && WIN_LABELED=true
-              printf '%s\n' "$labels" | grep -qx 'ci:full' && LABELED=true
-            else
-              WIN_LABELED='${{ contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:windows') }}'
-            fi
-          fi
-          mac=true; win=true
-          # plan only runs on schedule and workflow_dispatch (see its if:),
-          # where macOS and Windows always run. The push and pull_request
-          # branches below are dormant: PRs and merge_group run CI Gate only.
-          if [ "$EVENT" = "push" ] && [ "$REF" != "refs/heads/main" ]; then mac=false; win=false; fi
-          if [ "$EVENT" = "pull_request" ]; then
-            # An unreadable diff runs both rows.
-            if files="$(git diff --name-only "$BASE...HEAD")"; then
-              if [ "$LABELED" != "true" ] && ! printf '%s\n' "$files" | grep -Eq '^(src/hooks/|src/core/(learn|matcher|normalize)\.ts$|tests/(hook[^/]*|learn|matcher[^/]*|normalize)\.test\.ts$|\.github/workflows/ci\.yml$)'; then
-                mac=false
-              fi
-              if [ "$WIN_LABELED" != "true" ] && ! printf '%s\n' "$files" | grep -Eiq '(windows|win32|path|spawn|shell|install|service|\.ps1$|\.cmd$|\.bat$)|^bin/|(^|/)package(-lock)?\.json$|^\.github/workflows/ci\.yml$'; then
-                win=false
-              fi
-            fi
-          fi
-          rows="$base"
-          [ "$win" = true ] && rows="$rows,$win_row"
-          [ "$mac" = true ] && rows="$rows,$mac_row"
-          echo "include=[$rows]" >> "$GITHUB_OUTPUT"
-          echo "windows row: $win, macos row: $mac"
+          echo 'include=[{"os":"ubuntu-latest","node":20},{"os":"ubuntu-latest","node":22},{"os":"ubuntu-latest","node":24},{"os":"windows-latest","node":22},{"os":"macos-latest","node":22}]' >> "$GITHUB_OUTPUT"
 
   test:
     name: ${{ matrix.os }} node ${{ matrix.node }}
     needs: plan
-    # plan does not run on pull_request or merge_group. Reading fromJSON of
-    # its empty output can fail the workflow before the CI Gate job is
-    # created, and the merge queue then waits until that required check
-    # times out. Skip first so the matrix is never evaluated on those events.
+    # Skip before evaluating fromJSON when plan does not run on a PR or merge
+    # queue entry. CI Gate still reports on those events.
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ${{ matrix.os }}
-    # Recent main runs finish in 1 to 5 minutes; a hung runner now fails at 20
-    # instead of the 360-minute default.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners bill ~10x Linux and queue ~3 min, so the macOS and
-        # Windows rows run only on the 6 AM / 6 PM ET schedule and on
-        # workflow_dispatch (and again in release.yml before any publish),
-        # never on pull_request or merge_group.
         include: ${{ fromJSON(needs.plan.outputs.include) }}
     steps:
-      # Before checkout, or it has already rewritten the worktree. Git for
-      # Windows sets core.autocrlf=true globally, which would hand every
-      # tracked text file to the build with CRLF endings -- and two CI gates
-      # here are `git diff --exit-code` against generated files written with
-      # LF. The repo has no .gitattributes to pin this, so the workflow does.
+      # Set this before checkout so the CLI reference and plugin bundle can
+      # be compared with the LF files produced by their generators.
       - name: Keep LF endings on Windows
         if: runner.os == 'Windows'
         run: |
@@ -186,52 +101,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Docs-only PRs (only docs/**/*.md or top-level *.md) keep the whole
-      # ubuntu node 22 row, which runs the doc gates (links, CLI reference, the
-      # numbers in the docs, which runs the full vitest suite, so no-dashes and
-      # every doc-reading test still run). The Windows row keeps install, build,
-      # links and the CLI reference (the CRLF check). Every other step, and all
-      # of the node 20 and 24 rows, are skipped, but each job still runs and
-      # reports, so no required check strands. Pushes, and any PR touching
-      # another path (including #179's serve, install, setup and atomic-writer
-      # paths), run everything. If the diff cannot be read, everything runs.
-      - name: Classify changes
-        id: scope
-        shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          code=true
-          if [ "$EVENT" = "pull_request" ] && files="$(git diff --name-only "$BASE...HEAD")" && [ -n "$files" ]; then
-            if ! printf '%s\n' "$files" | grep -Evq '^(docs/.*\.md|[A-Za-z_-]+\.md)$'; then
-              code=false
-            fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "full row: $code"
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22)
         with:
           node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Release publication contract (offline synthetic fixtures)
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: node --test scripts/release-contract.test.mjs scripts/release-recovery.test.mjs
 
       - run: npm ci
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22)
 
       - run: npm run typecheck
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22)
 
       - run: npm run build
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22)
 
       - name: Plugin bundle is up to date
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22))
         # Git Bash rather than pwsh, so the one conditional reads the same as
         # it does locally. `timeout`/`/dev/null` are what Git Bash cannot be
         # trusted with; `git ls-files` and `[ -n ]` are fine.
@@ -242,65 +127,31 @@ jobs:
           untracked="$(git ls-files --others --exclude-standard -- plugin)"
           if [ -n "$untracked" ]; then echo "untracked bundle files: $untracked"; exit 1; fi
 
-      # PRs run only the vitest files whose import graph reaches a changed
-      # file (vitest --changed), plus tests/e2e.test.ts, which spawns the real
-      # CLI, the real hook and the real MCP server as child processes and runs
-      # on every event. Any change to dependencies, configs, fixtures or CI
-      # falls back to the full suite, and pushes to main always run it.
-      # So does any change to serve, install, setup or uninstall code or the
-      # atomic writer: their tests depend on per-OS paths (realpath, temp
-      # dirs) that the import graph does not capture (main went red at e894620).
-      # One vitest invocation: e2e is the slowest file (~40-80 s) and runs in
-      # one worker while the other workers take the remaining files. Run as a
-      # separate step it added its whole duration to the job; a failure is
-      # still named by file and test in the report.
-      - name: Tests (affected on PRs plus e2e, full on main)
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22))
-        shell: bash
+      - name: Full test suite
         env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          # e2e spawns the dist/ built above under plain node rather than the
-          # sources under tsx: same code, half the e2e time (no loader per spawn).
+          # Exercise the compiled CLI, hook and MCP server in subprocess tests.
           LEXICON_E2E_DIST: '1'
-        run: |
-          if [ "$EVENT" = "pull_request" ] && ! git diff --name-only "$BASE...HEAD" | grep -Eq '^(package(-lock)?\.json|vitest\.config\.ts|tsconfig[^/]*\.json|tests/fixtures/|examples/|packs/|registry/|\.github/|src/serve/|src/cli/(cmd-(serve|install|setup|uninstall)\.ts|serve-paths\.ts|setup/)|src/util/atomic\.ts)'; then
-            # A failed listing must fail the step, never shrink the run to e2e.
-            list="$(npx vitest list --changed "$BASE" --filesOnly)"
-            # macOS runners ship bash 3.2, which has no mapfile.
-            affected=()
-            while IFS= read -r f; do if [ -n "$f" ]; then affected+=("$f"); fi; done <<< "$list"
-            echo "affected test files (${#affected[@]}) plus tests/e2e.test.ts"
-            npx vitest run "${affected[@]}" tests/e2e.test.ts
-          else
-            npm test
-          fi
+        run: npm test
 
-      # Always runs, whatever a PR touched: the affected-files step above picks
-      # tests by import graph, and an accuracy regression should never depend on
-      # that. The corpus is synthetic (hand-written STT errors, text only), so
-      # these thresholds guard the matcher against regressions; they are not a
-      # claim about real dictation (see bench/README.md and docs/BENCHMARK.md).
+      # The synthetic corpus guards against matcher regressions.
       - name: Benchmark regression gate (synthetic corpus)
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npx vitest run bench/bench.test.ts
 
       - name: Smoke test the built CLI, the plugin hook and the MCP server
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22))
         run: npm run smoke
 
       # The tarball a release would publish, installed into an empty project and
       # driven through the CLI, MCP and hook surface Phantom relies on.
       - name: Packed package installs and keeps the Phantom contract
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: node scripts/pack-smoke.mjs
 
       - name: Build the browser extension
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22))
         run: npm run build:extension
 
       - name: Upload the browser extension
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lexicon-extension
@@ -315,7 +166,7 @@ jobs:
       # install and build.
       # -----------------------------------------------------------------------
       - name: Every relative link resolves
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22) && (matrix.node == 22 && runner.os != 'macOS')
+        if: matrix.node == 22 && runner.os != 'macOS'
         # Runs on Windows too, but ubuntu is the authoritative result: NTFS is
         # case-insensitive, so a link written `docs/cli.md` against the real
         # `docs/CLI.md` resolves here and fails on Linux. The Windows run
@@ -323,7 +174,7 @@ jobs:
         run: npm run check:links
 
       - name: CLI reference is up to date
-        if: (steps.scope.outputs.code == 'true' || matrix.node == 22) && (matrix.node == 22 && runner.os != 'macOS')
+        if: matrix.node == 22 && runner.os != 'macOS'
         # The interesting platform for this one is Windows: gen-cli-docs
         # embeds the CLI's own --help output verbatim inside fenced blocks, and
         # commander writes CRLF there. An un-normalized \r would be *committed
@@ -339,7 +190,7 @@ jobs:
         # the OS, so a second full run on Windows would cost ~5 minutes to
         # assert the same numbers. The script itself is Windows-clean (it
         # spawns vitest's ESM entry with process.execPath, not the npx shim).
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm run check:facts
 
       # -----------------------------------------------------------------------
@@ -353,7 +204,7 @@ jobs:
       # deleted in the same job. LEXICON_SERVE_LABEL keeps it off the name a
       # real install would use.
       - name: serve --install creates a Scheduled Task, --uninstall removes it
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (runner.os == 'Windows')
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           LEXICON_SERVE_LABEL: LexiconCI
@@ -392,7 +243,7 @@ jobs:
       # Get-Clipboard/Set-Clipboard through `lexicon daemon --once`, including
       # the CRLF round-trip the backend promises.
       - name: clipboard daemon corrects the real Windows clipboard
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (runner.os == 'Windows')
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           LEXICON_PATH: ${{ github.workspace }}\examples\lexicon.example.yaml
@@ -419,7 +270,7 @@ jobs:
       # back, so the paths are checked against the filesystem rather than
       # against our own constant.
       - name: client configs land where each vendor documents on Windows
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (runner.os == 'Windows')
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -459,7 +310,7 @@ jobs:
       # not attempted. What is checked is that the missing-tool path reports
       # the Windows install hint rather than crashing. See docs/PLATFORMS.md.
       - name: voice reports the Windows install hint when ffmpeg is absent
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (runner.os == 'Windows')
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           LEXICON_FFMPEG_BIN: C:\nowhere\ffmpeg.exe
@@ -478,7 +329,7 @@ jobs:
       # row only, and last, for the same reasons as the Windows block.
       # -----------------------------------------------------------------------
       - name: Install a display and the clipboard tools
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: |
           # Runner mirrors occasionally serve stale indexes ("Unable to fetch some
           # archives"). Retry network fetches and refresh the index between tries.
@@ -495,7 +346,7 @@ jobs:
       # xclip and xsel need a display. xvfb-run gives them one, so these run
       # for real instead of being skipped for want of an X server.
       - name: clipboard daemon corrects the real clipboard under X11
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         env:
           LEXICON_PATH: ${{ github.workspace }}/examples/lexicon.example.yaml
         run: |
@@ -517,7 +368,7 @@ jobs:
       # compositor on the runner, so this asserts detection and the error the
       # user would actually see -- not a working Wayland clipboard.
       - name: the Wayland backend is selected by WAYLAND_DISPLAY and fails honestly without a compositor
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         env:
           LEXICON_PATH: ${{ github.workspace }}/examples/lexicon.example.yaml
         run: |
@@ -534,7 +385,7 @@ jobs:
       # writes the unit and then fails to enable it. That is expected: what is
       # verified here is that the unit file we write is one systemd accepts.
       - name: the systemd user unit we write is valid
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         env:
           LEXICON_PATH: ${{ github.workspace }}/examples/lexicon.example.yaml
         run: |
@@ -551,7 +402,7 @@ jobs:
       # XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_STATE_HOME must actually move the
       # files, and a relative value must be ignored per the spec.
       - name: XDG_CONFIG_HOME moves the lexicon, and a relative value is ignored
-        if: (steps.scope.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node == 22)) && (matrix.os == 'ubuntu-latest' && matrix.node == 22)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: |
           set -euo pipefail
           xdg="$RUNNER_TEMP/xdg"

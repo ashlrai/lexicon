@@ -5,9 +5,10 @@ import { defineConfig } from 'vitest/config';
 // jsdom is a dev-only dependency, so on older runtimes we skip those files.
 const nodeMajor = Number(process.versions.node.split('.')[0]);
 
-// Wall-clock assertions. They run in their own project (below), never in the
-// parallel pool with the rest of the suite.
+// Wall-clock assertions run after the parallel pool. The atomic write tests
+// also use short lock deadlines that compete with other suites for disk I/O.
 const PERF_FILES = [
+  'tests/atomic.test.ts',
   'tests/code-spans.test.ts',
   'tests/matcher-perf.test.ts',
   'tests/matcher-linear-perf.test.ts',

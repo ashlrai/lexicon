@@ -30,6 +30,11 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Internal
+
+- Clarify the CLI quickstart and contributor dev loop, keep test caches out of Git, and simplify the daily CI matrix.
+- Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
+
 ## 0.5.14 (2026-12-14)
 
 ### Added
