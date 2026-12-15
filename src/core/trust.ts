@@ -26,6 +26,7 @@ import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
 import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
+import { errorMessage } from '../util/errors.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -163,7 +164,7 @@ async function loadTrustRegistry(opts: StoreOptions): Promise<RegistryRead> {
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    return { registry: emptyRegistry(), problem: `is not valid JSON (${err instanceof Error ? err.message : String(err)})` };
+    return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { registry: emptyRegistry(), problem: 'is not a JSON object' };

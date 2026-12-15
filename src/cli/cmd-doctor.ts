@@ -1061,7 +1061,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
     model = resolveModel(DEFAULT_MODEL, { globalPath: paths.global, env });
   } catch (e) {
     // LEXICON_WHISPER_MODELS that is not absolute
-    push('warn', `${e instanceof Error ? e.message : String(e)} (lexicon voice refuses to run with it)`);
+    push('warn', `${errorMessage(e)} (lexicon voice refuses to run with it)`);
   }
   if (model) {
     push(

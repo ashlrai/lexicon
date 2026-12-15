@@ -32196,37 +32196,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -32487,7 +32456,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -32711,18 +32679,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -32759,9 +32725,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -32803,15 +32766,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -32849,13 +32811,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -32864,7 +32825,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -32880,9 +32841,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -32929,33 +32890,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -33011,8 +32954,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -33040,7 +32984,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -33068,7 +33012,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -37060,15 +37004,6 @@ var init_mcp = __esm({
         this._promptHandlersInitialized = false;
         this.server = new Server(serverInfo, options);
         this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-        if (options?.capabilities?.tools) {
-          this.setToolRequestHandlers();
-        }
-        if (options?.capabilities?.resources) {
-          this.setResourceRequestHandlers();
-        }
-        if (options?.capabilities?.prompts) {
-          this.setPromptRequestHandlers();
-        }
       }
       /**
        * Access experimental features.
@@ -45773,7 +45708,7 @@ function hasSecondDocument(text) {
   return false;
 }
 function schemaIssue(err, termName) {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const issue2 = message.split("\n").find((l) => l.trim().startsWith("- ")) ?? message;
   return issue2.trim().replace(/^- /, "").replace(/^terms\[(\d+)\]\.?/, (m, k) => `the ${termName(Number(k))}${m.endsWith(".") ? ": " : ""}`);
 }
@@ -45868,7 +45803,7 @@ function scalarValue(text) {
   return t.replace(/\s+#.*$/, "").trim();
 }
 function firstSentence(err) {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   return message.split("\n")[0].trim();
 }
 var import_yaml, EDIT_CHECK_MAX_CHARS;
@@ -45876,6 +45811,7 @@ var init_edit_check = __esm({
   "src/core/edit-check.ts"() {
     import_yaml = __toESM(require_dist2());
     init_schema();
+    init_errors4();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -52487,7 +52423,7 @@ function diff(text, node2, next, unit, edits) {
   const old = toValue(node2);
   if (same(old, next)) return;
   const indent2 = lineIndent(text, node2.start);
-  if (node2.kind === "object" && isPlain(next)) {
+  if (node2.kind === "object" && isRecord2(next)) {
     const keys = Object.keys(next);
     const kept = node2.members.filter((m) => Object.prototype.hasOwnProperty.call(next, m.key));
     if (kept.length < node2.members.length && keys.length === kept.length && kept.every((m, i) => keys[i] === m.key)) {
@@ -52564,9 +52500,10 @@ function editJsonText(text, next) {
   }
   return plain;
 }
-var Scanner, isPlain, same;
+var Scanner, same;
 var init_jsonc = __esm({
   "src/util/jsonc.ts"() {
+    init_record2();
     Scanner = class {
       constructor(text) {
         this.text = text;
@@ -52654,7 +52591,6 @@ var init_jsonc = __esm({
         }
       }
     };
-    isPlain = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
     same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   }
 });
@@ -52741,7 +52677,7 @@ async function loadTrustRegistry(opts) {
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    return { registry: emptyRegistry(), problem: `is not valid JSON (${err instanceof Error ? err.message : String(err)})` };
+    return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { registry: emptyRegistry(), problem: "is not a JSON object" };
@@ -52902,6 +52838,7 @@ var init_trust = __esm({
     init_parsed_hash();
     init_json();
     init_schema();
+    init_errors4();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
     TrustRegistryUnreadableError = class extends Error {
@@ -58200,7 +58137,7 @@ function parseJsonImport(content) {
     guardYamlImport(content);
     raw = (0, import_yaml6.parse)(content.replace(/^﻿/, ""), { prettyErrors: false });
   } catch (err) {
-    throw new Error(`json: invalid JSON/YAML (${err instanceof Error ? err.message : String(err)})`);
+    throw new Error(`json: invalid JSON/YAML (${errorMessage(err)})`);
   }
   const lexicon = parseLexicon(raw);
   const rows = lexicon.terms.map((t, i) => {
@@ -58217,6 +58154,7 @@ var init_json3 = __esm({
     init_yaml_guard();
     init_schema();
     init_shared2();
+    init_errors4();
   }
 });
 
@@ -58500,7 +58438,7 @@ function parseSuperwhisperImport(content) {
   try {
     parsed = JSON.parse(content.replace(/^﻿/, ""));
   } catch (err) {
-    throw new Error(`superwhisper: invalid JSON (${err instanceof Error ? err.message : String(err)})`);
+    throw new Error(`superwhisper: invalid JSON (${errorMessage(err)})`);
   }
   const list = Array.isArray(parsed) ? parsed : isRecord2(parsed) ? parsed.replacements : void 0;
   if (!Array.isArray(list)) {
@@ -58531,6 +58469,7 @@ function parseSuperwhisperImport(content) {
 var init_superwhisper2 = __esm({
   "src/core/importers/superwhisper.ts"() {
     init_shared2();
+    init_errors4();
   }
 });
 
@@ -58641,7 +58580,7 @@ function detectImportFormat(content, filename) {
     try {
       parsed = JSON.parse(trimmed);
     } catch (err) {
-      jsonError2 = err instanceof Error ? err.message : String(err);
+      jsonError2 = errorMessage(err);
       try {
         guardYamlImport(trimmed);
         const yaml = (0, import_yaml7.parse)(trimmed, { prettyErrors: false });
@@ -58756,6 +58695,7 @@ var init_importers = __esm({
     init_superwhisper2();
     init_text3();
     init_wispr2();
+    init_errors4();
     init_encoding();
     IMPORT_FORMAT_INFO = {
       "auto": { description: "Detect the format from the content (default)" },
@@ -59314,7 +59254,7 @@ async function acceptPending(sel, opts = {}, learn = learnCorrection) {
         accepted.push({ entry, result });
         done2.add(entry);
       } catch (err) {
-        accepted.push({ entry, error: err instanceof Error ? err.message : String(err) });
+        accepted.push({ entry, error: errorMessage(err) });
       }
     }
     if (done2.size > 0 && !opts.dryRun) await writePending(file2, entries2.filter((e) => !done2.has(e)), rejected);
@@ -59331,6 +59271,7 @@ var init_pending = __esm({
     init_atomic();
     init_learn();
     init_store();
+    init_errors4();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
@@ -60454,7 +60395,7 @@ async function readRegistryState(opts = {}) {
   try {
     const raw = await import_node_fs11.promises.readFile(stateFile(opts), "utf8");
     const parsed = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+    if (isRecord2(parsed)) {
       const identity = parsed;
       if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? "global")) {
         throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
@@ -60826,6 +60767,7 @@ var init_registry = __esm({
     init_atomic();
     init_stoplist();
     init_errors4();
+    init_record2();
     init_redact();
     init_bounded_read();
     REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -62906,7 +62848,7 @@ async function recordServePort(port, fallback, opts = {}) {
       }
     }
     const current = parseServeConfig(raw);
-    if (current && typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    if (current && isRecord2(raw)) {
       const updated = { ...raw, port };
       await writeFileAtomic(file2, formatJson(updated), { mode: SERVE_FILE_MODE });
       return { ...current, port };
@@ -62929,7 +62871,7 @@ async function keepOwnerOnly(file2) {
     await import_node_fs15.promises.chmod(file2, SERVE_FILE_MODE);
   } catch (err) {
     throw new Error(
-      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${err instanceof Error ? err.message : String(err)}; run: chmod 600 ${file2}`
+      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}; run: chmod 600 ${file2}`
     );
   }
 }
@@ -62958,7 +62900,7 @@ async function ensureServeConfig(opts = {}, hooks = {}) {
         raw = parseServeJson(text);
       } catch (err) {
         throw new Error(
-          `${file2} is not valid JSON (${err instanceof Error ? err.message : String(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`
+          `${file2} is not valid JSON (${errorMessage(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`
         );
       }
       const existing = parseServeConfig(raw);
@@ -63015,7 +62957,7 @@ async function probeHealth(baseUrl, opts = {}) {
       ...opts.token ? { headers: { Authorization: `Bearer ${opts.token}` } } : {}
     });
   } catch (err) {
-    return { state: "down", error: redactSecrets(err instanceof Error ? err.message : String(err), [opts.token, baseUrl]) };
+    return { state: "down", error: redactSecrets(errorMessage(err), [opts.token, baseUrl]) };
   }
   let body;
   try {
@@ -63040,6 +62982,7 @@ var init_config = __esm({
     init_atomic();
     init_json();
     init_errors4();
+    init_record2();
     SERVE_FILE_MODE = 384;
     SERVE_FILE_NAME = "serve.json";
     EXTENSION_ORIGIN_PREFIXES = [
@@ -66984,7 +66927,7 @@ function defaultExec(file2, args, opts = {}) {
     const text = (stream) => typeof stream === "string" ? stream.trim() : "";
     const detail = text(err.stderr) || text(err.stdout);
     if (!detail) throw err;
-    throw new Error(`${err instanceof Error ? err.message : String(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
+    throw new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
   }
 }
 var import_node_fs18, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
@@ -66998,6 +66941,7 @@ var init_claude_settings = __esm({
     init_json();
     init_package();
     init_cli_entry();
+    init_errors4();
     HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
     LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
     INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
@@ -67489,7 +67433,7 @@ function inspectModelFile(p) {
       (0, import_node_fs19.closeSync)(fd);
     }
   } catch (e) {
-    return `it cannot be read (${e instanceof Error ? e.message : String(e)})`;
+    return `it cannot be read (${errorMessage(e)})`;
   }
   if (read < GGML_MAGIC.length || !head.equals(GGML_MAGIC)) return "it is not a ggml whisper model (it does not start with the ggml magic bytes)";
   return void 0;
@@ -67589,6 +67533,7 @@ var init_models = __esm({
     import_node_stream = __toESM(require_node_stream());
     import_promises = __toESM(require_promises());
     init_package();
+    init_errors4();
     DEFAULT_MODEL = "base.en";
     MODEL_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
     REPO_MODELS_DIR = repoModelsDir();
@@ -73177,7 +73122,7 @@ async function runDoctorReport(opts, deps = {}) {
   try {
     model = resolveModel(DEFAULT_MODEL, { globalPath: paths.global, env });
   } catch (e) {
-    push2("warn", `${e instanceof Error ? e.message : String(e)} (lexicon voice refuses to run with it)`);
+    push2("warn", `${errorMessage(e)} (lexicon voice refuses to run with it)`);
   }
   if (model) {
     push2(

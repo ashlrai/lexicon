@@ -8,6 +8,7 @@ import { PendingFileError, acceptPending, alreadyKnown, listPending, loadLexicon
 import type { PendingAlias } from '../core/index.js';
 import { jsonOk, line, printJsonError, renderTable, resolveCwd, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { errorMessage } from '../util/errors.js';
 
 export interface PendingOptions extends CommonOptions {
   json?: boolean;
@@ -23,7 +24,7 @@ function storeOpts(opts: PendingOptions): { cwd: string; globalPath?: string; dr
 }
 
 function failPending(io: IO, err: unknown, json?: boolean): number {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const nextStep = err instanceof PendingFileError ? 'fix or delete the pending file, then run the command again' : undefined;
   if (json) printJsonError(io, message, nextStep);
   io.stderr(`lexicon: ${safe(message)}\n`);

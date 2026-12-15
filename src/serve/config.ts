@@ -18,6 +18,7 @@ import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { formatJson } from '../util/json.js';
 import { errorMessage } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 
 /** serve.json holds the API token, so it is owner-only. */
 const SERVE_FILE_MODE = 0o600;
@@ -209,7 +210,7 @@ export async function recordServePort(port: number, fallback: ServeConfig, opts:
       }
     }
     const current = parseServeConfig(raw);
-    if (current && typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+    if (current && isRecord(raw)) {
       const updated = { ...(raw as Record<string, unknown>), port };
       await writeFileAtomic(file, formatJson(updated), { mode: SERVE_FILE_MODE });
       return { ...current, port };
@@ -243,7 +244,7 @@ async function keepOwnerOnly(file: string): Promise<void> {
     await fs.chmod(file, SERVE_FILE_MODE);
   } catch (err) {
     throw new Error(
-      `${file} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${err instanceof Error ? err.message : String(err)}; run: chmod 600 ${file}`,
+      `${file} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}; run: chmod 600 ${file}`,
     );
   }
 }
@@ -298,7 +299,7 @@ export async function ensureServeConfig(opts: StoreOptions = {}, hooks: EnsureSe
         raw = parseServeJson(text);
       } catch (err) {
         throw new Error(
-          `${file} is not valid JSON (${err instanceof Error ? err.message : String(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`,
+          `${file} is not valid JSON (${errorMessage(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`,
         );
       }
       const existing = parseServeConfig(raw);
@@ -412,7 +413,7 @@ export async function probeHealth(
       ...(opts.token ? { headers: { Authorization: `Bearer ${opts.token}` } } : {}),
     });
   } catch (err) {
-    return { state: 'down', error: redactSecrets(err instanceof Error ? err.message : String(err), [opts.token, baseUrl]) };
+    return { state: 'down', error: redactSecrets(errorMessage(err), [opts.token, baseUrl]) };
   }
   let body: unknown;
   try {

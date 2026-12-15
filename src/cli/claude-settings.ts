@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { isRecord, readJsonFile } from '../util/json.js';
 import { PACKAGE_NAME, UNKNOWN_VERSION, packageVersion } from '../util/package.js';
 import { findPackageRoot } from './cli-entry.js';
+import { errorMessage } from '../util/errors.js';
 
 /** Hook events the lexicon hook handles; `install-claude` registers both. */
 export const HOOK_EVENTS: readonly string[] = ['UserPromptSubmit', 'SessionStart'];
@@ -478,7 +479,7 @@ export function defaultExec(file: string, args: readonly string[], opts: { cwd?:
     const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
     if (!detail) throw err;
     // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
-    throw new Error(`${err instanceof Error ? err.message : String(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
+    throw new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
   }
 }
 

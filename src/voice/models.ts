@@ -13,6 +13,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
+import { errorMessage } from '../util/errors.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -173,7 +174,7 @@ export function inspectModelFile(p: string): string | undefined | 'missing' {
       closeSync(fd);
     }
   } catch (e) {
-    return `it cannot be read (${e instanceof Error ? e.message : String(e)})`;
+    return `it cannot be read (${errorMessage(e)})`;
   }
   if (read < GGML_MAGIC.length || !head.equals(GGML_MAGIC)) return 'it is not a ggml whisper model (it does not start with the ggml magic bytes)';
   return undefined;
@@ -528,7 +529,7 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
       );
     }
     // The failure alone ("fetch failed") said nothing about what to do next.
-    const why = e instanceof Error ? e.message : String(e);
+    const why = errorMessage(e);
     throw new Error(
       `could not download whisper model ${resolved.name}: ${why}; check the network and try again, ` +
         `or save ${resolved.url} as ${resolved.path} yourself, or pass --model <file> with a ggml model you have`,

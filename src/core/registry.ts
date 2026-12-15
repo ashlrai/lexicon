@@ -42,6 +42,7 @@ import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 
@@ -451,7 +452,7 @@ export async function readRegistryState(opts: RegistryStoreOptions = {}): Promis
   try {
     const raw = await fs.readFile(stateFile(opts), 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       const identity = parsed as { target?: unknown; scope?: unknown };
       if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? 'global')) {
         throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');

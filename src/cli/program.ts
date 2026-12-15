@@ -40,6 +40,7 @@ import type { SetupOptions } from './setup/types.js';
 import type { SuggestCliOptions } from './cmd-suggest.js';
 import type { TrustDeps } from './cmd-trust.js';
 import type { UninstallOptions } from './cmd-uninstall.js';
+import { errorMessage } from '../util/errors.js';
 
 interface DaemonCliOptions {
   json?: boolean;
@@ -331,7 +332,7 @@ export function buildProgram(io: IO): Command {
       try {
         return parseBackendName(v);
       } catch (e) {
-        throw new InvalidArgumentError(e instanceof Error ? e.message : String(e));
+        throw new InvalidArgumentError(errorMessage(e));
       }
     })
     .option('--which', 'print the detected clipboard backend and exit')

@@ -21,6 +21,7 @@ import type { LearnResult } from './learn.js';
 import { resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { Lexicon } from './types.js';
+import { errorMessage } from '../util/errors.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
 /** Most entries kept; past this the least recently seen are dropped. */
@@ -314,7 +315,7 @@ export async function acceptPending(
         accepted.push({ entry, result });
         done.add(entry);
       } catch (err) {
-        accepted.push({ entry, error: err instanceof Error ? err.message : String(err) });
+        accepted.push({ entry, error: errorMessage(err) });
       }
     }
     if (done.size > 0 && !opts.dryRun) await writePending(file, entries.filter((e) => !done.has(e)), rejected);

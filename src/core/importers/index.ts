@@ -19,6 +19,7 @@ import type { ImportRow, ImportSkip, RawImport } from './shared.js';
 import { looksLikeSuperwhisper, parseSuperwhisperImport } from './superwhisper.js';
 import { parseTextImport } from './text.js';
 import { isWisprHeader, parseWisprImport } from './wispr.js';
+import { errorMessage } from '../../util/errors.js';
 
 export {
   parseCsvImport,
@@ -111,7 +112,7 @@ export function detectImportFormat(content: string, filename?: string): Concrete
     try {
       parsed = JSON.parse(trimmed);
     } catch (err) {
-      jsonError = err instanceof Error ? err.message : String(err);
+      jsonError = errorMessage(err);
       // A YAML flow mapping (`{version: 1, terms: [...]}`) is a lexicon file too.
       try {
         guardYamlImport(trimmed);
