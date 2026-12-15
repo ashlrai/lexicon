@@ -60,6 +60,21 @@ describe('harvest marker boundaries', () => {
     expect(candidates.map((candidate) => candidate.canonical)).not.toContain('Note');
   });
 
+  it('harvests whole README words alongside standalone TODO and FIXME', async () => {
+    await fs.writeFile(path.join(repo, 'README.md'), [
+      'Track the TODO for Mastodon and the FIXME for Affixment.',
+      'Discuss Affixment (TODO) and Mastodon (FIXME) in the review.',
+    ].join('\n'));
+
+    const candidates = await harvestRepo(repo, { git: false, minCount: 1 });
+    expect(candidates.map(({ canonical }) => canonical).sort()).toEqual(['Affixment', 'Mastodon']);
+    for (const candidate of candidates) {
+      expect(candidate).toMatchObject({
+        category: 'brand', source: 'harvest:repo', count: 2, evidence: ['README.md'],
+      });
+    }
+  });
+
   it.each(markers)('retains README names containing $marker while excluding the complete marker', async ({ marker, prose }) => {
     await fs.writeFile(path.join(repo, 'README.md'),
       `We use ${prose} and ${prose} connects the community.\n${marker}: revisit this.\n`);
