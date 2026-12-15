@@ -1222,6 +1222,24 @@ describe('GET /lexicon, /export/:format, /stats', () => {
     expect((await api('GET', '/aliases?canonical=Vercel')).status).toBe(200);
   });
 
+  it('GET /aliases without canonical returns only the documented error even with stored aliases', async () => {
+    const lexicon = await api('GET', '/lexicon');
+    expect(lexicon.status).toBe(200);
+    expect(await lexicon.json()).toMatchObject({
+      lexicon: {
+        terms: expect.arrayContaining([
+          expect.objectContaining({ canonical: 'Ashlr.AI', aliases: expect.arrayContaining(['Ashler']) }),
+        ]),
+      },
+    });
+
+    const response = await api('GET', '/aliases');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'canonical query parameter is required (e.g. GET /aliases?canonical=Ashlr.AI)',
+    });
+  });
+
   // Catches: the POST routes never looked at the query string, so
   // `POST /packs/developer?scope=project` installed into the global lexicon and
   // answered 200, and `POST /normalize?cwd=...` corrected against the server's
