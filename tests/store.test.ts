@@ -80,7 +80,7 @@ import {
 import { getTrustPath, hashFile, isTrusted, readTrustRegistry, trustProject, untrustProject } from '../src/core/trust.js';
 import { BACKUP_SUFFIX, LOCK_SUFFIX, isFileLockError, withFileLock } from '../src/util/atomic.js';
 import { bundleChildEntry } from './helpers.js';
-import { usableHome, xdgConfigHome, xdgDataHome, xdgStateHome } from '../src/util/xdg.js';
+import { usableHome, xdgConfigHome, xdgStateHome } from '../src/util/xdg.js';
 import { unreadableLexiconHint } from '../src/cli/io.js';
 
 let tmp: string;
@@ -2080,16 +2080,14 @@ describe('findTerm', () => {
 describe('XDG base directories', () => {
   const HOME = path.join(path.sep, 'home', 'me');
 
-  it('honours an absolute value for each of the three variables', () => {
+  it('honours an absolute value for both variables', () => {
     const abs = path.join(path.sep, 'xdg');
     expect(xdgConfigHome({ XDG_CONFIG_HOME: abs }, HOME)).toBe(abs);
-    expect(xdgDataHome({ XDG_DATA_HOME: abs }, HOME)).toBe(abs);
     expect(xdgStateHome({ XDG_STATE_HOME: abs }, HOME)).toBe(abs);
   });
 
   it('falls back to the spec defaults when unset', () => {
     expect(xdgConfigHome({}, HOME)).toBe(path.join(HOME, '.config'));
-    expect(xdgDataHome({}, HOME)).toBe(path.join(HOME, '.local', 'share'));
     expect(xdgStateHome({}, HOME)).toBe(path.join(HOME, '.local', 'state'));
   });
 
@@ -2099,7 +2097,7 @@ describe('XDG base directories', () => {
     // "" as set and produced a *relative* config path.
     expect(xdgConfigHome({ XDG_CONFIG_HOME: '' }, HOME)).toBe(path.join(HOME, '.config'));
     expect(xdgConfigHome({ XDG_CONFIG_HOME: '   ' }, HOME)).toBe(path.join(HOME, '.config'));
-    expect(xdgDataHome({ XDG_DATA_HOME: '' }, HOME)).toBe(path.join(HOME, '.local', 'share'));
+    expect(xdgStateHome({ XDG_STATE_HOME: '' }, HOME)).toBe(path.join(HOME, '.local', 'state'));
   });
 
   it('ignores a relative value, as the spec requires', () => {
@@ -2126,7 +2124,6 @@ describe('XDG base directories', () => {
       expect(path.isAbsolute(global)).toBe(true);
       expect(global).toBe(path.join(os.userInfo().homedir, '.config', 'lexicon', 'lexicon.yaml'));
       expect(path.isAbsolute(xdgConfigHome({}, home))).toBe(true);
-      expect(path.isAbsolute(xdgDataHome({}, home))).toBe(true);
       expect(path.isAbsolute(xdgStateHome({}, home))).toBe(true);
     }
     // An absolute XDG_CONFIG_HOME or LEXICON_PATH still needs no home at all.

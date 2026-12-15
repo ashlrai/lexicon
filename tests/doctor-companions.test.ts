@@ -10,9 +10,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	type CompanionRunner,
-	LOCUS_DOCTOR_FIX_STEP,
-	MDOPENER_DOCTOR_FIX_STEP,
 	companionCheckMessage,
+	doctorFixStep,
 	companionEnv,
 	defaultCompanionRunner,
 	detectCompanions,
@@ -62,7 +61,7 @@ describe("detectCompanions", () => {
 		expect(r).toMatchObject({
 			state: "degraded",
 			health: "degraded",
-			next_steps: [LOCUS_DOCTOR_FIX_STEP],
+			next_steps: [doctorFixStep("locus")],
 		});
 		expect(companionCheckMessage(r)).toContain("run `locus doctor --fix`");
 	});
@@ -97,7 +96,7 @@ describe("detectCompanions", () => {
 		expect(r).toMatchObject({
 			name: "ashlr-md",
 			state: "degraded",
-			next_steps: [MDOPENER_DOCTOR_FIX_STEP],
+			next_steps: [doctorFixStep("mdopener-mcp")],
 		});
 		expect(companionCheckMessage(r)).toContain(
 			"run `mdopener-mcp doctor --fix`",
@@ -194,7 +193,7 @@ describe.skipIf(process.platform === "win32")(
 				expect(r).toMatchObject({
 					state: "degraded",
 					version: "0.5.2",
-					next_steps: [LOCUS_DOCTOR_FIX_STEP],
+					next_steps: [doctorFixStep("locus")],
 				});
 				expect(await fs.readFile(envOut, "utf8")).not.toContain(
 					"sk-should-not-leak",

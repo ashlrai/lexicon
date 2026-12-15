@@ -67,9 +67,6 @@ export const DOCTOR_FIX_COMMANDS: ReadonlyMap<string, string> = new Map([
 export const doctorFixStep = (command: string): string =>
 	`${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
 
-export const LOCUS_DOCTOR_FIX_STEP = doctorFixStep("locus");
-export const MDOPENER_DOCTOR_FIX_STEP = doctorFixStep("mdopener-mcp");
-
 /**
  * Names copied into a companion process. Windows stores PATH as `Path` and
  * the home directory as USERPROFILE, not HOME. APPDATA is where Claude
