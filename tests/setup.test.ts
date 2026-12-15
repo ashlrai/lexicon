@@ -1419,6 +1419,44 @@ describe('helpers', () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
+  it('shows the same setup options on repeated help calls without changing configuration', async () => {
+    const codexPath = path.join(home, '.codex', 'config.toml');
+    const lexicon = 'version: 1\nterms:\n  - canonical: Acme\n    aliases: [Ackme]\n';
+    const codex = '# Existing Codex configuration\n';
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    await fs.mkdir(path.dirname(codexPath), { recursive: true });
+    await fs.writeFile(globalPath, lexicon);
+    await fs.writeFile(codexPath, codex);
+    const homeEntries = (await fs.readdir(home, { recursive: true })).sort();
+
+    const io = makeIO();
+    const help = makeIO();
+    const program = new Command().name('lexicon').exitOverride().option('--cwd <dir>');
+    program.configureOutput({ writeOut: help.stdout, writeErr: help.stderr });
+    registerSetupCommands(program, io);
+
+    async function readSetupHelp(): Promise<string> {
+      help.out = '';
+      await expect(program.parseAsync(['--cwd', cwd, 'setup', '--help'], { from: 'user' }))
+        .rejects.toMatchObject({ code: 'commander.helpDisplayed', exitCode: 0 });
+      expect(help.err).toBe('');
+      expect(io.out).toBe('');
+      expect(io.err).toBe('');
+      expect(await fs.readFile(globalPath, 'utf8')).toBe(lexicon);
+      expect(await fs.readFile(codexPath, 'utf8')).toBe(codex);
+      expect((await fs.readdir(home, { recursive: true })).sort()).toEqual(homeEntries);
+      expect(await fs.readdir(cwd)).toEqual([]);
+      return help.out;
+    }
+
+    const first = await readSetupHelp();
+    expect(first).toContain('Usage: lexicon setup [options]');
+    expect(first).toMatch(/^\s+--clients <list>\s/m);
+    expect(first).toMatch(/^\s+--dry-run\s/m);
+    expect(first).toMatch(/^\s+--json\s/m);
+    expect(await readSetupHelp()).toBe(first);
+  });
+
   // Catches: `setup --json --app nope` printed the refusal on stderr only, leaving stdout empty.
   it('registerSetupCommands prints { ok: false, error } under --json when setup refuses', async () => {
     const io = makeIO();
