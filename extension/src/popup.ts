@@ -4,26 +4,26 @@ import { sendToBackground } from './chrome-store.js';
 import { siteNote } from './adapters.js';
 import { setMessage } from './rich-text.js';
 import { coerceSettings, describeCorrection, errorMessage, hostKey, recentRows, siteEnabled, statusFailedView, statusView, STORAGE_KEYS, storageWriteFailedLine, withSiteSwitch } from './shared.js';
-import type { Failure, LearnReply, StatusReply } from './shared.js';
+import type { StatusReply } from './shared.js';
 
-function $<T extends HTMLElement>(id: string): T {
+function $<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const el = document.getElementById(id);
-  if (!el) throw new Error(`popup: missing #${id}`);
-  return el as T;
+  if (!(el instanceof ctor)) throw new Error(`popup: missing #${id}`);
+  return el;
 }
 
 const ui = {
-  mode: $<HTMLSpanElement>('mode'),
-  server: $<HTMLParagraphElement>('server'),
-  siteHost: $<HTMLSpanElement>('site-host'),
-  siteEnabled: $<HTMLInputElement>('site-enabled'),
-  siteNote: $<HTMLParagraphElement>('site-note'),
-  recent: $<HTMLUListElement>('recent'),
-  learn: $<HTMLFormElement>('learn'),
-  meant: $<HTMLInputElement>('meant'),
-  heard: $<HTMLInputElement>('heard'),
-  learnMsg: $<HTMLSpanElement>('learn-msg'),
-  openOptions: $<HTMLButtonElement>('open-options'),
+  mode: $('mode', HTMLSpanElement),
+  server: $('server', HTMLParagraphElement),
+  siteHost: $('site-host', HTMLSpanElement),
+  siteEnabled: $('site-enabled', HTMLInputElement),
+  siteNote: $('site-note', HTMLParagraphElement),
+  recent: $('recent', HTMLUListElement),
+  learn: $('learn', HTMLFormElement),
+  meant: $('meant', HTMLInputElement),
+  heard: $('heard', HTMLInputElement),
+  learnMsg: $('learn-msg', HTMLSpanElement),
+  openOptions: $('open-options', HTMLButtonElement),
 };
 
 let currentHost = '';
@@ -72,7 +72,7 @@ function renderStatus(s: StatusReply): void {
 
 async function refresh(): Promise<void> {
   try {
-    const status = await sendToBackground<StatusReply | Failure>({ type: 'status' });
+    const status = await sendToBackground({ type: 'status' });
     if (status.ok) renderStatus(status);
     else renderStatusFailure(status.error);
   } catch (err) {
@@ -123,7 +123,7 @@ ui.learn.addEventListener('submit', (ev) => {
   const heard = ui.heard.value.trim();
   if (!meant || !heard) return;
   ui.learnMsg.textContent = 'Learning...';
-  void sendToBackground<LearnReply | Failure>({ type: 'learn', heard, meant })
+  void sendToBackground({ type: 'learn', heard, meant })
     .then((reply) => {
       if (reply.ok) {
         setMessage(ui.learnMsg, `${reply.message} (${reply.mode === 'api' ? 'server' : 'embedded'})`);

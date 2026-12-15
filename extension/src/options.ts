@@ -5,35 +5,35 @@ import { sendToBackground } from './chrome-store.js';
 import { setMessage } from './rich-text.js';
 import { parseLexicon, parseYaml } from './core.js';
 import { ANY_SITE_DENIED_MESSAGE, coerceHostList, coerceSettings, connectionTestLine, countOf, errorMessage, extensionRequestFailedLine, pairPortOrigins, pairUrl, PAIR_PORT_DENIED_MESSAGE, sitesAfterChange, syncedLine, STORAGE_KEYS, storageWriteFailedLine, withConnection, yamlBoxAfterChange } from './shared.js';
-import type { Failure, PairPortReply, Settings, StatusReply, SyncReply } from './shared.js';
+import type { Settings } from './shared.js';
 import defaultYaml from '../../examples/lexicon.example.yaml';
 
-function $<T extends HTMLElement>(id: string): T {
+function $<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const el = document.getElementById(id);
-  if (!el) throw new Error(`options: missing #${id}`);
-  return el as T;
+  if (!(el instanceof ctor)) throw new Error(`options: missing #${id}`);
+  return el;
 }
 
 const ui = {
-  version: $<HTMLSpanElement>('version'),
-  pairState: $<HTMLParagraphElement>('pair-state'),
-  pairLink: $<HTMLAnchorElement>('pair-link'),
-  baseUrl: $<HTMLInputElement>('baseUrl'),
-  token: $<HTMLInputElement>('token'),
-  toggleToken: $<HTMLButtonElement>('toggle-token'),
-  test: $<HTMLButtonElement>('test'),
-  testResult: $<HTMLSpanElement>('test-result'),
-  live: $<HTMLInputElement>('live'),
-  sync: $<HTMLButtonElement>('sync'),
-  resetYaml: $<HTMLButtonElement>('reset-yaml'),
-  yaml: $<HTMLTextAreaElement>('yaml'),
-  yamlError: $<HTMLPreElement>('yaml-error'),
-  yamlOk: $<HTMLParagraphElement>('yaml-ok'),
-  sites: $<HTMLUListElement>('sites'),
-  anySite: $<HTMLInputElement>('anySite'),
-  anySiteMsg: $<HTMLParagraphElement>('anySite-msg'),
-  save: $<HTMLButtonElement>('save'),
-  saveMsg: $<HTMLSpanElement>('save-msg'),
+  version: $('version', HTMLSpanElement),
+  pairState: $('pair-state', HTMLParagraphElement),
+  pairLink: $('pair-link', HTMLAnchorElement),
+  baseUrl: $('baseUrl', HTMLInputElement),
+  token: $('token', HTMLInputElement),
+  toggleToken: $('toggle-token', HTMLButtonElement),
+  test: $('test', HTMLButtonElement),
+  testResult: $('test-result', HTMLSpanElement),
+  live: $('live', HTMLInputElement),
+  sync: $('sync', HTMLButtonElement),
+  resetYaml: $('reset-yaml', HTMLButtonElement),
+  yaml: $('yaml', HTMLTextAreaElement),
+  yamlError: $('yaml-error', HTMLPreElement),
+  yamlOk: $('yaml-ok', HTMLParagraphElement),
+  sites: $('sites', HTMLUListElement),
+  anySite: $('anySite', HTMLInputElement),
+  anySiteMsg: $('anySite-msg', HTMLParagraphElement),
+  save: $('save', HTMLButtonElement),
+  saveMsg: $('save-msg', HTMLSpanElement),
 };
 
 let settings: Settings;
@@ -173,7 +173,7 @@ ui.pairLink.addEventListener('click', (ev) => {
     const granted = await chrome.permissions.request({ origins });
     if (!granted) return fail(PAIR_PORT_DENIED_MESSAGE);
     // The pairing itself stores this base URL with the token.
-    const reply = await sendToBackground<PairPortReply | Failure>({ type: 'pairPort', baseUrl });
+    const reply = await sendToBackground({ type: 'pairPort', baseUrl });
     if (!reply.ok) return fail(reply.error);
     await chrome.tabs.create({ url });
   })().catch((err: unknown) => fail(extensionRequestFailedLine(errorMessage(err))));
@@ -196,7 +196,7 @@ ui.test.addEventListener('click', () => {
     // Save the URL/token first so the background tests what is on screen.
     await saveConnection();
     // probe: a button press asks the server even while a rejected token is backed off.
-    const status = await sendToBackground<StatusReply | Failure>({ type: 'status', probe: true });
+    const status = await sendToBackground({ type: 'status', probe: true });
     if (!status.ok) {
       setMessage(ui.testResult, status.error);
       return;
@@ -212,7 +212,7 @@ ui.sync.addEventListener('click', () => {
   ui.yamlOk.textContent = 'Syncing...';
   void (async () => {
     await saveConnection();
-    const reply = await sendToBackground<SyncReply | Failure>({ type: 'sync' });
+    const reply = await sendToBackground({ type: 'sync' });
     if (reply.ok) {
       ui.yaml.value = reply.yaml;
       settings.yaml = reply.yaml;
@@ -250,7 +250,7 @@ ui.anySite.addEventListener('change', () => {
         // Some browsers refuse to drop optional origins; the registration is removed anyway.
       }
     }
-    const reply = await sendToBackground<{ ok: true } | Failure>({ type: 'anySite', enabled: ui.anySite.checked });
+    const reply = await sendToBackground({ type: 'anySite', enabled: ui.anySite.checked });
     if (reply.ok) {
       settings.anySite = ui.anySite.checked;
       ui.anySiteMsg.textContent = ui.anySite.checked ? 'Enabled on every site (focused text box).' : 'Limited to the listed chat sites.';

@@ -11,6 +11,7 @@ import {
   buildIndex,
   emptyLexicon,
   isMap,
+  isScalar,
   isSeq,
   LIMITS,
   normalizeWithIndex,
@@ -142,7 +143,7 @@ export function learnIntoYaml(yaml: string, heard: string, meant: string): Learn
     if (!isSeq(item.get('aliases', true))) item.set('aliases', []);
     const aliases = item.get('aliases', true);
     if (!isSeq(aliases)) break;
-    const existing = aliases.items.map((a) => String((a as { value?: unknown }).value ?? a).toLowerCase());
+    const existing = aliases.items.map((a) => String(isScalar(a) ? (a.value ?? a) : a).toLowerCase());
     if (existing.includes(heardT.toLowerCase())) {
       return { yaml: String(doc), message: `"${heardT}" is already an alias of ${canonical}.` };
     }

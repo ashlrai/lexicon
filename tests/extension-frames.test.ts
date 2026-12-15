@@ -25,12 +25,12 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 
 /** A frame whose top window belongs to another origin: reading its location throws, as in a browser. */
 function crossOriginFrame(href: string, ancestors: string[] = []): FrameWindow {
-  const top = {
+  const top: FrameWindow = {
     get location(): { href: string } {
       throw new DOMException('Blocked a frame from accessing a cross-origin frame.', 'SecurityError');
     },
     top: null,
-  } as unknown as FrameWindow;
+  };
   const list = Object.assign([...ancestors], { length: ancestors.length });
   return { location: { href, ancestorOrigins: list }, top };
 }

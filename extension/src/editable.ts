@@ -9,7 +9,7 @@
  * working), and the React-safe native value setter plus an `input` event
  * only when neither takes.
  */
-import { CODE_SELECTOR, deepActiveElement, isTextField, selectionFor } from './adapters.js';
+import { CODE_SELECTOR, deepActiveElement, isButtonElement, isElement, isInputElement, isTextField, isTextNode, selectionFor } from './adapters.js';
 import { API_MAX_BODY_BYTES } from './shared.js';
 import type { Correction } from './shared.js';
 
@@ -45,31 +45,29 @@ export function flatten(root: Element): Flattened {
   };
 
   const walk = (node: Node): void => {
-    if (node.nodeType === 3) {
-      const t = node as Text;
+    if (isTextNode(node)) {
       if (pendingBreak && text.length > 0) text += '\n';
       pendingBreak = false;
-      segments.push({ node: t, start: text.length });
-      text += t.data;
+      segments.push({ node, start: text.length });
+      text += node.data;
       return;
     }
-    if (node.nodeType !== 1) return;
-    const el = node as Element;
-    const tag = el.tagName;
+    if (!isElement(node)) return;
+    const tag = node.tagName;
     if (tag === 'BR') {
-      const last = el.parentElement && el === el.parentElement.lastChild && BLOCK_TAGS.has(el.parentElement.tagName);
+      const last = node.parentElement && node === node.parentElement.lastChild && BLOCK_TAGS.has(node.parentElement.tagName);
       if (!last) push('\n');
       return;
     }
     if (tag === 'SCRIPT' || tag === 'STYLE') return;
-    const block = BLOCK_TAGS.has(tag) && el !== root;
+    const block = BLOCK_TAGS.has(tag) && node !== root;
     if (block) {
       // A new block always starts a new line, even when the previous block
       // was empty (ProseMirror's blank paragraph), so blank lines survive.
       if (pendingBreak || text.length > 0) text += '\n';
       pendingBreak = false;
     }
-    for (const child of Array.from(el.childNodes)) walk(child);
+    for (const child of Array.from(node.childNodes)) walk(child);
     if (block) pendingBreak = true;
   };
 
@@ -209,8 +207,8 @@ export function caretOffset(doc: Document, el: HTMLElement, flattened?: Flattene
 
 function nativeValueSetter(el: HTMLTextAreaElement | HTMLInputElement): ((v: string) => void) | null {
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-  return desc?.set ? (v: string) => desc.set!.call(el, v) : null;
+  const set = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  return set ? (v: string) => set.call(el, v) : null;
 }
 
 function fireInput(el: HTMLElement, inputType: string, data?: string): void {
@@ -522,15 +520,18 @@ function rebuildKeepingCode(doc: Document, el: HTMLElement, text: string): boole
   type Part = string | HTMLElement;
   const out: Array<{ line: Part[] } | { block: HTMLElement }> = [];
   let cur: Part[] | null = null;
-  const addProse = (chunk: string): void => {
+  const addProse = (chunk: string): Part[] => {
+    let line = cur;
     chunk.split('\n').forEach((part, n) => {
-      if (n > 0 && cur !== null) {
-        out.push({ line: cur });
-        cur = null;
+      if (n > 0 && line !== null) {
+        out.push({ line });
+        line = null;
       }
-      cur ??= [];
-      if (part) cur.push(part);
+      line ??= [];
+      if (part) line.push(part);
     });
+    cur = line;
+    return (cur ??= []);
   };
   let newAt = 0;
   let oldAt = 0;
@@ -553,8 +554,7 @@ function rebuildKeepingCode(doc: Document, el: HTMLElement, text: string): boole
       newAt = end < text.length ? end + 1 : end;
       afterBlock = end === text.length;
     } else {
-      addProse(text.slice(newAt, idx));
-      (cur as Part[] | null)?.push(code);
+      addProse(text.slice(newAt, idx)).push(code);
       newAt = end;
       afterBlock = false;
     }
@@ -697,11 +697,8 @@ export function setCaret(doc: Document, el: HTMLElement, offset: number): void {
 /** The form's default button (HTML implicit submission): its first submit button in tree order. */
 function defaultButton(form: HTMLFormElement): HTMLButtonElement | HTMLInputElement | null {
   for (const el of Array.from(form.elements)) {
-    if (el.tagName === 'BUTTON' && (el as HTMLButtonElement).type === 'submit') return el as HTMLButtonElement;
-    if (el.tagName === 'INPUT') {
-      const type = (el as HTMLInputElement).type;
-      if (type === 'submit' || type === 'image') return el as HTMLInputElement;
-    }
+    if (isButtonElement(el) && el.type === 'submit') return el;
+    if (isInputElement(el) && (el.type === 'submit' || el.type === 'image')) return el;
   }
   return null;
 }
@@ -713,7 +710,7 @@ const BLOCKING_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', '
 function blockingFieldCount(form: HTMLFormElement): number {
   let n = 0;
   for (const el of Array.from(form.elements)) {
-    if (el.tagName === 'INPUT' && BLOCKING_INPUT_TYPES.has((el as HTMLInputElement).type)) n++;
+    if (isInputElement(el) && BLOCKING_INPUT_TYPES.has(el.type)) n++;
   }
   return n;
 }
@@ -730,8 +727,8 @@ function blockingFieldCount(form: HTMLFormElement): number {
  */
 export function performEnterDefault(doc: Document, el: HTMLElement): void {
   if (isTextField(el)) {
-    if (el.tagName === 'INPUT') {
-      const form = (el as HTMLInputElement).form;
+    if (isInputElement(el)) {
+      const form = el.form;
       if (!form) return;
       const button = defaultButton(form);
       if (button) {
@@ -746,7 +743,7 @@ export function performEnterDefault(doc: Document, el: HTMLElement): void {
       else form.submit();
       return;
     }
-    const field = el as HTMLTextAreaElement;
+    const field = el;
     let done = false;
     if (typeof doc.execCommand === 'function' && doc.activeElement === field) {
       try {

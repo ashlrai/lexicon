@@ -8,9 +8,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBackground } from '../extension/src/background-core.js';
-import type { KeyValueStore } from '../extension/src/background-core.js';
+import type { FetchFn, FetchResponse, KeyValueStore } from '../extension/src/background-core.js';
 import { FETCH_TIMEOUT_MS, LEXICON_TIMEOUT_MS, TOKEN_BACKOFF_MS, WRITE_TIMEOUT_MS, coerceSettings, connectionTestLine, statusView } from '../extension/src/shared.js';
-import type { NormalizeReply, StatusReply } from '../extension/src/shared.js';
+import type { NormalizeReply } from '../extension/src/shared.js';
 
 const EXAMPLE_YAML = readFileSync(resolve(process.cwd(), 'examples/lexicon.example.yaml'), 'utf8');
 const TOKEN = 'a'.repeat(32);
@@ -31,7 +31,7 @@ function memoryStore(initial: Record<string, unknown> = {}): KeyValueStore & { d
   };
 }
 
-const json = (body: unknown, status = 200): Response => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+const json = (body: unknown, status = 200): FetchResponse => ({ ok: status < 400, status, json: async () => body });
 const normalized = (text: string): unknown => ({ input: text, output: text, changed: false, replacements: [], summary: '' });
 
 afterEach(() => {
@@ -52,7 +52,7 @@ describe('extension health cache', () => {
       if (url.endsWith('/learn')) return json({ error: 'project lexicon is untrusted' }, learnStatus);
       return json({ error: 'nope' }, 404);
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
     const healthCalls = (): number => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/health')).length;
 
     expect(((await bg.handle({ type: 'normalize', text: 'hi' })) as NormalizeReply & { ok: true }).mode).toBe('api');
@@ -77,7 +77,7 @@ describe('extension health cache', () => {
   it('does not reuse a /health cached for another base URL', async () => {
     const fetchMock = vi.fn(async (url: string) => (url.endsWith('/health') ? json(HEALTH) : json(normalized('hi'))));
     const store = memoryStore({ settings: { token: TOKEN } });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store, defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store, defaultYaml: EXAMPLE_YAML });
     await bg.handle({ type: 'normalize', text: 'hi' });
     store.data.settings = { token: TOKEN, baseUrl: 'http://127.0.0.1:41800' };
     await bg.handle({ type: 'normalize', text: 'hi' });
@@ -100,7 +100,7 @@ describe('extension rejected-token backoff', () => {
       if (url.endsWith('/stats')) return json({ termCount: 3 });
       return json(normalized('ping ashler'));
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML, now: () => clock });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML, now: () => clock });
     const bearerCalls = (): number => fetchMock.mock.calls.filter(([u]) => !String(u).endsWith('/health')).length;
 
     for (let i = 0; i < 5; i++) {
@@ -114,7 +114,7 @@ describe('extension rejected-token backoff', () => {
     expect(bearerCalls()).toBe(1);
 
     // The popup's status reads the backoff without asking the server again, and says it.
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const status = await bg.handle({ type: 'status' });
     expect(bearerCalls()).toBe(1);
     expect(status.tokenError).toMatch(/rejected the token/);
     expect(status.tokenRetryAt).toBe(1_000_000 + TOKEN_BACKOFF_MS);
@@ -122,7 +122,7 @@ describe('extension rejected-token backoff', () => {
     expect(connectionTestLine(status, clock)).toContain('will not send this token again for 30 s');
 
     // Test connection asks anyway; a second 401 doubles the wait.
-    const probed = (await bg.handle({ type: 'status', probe: true })) as StatusReply;
+    const probed = await bg.handle({ type: 'status', probe: true });
     expect(bearerCalls()).toBe(2);
     expect(probed.tokenRetryAt).toBe(1_000_000 + 2 * TOKEN_BACKOFF_MS);
 
@@ -136,7 +136,7 @@ describe('extension rejected-token backoff', () => {
     goodToken = 'e'.repeat(32);
     await bg.saveSettings({ token: goodToken });
     expect(((await bg.handle({ type: 'normalize', text: 'ping ashler' })) as NormalizeReply & { ok: true }).mode).toBe('api');
-    const ok = (await bg.handle({ type: 'status' })) as StatusReply;
+    const ok = await bg.handle({ type: 'status' });
     expect(ok.tokenError).toBeUndefined();
     expect(ok.tokenRetryAt).toBeUndefined();
     expect(ok.activeMode).toBe('api');
@@ -145,22 +145,22 @@ describe('extension rejected-token backoff', () => {
 
 describe('extension request timeouts', () => {
   /** A fetch whose bearer routes answer after `delayMs` (fake timers), or reject with AbortError when aborted first. */
-  function slowFetch(delayMs: number): typeof fetch {
-    return (async (url: string, init: RequestInit) => {
+  function slowFetch(delayMs: number): FetchFn {
+    return async (url: string, init: RequestInit) => {
       if (url.endsWith('/health')) return json(HEALTH);
       const body = url.endsWith('/learn')
         ? { term: { canonical: 'Quorbyx' }, created: true, aliasAdded: true, path: '/g/lexicon.yaml' }
         : url.endsWith('/lexicon')
           ? { lexicon: { version: 1, terms: [{ canonical: 'Entire.io', aliases: [] }] } }
           : normalized('hi');
-      return new Promise<Response>((resolveFetch, reject) => {
+      return new Promise<FetchResponse>((resolveFetch, reject) => {
         const t = setTimeout(() => resolveFetch(json(body)), delayMs);
         init.signal?.addEventListener('abort', () => {
           clearTimeout(t);
           reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
         });
       });
-    }) as unknown as typeof fetch;
+    };
   }
 
   // Catches: /learn and /lexicon shared the 1.5 s timeout of /normalize, so a
@@ -186,10 +186,10 @@ describe('extension request timeouts', () => {
 
 describe('extension /health identity', () => {
   it('reports an unreachable local API without rejecting the health check', async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
-    const bg = createBackground({ fetch: fetchMock as typeof fetch, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
+    const fetchMock = vi.fn<FetchFn>().mockRejectedValue(new TypeError('Failed to fetch'));
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
 
-    const status = (await bg.handle({ type: 'status', probe: true })) as StatusReply;
+    const status = await bg.handle({ type: 'status', probe: true });
     expect(status).toMatchObject({ ok: true, activeMode: 'embedded', server: null, serverError: expect.stringContaining('cannot reach lexicon serve at http://127.0.0.1:41733') });
     expect(connectionTestLine(status)).toContain('cannot reach lexicon serve');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -201,8 +201,8 @@ describe('extension /health identity', () => {
   it('counts only a /health with lexicon serve fields as the server', async () => {
     for (const body of [{ ok: true }, { ok: true, version: '', terms: 1 }, { ok: true, version: '1', terms: '3' }, { ok: true, status: 'UP' }, null, [], 'ok']) {
       const fetchMock = vi.fn(async (url: string) => (url.endsWith('/health') ? json(body) : json(normalized('ping ashler'))));
-      const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
-      const status = (await bg.handle({ type: 'status' })) as StatusReply;
+      const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML });
+      const status = await bg.handle({ type: 'status' });
       expect(status.server, JSON.stringify(body)).toBeNull();
       expect(status.activeMode).toBe('embedded');
       expect(status.serverError).toBe(
@@ -215,7 +215,7 @@ describe('extension /health identity', () => {
     }
     // The real shape (src/serve/server.ts HealthResponse) still counts.
     const real = vi.fn(async (url: string) => (url.endsWith('/health') ? json(HEALTH) : json({ termCount: 3 })));
-    const ok = (await createBackground({ fetch: real as unknown as typeof fetch, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML }).handle({ type: 'status' })) as StatusReply;
+    const ok = await createBackground({ fetch: real, store: memoryStore({ settings: { token: TOKEN } }), defaultYaml: EXAMPLE_YAML }).handle({ type: 'status' });
     expect(ok.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
   });
 });
@@ -225,14 +225,14 @@ describe('extension status in the Embedded mode', () => {
   // server is configured, so every popup open sent a request nobody used.
   it('does not probe a server in the Embedded mode unless Test connection asks', async () => {
     const fetchMock = vi.fn(async () => json(HEALTH));
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { mode: 'embedded' } }), defaultYaml: EXAMPLE_YAML });
-    const status = (await bg.handle({ type: 'status' })) as StatusReply;
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { mode: 'embedded' } }), defaultYaml: EXAMPLE_YAML });
+    const status = await bg.handle({ type: 'status' });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(status).toMatchObject({ configuredMode: 'embedded', activeMode: 'embedded', server: null });
     expect(status.serverError).toBeUndefined();
     expect(statusView(status).line).not.toMatch(/server/);
     // Options > Test connection is a request to check the server.
-    const probed = (await bg.handle({ type: 'status', probe: true })) as StatusReply;
+    const probed = await bg.handle({ type: 'status', probe: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(probed.server).toEqual({ ok: true, version: '9.9.9', terms: 3 });
     expect(probed.activeMode).toBe('embedded');
@@ -252,7 +252,7 @@ describe('extension stored token', () => {
       auth.push((init.headers as Record<string, string>).Authorization);
       return json(normalized('hi'));
     });
-    const bg = createBackground({ fetch: fetchMock as unknown as typeof fetch, store: memoryStore({ settings: { token: `${TOKEN}\r\n` } }), defaultYaml: EXAMPLE_YAML });
+    const bg = createBackground({ fetch: fetchMock, store: memoryStore({ settings: { token: `${TOKEN}\r\n` } }), defaultYaml: EXAMPLE_YAML });
     expect(((await bg.handle({ type: 'normalize', text: 'hi' })) as NormalizeReply & { ok: true }).mode).toBe('api');
     expect(auth).toEqual([`Bearer ${TOKEN}`]);
     expect((await bg.saveSettings({ token: ` ${TOKEN} ` })).token).toBe(TOKEN);

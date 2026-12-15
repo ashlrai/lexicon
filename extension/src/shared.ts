@@ -8,6 +8,7 @@
  * these modules into the root tsconfig, whose lib is ES2022 only.
  */
 import type { MatchReason, NormalizeIncomplete } from '../../src/core/types.js';
+import { isRecord } from '../../src/util/record.js';
 
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:41733';
 /** The port `lexicon serve` binds by default; the manifest grants it and runs `pair.js` on it. */
@@ -101,27 +102,74 @@ export interface Correction {
   confidence: number;
 }
 
+const MATCH_REASONS: ReadonlySet<string> = new Set<MatchReason>(['alias', 'phonetic', 'fuzzy']);
+
+function isMatchReason(value: unknown): value is MatchReason {
+  return typeof value === 'string' && MATCH_REASONS.has(value);
+}
+
+function isMode(value: unknown): value is Mode {
+  return value === 'api' || value === 'embedded';
+}
+
+function isIncompleteReason(value: unknown): value is 'length' | 'time' {
+  return value === 'length' || value === 'time';
+}
+
+/** A well-formed `incomplete` field from the API (src/serve/server.ts) or embedded engine, ignoring anything else. */
+export function isIncomplete(value: unknown): value is NormalizeIncomplete {
+  if (!isRecord(value)) return false;
+  return (
+    Array.isArray(value.reasons) &&
+    value.reasons.every(isIncompleteReason) &&
+    (value.checkedChars === undefined || (typeof value.checkedChars === 'number' && Number.isFinite(value.checkedChars))) &&
+    typeof value.totalChars === 'number' &&
+    Number.isFinite(value.totalChars) &&
+    typeof value.note === 'string'
+  );
+}
+
+/**
+ * A /health body with lexicon serve's shape (src/serve/server.ts
+ * HealthResponse): a boolean `ok`, a non-empty `version` string and a
+ * whole-number `terms`. Any `{ ok: true }` used to count, so another program
+ * on the port read as the server and every correction was posted to it.
+ */
+export function isLexiconHealth(raw: unknown): raw is ServerHealth {
+  if (!isRecord(raw)) return false;
+  return (
+    typeof raw.ok === 'boolean' &&
+    typeof raw.version === 'string' &&
+    raw.version.length > 0 &&
+    typeof raw.terms === 'number' &&
+    Number.isInteger(raw.terms) &&
+    raw.terms >= 0
+  );
+}
+
 /**
  * True for a correction of the shape the engine writes: whole offsets with
- * `0 <= start <= end`, the three strings, a string `reason` and a finite
+ * `0 <= start <= end`, the three strings, a valid `MatchReason` and a finite
  * `confidence`. The background checks each `/normalize` entry with it before
  * the reply is used or kept in "recent", where a malformed one broke the
  * popup's list.
  */
 export function isCorrection(value: unknown): value is Correction {
-  if (typeof value !== 'object' || value === null) return false;
-  const c = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const { start, end, original, replacement, canonical, reason, confidence } = value;
   return (
-    Number.isSafeInteger(c.start) &&
-    Number.isSafeInteger(c.end) &&
-    (c.start as number) >= 0 &&
-    (c.start as number) <= (c.end as number) &&
-    typeof c.original === 'string' &&
-    typeof c.replacement === 'string' &&
-    typeof c.canonical === 'string' &&
-    typeof c.reason === 'string' &&
-    typeof c.confidence === 'number' &&
-    Number.isFinite(c.confidence)
+    typeof start === 'number' &&
+    Number.isSafeInteger(start) &&
+    typeof end === 'number' &&
+    Number.isSafeInteger(end) &&
+    start >= 0 &&
+    start <= end &&
+    typeof original === 'string' &&
+    typeof replacement === 'string' &&
+    typeof canonical === 'string' &&
+    isMatchReason(reason) &&
+    typeof confidence === 'number' &&
+    Number.isFinite(confidence)
   );
 }
 
@@ -134,9 +182,9 @@ export function isCorrection(value: unknown): value is Correction {
 export function recentRows(recent: unknown): Array<Pick<Correction, 'original' | 'replacement'>> {
   if (!Array.isArray(recent)) return [];
   const rows: Array<Pick<Correction, 'original' | 'replacement'>> = [];
-  for (const entry of recent as unknown[]) {
-    if (typeof entry !== 'object' || entry === null) continue;
-    const { original, replacement } = entry as Record<string, unknown>;
+  for (const entry of recent) {
+    if (!isRecord(entry)) continue;
+    const { original, replacement } = entry;
     if (typeof original === 'string' && typeof replacement === 'string') rows.push({ original, replacement });
   }
   return rows;
@@ -240,7 +288,114 @@ export interface PairPortReply {
   origins?: string[];
 }
 
+export type NormalizeRequest = Extract<Request, { type: 'normalize' }>;
+export type PairRequest = Extract<Request, { type: 'pair' }>;
+
+export interface RequestReplyMap {
+  normalize: NormalizeReply;
+  status: StatusReply;
+  learn: LearnReply | Failure;
+  sync: SyncReply | Failure;
+  anySite: { ok: true } | Failure;
+  pair: PairReply | Failure;
+  pairPort: PairPortReply | Failure;
+}
+
+export type ReplyFor<R extends Request> = RequestReplyMap[R['type']];
+
 export type Reply = NormalizeReply | StatusReply | LearnReply | SyncReply | PairReply | PairPortReply | Failure | { ok: true };
+
+type OkReplyParsers = { [K in Request['type']]: (raw: Record<string, unknown>) => RequestReplyMap[K] | null };
+
+function parseSkippedProject(raw: unknown): SyncReply['skippedProject'] {
+  if (!isRecord(raw) || typeof raw.path !== 'string') return undefined;
+  if (raw.trust !== 'untrusted' && raw.trust !== 'changed') return undefined;
+  return { path: raw.path, trust: raw.trust };
+}
+
+const OK_REPLY_PARSERS: OkReplyParsers = {
+  normalize(raw) {
+    if (
+      typeof raw.input !== 'string' ||
+      typeof raw.output !== 'string' ||
+      typeof raw.changed !== 'boolean' ||
+      !Array.isArray(raw.replacements) ||
+      !raw.replacements.every(isCorrection) ||
+      !isMode(raw.mode)
+    ) {
+      return null;
+    }
+    return {
+      ok: true,
+      input: raw.input,
+      output: raw.output,
+      changed: raw.changed,
+      replacements: raw.replacements,
+      mode: raw.mode,
+      ...(typeof raw.fallback === 'string' ? { fallback: raw.fallback } : {}),
+      ...(isIncomplete(raw.incomplete) ? { incomplete: raw.incomplete } : {}),
+    };
+  },
+  status(raw) {
+    if (
+      !isMode(raw.configuredMode) ||
+      !isMode(raw.activeMode) ||
+      (raw.server !== null && !isLexiconHealth(raw.server)) ||
+      typeof raw.tokenSet !== 'boolean' ||
+      typeof raw.embeddedTerms !== 'number' ||
+      !Array.isArray(raw.recent) ||
+      typeof raw.live !== 'boolean' ||
+      typeof raw.anySite !== 'boolean'
+    ) {
+      return null;
+    }
+    return {
+      ok: true,
+      configuredMode: raw.configuredMode,
+      activeMode: raw.activeMode,
+      server: raw.server,
+      ...(typeof raw.serverError === 'string' ? { serverError: raw.serverError } : {}),
+      tokenSet: raw.tokenSet,
+      ...(typeof raw.tokenError === 'string' ? { tokenError: raw.tokenError } : {}),
+      ...(typeof raw.tokenRetryAt === 'number' ? { tokenRetryAt: raw.tokenRetryAt } : {}),
+      ...(typeof raw.apiError === 'string' ? { apiError: raw.apiError } : {}),
+      embeddedTerms: raw.embeddedTerms,
+      ...(typeof raw.embeddedError === 'string' ? { embeddedError: raw.embeddedError } : {}),
+      recent: raw.recent.filter(isCorrection),
+      live: raw.live,
+      anySite: raw.anySite,
+    };
+  },
+  learn(raw) {
+    if (typeof raw.message !== 'string' || !isMode(raw.mode)) return null;
+    return { ok: true, message: raw.message, mode: raw.mode };
+  },
+  sync(raw) {
+    if (typeof raw.terms !== 'number' || typeof raw.yaml !== 'string') return null;
+    const skippedProject = parseSkippedProject(raw.skippedProject);
+    return { ok: true, terms: raw.terms, yaml: raw.yaml, ...(skippedProject ? { skippedProject } : {}) };
+  },
+  anySite() {
+    return { ok: true };
+  },
+  pair(raw) {
+    if (typeof raw.baseUrl !== 'string' || typeof raw.terms !== 'number' || typeof raw.version !== 'string') return null;
+    return { ok: true, baseUrl: raw.baseUrl, terms: raw.terms, version: raw.version };
+  },
+  pairPort(raw) {
+    if (raw.origins === undefined) return { ok: true };
+    if (!Array.isArray(raw.origins) || !raw.origins.every((o): o is string => typeof o === 'string')) return null;
+    return { ok: true, origins: raw.origins };
+  },
+};
+
+/** Validate a runtime reply from `chrome.runtime.sendMessage` against the request type that produced it. */
+export function parseReplyFor<K extends Request['type']>(type: K, raw: unknown): RequestReplyMap[K] | Failure | null {
+  if (!isRecord(raw)) return null;
+  if (raw.ok === false && typeof raw.error === 'string') return { ok: false, error: raw.error };
+  if (raw.ok !== true) return null;
+  return OK_REPLY_PARSERS[type](raw);
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -258,26 +413,34 @@ export function defaultSettings(yaml: string): Settings {
   };
 }
 
+function coerceSites(raw: unknown): Record<string, boolean> {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, boolean> = {};
+  for (const [host, enabled] of Object.entries(raw)) {
+    if (typeof enabled === 'boolean') out[host] = enabled;
+  }
+  return out;
+}
+
 /** Fill a partial (possibly stale or corrupt) stored object with defaults. */
 export function coerceSettings(raw: unknown, defaultYaml: string): Settings {
   const d = defaultSettings(defaultYaml);
-  if (!raw || typeof raw !== 'object') return d;
-  const r = raw as Partial<Record<keyof Settings, unknown>>;
+  if (!isRecord(raw)) return d;
   return {
-    baseUrl: typeof r.baseUrl === 'string' && r.baseUrl.trim() ? r.baseUrl.trim().replace(/\/+$/, '') : d.baseUrl,
+    baseUrl: typeof raw.baseUrl === 'string' && raw.baseUrl.trim() ? raw.baseUrl.trim().replace(/\/+$/, '') : d.baseUrl,
     // A token pasted with the newline or spaces around it was sent as is and rejected.
-    token: typeof r.token === 'string' ? r.token.trim() : d.token,
-    mode: r.mode === 'embedded' ? 'embedded' : 'api',
-    live: r.live === true,
-    yaml: typeof r.yaml === 'string' ? r.yaml : d.yaml,
-    sites: r.sites && typeof r.sites === 'object' ? { ...(r.sites as Record<string, boolean>) } : {},
-    anySite: r.anySite === true,
+    token: typeof raw.token === 'string' ? raw.token.trim() : d.token,
+    mode: raw.mode === 'embedded' ? 'embedded' : 'api',
+    live: raw.live === true,
+    yaml: typeof raw.yaml === 'string' ? raw.yaml : d.yaml,
+    sites: coerceSites(raw.sites),
+    anySite: raw.anySite === true,
   };
 }
 
 /** The stored settings object as it is (fields kept as stored, defaults not filled in), or `{}`. */
 function storedObject(raw: unknown): Record<string, unknown> {
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {};
+  return isRecord(raw) ? { ...raw } : {};
 }
 
 /**
@@ -289,7 +452,7 @@ function storedObject(raw: unknown): Record<string, unknown> {
  */
 export function withSiteSwitch(stored: unknown, hostname: string, enabled: boolean): Record<string, unknown> {
   const next = storedObject(stored);
-  const sites = next.sites && typeof next.sites === 'object' ? { ...(next.sites as Record<string, boolean>) } : {};
+  const sites = coerceSites(next.sites);
   sites[hostKey(hostname)] = enabled;
   return { ...next, sites };
 }
@@ -328,8 +491,10 @@ export function sitesAfterChange(current: Readonly<Record<string, boolean>>, pre
   const out = { ...current };
   for (const host of new Set([...Object.keys(previous), ...Object.keys(next)])) {
     if (previous[host] === next[host]) continue;
-    if (Object.hasOwn(next, host)) out[host] = next[host] as boolean;
-    else delete out[host];
+    if (Object.hasOwn(next, host)) {
+      const value = next[host];
+      if (value !== undefined) out[host] = value;
+    } else delete out[host];
   }
   return out;
 }

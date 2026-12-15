@@ -10,7 +10,6 @@ import { chromeStore } from './chrome-store.js';
 import defaultYaml from '../../examples/lexicon.example.yaml';
 import { prunePairPorts, registerPairPort } from './pair-port.js';
 import type { PairPortApi } from './pair-port.js';
-import type { Request } from './shared.js';
 
 /** `chrome.scripting` and `chrome.permissions` as any-site.ts takes them, with storage to remember a refused key in. */
 const anySiteApi: AnySiteApi = { scripting: chrome.scripting, permissions: chrome.permissions, store: chromeStore, browser: navigator.userAgent };
@@ -40,11 +39,11 @@ const background = createBackground({
   setPairPort,
 });
 
-chrome.runtime.onMessage.addListener((msg: Request, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
   // Only our own pages and content scripts may talk to the worker.
   if (sender.id !== chrome.runtime.id) return false;
   background
-    .handle(msg, { url: sender.tab?.url ?? sender.url })
+    .handleMessage(msg, { url: sender.tab?.url ?? sender.url })
     .then(sendResponse)
     .catch((err: unknown) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }));
   return true;

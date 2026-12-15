@@ -11,6 +11,7 @@
  * `#prompt-textarea` (ProseMirror), Claude.ai, Poe, Copilot (all behind a
  * login wall on that date), Grok on x.com.
  */
+import { isRecord } from '../../src/util/record.js';
 import { hostKey, siteEnabled } from './shared.js';
 import type { Settings } from './shared.js';
 
@@ -171,6 +172,14 @@ export function deepActiveElement(doc: Document): Element | null {
   return el;
 }
 
+interface SelectionRoot extends Node {
+  getSelection(): Selection | null;
+}
+
+function hasGetSelection(node: Node): node is SelectionRoot {
+  return 'getSelection' in node && typeof node.getSelection === 'function';
+}
+
 /**
  * The selection that holds the caret in `node`'s tree: inside an open shadow
  * root its own (`ShadowRoot.getSelection`, Chromium), because
@@ -179,8 +188,8 @@ export function deepActiveElement(doc: Document): Element | null {
  */
 export function selectionFor(doc: Document, node: Node): Selection | null {
   const root = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
-  if (root && root !== doc && typeof (root as { getSelection?: unknown }).getSelection === 'function') {
-    const sel = (root as unknown as { getSelection(): Selection | null }).getSelection();
+  if (root && root !== doc && hasGetSelection(root)) {
+    const sel = root.getSelection();
     if (sel) return sel;
   }
   return doc.getSelection?.() ?? null;
@@ -228,12 +237,39 @@ export function adapterFor(hostname: string): SiteAdapter {
   return ADAPTERS.find((a) => a.hosts.includes(key)) ?? GENERIC;
 }
 
+/** Cross-realm DOM predicates (iframe nodes fail `instanceof` against the outer window). */
+export function isNode(value: unknown): value is Node {
+  return typeof value === 'object' && value !== null && 'nodeType' in value && typeof value.nodeType === 'number';
+}
+
+export function isElement(value: unknown): value is Element {
+  return isNode(value) && value.nodeType === 1 && 'tagName' in value && typeof value.tagName === 'string';
+}
+
+export function isTextNode(value: unknown): value is Text {
+  return isNode(value) && value.nodeType === 3 && 'data' in value && typeof value.data === 'string';
+}
+
+export function isHtmlElement(value: unknown): value is HTMLElement {
+  return isElement(value) && 'hidden' in value && typeof value.hidden === 'boolean' && 'style' in value;
+}
+
+export function isTextAreaElement(value: unknown): value is HTMLTextAreaElement {
+  return isHtmlElement(value) && value.tagName === 'TEXTAREA';
+}
+
+export function isInputElement(value: unknown): value is HTMLInputElement {
+  return isHtmlElement(value) && value.tagName === 'INPUT';
+}
+
+export function isButtonElement(value: unknown): value is HTMLButtonElement {
+  return isHtmlElement(value) && value.tagName === 'BUTTON';
+}
+
 export function isTextField(el: unknown): el is HTMLTextAreaElement | HTMLInputElement {
-  if (!el || typeof el !== 'object') return false;
-  const tag = (el as Element).tagName;
-  if (tag === 'TEXTAREA') return true;
-  if (tag === 'INPUT') {
-    const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+  if (isTextAreaElement(el)) return true;
+  if (isInputElement(el)) {
+    const type = (el.type || 'text').toLowerCase();
     return type === 'text' || type === 'search';
   }
   return false;
@@ -250,10 +286,10 @@ const IDENTIFIER_AUTOCOMPLETE = new Set(['username', 'email', 'one-time-code', '
  * ("ashler" -> "Ashlr.AI") before the form submitted.
  */
 export function isIdentifierField(el: HTMLInputElement | HTMLTextAreaElement): boolean {
-  if (el.tagName !== 'INPUT') return false;
+  if (!isInputElement(el)) return false;
   const tokens = (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/);
   if (tokens.some((t) => IDENTIFIER_AUTOCOMPLETE.has(t))) return true;
-  const form = (el as HTMLInputElement).form;
+  const form = el.form;
   return form !== null && form.querySelector('input[type="password" i]') !== null;
 }
 
@@ -293,27 +329,24 @@ export function holdsCode(doc: Document, root: HTMLElement): boolean {
   if (root.querySelector(CODE_EDITOR_SELECTOR)) return true;
   const anchor = selectionFor(doc, root)?.anchorNode ?? null;
   if (!anchor || !root.contains(anchor)) return false;
-  const el = anchor.nodeType === 1 ? (anchor as Element) : anchor.parentElement;
+  const el = isElement(anchor) ? anchor : anchor.parentElement;
   const code = el?.closest(CODE_SELECTOR) ?? null;
   return code !== null && root.contains(code);
 }
 
 export function isEditable(el: unknown): el is HTMLElement {
-  if (!el || typeof el !== 'object' || !(el as Node).nodeType) return false;
-  if ((el as Node).nodeType !== 1) return false;
-  if (isCodeEditor(el as Element)) return false;
-  if (isTextField(el)) return !(el as HTMLTextAreaElement).readOnly && !(el as HTMLTextAreaElement).disabled && !isIdentifierField(el);
-  const h = el as HTMLElement;
-  const ce = h.getAttribute('contenteditable');
+  if (!isHtmlElement(el)) return false;
+  if (isCodeEditor(el)) return false;
+  if (isTextField(el)) return !el.readOnly && !el.disabled && !isIdentifierField(el);
+  const ce = el.getAttribute('contenteditable');
   return ce === '' || ce === 'true' || ce === 'plaintext-only';
 }
 
 function visible(el: Element): boolean {
-  const h = el as HTMLElement;
   // jsdom has no layout; offsetParent is null there for everything, so only
   // trust an explicit hidden attribute or inline display:none.
-  if (h.hidden) return false;
-  if (h.style && h.style.display === 'none') return false;
+  if (isHtmlElement(el) && el.hidden) return false;
+  if ('style' in el && isRecord(el.style) && el.style.display === 'none') return false;
   return true;
 }
 
@@ -323,8 +356,8 @@ export function editableRoot(node: Node | null): HTMLElement | null {
   while (cur) {
     // Inside a code editor or code block: its contenteditable parent (a page
     // that embeds the editor) is not the composer either.
-    if (cur.nodeType === 1 && isCodeEditor(cur as Element)) return null;
-    if (isEditable(cur)) return cur as HTMLElement;
+    if (isElement(cur) && isCodeEditor(cur)) return null;
+    if (isEditable(cur)) return cur;
     cur = cur.parentNode;
   }
   return null;
@@ -347,12 +380,16 @@ export function findComposer(doc: Document, adapter: SiteAdapter): HTMLElement |
   return null;
 }
 
+function isDisabled(el: HTMLElement): boolean {
+  return 'disabled' in el && Boolean(el.disabled);
+}
+
 /**
  * The composer that owns an event target, or null when the target is some
  * other editable (editing a previous message, a search box).
  */
 export function composerFromTarget(target: EventTarget | null, adapter: SiteAdapter): HTMLElement | null {
-  const root = editableRoot(target as Node | null);
+  const root = isNode(target) ? editableRoot(target) : null;
   if (!root) return null;
   if (!adapter.editor) return holdsCode(root.ownerDocument, root) ? null : root;
   return root.matches(adapter.editor) ? root : null;
@@ -363,10 +400,10 @@ export function findSendButton(doc: Document, adapter: SiteAdapter, composer: HT
   const scope: ParentNode = composer?.closest('form') ?? doc;
   const inScope = Array.from(scope.querySelectorAll<HTMLElement>(adapter.send)).filter(visible);
   const candidates = inScope.length ? inScope : Array.from(doc.querySelectorAll<HTMLElement>(adapter.send)).filter(visible);
-  return candidates.find((b) => !(b as HTMLButtonElement).disabled) ?? null;
+  return candidates.find((b) => !isDisabled(b)) ?? null;
 }
 
 export function sendButtonFromTarget(target: EventTarget | null, adapter: SiteAdapter): HTMLElement | null {
-  if (!adapter.send || !target || typeof (target as Element).closest !== 'function') return null;
-  return (target as Element).closest<HTMLElement>(adapter.send);
+  if (!adapter.send || !isElement(target) || typeof target.closest !== 'function') return null;
+  return target.closest<HTMLElement>(adapter.send);
 }

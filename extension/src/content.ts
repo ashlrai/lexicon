@@ -8,7 +8,6 @@
 import { bootContent } from './content-boot.js';
 import { sendToBackground } from './chrome-store.js';
 import { STORAGE_KEYS } from './shared.js';
-import type { NormalizeReply, Request } from './shared.js';
 
 declare global {
   interface Window {
@@ -29,6 +28,6 @@ if (!window.__lexiconExtension) {
         fn(changes[STORAGE_KEYS.settings].newValue);
       });
     },
-    send: (req: Request) => sendToBackground<NormalizeReply>(req),
+    send: (req) => sendToBackground(req),
   });
 }

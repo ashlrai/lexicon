@@ -11,11 +11,11 @@
  */
 import { sendToBackground } from './chrome-store.js';
 import { countOf, errorMessage, extensionRequestFailedLine, PAIR_META } from './shared.js';
-import type { Failure, PairReply, Request } from './shared.js';
+import type { Failure, PairReply, PairRequest } from './shared.js';
 
 export interface PairDeps {
   doc: Document;
-  send: (req: Request) => Promise<PairReply | Failure>;
+  send: (req: PairRequest) => Promise<PairReply | Failure>;
 }
 
 export interface PairOutcome {
@@ -77,5 +77,5 @@ declare global {
 // Auto-run only as a real content script (chrome.runtime.id is set there, not in tests).
 if (typeof chrome !== 'undefined' && chrome.runtime?.id && !window.__lexiconPair && window === window.top) {
   window.__lexiconPair = true;
-  void pairFromDocument({ doc: document, send: (req) => sendToBackground<PairReply | Failure>(req) });
+  void pairFromDocument({ doc: document, send: (req) => sendToBackground(req) });
 }

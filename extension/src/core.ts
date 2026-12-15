@@ -10,5 +10,5 @@ export { conflictNote, conflictRemoveCommand } from '../../src/core/conflict-not
 export { redactSecrets } from '../../src/core/redact.js';
 export { DEFAULT_MIN_CONFIDENCE, buildIndex } from '../../src/core/matcher.js';
 export type { MatcherIndex } from '../../src/core/matcher.js';
-export { isMap, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
+export { isMap, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 export type { Lexicon, NormalizeIncomplete, NormalizeResult, Replacement, Term } from '../../src/core/types.js';
