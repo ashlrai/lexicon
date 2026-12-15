@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks. For a correction bug, the first three fields (what you said, what speech-to-text wrote, what Lexicon produced) make it reproducible; run `lexicon normalize --diff "<text>"` to get the third one. For a setup or client bug, leave those empty and paste `lexicon doctor` instead.
+        For a correction bug, fill in the first three fields. For a setup or client bug, include the relevant lines from `lexicon doctor`.
 
-        A name Lexicon does not correct because no term covers it yet is not a bug: add your own names with `lexicon add`, and propose public names with the "Add a misheard term" form.
+        Issues are public. Use a short, redacted example that still reproduces the problem. Use the "Add a misheard term" form to propose a public name for a starter pack.
   - type: input
     id: said
     attributes:
@@ -30,7 +30,7 @@ body:
     id: term
     attributes:
       label: Your term YAML
-      description: Correction bugs only. The relevant entries from `~/.config/lexicon/lexicon.yaml` or `.lexicon.yaml`, plus any `settings`.
+      description: Correction bugs only. Include the smallest set of terms and settings needed to reproduce the problem.
       render: yaml
       placeholder: |
         terms:
@@ -40,7 +40,7 @@ body:
     id: doctor
     attributes:
       label: lexicon doctor output
-      description: Setup, client and "corrections are not happening" bugs. Output of `lexicon doctor` (or `lexicon doctor --json`).
+      description: Setup and client bugs only. Include the failed checks and redact personal paths.
       render: text
   - type: dropdown
     id: client

@@ -1,44 +1,10 @@
 # Contributing
 
-Small, well-scoped pull requests are the easiest kind to merge here. A new starter pack, one exporter, one importer, one harvester source, one matcher guard.
-
 ## New contributors
 
 Questions and work in progress go in [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
 
-**Dev setup.** From a clone, one command. It is safe to run again and it asks nothing. It installs Node 20 or newer when the copy on PATH is missing or older, installs dependencies from the lockfile, and runs the smoke test.
-
-### macOS and Linux
-
-```bash
-bash scripts/setup.sh
-```
-
-### Windows
-
-```powershell
-powershell -File scripts/setup.ps1
-```
-
-Both run `node scripts/setup.mjs` after Node is available. A [dev container](.devcontainer/devcontainer.json) runs that Node script when the container is created.
-
-**Install the CLI** (not the dev setup) is listed by operating system in the [README](README.md#install).
-
-`scripts/fast-check.sh` is a macOS and Linux shortcut. On Windows run `npm run typecheck`, then `npm test`.
-
-**Tests.** `npm test` runs the suite. While you are changing one module, `npx vitest run tests/<file>.test.ts` is enough. The commands a pull request must pass are listed in [Contribute with an agent](#contribute-with-an-agent).
-
-**Pick a task.** Open the [`good first issue`](https://github.com/ashlrai/lexicon/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) list and take one issue. It names the files to touch and how to check the result. Say so on the issue before you start. When that list is empty, use a shape from [Good first issues](#good-first-issues).
-
-**Pull request.**
-
-1. Fork `ashlrai/lexicon` and clone your fork.
-2. Make a branch from `main`.
-3. Open a pull request against `main`.
-4. Wait until `CI Gate` is green.
-5. Maintainers merge it through the merge queue.
-
-The same path, with the exact gate commands, is [Contribute with an agent](#contribute-with-an-agent).
+Fork `ashlrai/lexicon`, clone your fork, and create a branch from `main`. Follow [Setup](#setup) to build and test locally, then open a pull request against `main`. The [contribution workflow](#contribute-with-an-agent) applies to everyone.
 
 ## Good first issues
 
@@ -63,18 +29,10 @@ Before you start: say so on the issue so two people do not write the same export
 
 Lexicon is part of the Ashlr.AI ecosystem, where most changes are written, verified and merged by coding agents. Your pull request goes through the same path as theirs, whether you or your agent writes it. The short version:
 
-1. **Fork and clone.** Fork `ashlrai/lexicon` on GitHub, clone your fork, then install from the lockfile and build:
-
-   ```bash
-   git clone https://github.com/<you>/lexicon
-   cd lexicon
-   npm ci
-   npm run build
-   ```
-
+1. **Fork and build.** Follow [Setup](#setup) from the root of your clone.
 2. **Point the agent at the brief.** Claude Code reads [CLAUDE.md](CLAUDE.md) on its own; other agents start at [AGENTS.md](AGENTS.md), which routes them to the same brief. It holds the layout, the conventions and the rules agents most often miss.
 3. **Make one small change on a branch**, with its test (see the shapes in [Good first issues](#good-first-issues)).
-4. **Verify what you touched.** After `npm run build`, `node dist/cli/index.js test-select` (or `lexicon test-select` after `npm link`) prints the test commands for your staged, unstaged and untracked changes. While iterating on a module, run its own file directly (`npx vitest run tests/matcher.test.ts`). Before pushing, run what the required gate runs:
+4. **Verify what you touched.** After `npm run build`, `node dist/cli/index.js test-select` prints test commands for your staged, unstaged and untracked changes. Before pushing, run the local checks used by `CI Gate`.
 
    ```bash
    npm run typecheck
@@ -99,9 +57,23 @@ What happens next:
 
 ## Setup
 
-The one-command path is in [New contributors](#new-contributors) (`bash scripts/setup.sh`, or `powershell -File scripts/setup.ps1` on Windows). Node 20 or newer. To do the same steps by hand, clone and install as in step 1 of [Contribute with an agent](#contribute-with-an-agent); to only read or try the code, clone `ashlrai/lexicon` itself instead of a fork (opening a pull request needs the fork). `npm ci` installs the exact versions in `package-lock.json` and runs the `prepare` script, which is `npm run build` (tsc into `dist/`) followed by `npm run build:bundle` (the committed `plugin/` bundles, see below). The explicit `npm run build` after it is what you rerun after editing `src/`; `npm ci --ignore-scripts && npm run build` installs without rebuilding the bundles.
+Use the latest Node.js 22 release for development to include the jsdom tests. From the root of your clone, install locked dependencies, build the CLI and plugin, and run the smoke test.
 
-`npm run dev` rebuilds on change. `npm run typecheck` runs `tsc --noEmit` on the package, extension and demo site sources.
+```bash
+node scripts/setup.mjs
+node dist/cli/index.js --help
+```
+
+The [dev container](.devcontainer/devcontainer.json) runs the same setup when it is created. The [macOS and Linux](scripts/setup.sh) and [Windows](scripts/setup.ps1) bootstrap scripts can download Node.js 20 when Node is missing or too old.
+
+After editing a module, rebuild to try the CLI and run the relevant test file. For example, after changing the matcher:
+
+```bash
+npm run build
+npx vitest run tests/matcher.test.ts
+```
+
+`npm run dev` rebuilds the CLI when source files change. Before opening your PR, run the [local gate checks](#contribute-with-an-agent).
 
 ## Working in this repo with Lexicon installed
 
@@ -116,13 +88,6 @@ Many contributors dictate to their agents, so two committed files are worth know
 `plugin/mcp-server.mjs` and `plugin/hook.mjs` are what the Claude Code plugin runs (`.claude-plugin/plugin.json`, `hooks/hooks.json`). They are esbuild bundles of `src/mcp/server.ts` and `src/hooks/plugin-entry.ts` (a small stub that enables Node's compile cache and imports `plugin/hook-main.mjs`, the bundle of `src/hooks/user-prompt-submit.ts`) with every dependency inlined, because `claude plugin install` clones the repo without `npm install` or a build. They are committed on purpose.
 
 Run `npm run build:bundle` before committing any change that the MCP server or the hook can reach (almost everything under `src/core`, `src/mcp`, `src/hooks` and `src/cli`, since the MCP server imports the CLI handlers, or a dependency bump) and commit the regenerated files. `npm run check:bundle` rebuilds and fails on any diff under `plugin/`. The daily full CI suite on `main` runs the same check; the PR gate does not, so run it yourself. `dist/` (the tsc output for the npm package and library types) stays untracked.
-
-To try the CLI from a checkout:
-
-```bash
-npm link
-lexicon doctor
-```
 
 ## Build commands
 

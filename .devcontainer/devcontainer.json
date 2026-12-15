@@ -1,5 +1,5 @@
 {
   "name": "Lexicon",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:20-bookworm",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
   "postCreateCommand": "node scripts/setup.mjs"
 }
