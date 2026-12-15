@@ -93,6 +93,21 @@ function canonicals(candidates: { canonical: string }[]): string[] {
 }
 
 describe('markers next to punctuation in source', () => {
+  it('keeps distinct identifiers next to NOTE, HACK, and XXX on the same line', async () => {
+    await fs.writeFile(path.join(repo, 'markers.ts'), [
+      '// NOTE: CometWidget; HACK: PulsarHACK; XXX: OrbitWidget',
+      'const message = "XXX: CometWidget";',
+    ].join('\n'));
+
+    const candidates = await harvestRepo(repo, { git: false, packages: false, symbols: true, minCount: 1 });
+    expect(candidates.map(({ canonical, category, count, evidence }) => ({ canonical, category, count, evidence })))
+      .toEqual([
+        { canonical: 'CometWidget', category: 'identifier', count: 2, evidence: ['markers.ts'] },
+        { canonical: 'OrbitWidget', category: 'identifier', count: 1, evidence: ['markers.ts'] },
+        { canonical: 'PulsarHACK', category: 'identifier', count: 1, evidence: ['markers.ts'] },
+      ]);
+  });
+
   it.each(separators)('harvests the identifier a marker introduces through $name', async ({ open, close }) => {
     const lines = markers.map(({ marker }) => `// ${marker}${open}QuasarWidget${close}`);
     await fs.writeFile(path.join(repo, 'marker.ts'), `${lines.join('\n')}\n`);
