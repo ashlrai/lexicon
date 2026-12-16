@@ -36,6 +36,9 @@ describe('docs truth: runnable quickstart and documented commands', () => {
       ...process.env,
       HOME: home,
       USERPROFILE: home,
+      APPDATA: path.join(home, 'AppData', 'Roaming'),
+      CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+      CODEX_HOME: path.join(home, '.codex'),
       XDG_CONFIG_HOME: path.join(home, '.config'),
     };
     delete env.LEXICON_PATH;
@@ -64,8 +67,7 @@ describe('docs truth: runnable quickstart and documented commands', () => {
       expect(mcpHelp.status).toBe(0);
       expect(mcpHelp.stdout).toContain('Usage: lexicon-mcp');
 
-      // README: a fresh machine with no MCP registration exits 1 and names the
-      // fix in nextStep. The lexicon does not exist yet, which is itself a fail.
+      // README: a missing lexicon is a failed check.
       const freshDoctor = cli(['doctor', '--json']);
       expect(freshDoctor.status).toBe(1);
       const freshDoctorDoc = JSON.parse(freshDoctor.stdout) as Record<string, unknown>;
@@ -179,6 +181,28 @@ describe('docs truth: runnable quickstart and documented commands', () => {
         changed: true,
         output: 'ask Ashlr.AI to ship it',
       });
+
+      // A valid lexicon can pass the checks with no agent integration ready.
+      const noClientPath = path.join(home, 'empty-bin');
+      mkdirSync(noClientPath);
+      const noClientEnv = { ...env, PATH: noClientPath, Path: noClientPath };
+      const unwired = runEntry('src/cli/index.ts', ['--cwd', repoDir, 'doctor', '--json'], noClientEnv);
+      expect(unwired.status).toBe(0);
+      expect(JSON.parse(unwired.stdout)).toMatchObject({ ok: true, ready: false });
+      expect(JSON.parse(unwired.stdout).nextStep).toContain('lexicon install');
+
+      // The README and FAQ examples save dictionaries the import command can read.
+      for (const [format, filename] of [['wispr', 'wispr.csv'], ['superwhisper', 'replacements.json'], ['macos', 'replacements.plist']]) {
+        const destination = path.join(home, filename);
+        const exported = cli(['export', format, '--out', destination]);
+        expect(exported.status, exported.stderr).toBe(0);
+        const preview = cli(['import', destination, '--dry-run', '--json']);
+        expect(preview.status, preview.stderr).toBe(0);
+        expect(JSON.parse(preview.stdout)).toMatchObject({
+          ok: true, format, dryRun: true,
+          terms: [expect.objectContaining({ canonical: 'Ashlr.AI', aliases: expect.arrayContaining(['Ashler']) })],
+        });
+      }
 
       const addRich = cli(['add', 'Ashlr.AI', 'Ashler', 'Ashlar', 'Ashler AI', '--phonetic', 'ASH-ler', '--json']);
       expect(addRich.status).toBe(0);

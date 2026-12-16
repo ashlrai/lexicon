@@ -33,6 +33,7 @@ Do not install it unasked. Offer, say what it will write, and wait.
 curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh
 npx @ashlr/lexicon@latest setup
 lexicon setup --dry-run --json
+lexicon setup --yes --packs developer,ai --dry-run --json
 lexicon setup --yes --packs developer,ai --json
 ```
 
