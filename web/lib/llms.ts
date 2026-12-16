@@ -323,8 +323,9 @@ ${ECOSYSTEM}
     lexicon doctor                                # files, hooks, MCP registration, clipboard, whisper
     lexicon stats                                 # hits per term, and terms never hit
 
-Or over MCP: call \`lexicon_doctor\` and read \`ok\`; call \`normalize_transcript\`
-with a sentence containing a known alias and check \`changed\`.
+Or over MCP: call \`lexicon_doctor\` and read \`ready\`, \`summary\` and \`nextStep\`
+(\`ok\` only means no check failed, which an empty lexicon can still pass); call
+\`normalize_transcript\` with a sentence containing a known alias and check \`changed\`.
 
 ## Downloads
 

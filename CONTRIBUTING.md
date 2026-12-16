@@ -141,7 +141,6 @@ src/hooks/       the Claude Code SessionStart and UserPromptSubmit hook
 src/daemon/      the clipboard watcher and its per-platform backends, the opt-in resident expander (`lexicon daemon --expander`) and the CLI's fast-read client for it
 src/serve/       the local HTTP API (`lexicon serve`)
 src/voice/       ffmpeg + whisper.cpp push-to-talk (`lexicon voice`)
-src/ambiguity/   the ambiguity engine ported from Pellucid; self-contained, nothing else in src/ imports it yet
 plugin/          committed esbuild bundles of the MCP server and hook that the plugin runs
 packs/           the starter term packs (developer, ai, business, voice-tools, cloud-devops, profession-q8, legal, ashlr, architecture)
 registry/        an example community pack registry (index.example.yaml and packs/)

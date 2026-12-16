@@ -1295,9 +1295,10 @@ describe('bug Q: a hyphenated lowercase word is a plain word', () => {
   });
 
   // The direction that stays silent. The bar this feeds is conditioned on the
-  // term having explicit aliases, and `lexicon harvest` and `lexicon add
-  // <Canonical>` both write `aliases: []`, so for every term either one
-  // proposes the bar is off and a lone word is held only to minConfidence.
+  // term having explicit aliases; when `lexicon harvest` (or `--symbols`) or
+  // `lexicon add <Canonical>` has no alias to suggest, it writes `aliases: []`,
+  // so for those alias-less terms the bar is off and a lone word is held only
+  // to minConfidence.
   // Dropping that condition was measured and is not taken: term recall 96.5% ->
   // 93.6%, F1 95.1% -> 93.8%, for precision 93.8% -> 93.9%, and the prose
   // false-positive rate excluding expected-hard is 0.0% either way. These are

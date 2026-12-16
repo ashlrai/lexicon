@@ -4,7 +4,7 @@ How this repo plugs into Phantom, written from Lexicon's side. Phantom and its
 ecosystem form a fully autonomous, code-first, agent-native software factory,
 run by agents with the human as a passive board member, chasing open source
 RSI (recursive self improvement); the [README](README.md#part-of-the-ashlrai-ecosystem)
-lists the other repos. The board member steers that factory partly by voice,
+links to the rest of the ecosystem. The board member steers that factory partly by voice,
 and speech-to-text mangles exactly the names the agents need: the company, its
 products, its people, its internal systems. Lexicon is the shared terminology
 layer underneath: one YAML file of the words speech-to-text gets wrong, applied
