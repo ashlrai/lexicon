@@ -201,7 +201,7 @@ function assertCase(raw: unknown, line: number): BenchCase {
   return out;
 }
 
-export function isHard(c: BenchCase): boolean {
+export function isHard(c: Pick<BenchCase, 'note'>): boolean {
   return (c.note ?? '').startsWith('expected-hard');
 }
 
@@ -209,7 +209,7 @@ export function isNegative(c: BenchCase): boolean {
   return c.terms.length === 0;
 }
 
-function countOccurrences(haystack: string, needle: string): number {
+export function countOccurrences(haystack: string, needle: string): number {
   if (needle.length === 0) return 0;
   let n = 0;
   let i = haystack.indexOf(needle);

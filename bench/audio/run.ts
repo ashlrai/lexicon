@@ -22,17 +22,16 @@
  * missing. Output: bench/audio/results.md (committed) and bench/audio/out/results.json.
  */
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath } from 'node:url';
 import { distance } from 'fastest-levenshtein';
 import { exportWhisperPrompt } from '../../src/core/index.js';
 import type { Lexicon, MatchReason } from '../../src/core/types.js';
 import {
   CATEGORIES,
   DEFAULT_LEXICON,
+  countOccurrences,
   isHard,
   loadLexicon,
   runBench,
@@ -40,36 +39,36 @@ import {
   type BenchCategory,
   type BenchReport,
 } from '../lib.js';
+import {
+  CACHE_PATH,
+  DEFAULT_MODELS,
+  DEFAULT_VOICES,
+  HERE,
+  OUT_DIR,
+  cacheKey,
+  fold,
+  hash8,
+  loadSentences,
+  loose,
+  rawTokens,
+  stripEdges,
+  tokens,
+  type Sentence,
+  type TranscriptCache,
+} from './shared.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SENTENCES = join(HERE, 'sentences.jsonl');
-const OUT_DIR = join(HERE, 'out');
 const WAV_DIR = join(OUT_DIR, 'wav');
 const MODEL_DIR = join(HERE, 'models');
-const CACHE_PATH = join(OUT_DIR, 'transcripts.json');
 const RESULTS_MD = join(HERE, 'results.md');
 const RESULTS_JSON = join(OUT_DIR, 'results.json');
 const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
 
-const DEFAULT_MODELS = ['base.en', 'small.en'];
-const DEFAULT_VOICES = ['Samantha', 'Daniel', 'Karen'];
 const SAY_CONCURRENCY = 4;
 const WHISPER_BATCH = 64;
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-interface Sentence {
-  id: string;
-  category: BenchCategory;
-  /** Ground truth: what the speaker meant, canonical spellings included. */
-  expected: string;
-  /** What is fed to TTS. Differs from `expected` only where the spelling would be mispronounced. */
-  spoken: string;
-  terms: string[];
-  note?: string;
-}
 
 interface Clip {
   sentence: Sentence;
@@ -84,16 +83,6 @@ interface Variant {
   prompt: boolean;
   /** e.g. "base.en" or "base.en + prompt" */
   label: string;
-}
-
-interface CacheEntry {
-  heard: string;
-  at: string;
-}
-
-interface Cache {
-  version: 1;
-  entries: Record<string, CacheEntry>;
 }
 
 interface Args {
@@ -239,42 +228,6 @@ function parseArgs(argv: string[]): Args {
 // Sentences
 // ---------------------------------------------------------------------------
 
-function loadSentences(path: string): Sentence[] {
-  const lines = readFileSync(path, 'utf8').split('\n').filter((l) => l.trim().length > 0);
-  const seen = new Set<string>();
-  return lines.map((line, i) => {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(line);
-    } catch (err) {
-      throw new Error(`sentences line ${i + 1}: invalid JSON (${(err as Error).message})`);
-    }
-    if (typeof raw !== 'object' || raw === null) throw new Error(`sentences line ${i + 1}: not an object`);
-    const c = raw as Record<string, unknown>;
-    const str = (k: string): string => {
-      if (typeof c[k] !== 'string') throw new Error(`sentences line ${i + 1}: "${k}" must be a string`);
-      return c[k] as string;
-    };
-    const id = str('id');
-    if (seen.has(id)) throw new Error(`sentences line ${i + 1}: duplicate id "${id}"`);
-    seen.add(id);
-    const category = str('category') as BenchCategory;
-    if (!CATEGORIES.includes(category)) throw new Error(`sentences line ${i + 1} (${id}): unknown category "${category}"`);
-    const expected = str('expected');
-    if (!Array.isArray(c.terms) || !c.terms.every((t) => typeof t === 'string')) {
-      throw new Error(`sentences line ${i + 1} (${id}): "terms" must be a string array`);
-    }
-    const terms = c.terms as string[];
-    for (const t of terms) {
-      if (!expected.includes(t)) throw new Error(`sentences line ${i + 1} (${id}): expected text does not contain term "${t}"`);
-    }
-    const spoken = c.spoken === undefined ? expected : str('spoken');
-    const out: Sentence = { id, category, expected, spoken, terms };
-    if (c.note !== undefined) out.note = str('note');
-    return out;
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Processes
 // ---------------------------------------------------------------------------
@@ -352,10 +305,6 @@ async function ensureModel(name: string): Promise<string> {
 // Synthesis and transcription
 // ---------------------------------------------------------------------------
 
-function hash8(s: string): string {
-  return createHash('sha1').update(s).digest('hex').slice(0, 8);
-}
-
 function makeClips(sentences: Sentence[], voices: string[]): Clip[] {
   const clips: Clip[] = [];
   for (const voice of voices) {
@@ -389,10 +338,10 @@ async function synthesize(clip: Clip): Promise<void> {
   renameSync(tmpWav, clip.wav);
 }
 
-function loadCache(): Cache {
+function loadCache(): TranscriptCache {
   if (!existsSync(CACHE_PATH)) return { version: 1, entries: {} };
   try {
-    const parsed = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as Cache;
+    const parsed = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as TranscriptCache;
     if (parsed.version === 1 && parsed.entries) return parsed;
   } catch {
     // corrupt cache: start over
@@ -400,13 +349,12 @@ function loadCache(): Cache {
   return { version: 1, entries: {} };
 }
 
-function saveCache(cache: Cache): void {
+function saveCache(cache: TranscriptCache): void {
   writeFileSync(CACHE_PATH, JSON.stringify(cache, null, 1) + '\n');
 }
 
-function cacheKey(variant: Variant, prompt: string | undefined, clip: Clip): string {
-  const p = variant.prompt ? `p:${hash8(prompt ?? '')}` : 'nop';
-  return `${variant.model}|${p}|${clip.voice}|${clip.sentence.id}|${hash8(clip.sentence.spoken)}`;
+function clipKey(variant: Variant, prompt: string | undefined, clip: Clip): string {
+  return cacheKey(variant.model, variant.prompt ? (prompt ?? '') : undefined, clip.voice, clip.sentence);
 }
 
 /** Whisper output -> one line: strip [BLANK_AUDIO]/(noise) tags, collapse whitespace. */
@@ -421,8 +369,8 @@ interface WhisperJson {
   transcription?: Array<{ text?: string }>;
 }
 
-async function transcribe(cli: string, modelPath: string, variant: Variant, prompt: string | undefined, clips: Clip[], cache: Cache, force: boolean): Promise<void> {
-  const todo = clips.filter((c) => force || !cache.entries[cacheKey(variant, prompt, c)]);
+async function transcribe(cli: string, modelPath: string, variant: Variant, prompt: string | undefined, clips: Clip[], cache: TranscriptCache, force: boolean): Promise<void> {
+  const todo = clips.filter((c) => force || !cache.entries[clipKey(variant, prompt, c)]);
   if (todo.length === 0) {
     log(`[${variant.label}] ${clips.length} transcripts cached`);
     return;
@@ -441,54 +389,12 @@ async function transcribe(cli: string, modelPath: string, variant: Variant, prom
       const parsed = JSON.parse(readFileSync(jsonPath, 'utf8')) as WhisperJson;
       unlinkSync(jsonPath);
       const heard = cleanHeard((parsed.transcription ?? []).map((s) => s.text ?? '').join(' '));
-      cache.entries[cacheKey(variant, prompt, c)] = { heard, at: new Date().toISOString() };
+      cache.entries[clipKey(variant, prompt, c)] = { heard, at: new Date().toISOString() };
     }
     saveCache(cache);
     done += batch.length;
     log(`[${variant.label}] ${done}/${todo.length}`);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Text helpers
-// ---------------------------------------------------------------------------
-
-const DIACRITICS: Record<string, string> = { ø: 'o', ł: 'l', ß: 'ss', æ: 'ae', œ: 'oe', đ: 'd' };
-
-function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[øłßæœđ]/g, (ch) => DIACRITICS[ch] ?? ch);
-}
-
-/** Strip leading/trailing punctuation from a token, keep internal (Ashlr.AI, Next.js). */
-function stripEdges(tok: string): string {
-  return tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-}
-
-function rawTokens(s: string): string[] {
-  return s.replace(/[‘’]/g, "'").split(/\s+/).filter((t) => stripEdges(t).length > 0);
-}
-
-function tokens(s: string): string[] {
-  return rawTokens(s).map(stripEdges);
-}
-
-/** Case- and punctuation-insensitive sentence key. Internal punctuation is kept, so "Ashlr AI" != "Ashlr.AI". */
-function loose(s: string): string {
-  return tokens(fold(s).toLowerCase()).join(' ');
-}
-
-function countOccurrences(haystack: string, needle: string): number {
-  if (!needle) return 0;
-  let n = 0;
-  let i = haystack.indexOf(needle);
-  while (i !== -1) {
-    n++;
-    i = haystack.indexOf(needle, i + needle.length);
-  }
-  return n;
 }
 
 // ---------------------------------------------------------------------------
@@ -906,7 +812,7 @@ async function main(): Promise<void> {
   }
   const cli = findWhisperCli();
   const lexicon = loadLexicon(args.lexicon);
-  let sentences = loadSentences(SENTENCES);
+  let sentences = loadSentences();
   if (args.filter) sentences = sentences.filter((s) => s.category === args.filter);
   if (args.limit) sentences = sentences.slice(0, args.limit);
   if (sentences.length === 0) throw new Error('no sentences selected');
@@ -932,10 +838,10 @@ async function main(): Promise<void> {
   for (const variant of variants) {
     const modelPath = await ensureModel(variant.model);
     const t1 = performance.now();
-    const before = clips.filter((c) => !cache.entries[cacheKey(variant, prompt, c)]).length;
+    const before = clips.filter((c) => !cache.entries[clipKey(variant, prompt, c)]).length;
     await transcribe(cli, modelPath, variant, prompt, clips, cache, args.force);
     const seconds = before > 0 || args.force ? (performance.now() - t1) / 1000 : 0;
-    const heardFor = (c: Clip): string => cache.entries[cacheKey(variant, prompt, c)].heard;
+    const heardFor = (c: Clip): string => cache.entries[clipKey(variant, prompt, c)].heard;
     reports.push(evaluateVariant(variant, clips, heardFor, lexicon, seconds));
   }
 
@@ -948,7 +854,7 @@ async function main(): Promise<void> {
       total: sentences.length,
       positives: sentences.filter((s) => s.terms.length > 0).length,
       negatives: sentences.filter((s) => s.terms.length === 0).length,
-      hard: sentences.filter((s) => isHard({ ...s, heard: '' })).length,
+      hard: sentences.filter((s) => isHard(s)).length,
     },
     lexicon: args.lexicon.startsWith(process.cwd()) ? args.lexicon.slice(process.cwd().length + 1) : args.lexicon,
     promptChars: prompt.length,
