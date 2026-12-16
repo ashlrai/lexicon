@@ -77,8 +77,9 @@ export function modelsDir(globalPath: string, env: NodeJS.ProcessEnv = process.e
   if (!raw) return path.join(path.dirname(globalPath), 'models');
   const dir = expandTilde(raw);
   if (!path.isAbsolute(dir)) {
-    throw new Error(
+    throw actionableError(
       `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`,
+      'set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default',
     );
   }
   return dir;
@@ -513,29 +514,37 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
       }
     }, opts.signal);
   } catch (e) {
-    if (opts.signal?.aborted) throw new Error(`the download of whisper model ${resolved.name} was interrupted; nothing was kept`);
+    if (opts.signal?.aborted) {
+      throw actionableError(
+        `the download of whisper model ${resolved.name} was interrupted; nothing was kept`,
+        `run lexicon voice --model ${resolved.name} again to download it`,
+      );
+    }
     // "Check the network" was the advice for every failure: a misspelt model
     // name (a 404) and a full disk were sent to look at their network.
     const status = (e as { status?: unknown } | null)?.status;
     if (status === 404) {
-      throw new Error(
+      throw actionableError(
         `there is no whisper model named ${resolved.name} (${resolved.url} answered 404); ` +
           `pass one that exists with --model, such as ${KNOWN_MODELS.join(', ')}, or a ggml file you have`,
+        `run lexicon voice --model ${DEFAULT_MODEL}, or pick one of: ${KNOWN_MODELS.join(', ')}`,
       );
     }
     const code = (e as NodeJS.ErrnoException | null)?.code;
     if (code === 'ENOSPC' || code === 'EDQUOT') {
-      throw new Error(
+      throw actionableError(
         `could not download whisper model ${resolved.name}: there is no space left for it in ${path.dirname(resolved.path)}` +
           `${total ? ` (it is ${mb(total)})` : ''}; nothing was kept. Free some space and try again, ` +
           'or set LEXICON_WHISPER_MODELS to a directory on a disk with room',
+        'free disk space (df -h shows which volume) or set LEXICON_WHISPER_MODELS to a directory on a disk with room, then run lexicon voice again',
       );
     }
     // The failure alone ("fetch failed") said nothing about what to do next.
     const why = errorMessage(e);
-    throw new Error(
+    throw actionableError(
       `could not download whisper model ${resolved.name}: ${why}; check the network and try again, ` +
         `or save ${resolved.url} as ${resolved.path} yourself, or pass --model <file> with a ggml model you have`,
+      `check the network and run lexicon voice --model ${resolved.name} again, or pass --model <file> with a ggml model you have`,
     );
   }
   log('');

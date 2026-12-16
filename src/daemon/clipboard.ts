@@ -568,10 +568,11 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
         await sendPaste();
         result.pasted = true;
       } catch (e) {
-        throw new Error(
+        throw actionableError(
           `--paste failed: ${message(e)}\n` +
             'The app that runs this shortcut (Terminal, Raycast, Alfred, Keyboard Maestro, ...) needs Accessibility permission: ' +
             'System Settings > Privacy & Security > Accessibility.',
+          'grant Accessibility permission to the app running this command (System Settings > Privacy & Security > Accessibility), then run lexicon daemon --once --paste again (the corrected text is already on the clipboard)',
         );
       }
     }

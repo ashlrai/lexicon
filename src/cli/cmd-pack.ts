@@ -42,7 +42,7 @@ import {
 } from '../core/index.js';
 import { findRegistryRecordMismatch, loadLexicon, registryRecordMismatch } from '../core/index.js';
 import type { InstallPackResult, RegistryDeps, RegistryRecordMismatch, RegistryIndexEntry, Term, TermScope, UninstallPackResult } from '../core/index.js';
-import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, dim, fail, jsonError, jsonOk, line, ownNextStep, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, unreadableLexiconHint, warnSkippedProject } from './io.js';
+import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, jsonError, jsonOk, line, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
@@ -644,7 +644,7 @@ function failPackAdd(
   // The refusal's own next step (a community ref without --registry), or the
   // pack list for a name that is no pack at all: `fail` gives every other
   // command both, and without them `pack add` left a typo with no way on.
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err);
+  const hint = errorNextStep(err);
   if (opts.json) {
     const { ok, ...detail } = jsonError(message, hint);
     const entry: PackAddFailureJson = { ref, ok, ...detail };
@@ -656,6 +656,7 @@ function failPackAdd(
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
   const after = names.slice(at + 1);
   if (after.length > 0) io.stderr(`lexicon: not attempted: ${after.map(safe).join(', ')}\n`);
+  debugStack(io, err);
   return 1;
 }
 

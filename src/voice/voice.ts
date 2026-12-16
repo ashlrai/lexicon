@@ -80,7 +80,7 @@ import {
 import type { RecordingState, WavCheck } from './recorder.js';
 import { MissingToolError, TranscribeInterruptedError, WhisperExitError, WhisperTimeoutError, transcribeFile } from './transcribe.js';
 import type { TranscribeOptions, TranscribeResult } from './transcribe.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -265,6 +265,11 @@ function jsonFailure(code: number, error: string, nextStep?: string): VoiceJsonF
  * nothing, the recorded failure (or an unexpected exception, reported on
  * stderr as well) becomes the `VoiceJsonFailure`.
  */
+function voiceDebugRequested(env: NodeJS.ProcessEnv, argv: readonly string[] = process.argv): boolean {
+  const end = argv.indexOf('--', 2);
+  return env.LEXICON_DEBUG === '1' || argv.slice(2, end === -1 ? undefined : end).includes('--debug');
+}
+
 async function runReported(
   opts: VoiceOptions,
   io: VoiceIO,
@@ -283,8 +288,11 @@ async function runReported(
   try {
     code = await body(tracked, r);
   } catch (e) {
-    io.stderr(`lexicon voice: ${errorMessage(e)}\n`);
-    code = failed(r, EXIT_ERROR, errorMessage(e));
+    const msg = errorMessage(e);
+    const step = nextStepOf(e);
+    io.stderr(`lexicon voice: ${msg}\n${step ? `  ${step}\n` : ''}`);
+    if (voiceDebugRequested(r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
+    code = failed(r, EXIT_ERROR, msg, step);
   }
   if (opts.json && code !== EXIT_OK && !r.printed) {
     const f = r.failure ?? { error: `lexicon voice exited ${code}` };
@@ -434,8 +442,9 @@ export async function deliver(
     } catch (e) {
       // Said before the copy ran, "the text is on the clipboard" was false here.
       if (pasteUnsupported) io.stderr(`lexicon voice: --paste is not supported yet on ${r.platform}, and the copy it falls back to failed, so the text is not on the clipboard\n`);
-      io.stderr(`lexicon voice: could not copy to the clipboard: ${errorMessage(e)}\n`);
-      printJson(jsonFailure(EXIT_ERROR, `could not copy to the clipboard: ${errorMessage(e)}`, 'the corrected text is in output; run `lexicon doctor` to check the clipboard backend'));
+      const step = nextStepOf(e) ?? 'the corrected text is in output; run `lexicon doctor` to check the clipboard backend';
+      io.stderr(`lexicon voice: could not copy to the clipboard: ${errorMessage(e)}\n  ${step}\n`);
+      printJson(jsonFailure(EXIT_ERROR, `could not copy to the clipboard: ${errorMessage(e)}`, step));
       return EXIT_ERROR;
     }
     if (pasteUnsupported) io.stderr(`lexicon voice: --paste is not supported yet on ${r.platform}; the text is on the clipboard, paste it with your usual shortcut\n`);
@@ -615,9 +624,12 @@ function refuseMissingModelPath(opts: VoiceOptions, io: VoiceIO, r: Resolved, de
     }
     // A downloaded model that changed on disk is not downloaded over (it may be the user's own).
     if (named.modified && named.problem !== undefined) {
-      const error = `whisper model ${named.path} is not usable: ${named.problem}`;
-      io.stderr(`lexicon voice: ${error}\n`);
-      return failed(r, EXIT_ERROR, error, `delete ${named.path} to download it again, or delete ${named.path}.sha256.json to keep using it`);
+      return refuseWith(
+        r,
+        io,
+        `whisper model ${named.path} is not usable: ${named.problem}`,
+        `delete ${named.path} to download it again, or delete ${named.path}.sha256.json to keep using it`,
+      );
     }
     // A name no download can fetch (a typo) was found out only after the
     // recording, when the download answered 404 and the dictation was lost.
@@ -805,7 +817,7 @@ function whisperExitStep(e: WhisperExitError, wav: string, spec: string, platfor
 function transcribeFailed(r: Resolved, io: VoiceIO, e: unknown, wav: string, opts: Pick<VoiceOptions, 'model'>): number {
   if (e instanceof TranscribeInterruptedError) {
     const step = `run lexicon voice again to record anew; the interrupted capture stays at ${wav} until you delete it`;
-    io.stderr(`lexicon voice: ${e.message}; the recording is kept at ${wav}\n`);
+    io.stderr(`lexicon voice: ${e.message}; the recording is kept at ${wav}\n  ${step}\n`);
     return failed(r, EXIT_ERROR, `${e.message} (audio kept at ${wav})`, step);
   }
   const missing = e instanceof MissingToolError;
@@ -813,8 +825,9 @@ function transcribeFailed(r: Resolved, io: VoiceIO, e: unknown, wav: string, opt
     ? installSteps(r.platform, { ffmpeg: false, whisper: true }).join(' ')
     : e instanceof WhisperExitError
       ? whisperExitStep(e, wav, opts.model ?? DEFAULT_MODEL, r.platform)
-      : undefined;
+      : nextStepOf(e);
   io.stderr(`lexicon voice: ${errorMessage(e)} (audio kept at ${wav})\n${step && !missing ? `  ${step}\n` : ''}`);
+  if (voiceDebugRequested(r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
   return failed(r, missing ? EXIT_MISSING_TOOL : EXIT_ERROR, `${errorMessage(e)} (audio kept at ${wav})`, step);
 }
 
@@ -988,8 +1001,7 @@ async function toggle(opts: VoiceOptions, io: VoiceIO, deps: VoiceDeps, r: Resol
     const outcome = await startDetached(opts, io, deps, r);
     if (outcome !== 'lost') return outcome;
   }
-  io.stderr(`lexicon voice: could not claim ${stateFilePath(r.globalPath)} after ${CLAIM_ATTEMPTS} attempts; try again\n`);
-  return failed(r, EXIT_ERROR, `could not claim ${stateFilePath(r.globalPath)} after ${CLAIM_ATTEMPTS} attempts`, 'press the hotkey (or run `lexicon voice --toggle`) again');
+  return refuseWith(r, io, `could not claim ${stateFilePath(r.globalPath)} after ${CLAIM_ATTEMPTS} attempts`, 'press the hotkey (or run `lexicon voice --toggle`) again');
 }
 
 /**

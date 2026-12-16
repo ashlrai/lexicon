@@ -18,7 +18,8 @@ import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
-import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { posixShellWord } from '../util/shell.js';
 import { stripBom } from '../util/text.js';
 
 /** serve.json holds the API token, so it is owner-only. */
@@ -244,8 +245,9 @@ async function keepOwnerOnly(file: string): Promise<void> {
   try {
     await fs.chmod(file, SERVE_FILE_MODE);
   } catch (err) {
-    throw new Error(
-      `${file} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}; run: chmod 600 ${file}`,
+    throw actionableError(
+      `${file} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}`,
+      `make the token file owner-only: chmod 600 ${posixShellWord(file)}, then run the command again`,
     );
   }
 }
@@ -299,8 +301,9 @@ export async function ensureServeConfig(opts: StoreOptions = {}, hooks: EnsureSe
       try {
         raw = parseServeJson(text);
       } catch (err) {
-        throw new Error(
-          `${file} is not valid JSON (${errorMessage(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`,
+        throw actionableError(
+          `${file} is not valid JSON (${errorMessage(err)}); it was left untouched so paired clients are not silently disconnected`,
+          `fix the JSON in ${posixShellWord(file)}, or remove it (rm ${posixShellWord(file)}) so lexicon serve creates a fresh token (paired clients then need: lexicon serve --pair or lexicon serve --show)`,
         );
       }
       const existing = parseServeConfig(raw);

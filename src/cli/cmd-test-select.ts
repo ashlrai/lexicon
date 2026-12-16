@@ -50,7 +50,7 @@ export function changedFiles(cwd: string): { root: string; files: string[] } {
     const stderr = String((err as { stderr?: unknown }).stderr ?? '');
     if ((err as { code?: unknown }).code === 'ENOENT') throw new CliRefusal('git is not installed or not on PATH, so the changed files cannot be listed', `install git, or ${nameThem}`);
     if (/not a git repository/i.test(stderr)) throw new CliRefusal(`not inside a git repository: ${cwd}`, `run it from a checkout (cd <repo> or --cwd <repo>), or ${nameThem}`);
-    if (/ambiguous argument 'HEAD'|unknown revision/i.test(stderr)) throw new CliRefusal('this repository has no commits yet, so there is no diff to compare against', `make a first commit (git commit --allow-empty -m init), or ${nameThem}`);
+    if (/ambiguous argument 'HEAD'|unknown revision|bad revision 'HEAD'/i.test(stderr)) throw new CliRefusal('this repository has no commits yet, so there is no diff to compare against', `make a first commit (git commit --allow-empty -m init), or ${nameThem}`);
     throw err;
   }
 }

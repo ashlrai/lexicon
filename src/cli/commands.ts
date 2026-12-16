@@ -121,9 +121,11 @@ import {
   bold,
   CliRefusal,
   conflictLine,
+  debugStack,
   dim,
   emptyCanonical,
   ensureNewline,
+  errorNextStep,
   green,
   jsonError,
   jsonOk,
@@ -142,7 +144,6 @@ import {
   skippedProjectJson,
   wholeNumber,
   stillInLine,
-  unreadableLexiconHint,
   untrustedAliasLine,
   untrustedLine,
   warnSkippedProject,
@@ -586,6 +587,7 @@ export async function runRemove(canonical: string, opts: RemoveOptions, io: IO):
     }
     io.stderr(`lexicon: ${safeMessage(errorMessage(err))}\n`);
     if (global) io.stderr(`lexicon: to remove only the global copy (${safeMessage(global.path)}): ${shownCommand(['lexicon', 'remove', canonical, '--global'])}\n`);
+    else io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
     return EXIT_FAILURE;
   }
   const from = removed ? (scope ? holders.find((h) => h.scope === scope) : holders[0]) : undefined;
@@ -699,22 +701,34 @@ async function runRemoveAlias(
     // alias while the other (loaded) file's copy has it: name that file and
     // the flag, as `remove` without --alias does.
     const other = scope === 'project' ? loaded?.global : scope === 'global' ? loaded?.project : undefined;
-    const elsewhere =
-      isInputError(err) && other && holdsAlias(other)
+    const globalHasAlias = isProjectTrustError(err) && holdsAlias(loaded?.global);
+    const elsewhere = isProjectTrustError(err)
+      ? undefined
+      : isInputError(err) && other && holdsAlias(other)
         ? `it is an alias of "${canonical}" in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it there, or with neither flag to remove it from every file whose copy has it`
         : isInputError(err) && !untrusted
           ? (emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical))
-          : undefined;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, elsewhere), canonical, alias, removed: false, ...extra }));
+          : !isInputError(err)
+            ? errorNextStep(err)
+            : undefined;
+    const jsonNextStep = isProjectTrustError(err)
+      ? globalHasAlias
+        ? `run ${commandLine(['lexicon', 'remove', canonical, '--alias', alias, '--global'])} to remove it only from the global copy, or ${PROJECT_TRUST_NEXT_STEP}`
+        : PROJECT_TRUST_NEXT_STEP
+      : elsewhere;
+    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, jsonNextStep), canonical, alias, removed: false, ...extra }));
     io.stderr(`lexicon: ${safeMessage(message)}\n`);
     if (elsewhere) io.stderr(`lexicon: ${safeMessage(elsewhere)}\n`);
     if (isProjectTrustError(err)) {
-      if (holdsAlias(loaded?.global)) {
+      if (globalHasAlias) {
         io.stderr(`lexicon: to remove it only from the global copy (${safeMessage(loaded!.global.path)}): ${shownCommand(['lexicon', 'remove', canonical, '--alias', alias, '--global'])}\n`);
+      } else {
+        io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
       }
     } else if (untrusted) {
       io.stderr(`lexicon: ${untrustedAliasLine(canonical, alias, untrusted).replace(/^warn: /, '')}\n`);
     }
+    if (!isInputError(err)) debugStack(io, err);
     return code;
   }
   const paths = result.files.map((f) => f.path);
@@ -989,12 +1003,15 @@ export async function runNormalize(
     // different answers and exit 0 made them indistinguishable: a script, a
     // watcher or a person saw silence and concluded it was working.
     const message = errorMessage(err);
+    const hint = errorNextStep(err);
     io.stderr(`lexicon: ${safeMessage(message)}\n`);
-    io.stderr('lexicon: no corrections were applied and the text is unchanged (run: lexicon doctor)\n');
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
+    io.stderr(`lexicon: no corrections were applied and the text is unchanged${hint ? '' : ' (run: lexicon doctor)'}\n`);
+    debugStack(io, err);
     if (opts.json) {
       // `{ ok: false, error, nextStep }` and then the unchanged NormalizeResult,
       // so a script reading `output` still gets the input back.
-      const nextStep = unreadableLexiconHint(message) ?? 'no corrections were applied and the text is unchanged; run: lexicon doctor';
+      const nextStep = hint ?? 'no corrections were applied and the text is unchanged; run: lexicon doctor';
       line(io, JSON.stringify({ ...jsonError(message, nextStep), input: text, output: text, replacements: [], changed: false }));
     } else {
       emit(text);
@@ -1090,8 +1107,10 @@ export async function runHarvest(
       const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, store);
       if (status !== 'trusted') {
         const message = new ProjectTrustError(projectPath, status).message;
-        if (json) line(io, JSON.stringify({ ...jsonError(message, `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`), added: false, path: projectPath, projectTrust: status }));
+        const nextStep = `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`;
+        if (json) line(io, JSON.stringify({ ...jsonError(message, nextStep), added: false, path: projectPath, projectTrust: status }));
         io.stderr(`lexicon: ${safeMessage(message)}\n`);
+        io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);
         return EXIT_FAILURE;
       }
     }
@@ -1169,7 +1188,7 @@ export async function runHarvest(
       // whether part of the batch was written.
       if (!json && isProjectTrustError(err)) throw err;
       const message = errorMessage(err);
-      const hint = unreadableLexiconHint(message);
+      const hint = errorNextStep(err);
       const code = EXIT_FAILURE;
       if (json) {
         // The one --json document for a write that failed: the error and the
@@ -1178,8 +1197,9 @@ export async function runHarvest(
         line(io, JSON.stringify({ ...jsonError(message, hint), added: created + merged, created, merged, ...where }));
       }
       io.stderr(`lexicon: ${safeMessage(message)}\n`);
-      if (hint) io.stderr(`lexicon: ${hint}\n`);
+      if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
       io.stderr('lexicon: nothing was added: the candidates are written together, so none of them are in the project lexicon\n');
+      debugStack(io, err);
       return code;
     }
     const where = filePath ? ` in ${safe(filePath)}` : '';
