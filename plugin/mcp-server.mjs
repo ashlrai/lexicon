@@ -47852,7 +47852,10 @@ function decodeImportBytes(bytes, source = {}) {
     case "utf-16le":
     case "utf-16be": {
       if (buf.length % 2 !== 0) {
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+        throw actionableError(
+          `${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`,
+          `the file was cut short (an interrupted copy or download): export it again from the app, then preview it with: ${importPreview(source)}`
+        );
       }
       const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
       const text = stripBom(le.toString("utf16le"));
@@ -47933,8 +47936,9 @@ function parseCsv(content) {
     }
   }
   if (inQuotes) {
-    throw new Error(
-      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`
+    throw actionableError(
+      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`,
+      `fix line ${quoteLine} in an editor, then preview the file with: lexicon import <file> --dry-run; nothing was imported`
     );
   }
   if (field !== "" || fields.length > 0 || sawQuote) endRecord();
@@ -47943,6 +47947,7 @@ function parseCsv(content) {
 var init_csv_parse = __esm({
   "src/core/importers/csv-parse.ts"() {
     init_text2();
+    init_errors3();
   }
 });
 
@@ -47961,12 +47966,13 @@ function rowFor(line2, canonical, aliases, extra = {}) {
   if (extra.notes?.trim()) term.notes = extra.notes.trim();
   return { row: { line: line2, term } };
 }
-var INVALID_IMPORT_NEXT_STEP;
+var INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP;
 var init_shared2 = __esm({
   "src/core/importers/shared.ts"() {
     init_types();
     init_record();
     INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax at the position shown, then preview it with: lexicon import <file> --dry-run";
+    WRONG_IMPORT_FORMAT_NEXT_STEP = "the file is not an export in that format: leave the format out so lexicon detects it (lexicon import <file> --dry-run), or see the formats with lexicon import --help";
   }
 });
 
@@ -48020,7 +48026,11 @@ function looksLikeEspanso(content) {
 }
 function parseEspansoImport(content) {
   const text = stripBom(content);
-  guardYamlImport(text);
+  try {
+    guardYamlImport(text);
+  } catch (err) {
+    throw actionableError(`espanso: invalid YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+  }
   const lineCounter = new import_yaml5.LineCounter();
   const doc = (0, import_yaml5.parseDocument)(text, { lineCounter });
   if (doc.errors.length > 0) {
@@ -48029,7 +48039,7 @@ function parseEspansoImport(content) {
   const root = doc.contents;
   const matches = (0, import_yaml5.isMap)(root) ? root.get("matches", true) : void 0;
   if (!(0, import_yaml5.isSeq)(matches)) {
-    throw new Error("espanso: expected a top-level `matches:` list");
+    throw actionableError("espanso: expected a top-level `matches:` list", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   matches.items.forEach((node2, i) => {
@@ -48103,7 +48113,15 @@ function parseJsonImport(content) {
   } catch (err) {
     throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
-  const lexicon = parseLexicon(raw);
+  let lexicon;
+  try {
+    lexicon = parseLexicon(raw);
+  } catch (err) {
+    throw actionableError(
+      errorMessage(err),
+      'a json import is a lexicon document, { "version": 1, "terms": [{ "canonical": "Ashlr.AI", "aliases": ["Ashler"] }] }: fix the fields listed, or leave the format out so lexicon detects it: lexicon import <file> --dry-run'
+    );
+  }
   const rows = lexicon.terms.map((t, i) => {
     const { scope: _scope, createdAt: _createdAt, hits: _hits, ...rest } = t;
     const term = { ...rest };
@@ -48179,7 +48197,7 @@ function scanPairs(body) {
 function parseMacosImport(content) {
   const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
-    throw new Error("macos: expected an Apple Text Replacement plist (XML)");
+    throw actionableError("macos: expected an Apple Text Replacement plist (XML)", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   let line2 = 1;
@@ -48219,6 +48237,7 @@ var init_macos2 = __esm({
     init_shared2();
     init_text2();
     init_xml();
+    init_errors3();
   }
 });
 
@@ -48391,7 +48410,7 @@ function parseSuperwhisperImport(content) {
   }
   const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.replacements : void 0;
   if (!Array.isArray(list)) {
-    throw new Error("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })");
+    throw actionableError("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   list.forEach((entry, i) => {
@@ -50226,19 +50245,19 @@ function parseIndexYaml(text, source) {
   try {
     raw = (0, import_yaml9.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`invalid registry index at ${sourceLabel(source)}:
-${lines.join("\n")}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}:
+${lines.join("\n")}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const seen = /* @__PURE__ */ new Set();
   const packs = [];
   for (const e of parsed.data.packs) {
     const ref = `${e.author}/${e.name}`;
-    if (seen.has(ref)) throw new Error(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`);
+    if (seen.has(ref)) throw actionableError(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`, INVALID_REGISTRY_INDEX_NEXT_STEP);
     seen.add(ref);
     packs.push({ ref, ...e });
   }
@@ -50472,12 +50491,12 @@ async function writeCache(ref, bytes, opts) {
 }
 function validatedPack(bytes, entry) {
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
-  if (bytes.length > MAX_LEXICON_BYTES) throw new Error("community pack exceeds the lexicon size limit");
+  if (bytes.length > MAX_LEXICON_BYTES) throw actionableError("community pack exceeds the lexicon size limit", REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const pack = parsePackText(text, entry.url, entry.name);
-  if (pack.title !== entry.title) throw new Error(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`);
+  if (pack.title !== entry.title) throw actionableError(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const validation = validateCommunityPack(pack);
-  if (validation.errors.length) throw new Error(`community pack rejected: ${validation.errors.join("; ")}`);
+  if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join("; ")}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
 async function snapshot(file2) {
@@ -50721,7 +50740,7 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
+var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_crypto4 = __toESM(require_node_crypto());
@@ -50763,6 +50782,8 @@ var init_registry = __esm({
     MAX_REGISTRY_FILE_BYTES = 2 * 1024 * 1024;
     REGISTRY_FETCH_TIMEOUT_MS = 3e4;
     REGISTRY_FETCH_NEXT_STEP = "check your network connection and the --registry address (open it in a browser, or: curl -I <url>), or pass a local index file instead: lexicon pack search <query> --registry ./index.json";
+    INVALID_REGISTRY_INDEX_NEXT_STEP = "fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list";
+    REJECTED_COMMUNITY_PACK_NEXT_STEP = "nothing was installed: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list";
     RegistryPackStateSchema = object({
       checksum: string2().regex(/^[0-9a-f]{64}$/i),
       version: string2().max(32),
@@ -50809,26 +50830,29 @@ async function packNames(dir) {
   }
   return entries2.filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -".yaml".length)).filter((n) => PACK_NAME_RE.test(n)).sort(compareText);
 }
+function invalidPack(message) {
+  return actionableError(message, "fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack");
+}
 function parsePack(raw, file2, expectedName) {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
     const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`Invalid pack at ${file2}:
+    throw invalidPack(`Invalid pack at ${file2}:
 ${lines.join("\n")}`);
   }
   if (expectedName !== void 0 && head.data.name !== expectedName) {
-    throw new Error(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
+    throw invalidPack(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
   }
   let lexicon;
   try {
     lexicon = parseLexicon({ version: head.data.version, terms: head.data.terms });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   const seen = /* @__PURE__ */ new Set();
   for (const term of lexicon.terms) {
     const key = term.canonical.toLowerCase();
-    if (seen.has(key)) throw new Error(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
+    if (seen.has(key)) throw invalidPack(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
     seen.add(key);
   }
   return {
@@ -50861,7 +50885,7 @@ function parsePackText(text, file2, expectedName) {
   try {
     raw = (0, import_yaml10.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   return parsePack(raw, file2, expectedName);
 }
@@ -56148,14 +56172,14 @@ async function detectClipboardBackend(platform = process.platform, env = process
   switch (platform) {
     case "darwin": {
       if (!await has("pbpaste") || !await has("pbcopy")) {
-        throw new Error("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)");
+        throw actionableError("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)", NO_CLIPBOARD_NEXT_STEP);
       }
       return pbcopyBackend(exec, env);
     }
     case "win32": {
       if (await has("powershell")) return powershellBackend(exec, "powershell");
       if (await has("pwsh")) return powershellBackend(exec, "pwsh");
-      throw new Error("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)");
+      throw actionableError("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)", NO_CLIPBOARD_NEXT_STEP);
     }
     case "linux":
     case "freebsd":
@@ -56167,7 +56191,7 @@ async function detectClipboardBackend(platform = process.platform, env = process
       if (await has("xclip")) return xclipBackend(exec);
       if (await has("xsel")) return xselBackend(exec);
       const session = env.WAYLAND_DISPLAY ? "Wayland session" : env.DISPLAY ? "X11 session" : "no DISPLAY or WAYLAND_DISPLAY set";
-      throw new Error(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`);
+      throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
     }
     default:
       throw new Error(
@@ -56175,7 +56199,7 @@ async function detectClipboardBackend(platform = process.platform, env = process
       );
   }
 }
-var import_node_child_process5, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, LINUX_INSTALL_HINT;
+var import_node_child_process5, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
 var init_clipboard_backends = __esm({
   "src/daemon/clipboard-backends.ts"() {
     import_node_child_process5 = __toESM(require_node_child_process());
@@ -56220,6 +56244,7 @@ var init_clipboard_backends = __esm({
     };
     MAX_CLIPBOARD_WRITE_STDERR_BYTES = 4 * 1024;
     WRITE_STDERR_GRACE_MS = 200;
+    NO_CLIPBOARD_NEXT_STEP = 'once the tool is on PATH, confirm with lexicon daemon --which; until then correct text without the clipboard: echo "ping ashler" | lexicon normalize';
     LINUX_INSTALL_HINT = "install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)";
   }
 });

@@ -13,7 +13,7 @@ import { parseBackendName } from '../daemon/clipboard-backends.js';
 import type { ClipboardBackendName } from '../daemon/clipboard-backends.js';
 import { INSTALL_CLIENTS, SETUP_APPS, SETUP_CLIENTS } from './client-names.js';
 import { DEFAULT_PORT } from '../serve/defaults.js';
-import { exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveIntOption, unknownCommandHint } from './args.js';
+import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveIntOption, unknownCommandHint, usageHint } from './args.js';
 import type { IO } from './args.js';
 import type {
   AddOptions,
@@ -95,7 +95,18 @@ class LexiconCommand extends Command {
     return new LexiconCommand(name);
   }
 
+  // True once a command chose its own text (exampleAfterMissingArgument).
+  private ownHint = false;
+
+  override showHelpAfterError(displayHelp?: boolean | string): this {
+    this.ownHint = true;
+    return super.showHelpAfterError(displayHelp);
+  }
+
   override error(message: string, options?: ErrorOptions): never {
+    // Name the failing command's own help: a bare "(use --help for usage)"
+    // after `lexicon export --bogus` left the reader to work out which --help.
+    if (!this.ownHint) super.showHelpAfterError(usageHint(this));
     if (options?.code === 'commander.unknownCommand') {
       const name = this.args[0] ?? '';
       const hint = unknownCommandHint(name);
@@ -104,9 +115,7 @@ class LexiconCommand extends Command {
     if (options?.code === 'commander.excessArguments') {
       // Bare "too many arguments for 'pack'" names no way out: say what the
       // command takes instead, and the command that shows the rest.
-      const path: string[] = [];
-      for (let c: Command | null = this; c; c = c.parent) path.unshift(c.name());
-      const where = path.join(' ');
+      const where = commandPath(this);
       const subs = this.commands.map((c) => c.name());
       const takes = subs.length > 0 ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"` : 'it takes no arguments, only options';
       message = `${message}\n(${takes}; see: ${where} --help)`;
@@ -126,7 +135,6 @@ export function buildProgram(io: IO): Command {
     .option('--cwd <dir>', 'directory used to find the project .lexicon.yaml; must exist (default: current directory)')
     .option('--debug', 'print the stack trace of a failed command (also LEXICON_DEBUG=1)')
     .exitOverride()
-    .showHelpAfterError('(use --help for usage)')
     // No leading spaces: the e2e --help sweep reads indented lines as commands.
     .addHelpText(
       'after',

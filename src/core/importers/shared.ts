@@ -49,3 +49,7 @@ export function rowFor(
 /** What to do about an import file that does not parse (the `nextStep` of those errors). */
 export const INVALID_IMPORT_NEXT_STEP =
   're-export the file from the app, or fix the syntax at the position shown, then preview it with: lexicon import <file> --dry-run';
+
+/** What to do about a file that parses but is not the named format's export. */
+export const WRONG_IMPORT_FORMAT_NEXT_STEP =
+  'the file is not an export in that format: leave the format out so lexicon detects it (lexicon import <file> --dry-run), or see the formats with lexicon import --help';

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { Command, CommanderError, Option } from 'commander';
 import { packageVersion } from '../util/package.js';
 import { buildHandshake, wantsHandshake } from './handshake.js';
-import { argvRequestsJson, CliRefusal, jsonError, jsonFlagsOf, line, optsRequestJson, processIO as terminalIO, usageErrorJson } from './args.js';
+import { argvRequestsJson, CliRefusal, commandPath, jsonError, jsonFlagsOf, line, optsRequestJson, processIO as terminalIO, usageErrorJson } from './args.js';
 import { EXIT_USAGE } from './exit-codes.js';
 import { buildProgram } from './program.js';
 import { jsonInvocation, versionedIO } from './json-output.js';
@@ -60,13 +60,6 @@ function trackUsageErrors(cmd: Command): void {
   for (const sub of cmd.commands) trackUsageErrors(sub);
 }
 trackUsageErrors(program);
-
-/** `lexicon pack add` for the `add` subcommand of `pack`. */
-function commandPath(cmd: Command): string {
-  const names: string[] = [];
-  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
-  return names.join(' ');
-}
 
 /** Exits that are not usage errors: help and version output, which stay as they are. */
 const NOT_USAGE_ERRORS = new Set(['commander.helpDisplayed', 'commander.help', 'commander.version', 'commander.executeSubCommandAsync']);

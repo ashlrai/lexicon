@@ -146,6 +146,19 @@ describe('doctor --fix backups', () => {
     expect(await fs.readFile(`${hits}.bak-${STAMP}-2`, 'utf8')).toBe('{broken');
     await expect(fs.stat(hits)).rejects.toThrow();
   });
+
+  it('with every backup name taken, says which files to remove and the command to rerun', async () => {
+    await fs.writeFile(globalPath, VALID);
+    const hits = path.join(dir, 'hits.json');
+    await fs.writeFile(hits, '{broken');
+    await Promise.all(Array.from({ length: 100 }, (_, n) => fs.writeFile(`${hits}.bak-${STAMP}${n === 0 ? '' : `-${n}`}`, 'taken')));
+    const r = await doctorFix({ apply: true });
+    const text = r.lines.join('\n');
+    expect(text).toContain(`no free backup name beside ${hits}`);
+    expect(text).toContain(`ls ${hits}.bak-*`);
+    expect(text).toContain('lexicon doctor --fix --apply');
+    expect(await fs.readFile(hits, 'utf8')).toBe('{broken');
+  });
 });
 
 describe('doctor --fix manual items', () => {

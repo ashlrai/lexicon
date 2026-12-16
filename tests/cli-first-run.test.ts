@@ -81,7 +81,7 @@ describe('first run of the lexicon CLI', () => {
     });
     const nope = lexicon(['definitely-not-a-command']);
     expect(nope.status).toBe(1);
-    expect(nope.stderr).toContain("error: unknown command 'definitely-not-a-command'\n(use --help for usage)");
+    expect(nope.stderr).toContain("error: unknown command 'definitely-not-a-command'\n(use lexicon --help for usage)");
   }, 60_000);
 
   // Catches: `lexicon -v` failed with "unknown option '-v'".
@@ -136,6 +136,17 @@ describe('first run of the lexicon CLI', () => {
       expect(r.status).toBe(1);
       expect(r.stderr).toContain(`error: unknown option '--bogus'\n(use lexicon ${cmd} --help for usage)`);
       expect(r.stderr).not.toContain('e.g.');
+    }
+  }, 30_000);
+
+  // Catches: every command without its own example ended a usage error with
+  // a bare "(use --help for usage)", which names no command to run.
+  it('a usage error on any command names that command\'s --help', () => {
+    for (const cmd of ['export', 'list', 'doctor', 'pack search']) {
+      const r = lexicon([...cmd.split(' '), '--bogus', '--cwd', home]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`error: unknown option '--bogus'\n(use lexicon ${cmd} --help for usage)`);
+      expect(r.stderr).not.toMatch(/\n\s+at /);
     }
   }, 30_000);
 

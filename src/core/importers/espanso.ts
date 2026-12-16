@@ -5,8 +5,8 @@
  */
 import { guardYamlImport } from './yaml-guard.js';
 import { LineCounter, parseDocument, isSeq, isMap } from 'yaml';
-import { INVALID_IMPORT_NEXT_STEP, isRecord, rowFor } from './shared.js';
-import { actionableError } from '../../util/errors.js';
+import { INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP, isRecord, rowFor } from './shared.js';
+import { actionableError, errorMessage } from '../../util/errors.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
 
@@ -16,7 +16,11 @@ export function looksLikeEspanso(content: string): boolean {
 
 export function parseEspansoImport(content: string): RawImport {
   const text = stripBom(content);
-  guardYamlImport(text);
+  try {
+    guardYamlImport(text);
+  } catch (err) {
+    throw actionableError(`espanso: invalid YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+  }
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
   if (doc.errors.length > 0) {
@@ -25,7 +29,7 @@ export function parseEspansoImport(content: string): RawImport {
   const root = doc.contents;
   const matches = isMap(root) ? root.get('matches', true) : undefined;
   if (!isSeq(matches)) {
-    throw new Error('espanso: expected a top-level `matches:` list');
+    throw actionableError('espanso: expected a top-level `matches:` list', WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out: RawImport = { rows: [], skipped: [] };
   matches.items.forEach((node, i) => {

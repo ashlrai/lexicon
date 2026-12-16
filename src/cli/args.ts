@@ -161,15 +161,25 @@ export function wholeNumber(value: string): number | undefined {
   return Number.isSafeInteger(n) ? n : undefined;
 }
 
+/** `lexicon pack add` for the `add` subcommand of `pack`. */
+export function commandPath(cmd: Command): string {
+  const names: string[] = [];
+  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
+  return names.join(' ');
+}
+
+/** The line after a usage error: the exact help command of the command that failed. */
+export function usageHint(cmd: Command): string {
+  return `(use ${commandPath(cmd)} --help for usage)`;
+}
+
 /**
  * After a missing-argument error, print `example`; after any other usage
  * error (an unknown option, say), only where the usage is. An example of the
  * right call does not answer `unknown option '--bogus'`.
  */
 export function exampleAfterMissingArgument(cmd: Command, example: string): Command {
-  const names: string[] = [];
-  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
-  const usage = `(use ${names.join(' ')} --help for usage)`;
+  const usage = usageHint(cmd);
   const error = cmd.error.bind(cmd);
   cmd.error = (message, errorOptions) => {
     cmd.showHelpAfterError(errorOptions?.code === 'commander.missingArgument' ? example : usage);

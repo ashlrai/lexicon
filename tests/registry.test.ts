@@ -447,7 +447,9 @@ describe('install / update / remove round trip', () => {
     const cache = cachedPackPath(entry.ref, { globalPath }); const previousState = await readRegistryState({ globalPath });
     const bad = PACK_V2.replace('title: Cardiology terms', 'title: Unapproved replacement');
     const badEntry = { ...entry, checksum: sha256Hex(bad) };
-    await expect(installRegistryPack(badEntry, base, indexPath, { globalPath, approvedBytes: Buffer.from(bad) })).rejects.toThrow(/name\/title/);
+    const rejected = await installRegistryPack(badEntry, base, indexPath, { globalPath, approvedBytes: Buffer.from(bad) }).catch((e: unknown) => e);
+    expect((rejected as Error).message).toMatch(/name\/title/);
+    expect((rejected as { nextStep?: string }).nextStep).toContain('lexicon pack validate <file>');
     expect(readFileSync(cache, 'utf8')).toBe(PACK_V1);
     expect(await readRegistryState({ globalPath })).toEqual(previousState);
     expect((await uninstallRegistryPack(entry.ref, undefined, { globalPath })).removed.sort()).toEqual(['Echocardiogram', 'Metoprolol']);

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { line, type IO } from './args.js';
+import { CliRefusal, line, type IO } from './args.js';
 
 type Runner = 'vitest' | 'node';
 type Test = { runner: Runner; path: string };
@@ -38,7 +38,16 @@ export function selectTests(paths: string[], root: string) {
 
 export function changedFiles(cwd: string): { root: string; files: string[] } {
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  const root = git('rev-parse', '--show-toplevel').trimEnd();
+  let root: string;
+  try {
+    root = git('rev-parse', '--show-toplevel').trimEnd();
+  } catch {
+    // git's own "fatal: not a git repository" (or a missing git) named no way out.
+    throw new CliRefusal(
+      `test-select reads the changed files from git, and ${cwd} is not inside a git repository (or git is not on PATH)`,
+      'run it from the lexicon checkout, or name the changed paths yourself: lexicon test-select src/cli/cmd-test-select.ts',
+    );
+  }
   const split = (output: string) => output.split('\0').filter(Boolean);
   // --no-renames includes both sides, so a rename cannot hide an unknown path.
   const files = [...split(git('-C', root, 'diff', '--name-only', '-z', '--no-renames', 'HEAD', '--')), ...split(git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z'))];

@@ -39,6 +39,8 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- Fifteen more errors say what to run next, on the second `lexicon:` line and as `nextStep` under `--json`: `import` of a file that is not the named format (superwhisper, espanso, macos), of a `json` document that is not a lexicon, of a CSV with an unclosed quote, of a UTF-16 file cut short, and of espanso YAML the nesting guard refuses; a registry index that does not parse, has the wrong shape or lists a pack twice; an invalid pack file (`lexicon pack validate`); a community pack that is rejected; `daemon --backend` naming a tool that is not installed, and a machine with no clipboard tool; `doctor --fix` with no free backup name; and `test-select` outside a git repository, which printed git's own failure. The first lines are unchanged.
+- A usage error on any command names that command's help, `(use lexicon export --help for usage)`, where most printed a bare `(use --help for usage)`.
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
 

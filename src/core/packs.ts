@@ -174,25 +174,30 @@ async function packNames(dir: string): Promise<string[]> {
     .sort(compareText);
 }
 
+/** An invalid pack file: the problem, and the command that checks the fix. */
+function invalidPack(message: string): Error {
+  return actionableError(message, 'fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack');
+}
+
 function parsePack(raw: unknown, file: string, expectedName?: string): Pack {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
     const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${i.message}`);
-    throw new Error(`Invalid pack at ${file}:\n${lines.join('\n')}`);
+    throw invalidPack(`Invalid pack at ${file}:\n${lines.join('\n')}`);
   }
   if (expectedName !== undefined && head.data.name !== expectedName) {
-    throw new Error(`Invalid pack at ${file}: name "${head.data.name}" does not match the file name "${expectedName}"`);
+    throw invalidPack(`Invalid pack at ${file}: name "${head.data.name}" does not match the file name "${expectedName}"`);
   }
   let lexicon: Lexicon;
   try {
     lexicon = parseLexicon({ version: head.data.version, terms: head.data.terms });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
   }
   const seen = new Set<string>();
   for (const term of lexicon.terms) {
     const key = term.canonical.toLowerCase();
-    if (seen.has(key)) throw new Error(`Invalid pack at ${file}: "${term.canonical}" is listed twice`);
+    if (seen.has(key)) throw invalidPack(`Invalid pack at ${file}: "${term.canonical}" is listed twice`);
     seen.add(key);
   }
   return {
@@ -234,7 +239,7 @@ export function parsePackText(text: string, file: string, expectedName?: string)
   try {
     raw = parseYaml(text, { prettyErrors: false }); // see readLexiconFile: never quote the source line back
   } catch (err) {
-    throw new Error(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
   }
   return parsePack(raw, file, expectedName);
 }
