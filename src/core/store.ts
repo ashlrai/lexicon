@@ -38,6 +38,7 @@ import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read
 import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
+import { canonicalPath } from '../util/repo-path.js';
 import type {
   Lexicon,
   LexiconFile,
@@ -1354,16 +1355,6 @@ export function getHitsPath(opts: StoreOptions = {}): string {
  */
 export function spellingKey(spelling: string): string {
   return spelling.trim().toLowerCase().normalize('NFC');
-}
-
-/** Absolute path with symlinks resolved when the file exists (macOS /var vs /private/var). */
-async function canonicalPath(filePath: string): Promise<string> {
-  const resolved = path.resolve(filePath);
-  try {
-    return await fs.realpath(resolved);
-  } catch {
-    return resolved;
-  }
 }
 
 function emptyHitsRegistry(): HitsRegistry {

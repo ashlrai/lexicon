@@ -28,6 +28,7 @@ import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
 import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
+import { canonicalPath } from '../util/repo-path.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -62,16 +63,6 @@ export const TRUST_ALL_ENV = 'LEXICON_TRUST_ALL';
 /** `<dirname(global lexicon)>/trust.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getTrustPath(opts: StoreOptions = {}): string {
   return path.join(path.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
-}
-
-/** Absolute path with symlinks resolved when the file exists (macOS /var vs /private/var). */
-async function canonicalPath(filePath: string): Promise<string> {
-  const resolved = path.resolve(filePath);
-  try {
-    return await fs.realpath(resolved);
-  } catch {
-    return resolved;
-  }
 }
 
 /**
