@@ -93,6 +93,64 @@ describe('lexicon terms', () => {
     await expect(fs.stat(globalPath)).rejects.toThrow();
   });
 
+  it('says in words what happened: created, merged, then nothing to add', async () => {
+    const created = makeIO();
+    expect(await runTermsAdd('locus', addOpts({ heard: ['Lucas'], context: ['ashlr'] }), created)).toBe(0);
+    expect(created.out).toBe(`created locus (global) in ${globalPath}\naliases: Lucas\ncontext: ashlr\n`);
+    const merged = makeIO();
+    await runTermsAdd('locus', addOpts({ heard: ['lucus'] }), merged);
+    expect(merged.out).toBe(`merged locus (global) in ${globalPath}\naliases: Lucas, lucus\ncontext: ashlr\n`);
+    const unchanged = makeIO();
+    await runTermsAdd('locus', addOpts({ heard: ['lucus'] }), unchanged);
+    expect(unchanged.out).toMatch(/^Nothing was added: "locus" already has every alias and field given\. \(global: /);
+    expect([created.err, merged.err, unchanged.err]).toEqual(['', '', '']);
+  });
+
+  it('--dry-run reports the write a real run would make and leaves the file alone', async () => {
+    const fresh = makeIO();
+    expect(await runTermsAdd('locus', addOpts({ heard: ['Lucas'], dryRun: true }), fresh)).toBe(0);
+    expect(fresh.out).toBe(`would create locus (global) in ${globalPath}; nothing was written\naliases: Lucas\n`);
+    await expect(fs.stat(globalPath)).rejects.toThrow();
+
+    await runTermsAdd('locus', addOpts({ heard: ['Lucas'] }), makeIO());
+    const before = await fs.readFile(globalPath, 'utf8');
+    const merge = makeIO();
+    await runTermsAdd('locus', addOpts({ heard: ['lucus'], dryRun: true }), merge);
+    expect(merge.out).toContain('would merge locus (global)');
+    // The plan shows the term as it would be saved, new alias included.
+    expect(merge.out).toContain('aliases: Lucas, lucus\n');
+    const json = makeIO();
+    await runTermsAdd('locus', addOpts({ heard: ['lucus'], dryRun: true, json: true }), json);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: true, dryRun: true, created: false, term: { aliases: ['Lucas', 'lucus'] } });
+    expect(await fs.readFile(globalPath, 'utf8')).toBe(before);
+  });
+
+  it('--project writes the project lexicon, trusted, and never the global one', async () => {
+    const projectPath = path.join(dir, '.lexicon.yaml');
+    const plan = makeIO();
+    expect(await runTermsAdd('locus', addOpts({ heard: ['Lucas'], project: true, dryRun: true }), plan)).toBe(0);
+    expect(plan.out).toContain(`would create locus (project) in ${projectPath}; nothing was written`);
+    expect(plan.out).toContain("a real run also re-pins the project lexicon's trust");
+    await expect(fs.stat(projectPath)).rejects.toThrow();
+
+    const io = makeIO();
+    expect(await runTermsAdd('locus', addOpts({ heard: ['Lucas'], project: true }), io)).toBe(0);
+    expect(io.out).toContain(`created locus (project) in ${projectPath}`);
+    expect(io.out).toContain('project lexicon trusted at its new content');
+    expect((await readLexiconFile(projectPath, 'project')).lexicon.terms).toMatchObject([{ canonical: 'locus', aliases: ['Lucas'], scope: 'project' }]);
+    await expect(fs.stat(globalPath)).rejects.toThrow();
+
+    // Trusted for real: the next read merges it without a trust prompt.
+    const listed = makeIO();
+    expect(await runList({ cwd: dir, json: true }, listed)).toBe(0);
+    expect(JSON.parse(listed.out)).toEqual([expect.objectContaining({ canonical: 'locus', scope: 'project' })]);
+  });
+
+  it('an empty canonical is refused before anything is read or written', async () => {
+    await expect(runTermsAdd('   ', addOpts({ heard: ['Lucas'] }), makeIO())).rejects.toThrow(/canonical/i);
+    await expect(fs.stat(globalPath)).rejects.toThrow();
+  });
+
   it('the commander wiring reaches the same handler: terms add, then terms --json', async () => {
     const program = buildProgram(makeIO());
     await program.parseAsync(['node', 'lexicon', 'terms', 'add', 'locus', '--heard', 'Lucas', '--context', 'phantom']);

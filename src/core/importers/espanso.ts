@@ -4,14 +4,19 @@
  * multi-line replacements are templates, not dictionary words: skipped.
  */
 import { guardYamlImport } from './yaml-guard.js';
-import { LineCounter, parseDocument, isSeq, isMap } from 'yaml';
+import { LineCounter, parseDocument, isSeq, isMap, isNode } from 'yaml';
 import { INVALID_IMPORT_NEXT_STEP, isRecord, rowFor } from './shared.js';
 import { actionableError } from '../../util/errors.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
 
+/**
+ * A `matches:` key that opens a list: nothing after the colon but a flow list
+ * or a comment. A plain-text line for a term named "matches"
+ * (`matches: maches, matchs`) is not an espanso file.
+ */
 export function looksLikeEspanso(content: string): boolean {
-  return /^matches\s*:/m.test(stripBom(content));
+  return /^matches\s*:[ \t]*(?:\[|#|\r?$)/m.test(stripBom(content));
 }
 
 export function parseEspansoImport(content: string): RawImport {
@@ -29,9 +34,11 @@ export function parseEspansoImport(content: string): RawImport {
   }
   const out: RawImport = { rows: [], skipped: [] };
   matches.items.forEach((node, i) => {
-    const offset = isMap(node) && node.range ? node.range[0] : undefined;
+    // Every item is a node with a position, a mapping or not: a bare string in
+    // the list is reported at its own line, as what it is.
+    const offset = isNode(node) && node.range ? node.range[0] : undefined;
     const line = offset === undefined ? i + 1 : lineCounter.linePos(offset).line;
-    const entry: unknown = isMap(node) ? node.toJSON() : node;
+    const entry: unknown = isNode(node) ? node.toJSON() : node;
     if (!isRecord(entry)) {
       out.skipped.push({ line, reason: 'match is not a mapping' });
       return;

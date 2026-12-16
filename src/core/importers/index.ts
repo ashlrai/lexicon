@@ -199,10 +199,24 @@ function assertNoLostCharacters(terms: readonly Term[], filename?: string): void
   }
 }
 
+/** `have` plus each of `more` it does not hold yet, compared case-insensitively; the first spelling wins. */
+function unionIgnoringCase(have: readonly string[] | undefined, more: readonly string[]): string[] {
+  const out = [...(have ?? [])];
+  const seen = new Set(out.map((s) => s.toLowerCase()));
+  for (const s of more) {
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
 /**
  * Collapse rows into one Term per canonical (case-insensitive; the first
  * spelling seen wins). Aliases are unioned, deduped case-insensitively, and
- * an alias equal to the canonical is dropped. Optional fields keep the first
+ * an alias equal to the canonical is dropped; `never` and `context` words are
+ * unioned the same way. Optional fields keep the first
  * non-empty value.
  */
 export function mergeRows(rows: readonly ImportRow[], source?: TermSource): { terms: Term[]; skipped: ImportSkip[] } {
@@ -232,14 +246,8 @@ export function mergeRows(rows: readonly ImportRow[], source?: TermSource): { te
     if (term.category && !target.category) target.category = term.category;
     if (term.notes && !target.notes) target.notes = term.notes;
     if (term.caseSensitive !== undefined && target.caseSensitive === undefined) target.caseSensitive = term.caseSensitive;
-    if (term.never?.length) {
-      const have = new Set((target.never ?? []).map((n) => n.toLowerCase()));
-      target.never = [...(target.never ?? []), ...term.never.filter((n) => !have.has(n.toLowerCase()))];
-    }
-    if (term.context?.length) {
-      const have = new Set((target.context ?? []).map((n) => n.toLowerCase()));
-      target.context = [...(target.context ?? []), ...term.context.filter((n) => !have.has(n.toLowerCase()))];
-    }
+    if (term.never?.length) target.never = unionIgnoringCase(target.never, term.never);
+    if (term.context?.length) target.context = unionIgnoringCase(target.context, term.context);
   }
   return { terms: [...byKey.values()], skipped };
 }
