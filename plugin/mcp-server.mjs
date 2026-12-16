@@ -73162,6 +73162,7 @@ function skippedProjectFields(loaded, consequence) {
 
 // src/mcp/server.ts
 init_errors3();
+init_record();
 
 // src/mcp/tools/terms.ts
 init_zod();
@@ -74792,16 +74793,15 @@ function isMainModule(moduleUrl) {
 }
 
 // src/mcp/server.ts
+function isRawInputShape(shape) {
+  return isRecord(shape) && !(shape instanceof external_exports.ZodType) && Object.values(shape).every((field) => field instanceof external_exports.ZodType);
+}
 function strictInput(config2) {
-  if (typeof config2 !== "object" || config2 === null) return config2;
-  const shape = config2.inputSchema;
-  if (shape === void 0 || shape instanceof external_exports.ZodType) return config2;
-  return { ...config2, inputSchema: external_exports.object(shape).strict() };
+  const { inputSchema, ...rest } = config2;
+  return isRawInputShape(inputSchema) ? { ...rest, inputSchema: external_exports.object(inputSchema).strict() } : config2;
 }
 function withAnnotations(name, config2) {
-  if (typeof config2 !== "object" || config2 === null) return config2;
-  const own2 = config2.annotations;
-  return { ...config2, annotations: own2 ?? toolAnnotations(name) };
+  return { ...config2, annotations: config2.annotations ?? toolAnnotations(name) };
 }
 function strictPromptArgs(name, shape = {}) {
   const declared = Object.keys(shape);
@@ -74933,8 +74933,12 @@ function createServer2(opts = {}) {
   const registerTool = server.registerTool.bind(server);
   const registeredTools = /* @__PURE__ */ new Set();
   const setRequestHandler = server.server.setRequestHandler.bind(server.server);
-  server.server.setRequestHandler = (schema, handler) => {
-    if (schema === CallToolRequestSchema) {
+  function isCallToolRegistration(registration) {
+    return registration[0] === CallToolRequestSchema;
+  }
+  server.server.setRequestHandler = (...registration) => {
+    if (isCallToolRegistration(registration)) {
+      const [, handler] = registration;
       setRequestHandler(external_exports.object({ method: external_exports.literal("tools/call") }).passthrough(), async (request, extra) => {
         const parsed = CallToolRequestSchema.safeParse(request);
         if (!parsed.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${parsed.error.message}`);
@@ -74944,18 +74948,21 @@ function createServer2(opts = {}) {
         return handler(parsed.data, extra);
       });
     } else {
-      setRequestHandler(schema, handler);
+      setRequestHandler(...registration);
     }
   };
-  const gatedRegisterTool = (name, config2, cb) => {
-    const tool = registerTool(name, withAnnotations(name, strictInput(config2)), (async (...args) => {
-      if (rootsPending) await rootsPending;
-      return cb(...args);
-    }));
+  server.registerTool = (name, config2, callback) => {
+    const gated = new Proxy(callback, {
+      async apply(target, receiver, args) {
+        if (rootsPending) await rootsPending;
+        return Reflect.apply(target, receiver, args);
+      }
+    });
+    const annotated = withAnnotations(name, strictInput(config2));
+    const tool = registerTool(name, annotated, gated);
     registeredTools.add(name);
     return tool;
   };
-  server.registerTool = gatedRegisterTool;
   const ctx = {
     get cwd() {
       return cwd;

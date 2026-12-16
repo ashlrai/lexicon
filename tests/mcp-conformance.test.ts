@@ -10,6 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
+import { z } from 'zod';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
   CallToolResultSchema, InitializeResultSchema, ListToolsResultSchema,
@@ -144,6 +145,24 @@ describe('MCP legacy wire conformance', () => {
     expect(error.isError).toBe(true);
     expect(error.content).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'text', text: expect.any(String) })]));
     expect(loadLexicon).not.toHaveBeenCalled();
+  });
+
+  it('passes transformed tool arguments and the request context to the callback', async () => {
+    server.registerTool('typed_echo', {
+      inputSchema: { text: z.string().transform((text) => text.length) },
+      annotations: { readOnlyHint: true },
+    }, ({ text }, { requestId }) => ({ content: [{ type: 'text', text: `${requestId}: ${text}` }] }));
+    await initialize();
+
+    const invalid = CallToolResultSchema.parse(result(await request('tools/call', {
+      name: 'typed_echo', arguments: { text: 'hello', extra: true },
+    })));
+    expect(invalid).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('extra') }] });
+
+    const valid = CallToolResultSchema.parse(result(await request('tools/call', {
+      name: 'typed_echo', arguments: { text: 'hello' },
+    }, 'typed-input')));
+    expect(valid.content).toEqual([{ type: 'text', text: 'typed-input: 5' }]);
   });
 
   it('returns actionable execution failures and handles a successful retry on the same connection', async () => {
