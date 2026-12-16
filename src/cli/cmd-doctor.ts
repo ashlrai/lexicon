@@ -43,6 +43,7 @@ import {
   HOOK_EVENTS,
   claudeConfigDir,
   defaultExec,
+  defaultExecAsync,
   findInstalledLexiconPlugin,
   settingsHasLexiconHook,
 } from './claude-settings.js';
@@ -768,6 +769,17 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   const home = deps.home ?? homeDir();
   const exec = deps.exec ?? defaultExec;
   const cwd = resolveCwd(opts);
+  // `claude mcp list` is by far the slowest probe (about 300 ms of a 380 ms
+  // run), so with the real exec it starts now and runs while the lexicon files
+  // and settings are read. An injected exec stays synchronous, at its call site.
+  const claudeOnPath = findOnPathSync('claude', { env });
+  const claudeMcpList =
+    claudeOnPath && !deps.exec
+      ? defaultExecAsync('claude', ['mcp', 'list']).then(
+          (out) => ({ out }),
+          (error: unknown) => ({ error }),
+        )
+      : undefined;
   const checks: DoctorCheck[] = [];
   const push = (level: DoctorLevel, message: string): void => {
     checks.push({ level, message });
@@ -1014,13 +1026,15 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   }
 
   // --- claude CLI ---------------------------------------------------------------
-  const claudeBin = findOnPathSync('claude', { env });
+  const claudeBin = claudeOnPath;
   if (!claudeBin) {
     push('warn', 'claude CLI not found on PATH (MCP + hook integration unavailable)');
   } else {
     push('ok', `claude CLI found: ${claudeBin}`);
     try {
-      const out = exec('claude', ['mcp', 'list']);
+      const listed = claudeMcpList ? await claudeMcpList : undefined;
+      if (listed && 'error' in listed) throw listed.error;
+      const out = listed ? listed.out : exec('claude', ['mcp', 'list']);
       if (claudeListsLexiconServer(out)) {
         wired = true;
         push('ok', 'lexicon MCP server is registered with claude');

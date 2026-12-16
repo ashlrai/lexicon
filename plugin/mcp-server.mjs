@@ -55627,11 +55627,23 @@ function defaultExec(file2, args, opts = {}) {
   try {
     return (0, import_node_child_process3.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
   } catch (err) {
-    const text = (stream) => typeof stream === "string" ? stream.trim() : "";
-    const detail = text(err.stderr) || text(err.stdout);
-    if (!detail) throw err;
-    throw new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
+    throw execFailure(err);
   }
+}
+function defaultExecAsync(file2, args) {
+  return new Promise((resolve5, reject) => {
+    const child = (0, import_node_child_process3.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
+      if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
+      else resolve5(stdout);
+    });
+    child.stdin?.end();
+  });
+}
+function execFailure(err) {
+  const text = (stream) => typeof stream === "string" ? stream.trim() : "";
+  const detail = text(err.stderr) || text(err.stdout);
+  if (!detail) return err;
+  return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
 var import_node_fs18, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
@@ -57834,6 +57846,11 @@ async function runDoctorReport(opts, deps = {}) {
   const home = deps.home ?? homeDir();
   const exec = deps.exec ?? defaultExec;
   const cwd = resolveCwd(opts);
+  const claudeOnPath = findOnPathSync("claude", { env });
+  const claudeMcpList = claudeOnPath && !deps.exec ? defaultExecAsync("claude", ["mcp", "list"]).then(
+    (out) => ({ out }),
+    (error62) => ({ error: error62 })
+  ) : void 0;
   const checks = [];
   const push2 = (level, message) => {
     checks.push({ level, message });
@@ -58022,13 +58039,15 @@ async function runDoctorReport(opts, deps = {}) {
       push2("ok", `lexicon MCP server configuration found for ${client}: ${file2}`);
     }
   }
-  const claudeBin = findOnPathSync("claude", { env });
+  const claudeBin = claudeOnPath;
   if (!claudeBin) {
     push2("warn", "claude CLI not found on PATH (MCP + hook integration unavailable)");
   } else {
     push2("ok", `claude CLI found: ${claudeBin}`);
     try {
-      const out = exec("claude", ["mcp", "list"]);
+      const listed = claudeMcpList ? await claudeMcpList : void 0;
+      if (listed && "error" in listed) throw listed.error;
+      const out = listed ? listed.out : exec("claude", ["mcp", "list"]);
       if (claudeListsLexiconServer(out)) {
         wired = true;
         push2("ok", "lexicon MCP server is registered with claude");

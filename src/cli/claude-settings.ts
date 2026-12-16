@@ -9,7 +9,7 @@
  * cannot drift apart about what "installed" means.
  */
 import { existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { homeDir, usableHome } from '../util/xdg.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -475,12 +475,27 @@ export function defaultExec(file: string, args: readonly string[], opts: { cwd?:
   try {
     return execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}) });
   } catch (err) {
-    const text = (stream: unknown): string => (typeof stream === 'string' ? stream.trim() : '');
-    const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
-    if (!detail) throw err;
-    // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
-    throw new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
+    throw execFailure(err);
   }
+}
+
+/** `defaultExec` without blocking the event loop, so a slow probe can overlap other work. Same timeout and error text. */
+export function defaultExecAsync(file: string, args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, [...args], { encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
+      if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
+      else resolve(stdout);
+    });
+    child.stdin?.end(); // the sync form ran with stdin ignored
+  });
+}
+
+function execFailure(err: unknown): unknown {
+  const text = (stream: unknown): string => (typeof stream === 'string' ? stream.trim() : '');
+  const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
+  if (!detail) return err;
+  // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
+  return new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
 }
 
 /**
