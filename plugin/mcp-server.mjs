@@ -46885,9 +46885,6 @@ function isFormulaCell(value) {
 function csvTextField(value) {
   return isFormulaCell(value) ? `"'${value.replace(/"/g, '""')}"` : csvField(value);
 }
-function xmlEscape(value) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-}
 function listItem(value) {
   return value.includes(",") || value.trim().startsWith('"') ? `"${value.replace(/"/g, '""')}"` : value;
 }
@@ -47246,6 +47243,34 @@ var init_json2 = __esm({
   }
 });
 
+// src/util/xml.ts
+function xmlEscape(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function xmlUnescape(value) {
+  return value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, body) => {
+    if (body.startsWith("#")) {
+      const hex3 = body[1] === "x";
+      const code = Number.parseInt(body.slice(hex3 ? 2 : 1), hex3 ? 16 : 10);
+      const allowed = code > 0 && code <= 1114111 && (code < 55296 || code > 57343);
+      return allowed ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[body] ?? whole;
+  });
+}
+var NAMED_ENTITIES;
+var init_xml = __esm({
+  "src/util/xml.ts"() {
+    NAMED_ENTITIES = {
+      amp: "&",
+      lt: "<",
+      gt: ">",
+      quot: '"',
+      apos: "'"
+    };
+  }
+});
+
 // src/core/exporters/macos.ts
 function stripXmlControls(value) {
   return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
@@ -47300,6 +47325,7 @@ var init_macos = __esm({
   "src/core/exporters/macos.ts"() {
     init_schema();
     init_shared();
+    init_xml();
   }
 });
 
@@ -47975,17 +48001,6 @@ var init_json3 = __esm({
 });
 
 // src/core/importers/macos.ts
-function xmlUnescape(value) {
-  return value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, body) => {
-    if (body.startsWith("#")) {
-      const hex3 = body[1] === "x" || body[1] === "X";
-      const code = Number.parseInt(body.slice(hex3 ? 2 : 1), hex3 ? 16 : 10);
-      const allowed = code > 0 && code <= 1114111 && (code < 55296 || code > 57343);
-      return allowed ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[body] ?? whole;
-  });
-}
 function looksLikePlist(content) {
   const head = stripBom(content).trimStart().slice(0, 400);
   return head.startsWith("<?xml") || head.startsWith("<!DOCTYPE plist") || head.startsWith("<plist");
@@ -48076,18 +48091,11 @@ function parseMacosImport(content) {
   }
   return out;
 }
-var NAMED_ENTITIES;
 var init_macos2 = __esm({
   "src/core/importers/macos.ts"() {
     init_shared2();
     init_text2();
-    NAMED_ENTITIES = {
-      amp: "&",
-      lt: "<",
-      gt: ">",
-      quot: '"',
-      apos: "'"
-    };
+    init_xml();
   }
 });
 
@@ -57446,13 +57454,13 @@ function systemdUnitPath(home, env) {
 function programPathFromPlist(plist) {
   const block = plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
   if (!block) return void 0;
-  const strings = [...block[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => xmlUnescape2(m[1]));
+  const strings = [...block[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => xmlUnescape(m[1]));
   return strings[1];
 }
 function programPathFromTaskXml(xml) {
   const args = /<Arguments>([\s\S]*?)<\/Arguments>/.exec(xml);
   if (!args) return void 0;
-  const quoted = /"([^"]*)"/.exec(xmlUnescape2(args[1]).replace(/^\s*--env-file="[^"]*"\s*/, ""));
+  const quoted = /"([^"]*)"/.exec(xmlUnescape(args[1]).replace(/^\s*--env-file="[^"]*"\s*/, ""));
   return quoted ? quoted[1] : void 0;
 }
 function programPathFromUnit(unit) {
@@ -57461,14 +57469,12 @@ function programPathFromUnit(unit) {
   const words = [...line2.slice("ExecStart=".length).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%"));
   return words[1]?.replace(/\$\$/g, "$");
 }
-function xmlUnescape2(s) {
-  return s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
-}
 var import_node_path25, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
 var init_serve_paths = __esm({
   "src/cli/serve-paths.ts"() {
     import_node_path25 = __toESM(require_node_path());
     init_xdg();
+    init_xml();
     LAUNCH_AGENT_LABEL = "ai.ashlr.lexicon.serve";
     SYSTEMD_UNIT_NAME = "lexicon-serve.service";
     SCHEDULED_TASK_NAME = "Lexicon";
@@ -61002,9 +61008,6 @@ async function runServePair(opts, io, deps = {}) {
   if (note) line(io, note);
   return 1;
 }
-function xmlEscape2(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
 function stableNodePath(execPath, exists = import_node_fs30.existsSync) {
   const m = /^(.*)\/Cellar\/(node(?:@\d+)?)\/[^/]+\/bin\/node$/.exec(execPath);
   if (!m) return execPath;
@@ -61035,11 +61038,11 @@ function envReport(env) {
 `).join("");
 }
 function launchAgentPlist(nodePath, cliPath, logPath, label = LAUNCH_AGENT_LABEL, env) {
-  const args = [nodePath, cliPath, ...SERVICE_SERVE_ARGS].map((a) => `    <string>${xmlEscape2(a)}</string>`).join("\n");
+  const args = [nodePath, cliPath, ...SERVICE_SERVE_ARGS].map((a) => `    <string>${xmlEscape(a)}</string>`).join("\n");
   const envBlock = env && Object.keys(env).length > 0 ? [
     "  <key>EnvironmentVariables</key>",
     "  <dict>",
-    ...Object.entries(env).flatMap(([name, value]) => [`    <key>${xmlEscape2(name)}</key>`, `    <string>${xmlEscape2(value)}</string>`]),
+    ...Object.entries(env).flatMap(([name, value]) => [`    <key>${xmlEscape(name)}</key>`, `    <string>${xmlEscape(value)}</string>`]),
     "  </dict>"
   ] : [];
   return [
@@ -61048,7 +61051,7 @@ function launchAgentPlist(nodePath, cliPath, logPath, label = LAUNCH_AGENT_LABEL
     '<plist version="1.0">',
     "<dict>",
     "  <key>Label</key>",
-    `  <string>${xmlEscape2(label)}</string>`,
+    `  <string>${xmlEscape(label)}</string>`,
     "  <key>ProgramArguments</key>",
     "  <array>",
     args,
@@ -61059,9 +61062,9 @@ function launchAgentPlist(nodePath, cliPath, logPath, label = LAUNCH_AGENT_LABEL
     "  <key>KeepAlive</key>",
     "  <true/>",
     "  <key>StandardOutPath</key>",
-    `  <string>${xmlEscape2(logPath)}</string>`,
+    `  <string>${xmlEscape(logPath)}</string>`,
     "  <key>StandardErrorPath</key>",
-    `  <string>${xmlEscape2(logPath)}</string>`,
+    `  <string>${xmlEscape(logPath)}</string>`,
     "</dict>",
     "</plist>",
     ""
@@ -61072,7 +61075,7 @@ function scheduledTaskXml(nodePath, cliPath, userId, envFile) {
   const principal = [
     "  <Principals>",
     '    <Principal id="Author">',
-    ...userId ? [`      <UserId>${xmlEscape2(userId)}</UserId>`] : [],
+    ...userId ? [`      <UserId>${xmlEscape(userId)}</UserId>`] : [],
     "      <LogonType>InteractiveToken</LogonType>",
     "      <RunLevel>LeastPrivilege</RunLevel>",
     "    </Principal>",
@@ -61087,7 +61090,7 @@ function scheduledTaskXml(nodePath, cliPath, userId, envFile) {
     "  <Triggers>",
     "    <LogonTrigger>",
     "      <Enabled>true</Enabled>",
-    ...userId ? [`      <UserId>${xmlEscape2(userId)}</UserId>`] : [],
+    ...userId ? [`      <UserId>${xmlEscape(userId)}</UserId>`] : [],
     "    </LogonTrigger>",
     "  </Triggers>",
     ...principal,
@@ -61115,8 +61118,8 @@ function scheduledTaskXml(nodePath, cliPath, userId, envFile) {
     "  </Settings>",
     '  <Actions Context="Author">',
     "    <Exec>",
-    `      <Command>${xmlEscape2(nodePath)}</Command>`,
-    `      <Arguments>${xmlEscape2(args)}</Arguments>`,
+    `      <Command>${xmlEscape(nodePath)}</Command>`,
+    `      <Arguments>${xmlEscape(args)}</Arguments>`,
     "    </Exec>",
     "  </Actions>",
     "</Task>",
@@ -61550,6 +61553,7 @@ var init_cmd_serve = __esm({
     init_errors3();
     init_atomic();
     init_sleep();
+    init_xml();
     init_io();
     init_serve_paths();
     init_serve_paths();

@@ -18,6 +18,7 @@ import { isVolatileEntry } from './claude-settings.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
+import { xmlEscape } from '../util/xml.js';
 import { fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
@@ -366,10 +367,6 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
 // ---------------------------------------------------------------------------
 // --install / --uninstall
 // ---------------------------------------------------------------------------
-
-function xmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 /**
  * The node binary a login service should run, for `execPath` (this node's

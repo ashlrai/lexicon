@@ -5,7 +5,8 @@
  */
 import type { ExportOptions, Lexicon } from '../types.js';
 import { findUnencodableChar } from '../schema.js';
-import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers, xmlEscape } from './shared.js';
+import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers } from './shared.js';
+import { xmlEscape } from '../../util/xml.js';
 import type { AliasPair, ExportSink } from './shared.js';
 
 /**

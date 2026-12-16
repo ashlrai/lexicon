@@ -130,15 +130,6 @@ export function csvTextField(value: string): string {
   return isFormulaCell(value) ? `"'${value.replace(/"/g, '""')}"` : csvField(value);
 }
 
-export function xmlEscape(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 /**
  * One item of a `, `-separated list that has no quoting rule of its own (the
  * whisper-prompt and openai lines): an item holding a comma, or starting with
