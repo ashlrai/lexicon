@@ -30,7 +30,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomInt } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { isEnoent } from './errors.js';
+import { errorCode, isEnoent } from './errors.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -263,7 +263,7 @@ export const WINDOWS_RENAME_RETRY_MS = 1_000;
  */
 export function isTransientWindowsError(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== 'win32') return false;
-  const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
+  const code = errorCode(err);
   return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
 }
 
@@ -564,7 +564,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
     try {
       await fs.mkdir(path.dirname(lockPath), { recursive: true });
     } catch (err) {
-      if (isEexist(err) || (err as NodeJS.ErrnoException).code === 'ENOTDIR') {
+      if (errorCode(err) === 'EEXIST' || errorCode(err) === 'ENOTDIR') {
         throw new FileLockError(target, lockPath, `${await blockingFile(path.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
       }
       throw err;
@@ -576,7 +576,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       return token;
     } catch (err) {
       if (isTransientWindowsError(err)) transient = err;
-      else if (!isEexist(err)) throw err;
+      else if (errorCode(err) !== 'EEXIST') throw err;
     }
     if (transient === undefined && (await breakIfStale(lockPath, staleMs))) continue;
     if (Date.now() >= deadline) {
@@ -699,12 +699,8 @@ function pidAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(err) === 'EPERM';
   }
-}
-
-function isEexist(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'EEXIST';
 }
 
 function sleep(ms: number): Promise<void> {

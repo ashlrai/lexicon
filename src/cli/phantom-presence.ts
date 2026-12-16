@@ -9,6 +9,7 @@
  * check is always `info`, so it cannot change `ok`, `ready` or the exit code.
  */
 import type { DoctorCheck } from './cmd-doctor.js';
+import { isEnoent } from '../util/errors.js';
 
 export interface PhantomPresenceProbe {
   env: NodeJS.ProcessEnv;
@@ -24,7 +25,7 @@ export function probePhantomCli(exec: PhantomPresenceProbe['exec']): PhantomCli 
   try {
     out = exec('phantom', ['--version']);
   } catch (err) {
-    return (err as { code?: unknown }).code === 'ENOENT' ? { state: 'absent' } : { state: 'error' };
+    return isEnoent(err) ? { state: 'absent' } : { state: 'error' };
   }
   const version = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]{1,32})?/.exec(out)?.[0];
   return version ? { state: 'present', version } : { state: 'error' };

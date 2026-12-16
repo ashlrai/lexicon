@@ -13,6 +13,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
+import { errorCode } from '../util/errors.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -411,7 +412,7 @@ async function renameOver(from: string, to: string): Promise<void> {
       await fs.rename(from, to);
       return;
     } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
+      const code = errorCode(e);
       if (attempt >= 10 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
       await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
     }

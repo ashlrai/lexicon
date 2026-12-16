@@ -80,6 +80,7 @@ import {
 import type { RecordingState, WavCheck } from './recorder.js';
 import { MissingToolError, TranscribeInterruptedError, WhisperExitError, WhisperTimeoutError, transcribeFile } from './transcribe.js';
 import type { TranscribeOptions, TranscribeResult } from './transcribe.js';
+import { errorCode } from '../util/errors.js';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -831,7 +832,7 @@ async function createForegroundWav(r: Resolved): Promise<string> {
       await createPrivateFile(wav);
       return wav;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || attempt >= 4) throw e;
+      if (errorCode(e) !== 'EEXIST' || attempt >= 4) throw e;
     }
   }
 }

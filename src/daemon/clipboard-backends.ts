@@ -10,6 +10,7 @@
 import { spawn } from 'node:child_process';
 import { findOnPath } from '../util/which.js';
 import { isEnoent } from '../util/errors.js';
+import { stripBom } from '../util/text.js';
 
 export interface ClipboardBackend {
   /** Stable identifier, also accepted by `lexicon daemon --backend <name>`. */
@@ -340,7 +341,7 @@ export function powershellBackend(exec: ClipboardExec = defaultClipboardExec, sh
     name: 'powershell',
     description: `${shell} Get-Clipboard -Raw / Set-Clipboard (Windows)`,
     read: async () => {
-      const raw = (await readOrEmpty(run, shell, ['-NoProfile', '-NonInteractive', '-Command', readScript])).replace(/^\uFEFF/, '');
+      const raw = stripBom(await readOrEmpty(run, shell, ['-NoProfile', '-NonInteractive', '-Command', readScript]));
       // Only a clipboard whose every line break is CRLF is normalized: one with
       // both kinds was rewritten with CRLF everywhere, changing lines the
       // lexicon never touched. Mixed text is passed through as it is.

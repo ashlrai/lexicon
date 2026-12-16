@@ -9,6 +9,7 @@ import { parseLexicon } from '../schema.js';
 import type { Term } from '../types.js';
 import { isRecord } from './shared.js';
 import type { RawImport } from './shared.js';
+import { stripBom } from '../../util/text.js';
 
 export function looksLikeLexiconJson(value: unknown): boolean {
   return isRecord(value) && (Array.isArray(value.terms) || 'version' in value);
@@ -18,7 +19,7 @@ export function parseJsonImport(content: string): RawImport {
   let raw: unknown;
   try {
     guardYamlImport(content);
-    raw = parseYaml(content.replace(/^﻿/, ''), { prettyErrors: false }); // see readLexiconFile
+    raw = parseYaml(stripBom(content), { prettyErrors: false }); // see readLexiconFile
   } catch (err) {
     throw new Error(`json: invalid JSON/YAML (${err instanceof Error ? err.message : String(err)})`);
   }

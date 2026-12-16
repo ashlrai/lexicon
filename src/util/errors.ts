@@ -9,9 +9,18 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * The Node system error code of a thrown value (`ENOENT`, `EEXIST`, `EPERM`),
+ * or undefined when it carries none. Safe on anything thrown, `null` included.
+ */
+export function errorCode(err: unknown): string | undefined {
+  const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : undefined;
+}
+
 /** True when `err` is a Node "no such file or directory" system error. */
 export function isEnoent(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ENOENT';
+  return errorCode(err) === 'ENOENT';
 }
 
 /**

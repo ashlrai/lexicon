@@ -26,6 +26,8 @@ import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
 import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
+import { errorCode, isEnoent } from '../util/errors.js';
+import { stripBom } from '../util/text.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -151,12 +153,12 @@ async function loadTrustRegistry(opts: StoreOptions): Promise<RegistryRead> {
   try {
     text = await fs.readFile(getTrustPath(opts), 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { registry: emptyRegistry() };
-    const code = (err as NodeJS.ErrnoException).code;
+    if (isEnoent(err)) return { registry: emptyRegistry() };
+    const code = errorCode(err);
     return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ''}` };
   }
   // A BOM (Notepad, PowerShell's Set-Content) is not part of the JSON.
-  text = text.replace(/^\uFEFF/, '');
+  text = stripBom(text);
   // An empty file holds no entries, so there is nothing a write could lose.
   if (text.trim() === '') return { registry: emptyRegistry() };
   let raw: unknown;

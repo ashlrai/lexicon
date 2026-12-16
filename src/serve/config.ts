@@ -17,7 +17,8 @@ import { redactSecrets } from '../core/redact.js';
 import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { formatJson } from '../util/json.js';
-import { errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { stripBom } from '../util/text.js';
 
 /** serve.json holds the API token, so it is owner-only. */
 const SERVE_FILE_MODE = 0o600;
@@ -78,7 +79,7 @@ function parseServeConfig(raw: unknown): ServeConfig | undefined {
  * PowerShell's `Out-File -Encoding utf8`) save one, and JSON.parse refuses it.
  */
 function parseServeJson(text: string): unknown {
-  return JSON.parse(text.replace(/^\uFEFF/, '')) as unknown;
+  return JSON.parse(stripBom(text)) as unknown;
 }
 
 /**
@@ -98,7 +99,7 @@ function readErrorResult(file: string, err: unknown): ServeConfigRead {
   // Only a missing file is one lexicon serve creates: a serve.json that is
   // a directory or unreadable (EISDIR, EACCES) was reported as missing too,
   // and lexicon serve then failed on it instead of creating anything.
-  const code = (err as { code?: unknown }).code;
+  const code = errorCode(err);
   if (code === 'ENOENT') return { status: 'missing', path: file, reason: MISSING_REASON };
   return {
     status: 'unusable',
@@ -108,7 +109,7 @@ function readErrorResult(file: string, err: unknown): ServeConfigRead {
 }
 
 function textResult(file: string, text: string): ServeConfigRead {
-  if (text.replace(/^\uFEFF/, '').trim() === '') return { status: 'unusable', path: file, reason: 'is empty; lexicon serve replaces it' };
+  if (stripBom(text).trim() === '') return { status: 'unusable', path: file, reason: 'is empty; lexicon serve replaces it' };
   let raw: unknown;
   try {
     raw = parseServeJson(text);
@@ -198,10 +199,10 @@ export async function recordServePort(port: number, fallback: ServeConfig, opts:
     try {
       text = await fs.readFile(file, 'utf8');
     } catch (err) {
-      if ((err as { code?: unknown }).code !== 'ENOENT') throw err;
+      if (!isEnoent(err)) throw err;
     }
     let raw: unknown;
-    if (text !== undefined && text.replace(/^\uFEFF/, '').trim() !== '') {
+    if (text !== undefined && stripBom(text).trim() !== '') {
       try {
         raw = parseServeJson(text);
       } catch {
@@ -288,9 +289,9 @@ export async function ensureServeConfig(opts: StoreOptions = {}, hooks: EnsureSe
     try {
       text = await fs.readFile(file, 'utf8');
     } catch (err) {
-      if ((err as { code?: unknown }).code !== 'ENOENT') throw err;
+      if (!isEnoent(err)) throw err;
     }
-    if (text !== undefined && text.replace(/^\uFEFF/, '').trim() !== '') {
+    if (text !== undefined && stripBom(text).trim() !== '') {
       // A file that does not parse was rewritten with a fresh token, which
       // dropped a hand-added allowedOrigins and left every paired client
       // holding a token the server answers 401 to. It is refused instead.

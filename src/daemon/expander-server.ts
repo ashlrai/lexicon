@@ -40,6 +40,7 @@ import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
+import { errorCode } from '../util/errors.js';
 
 export { defaultExpanderSocketPath } from './fast-client.js';
 
@@ -70,10 +71,6 @@ function errorMessage(e: unknown): string {
 /** `s` safe for the terminal: a path or an error can carry escape sequences. */
 function shown(s: string): string {
   return sanitizeForDisplayMax(s, 4096);
-}
-
-function isCode(e: unknown, code: string): boolean {
-  return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
 }
 
 /** True when something answers on `socketPath`. */
@@ -112,7 +109,7 @@ export async function prepareSocketPath(socketPath: string): Promise<void> {
   try {
     existing = await fs.lstat(socketPath);
   } catch (e) {
-    if (isCode(e, 'ENOENT')) return;
+    if (errorCode(e) === 'ENOENT') return;
     throw e;
   }
   if (!existing.isSocket()) {

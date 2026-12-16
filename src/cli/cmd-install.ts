@@ -16,7 +16,7 @@
 import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../util/atomic.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord, readJsonFile, writeJsonFile } from '../util/json.js';
 import { homeDir, xdgConfigHome } from '../util/xdg.js';
 import { posixShellWord, powerShellWord } from '../core/index.js';
@@ -633,7 +633,7 @@ export async function explainWrite(file: string, write: () => Promise<void>): Pr
   try {
     await write();
   } catch (err) {
-    const code = (err as { code?: unknown }).code;
+    const code = errorCode(err);
     if (code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS') throw err;
     throw new CliRefusal(
       `could not write ${file} (${code}): it is read-only or not yours; nothing was changed`,

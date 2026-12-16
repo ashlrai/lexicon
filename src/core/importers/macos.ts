@@ -10,6 +10,7 @@
  */
 import { rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
+import { stripBom } from '../../util/text.js';
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
@@ -39,7 +40,7 @@ export function xmlUnescape(value: string): string {
 }
 
 export function looksLikePlist(content: string): boolean {
-  const head = content.replace(/^﻿/, '').trimStart().slice(0, 400);
+  const head = stripBom(content).trimStart().slice(0, 400);
   return head.startsWith('<?xml') || head.startsWith('<!DOCTYPE plist') || head.startsWith('<plist');
 }
 
@@ -125,7 +126,7 @@ function scanPairs(body: string): Record<string, string | undefined> {
 // ---------------------------------------------------------------------------
 
 export function parseMacosImport(content: string): RawImport {
-  const text = content.replace(/^﻿/, '');
+  const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
     throw new Error('macos: expected an Apple Text Replacement plist (XML)');
   }

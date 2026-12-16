@@ -16,6 +16,7 @@
  * bytes are read whatever the file claims its size is.
  */
 import { constants, promises as fs } from 'node:fs';
+import { isEnoent } from './errors.js';
 
 /** Why `readBoundedRegularFile` refused a path that exists. */
 export class BoundedReadError extends Error {
@@ -101,7 +102,7 @@ export async function readRegularFileTail(filePath: string, maxBytes: number): P
     if (!(await fs.stat(filePath)).isFile()) throw notRegular(filePath);
     handle = await fs.open(filePath, OPEN_FLAGS);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (isEnoent(e)) return undefined;
     throw e;
   }
   try {

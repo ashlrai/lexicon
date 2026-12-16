@@ -6241,8 +6241,12 @@ var init_caps = __esm({
 function errorMessage(err) {
   return err instanceof Error ? err.message : String(err);
 }
+function errorCode(err) {
+  const code = typeof err === "object" && err !== null ? err.code : void 0;
+  return typeof code === "string" ? code : void 0;
+}
 function isEnoent(err) {
-  return typeof err === "object" && err !== null && err.code === "ENOENT";
+  return errorCode(err) === "ENOENT";
 }
 var init_errors3 = __esm({
   "src/util/errors.ts"() {
@@ -20056,7 +20060,7 @@ async function copyThroughTemp(from, to) {
 }
 function isTransientWindowsError(err, platform = process.platform) {
   if (platform !== "win32") return false;
-  const code = typeof err === "object" && err !== null ? err.code : void 0;
+  const code = errorCode(err);
   return code === "EPERM" || code === "EACCES" || code === "EBUSY";
 }
 async function renameReplacing(from, to) {
@@ -20176,7 +20180,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     try {
       await import_node_fs.promises.mkdir(import_node_path.default.dirname(lockPath), { recursive: true });
     } catch (err) {
-      if (isEexist(err) || err.code === "ENOTDIR") {
+      if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
         throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
       }
       throw err;
@@ -20187,7 +20191,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       return token;
     } catch (err) {
       if (isTransientWindowsError(err)) transient = err;
-      else if (!isEexist(err)) throw err;
+      else if (errorCode(err) !== "EEXIST") throw err;
     }
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
@@ -20268,11 +20272,8 @@ function pidAlive(pid) {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    return err.code === "EPERM";
+    return errorCode(err) === "EPERM";
   }
-}
-function isEexist(err) {
-  return typeof err === "object" && err !== null && err.code === "EEXIST";
 }
 function sleep(ms) {
   return new Promise((resolve2) => setTimeout(resolve2, ms));
@@ -20418,6 +20419,15 @@ var init_json = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
   return import_node_path2.default.join(import_node_path2.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
@@ -20454,11 +20464,11 @@ async function loadTrustRegistry(opts) {
   try {
     text = await import_node_fs4.promises.readFile(getTrustPath(opts), "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return { registry: emptyRegistry() };
-    const code = err.code;
+    if (isEnoent(err)) return { registry: emptyRegistry() };
+    const code = errorCode(err);
     return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ""}` };
   }
-  text = text.replace(/^\uFEFF/, "");
+  text = stripBom(text);
   if (text.trim() === "") return { registry: emptyRegistry() };
   let raw;
   try {
@@ -20514,6 +20524,8 @@ var init_trust = __esm({
     init_store();
     init_bounded_read();
     init_parsed_hash();
+    init_errors3();
+    init_text2();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
   }
@@ -20937,12 +20949,12 @@ async function loadHitsRegistry(opts) {
     if (st.size > MAX_HITS_BYTES) return tooLarge(st.size);
     text = await import_node_fs5.promises.readFile(hitsPath, "utf8");
   } catch (e) {
-    const code = e.code;
+    const code = errorCode(e);
     if (code === "ENOENT") return { registry: emptyHitsRegistry() };
     return { registry: emptyHitsRegistry(), problem: `cannot be read (${code ?? errorMessage(e)})` };
   }
   if (Buffer.byteLength(text, "utf8") > MAX_HITS_BYTES) return tooLarge(Buffer.byteLength(text, "utf8"));
-  text = text.replace(/^\uFEFF/, "");
+  text = stripBom(text);
   if (text.trim() === "") return { registry: emptyHitsRegistry() };
   let raw;
   try {
@@ -21189,6 +21201,7 @@ var init_store = __esm({
     init_bounded_read();
     init_json();
     init_xdg();
+    init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -21613,6 +21626,7 @@ var import_node_path6 = __toESM(require_node_path());
 var import_yaml3 = __toESM(require_dist());
 init_atomic();
 init_store();
+init_errors3();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -21664,7 +21678,7 @@ async function readPendingFile(file) {
     if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await import_node_fs7.promises.readFile(file, "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return { entries: [], rejected: [] };
+    if (isEnoent(err)) return { entries: [], rejected: [] };
     throw err;
   }
   let doc;
@@ -21740,9 +21754,7 @@ init_registry();
 var import_node_fs10 = __toESM(require_node_fs());
 var import_node_path9 = __toESM(require_node_path());
 var import_node_url2 = __toESM(require_node_url());
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+init_record();
 var PACKAGE_NAME = "@ashlr/lexicon";
 var UNKNOWN_VERSION = "0.0.0";
 function findPackageRoot(from) {
@@ -21762,7 +21774,7 @@ function packageVersion(moduleUrl) {
 function readPackageJson(file) {
   try {
     const parsed = JSON.parse((0, import_node_fs10.readFileSync)(file, "utf8"));
-    if (isRecord2(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
+    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
       return { version: parsed.version };
     }
   } catch {

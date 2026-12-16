@@ -7,13 +7,14 @@ import { guardYamlImport } from './yaml-guard.js';
 import { LineCounter, parseDocument, isSeq, isMap } from 'yaml';
 import { isRecord, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
+import { stripBom } from '../../util/text.js';
 
 export function looksLikeEspanso(content: string): boolean {
-  return /^matches\s*:/m.test(content.replace(/^﻿/, ''));
+  return /^matches\s*:/m.test(stripBom(content));
 }
 
 export function parseEspansoImport(content: string): RawImport {
-  const text = content.replace(/^﻿/, '');
+  const text = stripBom(content);
   guardYamlImport(text);
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });

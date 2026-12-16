@@ -3,15 +3,12 @@
  * Handles quoted fields, doubled-quote escapes, embedded newlines, CRLF and a
  * leading BOM. No dependency; dictionary exports are small.
  */
+import { stripBom } from '../../util/text.js';
 
 export interface CsvRecord {
   /** 1-based line number where the record starts (after BOM stripping). */
   line: number;
   fields: string[];
-}
-
-function stripBom(content: string): string {
-  return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
 }
 
 /**

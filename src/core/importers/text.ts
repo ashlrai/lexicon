@@ -18,6 +18,7 @@
  */
 import { rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
+import { stripBom } from '../../util/text.js';
 
 /** A leading `#` escaped with a backslash (or more): see parseTextLine. */
 const ESCAPED_HASH = /^\\+#/;
@@ -92,7 +93,7 @@ export function parseTextLine(raw: string): { canonical: string; aliases: string
 
 export function parseTextImport(content: string): RawImport {
   const out: RawImport = { rows: [], skipped: [] };
-  const lines = content.replace(/^﻿/, '').split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   lines.forEach((raw, i) => {
     const parsed = parseTextLine(raw);
     if (!parsed) return;
