@@ -15,11 +15,11 @@ import { isRecord } from '../util/record.js';
 import { resolveCliEntry } from './cli-entry.js';
 import { lexiconServerEnv } from './cmd-install.js';
 import { isVolatileEntry } from './claude-settings.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
 import { xmlEscape } from '../util/xml.js';
-import { fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
+import { errorNextStep, fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   LAUNCH_AGENT_LABEL,
@@ -627,20 +627,25 @@ async function runAndReport(exec: ServeExec, io: IO, cmd: string, args: readonly
  * for, a path that does not exist (a broken service would also replace a
  * working install under the same label).
  */
-async function cliEntryBlocker(cliPath: string, platform: NodeJS.Platform): Promise<{ reason: string; volatile: boolean } | undefined> {
+async function cliEntryBlocker(cliPath: string, platform: NodeJS.Platform): Promise<{ reason: string; nextStep: string; volatile: boolean } | undefined> {
   if (isVolatileEntry(cliPath)) {
     return {
       volatile: true,
       reason:
         `this copy is running from an npx or Claude Code plugin cache (${safe(cliPath)}), ` +
         'which may be deleted. Install it for real first (npm i -g @ashlr/lexicon), then run: lexicon serve --install',
+      nextStep: 'install @ashlr/lexicon globally (npm i -g @ashlr/lexicon), then run: lexicon serve --install',
     };
   }
   if (platform === 'darwin' || platform === 'linux' || platform === 'win32') {
     try {
       await fs.access(cliPath);
     } catch {
-      return { volatile: false, reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)` };
+      return {
+        volatile: false,
+        reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)`,
+        nextStep: 'run npm run build from the repo, or set LEXICON_CLI=/path/to/dist/cli/index.js, then run: lexicon serve --install',
+      };
     }
   }
   return undefined;
@@ -663,7 +668,13 @@ export async function serveInstallBlocker(deps: Pick<ServeDeps, 'cliPath' | 'env
   return (await cliEntryBlocker(cliPath, deps.platform ?? process.platform))?.reason;
 }
 
+type ServiceFailure = { error: string; nextStep?: string };
+
 export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}): Promise<number> {
+  return serveInstall(opts, io, deps);
+}
+
+async function serveInstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, onFailure?: (f: ServiceFailure) => void): Promise<number> {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -673,6 +684,7 @@ export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDep
   try {
     cliPath = resolveCliEntry({ env, ...(deps.cliPath !== undefined ? { cliPath: deps.cliPath } : {}) });
   } catch (err) {
+    onFailure?.({ error: errorMessage(err), ...(errorNextStep(err) ? { nextStep: errorNextStep(err) } : {}) });
     return fail(io, err);
   }
   // The same reasoning, one step earlier: a path inside an npx cache exists
@@ -682,7 +694,9 @@ export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDep
   // and names the one command that makes it permanent.
   const blocked = await cliEntryBlocker(cliPath, platform);
   if (blocked) {
-    io.stderr(`lexicon: refusing to install the login service: ${blocked.reason}${blocked.volatile ? '. Nothing was written' : '; nothing was written'}\n`);
+    const error = `refusing to install the login service: ${blocked.reason}${blocked.volatile ? '. Nothing was written' : '; nothing was written'}`;
+    onFailure?.({ error, nextStep: blocked.nextStep });
+    io.stderr(`lexicon: ${error}\n`);
     return 1;
   }
   // Make sure the token exists before the service starts, so `--show` right after works.
@@ -770,7 +784,12 @@ export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDep
         try {
           text = serveEnvFile(serviceEnv);
         } catch (err) {
-          return fail(io, `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`);
+          const wrapped = actionableError(
+            `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`,
+            'point LEXICON_PATH and XDG_CONFIG_HOME at paths without line breaks or mixed quotes, or set them as user environment variables (setx) and rerun: lexicon serve --install',
+          );
+          onFailure?.({ error: wrapped.message, nextStep: wrapped.nextStep });
+          return fail(io, wrapped);
         }
         envFile = serveEnvPath(opts);
         // 0600 like serve.json beside it (it names the user's lexicon paths),
@@ -827,7 +846,9 @@ export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDep
     return 0;
   }
 
-  io.stderr(`lexicon: serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead\n`);
+  const unsupported = `serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead`;
+  onFailure?.({ error: unsupported, nextStep: 'start the local API in the foreground with: lexicon serve' });
+  io.stderr(`lexicon: ${unsupported}\n`);
   return 1;
 }
 
@@ -887,7 +908,7 @@ function schtasksNotFound(result: ExecResult): boolean {
  * in its place) is reported on stderr and returns false, so the command does
  * not say the service is gone while its file is still there.
  */
-async function removeServiceFile(file: string, io: IO): Promise<boolean> {
+async function removeServiceFile(file: string, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
   try {
     await fs.unlink(file);
     line(io, `removed ${safe(file)}`);
@@ -897,7 +918,11 @@ async function removeServiceFile(file: string, io: IO): Promise<boolean> {
       line(io, `${safe(file)} was not installed`);
       return true;
     }
-    io.stderr(`lexicon: could not remove ${safe(file)}: ${safeLines(errorMessage(err))}\n`);
+    const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
+    io.stderr(`lexicon: ${error}\n`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
     return false;
   }
 }
@@ -907,7 +932,7 @@ async function removeServiceFile(file: string, io: IO): Promise<boolean> {
  * left it behind. Missing is fine and says nothing. False (reported) when it
  * is there and cannot be removed.
  */
-async function removeServeEnv(opts: ServeOptions, io: IO): Promise<boolean> {
+async function removeServeEnv(opts: ServeOptions, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
   const file = serveEnvPath(opts);
   try {
     await fs.unlink(file);
@@ -915,12 +940,20 @@ async function removeServeEnv(opts: ServeOptions, io: IO): Promise<boolean> {
     return true;
   } catch (err) {
     if (isEnoent(err)) return true;
-    io.stderr(`lexicon: could not remove ${safe(file)}: ${safeLines(errorMessage(err))}\n`);
+    const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
+    io.stderr(`lexicon: ${error}\n`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
     return false;
   }
 }
 
 export async function runServeUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}): Promise<number> {
+  return serveUninstall(opts, io, deps);
+}
+
+async function serveUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, onFailure?: (f: ServiceFailure) => void): Promise<number> {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -931,14 +964,14 @@ export async function runServeUninstall(opts: ServeOptions, io: IO, deps: ServeD
     const uid = deps.uid ?? process.getuid?.() ?? 501;
     const bootout = await runAndReport(exec, io, 'launchctl', ['bootout', `gui/${uid}/${serveLabel(env)}`]);
     if (bootout.code !== 0) await runAndReport(exec, io, 'launchctl', ['unload', plistPath]);
-    if (!(await removeServiceFile(plistPath, io))) return 1;
+    if (!(await removeServiceFile(plistPath, io, onFailure))) return 1;
     return 0;
   }
 
   if (platform === 'linux') {
     const unitPath = systemdUnitPath(home, env);
     await runAndReport(exec, io, 'systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT_NAME]);
-    const removed = await removeServiceFile(unitPath, io);
+    const removed = await removeServiceFile(unitPath, io, onFailure);
     await runAndReport(exec, io, 'systemctl', ['--user', 'daemon-reload']);
     return removed ? 0 : 1;
   }
@@ -955,7 +988,7 @@ export async function runServeUninstall(opts: ServeOptions, io: IO, deps: ServeD
     const deleted = await runAndReport(exec, io, 'schtasks', ['/Delete', '/TN', taskName, '/F']);
     if (deleted.code === 0) {
       line(io, `removed Scheduled Task ${safe(taskName)}`);
-      return (await removeServeEnv(opts, io)) && !endFailed ? 0 : 1;
+      return (await removeServeEnv(opts, io, onFailure)) && !endFailed ? 0 : 1;
     }
     // schtasks exits non-zero when the task is not there, which is the same
     // "was not installed" case the other two platforms report rather than
@@ -966,14 +999,18 @@ export async function runServeUninstall(opts: ServeOptions, io: IO, deps: ServeD
     // the fallback.
     if (!(await schtasksTaskState(exec, taskName)).exists || schtasksNotFound(deleted)) {
       line(io, `Scheduled Task ${safe(taskName)} was not installed`);
-      return (await removeServeEnv(opts, io)) ? 0 : 1;
+      return (await removeServeEnv(opts, io, onFailure)) ? 0 : 1;
     }
     const why = (deleted.stderr || deleted.stdout).trim() || `exit ${deleted.code ?? 'error'}`;
     io.stderr(`lexicon: could not remove the Scheduled Task "${safe(taskName)}": ${safeLines(why)}\n`);
     return 1;
   }
 
-  io.stderr(`lexicon: serve --uninstall is not supported on ${platform}\n`);
+  const unsupported = `serve --uninstall is not supported on ${platform}`;
+  const step = 'remove whichever session startup entry you added for `lexicon serve` by hand';
+  onFailure?.({ error: unsupported, nextStep: step });
+  io.stderr(`lexicon: ${unsupported}\n`);
+  io.stderr(`lexicon: ${step}\n`);
   return 1;
 }
 
@@ -1067,19 +1104,31 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
   };
   const textOpts: ServeOptions = { ...opts, json: false };
   let code: number;
+  let failure: ServiceFailure | undefined;
+  const recordFailure = (f: ServiceFailure): void => {
+    failure = f;
+  };
   try {
-    code = action === 'install' ? await runServeInstall(textOpts, buffer, deps) : await runServeUninstall(textOpts, buffer, deps);
+    code = action === 'install'
+      ? await serveInstall(textOpts, buffer, deps, recordFailure)
+      : await serveUninstall(textOpts, buffer, deps, recordFailure);
   } catch (e) {
+    failure = { error: errorMessage(e), ...(errorNextStep(e) ? { nextStep: errorNextStep(e) } : {}) };
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
   const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
   const doc: ServeServiceJson = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
-    const errLines = plain(err).split('\n').filter((l) => l.trim() !== '');
-    const own = errLines.filter((l) => l.startsWith('lexicon: ')).at(-1);
-    doc.error = own !== undefined ? own.slice('lexicon: '.length) : (errLines.at(-1)?.trim() ?? `serve --${action} failed`);
-    doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    if (failure) {
+      doc.error = failure.error;
+      doc.nextStep = failure.nextStep ?? `fix the problem in error, then run lexicon serve --${action} --json again`;
+    } else {
+      const errLines = plain(err).split('\n').filter((l) => l.trim() !== '');
+      const own = errLines.filter((l) => l.startsWith('lexicon: ')).at(-1);
+      doc.error = own !== undefined ? own.slice('lexicon: '.length) : (errLines.at(-1)?.trim() ?? `serve --${action} failed`);
+      doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    }
   }
   line(io, JSON.stringify(doc, null, 2));
   return code;

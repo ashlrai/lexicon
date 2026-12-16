@@ -21,7 +21,7 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir, xdgConfigHome } from '../util/xdg.js';
 import { posixShellWord, powerShellWord } from '../core/index.js';
-import { CliRefusal, bold, dim, green, indent, jsonError, line, red, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, indent, jsonError, line, red, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -615,7 +615,7 @@ async function readText(file: string): Promise<{ text: string; existed: boolean 
     return { text: await fs.readFile(file, 'utf8'), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: '', existed: false };
-    throw Object.assign(new Error(`could not read ${file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
+    throw Object.assign(new Error(`could not read ${file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file });
   }
 }
 
@@ -861,12 +861,11 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
   } catch (e) {
     const message = errorMessage(e);
     const nextStep =
-      e instanceof CliRefusal && e.nextStep
-        ? e.nextStep
-        : `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
+      errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
     print(jsonError(message, nextStep));
     // On stderr too, as every other --json refusal (`fail`, `refuse`) is.
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);

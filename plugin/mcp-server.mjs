@@ -51761,8 +51761,9 @@ async function keepOwnerOnly(file2) {
   try {
     await import_node_fs16.promises.chmod(file2, SERVE_FILE_MODE);
   } catch (err) {
-    throw new Error(
-      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}; run: chmod 600 ${file2}`
+    throw actionableError(
+      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}`,
+      `make the token file owner-only: chmod 600 ${posixShellWord(file2)}, then run the command again`
     );
   }
 }
@@ -51790,8 +51791,9 @@ async function ensureServeConfig(opts = {}, hooks = {}) {
       try {
         raw = parseServeJson(text);
       } catch (err) {
-        throw new Error(
-          `${file2} is not valid JSON (${errorMessage(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`
+        throw actionableError(
+          `${file2} is not valid JSON (${errorMessage(err)}); it was left untouched so paired clients are not silently disconnected`,
+          `fix the JSON in ${posixShellWord(file2)}, or remove it (rm ${posixShellWord(file2)}) so lexicon serve creates a fresh token (paired clients then need: lexicon serve --pair or lexicon serve --show)`
         );
       }
       const existing = parseServeConfig(raw);
@@ -51874,6 +51876,7 @@ var init_config = __esm({
     init_json();
     init_record();
     init_errors3();
+    init_shell();
     init_text2();
     SERVE_FILE_MODE = 384;
     SERVE_FILE_NAME = "serve.json";
@@ -55469,16 +55472,23 @@ function renderTable(rows, header, opts = {}) {
   return `${out.join("\n")}
 `;
 }
+function errorNextStep(err) {
+  const message = errorMessage(err);
+  return unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0);
+}
+function debugStack(io, err) {
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}
+`);
+}
 function fail(io, err, json2, code = EXIT_FAILURE) {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0);
+  const hint = errorNextStep(err);
   if (json2) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}
 `);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
-  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}
-`);
+  debugStack(io, err);
   return code;
 }
 function debugRequested(argv = process.argv, env = process.env) {
@@ -55626,12 +55636,14 @@ function resolveCliEntry(opts = {}) {
     } catch {
     }
     if (/\.(?:[cm]?js)$/i.test(real)) return real;
-    throw new Error(
-      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`
+    throw actionableError(
+      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
+      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
     );
   }
-  throw new Error(
-    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
+  throw actionableError(
+    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
+    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
   );
 }
 var import_node_fs18, import_node_path20, CLI_ENV_VAR;
@@ -55639,6 +55651,7 @@ var init_cli_entry = __esm({
   "src/cli/cli-entry.ts"() {
     import_node_fs18 = __toESM(require_node_fs());
     import_node_path20 = __toESM(require_node_path());
+    init_errors3();
     init_which();
     init_package();
     init_package();
@@ -56337,8 +56350,9 @@ function modelsDir(globalPath, env = process.env) {
   if (!raw) return import_node_path22.default.join(import_node_path22.default.dirname(globalPath), "models");
   const dir = expandTilde(raw);
   if (!import_node_path22.default.isAbsolute(dir)) {
-    throw new Error(
-      `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`
+    throw actionableError(
+      `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`,
+      "set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default"
     );
   }
   return dir;
@@ -56973,7 +56987,7 @@ async function readText2(file2) {
     return { text: await import_node_fs23.promises.readFile(file2, "utf8"), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: "", existed: false };
-    throw Object.assign(new Error(`could not read ${file2}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
+    throw Object.assign(new Error(`could not read ${file2}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file2 });
   }
 }
 async function writeText(file2, text) {
@@ -57120,11 +57134,12 @@ async function runInstallJson(client, opts, io, deps) {
     code = await installText(client, { ...opts, json: false }, buffer, { ...deps, onWritten });
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
 `);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -58476,6 +58491,8 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
     if (status !== "trusted") {
       io.stderr(`lexicon: ${safeMessage(new ProjectTrustError(projectPath, status).message)}
 `);
+      io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}
+`);
       return 1;
     }
   }
@@ -58499,6 +58516,8 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
   const refused = (err) => {
     if (err instanceof ProjectTrustError) {
       io.stderr(`lexicon: ${safeMessage(err.message)}
+`);
+      io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}
 `);
       return false;
     }
@@ -58596,8 +58615,12 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
   if (writeError !== void 0) {
     line(io);
     const kept = created + merged > 0 ? "the terms added before it stay in the project lexicon" : "nothing was added";
+    const hint = errorNextStep(writeError);
     io.stderr(`lexicon: could not write the project lexicon at candidate ${current + 1} of ${work.length} (${safeMessage(errorMessage(writeError))}); ${kept}
 `);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
+`);
+    debugStack(io, writeError);
   }
   const where = filePath ? ` in ${safe(filePath)}` : "";
   line(io, dry ? `would add ${plural2(created, "new term")}, merge ${merged}, skip ${skipped}${where}; nothing was written` : `added ${plural2(created, "new term")}, merged ${merged}, skipped ${skipped}${where}`);
@@ -58889,6 +58912,8 @@ async function runRemove(canonical, opts, io) {
 `);
     if (global) io.stderr(`lexicon: to remove only the global copy (${safeMessage(global.path)}): ${shownCommand(["lexicon", "remove", canonical, "--global"])}
 `);
+    else io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}
+`);
     return EXIT_FAILURE;
   }
   const from = removed ? scope ? holders.find((h) => h.scope === scope) : holders[0] : void 0;
@@ -58947,21 +58972,27 @@ async function runRemoveAlias(canonical, alias, opts, scope, cwd, io) {
       (t) => spellingKey(t.canonical) === spellingKey(canonical) && t.aliases.some((a) => spellingKey(a) === spellingKey(alias))
     ) === true;
     const other = scope === "project" ? loaded?.global : scope === "global" ? loaded?.project : void 0;
-    const elsewhere = isInputError(err) && other && holdsAlias2(other) ? `it is an alias of "${canonical}" in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it there, or with neither flag to remove it from every file whose copy has it` : isInputError(err) && !untrusted ? emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical) : void 0;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, elsewhere), canonical, alias, removed: false, ...extra }));
+    const globalHasAlias = isProjectTrustError(err) && holdsAlias2(loaded?.global);
+    const elsewhere = isProjectTrustError(err) ? void 0 : isInputError(err) && other && holdsAlias2(other) ? `it is an alias of "${canonical}" in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it there, or with neither flag to remove it from every file whose copy has it` : isInputError(err) && !untrusted ? emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical) : !isInputError(err) ? errorNextStep(err) : void 0;
+    const jsonNextStep = isProjectTrustError(err) ? globalHasAlias ? `run ${commandLine(["lexicon", "remove", canonical, "--alias", alias, "--global"])} to remove it only from the global copy, or ${PROJECT_TRUST_NEXT_STEP}` : PROJECT_TRUST_NEXT_STEP : elsewhere;
+    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, jsonNextStep), canonical, alias, removed: false, ...extra }));
     io.stderr(`lexicon: ${safeMessage(message)}
 `);
     if (elsewhere) io.stderr(`lexicon: ${safeMessage(elsewhere)}
 `);
     if (isProjectTrustError(err)) {
-      if (holdsAlias2(loaded?.global)) {
+      if (globalHasAlias) {
         io.stderr(`lexicon: to remove it only from the global copy (${safeMessage(loaded.global.path)}): ${shownCommand(["lexicon", "remove", canonical, "--alias", alias, "--global"])}
+`);
+      } else {
+        io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}
 `);
       }
     } else if (untrusted) {
       io.stderr(`lexicon: ${untrustedAliasLine(canonical, alias, untrusted).replace(/^warn: /, "")}
 `);
     }
+    if (!isInputError(err)) debugStack(io, err);
     return code;
   }
   const paths = result.files.map((f) => f.path);
@@ -59115,11 +59146,16 @@ lexicon: run \`lexicon setup\` to build your own; nothing was written.
     emit(result.output);
   } catch (err) {
     const message = errorMessage(err);
+    const hint = errorNextStep(err);
     io.stderr(`lexicon: ${safeMessage(message)}
 `);
-    io.stderr("lexicon: no corrections were applied and the text is unchanged (run: lexicon doctor)\n");
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
+`);
+    io.stderr(`lexicon: no corrections were applied and the text is unchanged${hint ? "" : " (run: lexicon doctor)"}
+`);
+    debugStack(io, err);
     if (opts.json) {
-      const nextStep = unreadableLexiconHint(message) ?? "no corrections were applied and the text is unchanged; run: lexicon doctor";
+      const nextStep = hint ?? "no corrections were applied and the text is unchanged; run: lexicon doctor";
       line(io, JSON.stringify({ ...jsonError(message, nextStep), input: text, output: text, replacements: [], changed: false }));
     } else {
       emit(text);
@@ -59166,8 +59202,11 @@ async function runHarvest(root, opts, io, deps = {}) {
       const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, store);
       if (status !== "trusted") {
         const message = new ProjectTrustError(projectPath, status).message;
-        if (json2) line(io, JSON.stringify({ ...jsonError(message, `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`), added: false, path: projectPath, projectTrust: status }));
+        const nextStep = `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`;
+        if (json2) line(io, JSON.stringify({ ...jsonError(message, nextStep), added: false, path: projectPath, projectTrust: status }));
         io.stderr(`lexicon: ${safeMessage(message)}
+`);
+        io.stderr(`lexicon: ${safeMessage(nextStep)}
 `);
         return EXIT_FAILURE;
       }
@@ -59231,7 +59270,7 @@ async function runHarvest(root, opts, io, deps = {}) {
     } catch (err) {
       if (!json2 && isProjectTrustError(err)) throw err;
       const message = errorMessage(err);
-      const hint = unreadableLexiconHint(message);
+      const hint = errorNextStep(err);
       const code = EXIT_FAILURE;
       if (json2) {
         const where2 = filePath ? { path: filePath } : {};
@@ -59239,9 +59278,10 @@ async function runHarvest(root, opts, io, deps = {}) {
       }
       io.stderr(`lexicon: ${safeMessage(message)}
 `);
-      if (hint) io.stderr(`lexicon: ${hint}
+      if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
       io.stderr("lexicon: nothing was added: the candidates are written together, so none of them are in the project lexicon\n");
+      debugStack(io, err);
       return code;
     }
     const where = filePath ? ` in ${safe(filePath)}` : "";
@@ -59576,7 +59616,7 @@ async function uninstallToml(ctx, target) {
     text = await import_node_fs27.promises.readFile(target.file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
-    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
   }
   const elsewhere = codexServerElsewhere(text);
   if (elsewhere) {
@@ -59684,11 +59724,12 @@ async function runUninstall(client, opts, io, deps = {}) {
     code = await uninstallText(client, { ...opts, json: false }, buffer, deps, changes);
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon uninstall ${name} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
 `);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -61396,14 +61437,19 @@ async function cliEntryBlocker(cliPath, platform) {
   if (isVolatileEntry(cliPath)) {
     return {
       volatile: true,
-      reason: `this copy is running from an npx or Claude Code plugin cache (${safe(cliPath)}), which may be deleted. Install it for real first (npm i -g @ashlr/lexicon), then run: lexicon serve --install`
+      reason: `this copy is running from an npx or Claude Code plugin cache (${safe(cliPath)}), which may be deleted. Install it for real first (npm i -g @ashlr/lexicon), then run: lexicon serve --install`,
+      nextStep: "install @ashlr/lexicon globally (npm i -g @ashlr/lexicon), then run: lexicon serve --install"
     };
   }
   if (platform === "darwin" || platform === "linux" || platform === "win32") {
     try {
       await import_node_fs30.promises.access(cliPath);
     } catch {
-      return { volatile: false, reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)` };
+      return {
+        volatile: false,
+        reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)`,
+        nextStep: "run npm run build from the repo, or set LEXICON_CLI=/path/to/dist/cli/index.js, then run: lexicon serve --install"
+      };
     }
   }
   return void 0;
@@ -61418,6 +61464,9 @@ async function serveInstallBlocker(deps = {}) {
   return (await cliEntryBlocker(cliPath, deps.platform ?? process.platform))?.reason;
 }
 async function runServeInstall(opts, io, deps = {}) {
+  return serveInstall(opts, io, deps);
+}
+async function serveInstall(opts, io, deps = {}, onFailure) {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -61427,11 +61476,14 @@ async function runServeInstall(opts, io, deps = {}) {
   try {
     cliPath = resolveCliEntry({ env, ...deps.cliPath !== void 0 ? { cliPath: deps.cliPath } : {} });
   } catch (err) {
+    onFailure?.({ error: errorMessage(err), ...errorNextStep(err) ? { nextStep: errorNextStep(err) } : {} });
     return fail(io, err);
   }
   const blocked = await cliEntryBlocker(cliPath, platform);
   if (blocked) {
-    io.stderr(`lexicon: refusing to install the login service: ${blocked.reason}${blocked.volatile ? ". Nothing was written" : "; nothing was written"}
+    const error62 = `refusing to install the login service: ${blocked.reason}${blocked.volatile ? ". Nothing was written" : "; nothing was written"}`;
+    onFailure?.({ error: error62, nextStep: blocked.nextStep });
+    io.stderr(`lexicon: ${error62}
 `);
     return 1;
   }
@@ -61511,7 +61563,12 @@ async function runServeInstall(opts, io, deps = {}) {
         try {
           text = serveEnvFile(serviceEnv);
         } catch (err) {
-          return fail(io, `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`);
+          const wrapped = actionableError(
+            `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`,
+            "point LEXICON_PATH and XDG_CONFIG_HOME at paths without line breaks or mixed quotes, or set them as user environment variables (setx) and rerun: lexicon serve --install"
+          );
+          onFailure?.({ error: wrapped.message, nextStep: wrapped.nextStep });
+          return fail(io, wrapped);
         }
         envFile = serveEnvPath(opts);
         await writeFileAtomic(envFile, text, { mode: 384 });
@@ -61555,7 +61612,9 @@ async function runServeInstall(opts, io, deps = {}) {
     line(io, `installed ${taskName}; check with: lexicon serve --status`);
     return 0;
   }
-  io.stderr(`lexicon: serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead
+  const unsupported = `serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead`;
+  onFailure?.({ error: unsupported, nextStep: "start the local API in the foreground with: lexicon serve" });
+  io.stderr(`lexicon: ${unsupported}
 `);
   return 1;
 }
@@ -61584,7 +61643,7 @@ function schtasksNotFound(result) {
   return /cannot find|does not exist/i.test(`${result.stderr}
 ${result.stdout}`);
 }
-async function removeServiceFile(file2, io) {
+async function removeServiceFile(file2, io, onFailure) {
   try {
     await import_node_fs30.promises.unlink(file2);
     line(io, `removed ${safe(file2)}`);
@@ -61594,12 +61653,17 @@ async function removeServiceFile(file2, io) {
       line(io, `${safe(file2)} was not installed`);
       return true;
     }
-    io.stderr(`lexicon: could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}
+    const error62 = `could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error: error62, ...hint ? { nextStep: hint } : {} });
+    io.stderr(`lexicon: ${error62}
+`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
     return false;
   }
 }
-async function removeServeEnv(opts, io) {
+async function removeServeEnv(opts, io, onFailure) {
   const file2 = serveEnvPath(opts);
   try {
     await import_node_fs30.promises.unlink(file2);
@@ -61607,12 +61671,20 @@ async function removeServeEnv(opts, io) {
     return true;
   } catch (err) {
     if (isEnoent(err)) return true;
-    io.stderr(`lexicon: could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}
+    const error62 = `could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error: error62, ...hint ? { nextStep: hint } : {} });
+    io.stderr(`lexicon: ${error62}
+`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
     return false;
   }
 }
 async function runServeUninstall(opts, io, deps = {}) {
+  return serveUninstall(opts, io, deps);
+}
+async function serveUninstall(opts, io, deps = {}, onFailure) {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -61622,13 +61694,13 @@ async function runServeUninstall(opts, io, deps = {}) {
     const uid = deps.uid ?? process.getuid?.() ?? 501;
     const bootout = await runAndReport(exec, io, "launchctl", ["bootout", `gui/${uid}/${serveLabel(env)}`]);
     if (bootout.code !== 0) await runAndReport(exec, io, "launchctl", ["unload", plistPath]);
-    if (!await removeServiceFile(plistPath, io)) return 1;
+    if (!await removeServiceFile(plistPath, io, onFailure)) return 1;
     return 0;
   }
   if (platform === "linux") {
     const unitPath = systemdUnitPath(home, env);
     await runAndReport(exec, io, "systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT_NAME]);
-    const removed = await removeServiceFile(unitPath, io);
+    const removed = await removeServiceFile(unitPath, io, onFailure);
     await runAndReport(exec, io, "systemctl", ["--user", "daemon-reload"]);
     return removed ? 0 : 1;
   }
@@ -61643,18 +61715,23 @@ async function runServeUninstall(opts, io, deps = {}) {
     const deleted = await runAndReport(exec, io, "schtasks", ["/Delete", "/TN", taskName, "/F"]);
     if (deleted.code === 0) {
       line(io, `removed Scheduled Task ${safe(taskName)}`);
-      return await removeServeEnv(opts, io) && !endFailed ? 0 : 1;
+      return await removeServeEnv(opts, io, onFailure) && !endFailed ? 0 : 1;
     }
     if (!(await schtasksTaskState(exec, taskName)).exists || schtasksNotFound(deleted)) {
       line(io, `Scheduled Task ${safe(taskName)} was not installed`);
-      return await removeServeEnv(opts, io) ? 0 : 1;
+      return await removeServeEnv(opts, io, onFailure) ? 0 : 1;
     }
     const why = (deleted.stderr || deleted.stdout).trim() || `exit ${deleted.code ?? "error"}`;
     io.stderr(`lexicon: could not remove the Scheduled Task "${safe(taskName)}": ${safeLines(why)}
 `);
     return 1;
   }
-  io.stderr(`lexicon: serve --uninstall is not supported on ${platform}
+  const unsupported = `serve --uninstall is not supported on ${platform}`;
+  const step = "remove whichever session startup entry you added for `lexicon serve` by hand";
+  onFailure?.({ error: unsupported, nextStep: step });
+  io.stderr(`lexicon: ${unsupported}
+`);
+  io.stderr(`lexicon: ${step}
 `);
   return 1;
 }
@@ -61722,19 +61799,29 @@ async function runServeServiceJson(action, opts, io, deps) {
   };
   const textOpts = { ...opts, json: false };
   let code;
+  let failure2;
+  const recordFailure = (f) => {
+    failure2 = f;
+  };
   try {
-    code = action === "install" ? await runServeInstall(textOpts, buffer, deps) : await runServeUninstall(textOpts, buffer, deps);
+    code = action === "install" ? await serveInstall(textOpts, buffer, deps, recordFailure) : await serveUninstall(textOpts, buffer, deps, recordFailure);
   } catch (e) {
+    failure2 = { error: errorMessage(e), ...errorNextStep(e) ? { nextStep: errorNextStep(e) } : {} };
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
   const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
   const doc = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
-    const errLines = plain(err).split("\n").filter((l) => l.trim() !== "");
-    const own2 = errLines.filter((l) => l.startsWith("lexicon: ")).at(-1);
-    doc.error = own2 !== void 0 ? own2.slice("lexicon: ".length) : errLines.at(-1)?.trim() ?? `serve --${action} failed`;
-    doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    if (failure2) {
+      doc.error = failure2.error;
+      doc.nextStep = failure2.nextStep ?? `fix the problem in error, then run lexicon serve --${action} --json again`;
+    } else {
+      const errLines = plain(err).split("\n").filter((l) => l.trim() !== "");
+      const own2 = errLines.filter((l) => l.startsWith("lexicon: ")).at(-1);
+      doc.error = own2 !== void 0 ? own2.slice("lexicon: ".length) : errLines.at(-1)?.trim() ?? `serve --${action} failed`;
+      doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    }
   }
   line(io, JSON.stringify(doc, null, 2));
   return code;

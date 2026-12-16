@@ -229,6 +229,22 @@ export function renderTable(
 // ---------------------------------------------------------------------------
 
 /**
+ * The actionable recovery step for a thrown error: unreadable-lexicon edit
+ * hint, the error's own `nextStep` (`CliRefusal`, `actionableError`, unknown
+ * pack), a Node errno hint (`systemErrorHint`), or the project-trust step.
+ */
+export function errorNextStep(err: unknown): string | undefined {
+  const message = errorMessage(err);
+  return unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+}
+
+/** Print an error's stack trace on stderr only when `--debug` or `LEXICON_DEBUG=1` is set. */
+export function debugStack(io: IO, err: unknown): void {
+  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+}
+
+/**
  * The house style for a failed command: one `lexicon: <message>` line on
  * stderr, exit code 1. With `json` true (the command's `--json`) the
  * `{ ok: false, error, nextStep }` document goes to stdout as well, `nextStep`
@@ -239,12 +255,11 @@ export function renderTable(
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+  const hint = errorNextStep(err);
   if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
-  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+  debugStack(io, err);
   return code;
 }
 
