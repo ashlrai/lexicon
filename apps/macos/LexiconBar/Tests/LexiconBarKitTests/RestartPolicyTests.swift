@@ -7,7 +7,6 @@ final class RestartPolicyTests: XCTestCase {
         for i in 1...5 {
             XCTAssertEqual(policy.delayBeforeRestart(afterUptime: 0.2), 5, "restart \(i) should be allowed")
         }
-        XCTAssertTrue(policy.isExhausted)
         XCTAssertNil(policy.delayBeforeRestart(afterUptime: 0.2))
     }
 
@@ -22,9 +21,8 @@ final class RestartPolicyTests: XCTestCase {
     func testResetOnUserAction() {
         var policy = RestartPolicy()
         for _ in 1...5 { _ = policy.delayBeforeRestart(afterUptime: 0) }
-        XCTAssertTrue(policy.isExhausted)
+        XCTAssertNil(policy.delayBeforeRestart(afterUptime: 0))
         policy.reset()
-        XCTAssertFalse(policy.isExhausted)
         XCTAssertEqual(policy.delayBeforeRestart(afterUptime: 0), 5)
     }
 

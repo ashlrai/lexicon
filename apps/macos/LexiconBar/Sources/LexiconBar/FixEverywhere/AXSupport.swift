@@ -96,10 +96,6 @@ enum AX {
         return names
     }
 
-    static func hasAttribute(_ element: AXUIElement, _ attribute: String) -> Bool {
-        attributeNames(element).contains(attribute)
-    }
-
     @discardableResult
     static func set(_ element: AXUIElement, _ attribute: String, string: String) -> AXError {
         AXUIElementSetAttributeValue(element, attribute as CFString, string as CFString)
