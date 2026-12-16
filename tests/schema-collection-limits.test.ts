@@ -2,18 +2,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
 
-const reference = readFileSync(new URL('../docs/schema-collection-limits.md', import.meta.url), 'utf8');
+const reference = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 
 describe('schema collection limits reference', () => {
   it('records the contract values and corresponding validation definitions', () => {
-    expect(readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8')).toContain('[schema-collection-limits.md](schema-collection-limits.md)');
+    expect(readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8')).toContain('[schema-limit-reference.md](schema-limit-reference.md)');
     expect(reference).toContain('[schema contract](CONTRACT.md#srccoreschemats)');
-    expect(reference).toContain('`never` list and for `settings.packs`');
-    expect(reference).toContain('64 aliases and 64 `never` entries at the same time');
+    expect(reference).toContain("Entries per term's `aliases`, `never` or `context` list, and per `settings.packs` list");
+    expect(reference).toContain('64 aliases, 64 `never` words and 64 `context` words at once');
     expect(contract).toContain(`\`aliases\` ${LIMITS.aliases} (aliases and \`never\` per term), \`terms\` ${LIMITS.terms}`);
     for (const name of ['aliases', 'terms'] as const) {
-      expect(reference).toContain(`| \`LIMITS.${name}\` | ${LIMITS[name]} |`);
+      expect(reference).toContain(`| \`${name}\` | ${LIMITS[name]} |`);
       expect(contract).toContain(`\`${name}\` ${LIMITS[name]}`);
     }
     for (const definition of ['buildTerm', 'WordList', 'CleanWordList', 'buildLexicon', 'z.array(term).max(LIMITS.terms)']) {

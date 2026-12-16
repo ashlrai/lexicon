@@ -1,11 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parse as parseYaml } from 'yaml';
 import { parseLexicon } from '../src/core/schema.js';
 
-const doc = readFileSync(new URL('../docs/schema-error-preview.md', import.meta.url), 'utf8');
-const examples = [...doc.matchAll(/<!-- preview-example -->\s*```yaml\n([\s\S]*?)\n```\s*```text\n([\s\S]*?)\n```/g)]
-  .map((match): [string, string] => [match[1], match[2]]);
+// The documented preview examples (docs/schema-error-examples.md) are checked
+// in schema-error-examples.test.ts; these pin the label rules behind them.
 
 function errorMessage(raw: unknown): string {
   try {
@@ -17,24 +14,7 @@ function errorMessage(raw: unknown): string {
   throw new Error('Expected invalid input to be rejected');
 }
 
-describe('schema error preview documentation', () => {
-  it('pairs all examples with expected errors', () => {
-    expect(examples).toHaveLength(3);
-  });
-
-  it.each(examples)('matches the complete parser error for example %#', (yaml, expected) => {
-    expect(errorMessage(parseYaml(yaml))).toBe(expected);
-  });
-
-  it('replaces the folded preview reference and name format pages', () => {
-    for (const page of ['schema-error-preview-reference.md', 'schema-error-name-format.md']) {
-      expect(existsSync(new URL(`../docs/${page}`, import.meta.url))).toBe(false);
-    }
-    expect(doc).toContain('`showTermName` and `refuseUnencodable`');
-    expect(doc).toContain('The preview is\nalways the canonical name, even when a different field failed.');
-    expect(doc).toMatch(/not bytes,\nUnicode code points or graphemes/);
-  });
-
+describe('schema error term-name preview', () => {
   it('shows each term name at its own 40-character cutoff in a multi-term error', () => {
     const short = 'Short name';
     const atLimit = 'A'.repeat(39) + 'B';
@@ -99,5 +79,11 @@ describe('schema error preview documentation', () => {
   it('leaves valid surrogate pairs intact and cleans the canonical before previewing it', () => {
     expect(() => parseLexicon({ terms: [{ canonical: '  \u200bAcme😀  ', notes: '\uDC00' }] }))
       .toThrowError('in term "Acme😀"');
+  });
+
+  it('escapes control characters in the label so the error stays on one line', () => {
+    const message = errorMessage({ terms: [{ canonical: 'A\nB\rC\tD\u001bE\u2028F', aliases: ['\uFFFF'] }] });
+    expect(message).toContain('in term "A\\nB\\rC\\tD\\u001BE\\u2028F"');
+    expect(message.split('\n')).toHaveLength(3);
   });
 });

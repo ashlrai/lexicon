@@ -1,7 +1,7 @@
 /**
  * The alias-count boundary of docs/CONTRACT.md's LIMITS paragraph: `aliases`,
  * 64, caps each term's `aliases` list ("`aliases` 64 (aliases and `never` per
- * term)"), and docs/term-capacity-reference.md counts each list on its own. A
+ * term)"), and docs/schema-limit-reference.md counts each list on its own. A
  * term with 64 aliases is accepted; 65 is refused as `at most 64 aliases per
  * term`. Every entry point is exercised: TermSchema, LexiconSchema,
  * parseLexicon (including from YAML text), the stale-global edit check
@@ -24,7 +24,7 @@ import { makeIO } from './helpers.js';
 const ZW = '\u200b'; // a zero-width space: stripped before the entry is counted
 
 const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const capacity = readFileSync(new URL('../docs/term-capacity-reference.md', import.meta.url), 'utf8');
+const capacity = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 
 /**
  * The alias cap the contract publishes, read back out of the doc so a change
@@ -45,8 +45,8 @@ describe('contract alias-count limit', () => {
     expect(documentedLimit).toBe(64);
     expect(documentedLimit).toBe(LIMITS.aliases);
     expect(ALIASES).toHaveLength(64);
-    // docs/term-capacity-reference.md publishes the same row and guidance.
-    expect(capacity).toContain(`| Aliases per term | ${documentedLimit} | \`aliases\` |`);
+    // docs/schema-limit-reference.md publishes the same row and guidance.
+    expect(capacity).toContain(`| \`aliases\` | ${documentedLimit} | Entries per term's \`aliases\`, \`never\` or \`context\` list`);
     expect(capacity).toContain(`A term with ${documentedLimit} aliases of ${LIMITS.word} characters each is valid`);
   });
 
@@ -97,7 +97,7 @@ describe('contract alias-count limit', () => {
 
   it('counts the alias list separately from the never and context lists', () => {
     // "aliases and never per term" is a cap on each list, not a shared pool:
-    // docs/term-capacity-reference.md counts `context` on the same limit too.
+    // docs/schema-limit-reference.md counts `context` on the same limit too.
     const never = Array.from({ length: documentedLimit }, (_, i) => `guard${i}`);
     const context = Array.from({ length: documentedLimit }, (_, i) => `scope${i}`);
     expect(parseLexicon({ terms: [{ canonical: 'X', aliases: ALIASES, never, context }] }).terms[0]).toMatchObject({
@@ -113,7 +113,7 @@ describe('contract alias-count limit', () => {
   });
 
   it('drops blank entries before counting, but still counts duplicates', () => {
-    // docs/term-capacity-reference.md: "Empty list entries are dropped before
+    // docs/schema-limit-reference.md: "Empty list entries are dropped before
     // counting; duplicates still count."
     expect(parseLexicon({ terms: [{ canonical: 'X', aliases: [...ALIASES, '  '] }] }).terms[0].aliases).toEqual(ALIASES);
     expect(parseLexicon({ terms: [{ canonical: 'X', aliases: [...ALIASES, ZW] }] }).terms[0].aliases).toEqual(ALIASES);

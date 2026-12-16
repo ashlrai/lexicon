@@ -82,15 +82,8 @@ supports. To move an older install forward, rerun `npm install -g @ashlr/lexicon
 | [MCP.md](MCP.md) | Every tool, resource and prompt, with arguments and return shapes | Use it with |
 | [aliases-api-examples.md](aliases-api-examples.md) | `GET /aliases`: the `canonical` parameter, onboarding use, response fields, unknown names and every validation error, with requests checked against a running `lexicon serve` | |
 | [LEXICON-FILE.md](LEXICON-FILE.md) | Where the file lives, the term schema, the settings, `never` | Get started |
-| [schema-limit-reference.md](schema-limit-reference.md) | Every file schema limit, its fields and counting rules, how it relates to the contract, and executable examples at and beyond each limit | |
-| [term-capacity-reference.md](term-capacity-reference.md) | Term and alias count limits versus text-length limits, with sources | |
-| [schema-collection-limits.md](schema-collection-limits.md) | Alias and term collection limits and validation definitions | |
-| [schema-alias-count-boundary.md](schema-alias-count-boundary.md) | What validation reports at and over the 64-entry list cap | |
-| [schema-text-limits.md](schema-text-limits.md) | Notes and phonetic text limits, counting and examples | |
-| [schema-error-examples.md](schema-error-examples.md) | Reading invalid code unit errors and shortened term names | |
-| [schema-unicode-error-examples.md](schema-unicode-error-examples.md) | Complete errors for unpaired surrogates, U+FFFE and U+FFFF | |
-| [schema-first-invalid-unit.md](schema-first-invalid-unit.md) | Which invalid code unit a schema error reports first | |
-| [schema-error-preview.md](schema-error-preview.md) | How schema errors escape and shorten term-name previews: which fields carry one, the exact construction, UTF-16 boundaries and checked examples | |
+| [schema-limit-reference.md](schema-limit-reference.md) | Every file schema limit (counts and lengths), the counting rules, the errors at each cap, how it relates to the contract, and executable examples | |
+| [schema-error-examples.md](schema-error-examples.md) | Errors for U+FFFE, U+FFFF and unpaired surrogates: which fields are checked, which code unit is named, and how the term name is escaped and shortened, with checked examples | |
 | [EXPORTS.md](EXPORTS.md) | Every export format, every importer and the guided import from contacts, calendar and GitHub | Use it with |
 | [transcript-cleaning-scope.md](transcript-cleaning-scope.md) | How `lexicon voice` cleans whisper.cpp transcripts: which bracket, parenthesis and asterisk tags are removed or kept, the noise-word list, checked examples | |
 
