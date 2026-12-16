@@ -52,7 +52,7 @@ describe('decodeImportBytes: what an import file may be written in', () => {
     expect(() => decodeImportBytes(utf32le, { path: 'a.txt' })).toThrow(/a\.txt is UTF-32 text/);
     const binary = Buffer.from('PK\x03\x04\x00\x01binary', 'latin1');
     expect(detectImportEncoding(binary)).toBe('not-text');
-    expect(() => decodeImportBytes(binary, { label: 'the zip' })).toThrow(/the zip contains NUL bytes/);
+    expect(() => decodeImportBytes(binary, { label: 'the zip' })).toThrow(/the zip is not a text file \(it contains NUL bytes or other control characters\)/);
   });
 
   it('refuses UTF-16 cut in the middle of a code unit rather than guessing the last letter', () => {

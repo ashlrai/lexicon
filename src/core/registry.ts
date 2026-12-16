@@ -62,8 +62,9 @@ export interface RegistryRef {
 export function parseRegistryRef(s: string): RegistryRef {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
-    throw new Error(
+    throw actionableError(
       `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
+      'a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>',
     );
   }
   return {
@@ -162,14 +163,20 @@ export function assertSecureRegistryUrl(url: string): void {
   try {
     parsed = new URL(url);
   } catch {
-    throw new Error(`registry: not a valid URL: ${safeUrlLabel(url)}`);
+    throw actionableError(
+      `registry: not a valid URL: ${safeUrlLabel(url)}`,
+      'pass --registry an https:// URL of a registry index (e.g. https://example.com/index.json) or a local index file path',
+    );
   }
   if (parsed.protocol === 'https:') return;
   const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const loopback = host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
   if (parsed.protocol === 'http:' && loopback) return;
-  throw new Error(
+  throw actionableError(
     `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`,
+    parsed.protocol === 'http:'
+      ? `use the https:// address of the same index: --registry ${safeUrlLabel(url).replace(/^http:/i, 'https:')}, or download the index and pass its local path`
+      : 'pass --registry an https:// URL or a local index file path',
   );
 }
 
@@ -949,7 +956,10 @@ export async function uninstallRegistryPack(
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {
-        throw new Error(`no cached pack file for ${parsed.ref}; pass --registry to recover the pinned original before removal`);
+        throw actionableError(
+          `no cached pack file for ${parsed.ref}, so lexicon cannot tell which terms the pack added; nothing was removed`,
+          `pass the index it was installed from: lexicon pack remove ${parsed.ref} --registry <index>`,
+        );
       }
       const { index, base } = await loadRegistryIndex(indexSource, deps);
       const entry = findRegistryEntry(index, parsed.ref);

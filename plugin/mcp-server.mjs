@@ -42570,7 +42570,12 @@ function isTrustContentChangedError(err) {
 async function trustProject(projectPath, opts = {}) {
   const key = await canonicalPath(projectPath);
   const sha256 = await hashFile(key);
-  if (sha256 === void 0) throw new Error(`cannot read the project lexicon at ${projectPath}`);
+  if (sha256 === void 0) {
+    throw actionableError(
+      `cannot read the project lexicon at ${projectPath} (it is missing, not a regular file, or not readable by you); nothing was trusted`,
+      `check it exists and is readable (ls -l <file>; chmod u+r <file>), then run lexicon trust again; lexicon doctor shows what it sees`
+    );
+  }
   if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
   return withTrustLock(async () => {
     const registry2 = await readTrustRegistryForUpdate(opts);
@@ -42815,6 +42820,12 @@ async function fileInTheWay(dir) {
     if (import_node_path7.default.dirname(p) === p) return void 0;
   }
 }
+function schemaProblems(message) {
+  const detail = message.replace(/^Invalid lexicon:\s*/, "");
+  if (detail === message) return message;
+  return detail.includes("\n") ? `these fields are wrong:
+  ${detail}` : detail.replace(/^- /, "");
+}
 function parseLexiconText(text, filePath, scope) {
   let raw;
   try {
@@ -42829,7 +42840,7 @@ function parseLexiconText(text, filePath, scope) {
   try {
     lexicon = parseLexicon(raw);
   } catch (err) {
-    throw new Error(`Invalid lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Invalid lexicon at ${filePath}: ${schemaProblems(errorMessage(err))}`);
   }
   return { path: filePath, scope, lexicon, exists: true };
 }
@@ -47697,6 +47708,9 @@ function detectImportEncoding(bytes) {
 function sourceName(source) {
   return source.label ?? source.path ?? "the input";
 }
+function importPreview(source) {
+  return source.path === void 0 ? "lexicon import <file> --dry-run" : commandLine(["lexicon", "import", source.path, "--dry-run"]);
+}
 function howToConvert(source, from) {
   const p = source.path;
   if (p === void 0) {
@@ -47716,8 +47730,9 @@ function importEncodingError(source, encoding) {
       return new Error(`${name} is UTF-32 text, which lexicon does not read.
 ${howToConvert(source, "UTF-32")}`);
     case "not-text":
-      return new Error(
-        `${name} contains NUL bytes, so it is not a text file lexicon can import. If it is a Unicode export, save it as UTF-8 and import that.`
+      return actionableError(
+        `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. If it is a Unicode export, save it as UTF-8 and import that.`,
+        `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`
       );
     default:
       return new Error(
@@ -47738,18 +47753,23 @@ function decodeImportBytes(bytes, source = {}) {
         throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
       }
       const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
-      return { text: stripBom(le.toString("utf16le")), encoding };
+      const text = stripBom(le.toString("utf16le"));
+      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, "not-text");
+      return { text, encoding };
     }
     default:
       throw importEncodingError(source, encoding);
   }
 }
-var REPLACEMENT_CHAR, SAMPLE_BYTES;
+var REPLACEMENT_CHAR, SAMPLE_BYTES, BINARY_CONTROL;
 var init_encoding = __esm({
   "src/core/importers/encoding.ts"() {
     init_text2();
+    init_errors3();
+    init_shell();
     REPLACEMENT_CHAR = "\uFFFD";
     SAMPLE_BYTES = 4096;
+    BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
   }
 });
 
@@ -48420,8 +48440,9 @@ function detectImportFormat(content, filename) {
     if (parsed !== void 0) {
       if (looksLikeSuperwhisper(parsed)) return "superwhisper";
       if (looksLikeLexiconJson(parsed)) return "json";
-      throw new Error(
-        "could not detect the import format: JSON is neither a Superwhisper replacements list nor a lexicon file (use --format)"
+      throw actionableError(
+        "could not detect the import format: the JSON is neither a Superwhisper replacements list nor a lexicon file",
+        `name the format with --format, for example: ${previewWithFormat(filename, "superwhisper")} (formats: ${IMPORT_FORMATS.filter((f) => f !== "auto").join(", ")})`
       );
     }
   }
@@ -48444,11 +48465,16 @@ function detectImportFormat(content, filename) {
   if (ext === "csv") return "wispr";
   if (ext === "yml" || ext === "yaml") return "espanso";
   if (jsonError2 !== void 0 && ext !== "txt") {
-    throw new Error(
-      `could not detect the import format: the content starts like JSON but does not parse (${jsonError2}); fix the file or pass the format explicitly`
+    throw actionableError(
+      `could not detect the import format: the content starts like JSON but does not parse (${jsonError2})`,
+      `fix the JSON at that position in an editor, or, if it is not JSON, name the format: ${previewWithFormat(filename, "text")}`
     );
   }
   return "text";
+}
+function previewWithFormat(filename, format) {
+  if (!filename) return `lexicon import <file> --format ${format} --dry-run`;
+  return commandLine(["lexicon", "import", filename, "--format", format, "--dry-run"]);
 }
 function importLexicon(content, format, opts = {}) {
   if (!isImportFormat(format)) {
@@ -48465,8 +48491,9 @@ function assertNoLostCharacters(terms, filename) {
     const lost = [term.canonical, ...term.aliases].find((s) => s.includes(REPLACEMENT_CHAR));
     if (lost === void 0) continue;
     const where = filename ? `the imported file ${filename}` : "the imported text";
+    const shown = lost.length > 40 ? `${lost.slice(0, 40)}\u2026` : lost;
     throw new Error(
-      `${where} was not UTF-8: "${lost}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling. Save the source as UTF-8 and import it again.`
+      `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling. Save the source as UTF-8 and import it again.`
     );
   }
 }
@@ -48526,6 +48553,7 @@ var init_importers = __esm({
     init_wispr2();
     init_text2();
     init_errors3();
+    init_shell();
     init_encoding();
     IMPORT_FORMAT_INFO = {
       "auto": { description: "Detect the format from the content (default)" },
@@ -49981,8 +50009,9 @@ __export(registry_exports, {
 function parseRegistryRef(s) {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
-    throw new Error(
-      `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`
+    throw actionableError(
+      `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
+      "a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>"
     );
   }
   return {
@@ -50006,14 +50035,18 @@ function assertSecureRegistryUrl(url2) {
   try {
     parsed = new URL(url2);
   } catch {
-    throw new Error(`registry: not a valid URL: ${safeUrlLabel(url2)}`);
+    throw actionableError(
+      `registry: not a valid URL: ${safeUrlLabel(url2)}`,
+      "pass --registry an https:// URL of a registry index (e.g. https://example.com/index.json) or a local index file path"
+    );
   }
   if (parsed.protocol === "https:") return;
   const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   const loopback = host === "localhost" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
   if (parsed.protocol === "http:" && loopback) return;
-  throw new Error(
-    `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`
+  throw actionableError(
+    `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`,
+    parsed.protocol === "http:" ? `use the https:// address of the same index: --registry ${safeUrlLabel(url2).replace(/^http:/i, "https:")}, or download the index and pass its local path` : "pass --registry an https:// URL or a local index file path"
   );
 }
 async function boundedFetch(url2) {
@@ -50521,7 +50554,10 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {
-        throw new Error(`no cached pack file for ${parsed.ref}; pass --registry to recover the pinned original before removal`);
+        throw actionableError(
+          `no cached pack file for ${parsed.ref}, so lexicon cannot tell which terms the pack added; nothing was removed`,
+          `pass the index it was installed from: lexicon pack remove ${parsed.ref} --registry <index>`
+        );
       }
       const { index, base } = await loadRegistryIndex(indexSource, deps);
       const entry = findRegistryEntry(index, parsed.ref);
@@ -56766,20 +56802,31 @@ async function explainWrite(file2, write) {
     );
   }
 }
-async function applyJson(target) {
+async function applyJson(target, rerun) {
   const read = await readJsonFile(target.file);
   if (read.error !== void 0) {
     throw new CliRefusal(
       `${target.file} is not valid JSON (${read.error}); it was left as it is`,
-      "fix the syntax at that line in an editor (or move the file aside if you do not need it), then run the same lexicon install command again"
+      `fix the syntax at that line in an editor (or move the file aside if you do not need it), then run again: ${rerun}`
     );
   }
   const current = read.exists ? read.value : {};
   const addedKey = !(isRecord(current) && target.key in current);
-  const { next, changed } = mergeServerIntoJson(current, target.key, target.entry);
+  let merged;
+  try {
+    merged = mergeServerIntoJson(current, target.key, target.entry);
+  } catch (err) {
+    throw mergeRefusal(target, err, rerun);
+  }
+  const { next, changed } = merged;
   if (!changed) return { outcome: "unchanged" };
   await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
   return { outcome: read.exists ? "updated" : "created", addedKey };
+}
+function mergeRefusal(target, err, rerun) {
+  const message = errorMessage(err);
+  const fix = message.includes("different transport") ? `the "lexicon" entry under "${target.key}" points at a remote server; remove that entry (or rename it if you still use it)` : `make the file a JSON object whose "${target.key}" is an object of servers, each server an object (or move the file aside if you do not need it)`;
+  return new CliRefusal(`${target.file}: ${message}; nothing was changed`, `${fix}, then run again: ${rerun}`);
 }
 function mergeChanged(first, second) {
   return { next: second.next, changed: first.changed || second.changed };
@@ -56966,7 +57013,7 @@ async function installText(client, opts, io, deps) {
     line(io, indent(body, "   "));
   }
   if (opts.apply) {
-    const applied = target.format === "toml" ? await applyToml(target) : await applyJson(target);
+    const applied = target.format === "toml" ? await applyToml(target) : await applyJson(target, installApplyCommand(name, opts));
     const { outcome } = applied;
     deps.onWritten?.(target.file, outcome);
     if (outcome === "unchanged") {
@@ -57015,7 +57062,7 @@ async function runInstallClaude(opts, io, deps = {}) {
       return 0;
     }
   }
-  if (opts.apply) await readHookSettings(settingsPath);
+  if (opts.apply) await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
   const { server: serverPath, hook: hookPath, bundled } = resolveIntegrationPaths(deps.cliDir);
   const claudeCwd = import_node_path23.default.resolve(opts.cwd ?? process.cwd());
   const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd: claudeCwd }));
@@ -57060,7 +57107,7 @@ async function runInstallClaude(opts, io, deps = {}) {
     line(io, dim("    npm i -g @ashlr/lexicon, then rerun this, to make it instant.)"));
   }
   if (opts.apply) {
-    const read = await readHookSettings(settingsPath);
+    const read = await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
     const existed = read.exists;
     const { settings, changed } = mergeHookIntoSettings(read.exists ? read.value : {}, hookCommand, hookTimeout, HOOK_EVENTS);
     if (changed) {
@@ -57085,22 +57132,28 @@ async function runInstallClaude(opts, io, deps = {}) {
   }
   if (!opts.apply) {
     line(io);
-    const command = opts.applyCommand ?? `lexicon install claude${scope === "project" ? " --scope project" : ""} --apply`;
+    const command = claudeApplyCommand(opts, scope);
     line(io, dim(`to perform steps 1 and 2, run: ${command}`));
   }
   return failed ? 1 : 0;
 }
-async function readHookSettings(settingsPath) {
+function claudeApplyCommand(opts, scope) {
+  return opts.applyCommand ?? `lexicon install claude${scope === "project" ? " --scope project" : ""} --apply`;
+}
+async function readHookSettings(settingsPath, rerun) {
   const read = await readJsonFile(settingsPath);
   if (read.error !== void 0) {
-    throw new Error(`could not read ${settingsPath}: ${read.error}`);
+    throw new CliRefusal(
+      `could not read ${settingsPath} (${read.error}); it was left as it is and the hooks were not added`,
+      `fix that file (its JSON syntax at that line, or its permissions: chmod u+rw <file>), or move it aside if you do not need it, then run again: ${rerun}`
+    );
   }
   if (!read.exists) return { exists: false };
   if (!isRecord(read.value)) {
     const kind = read.value === null ? "null" : Array.isArray(read.value) ? "an array" : `a ${typeof read.value}`;
     throw new CliRefusal(
       `${settingsPath} holds ${kind}, not a JSON object, so the hooks cannot be added to it; nothing was changed`,
-      `make ${settingsPath} a JSON object (or remove it), then run this again`
+      `make ${settingsPath} a JSON object (or remove it), then run again: ${rerun}`
     );
   }
   return { exists: true, value: read.value, text: read.text ?? "" };

@@ -269,6 +269,18 @@ async function fileInTheWay(dir: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * parseLexicon's message without its own "Invalid lexicon:" heading, which
+ * the caller's "Invalid lexicon at <file>:" already says (it read
+ * "Invalid lexicon at X: Invalid lexicon:"). One problem stays on the line;
+ * several keep their list under a heading.
+ */
+function schemaProblems(message: string): string {
+  const detail = message.replace(/^Invalid lexicon:\s*/, '');
+  if (detail === message) return message;
+  return detail.includes('\n') ? `these fields are wrong:\n  ${detail}` : detail.replace(/^- /, '');
+}
+
 function parseLexiconText(text: string, filePath: string, scope: TermScope): LexiconFile {
   let raw: unknown;
   try {
@@ -289,7 +301,7 @@ function parseLexiconText(text: string, filePath: string, scope: TermScope): Lex
   try {
     lexicon = parseLexicon(raw);
   } catch (err) {
-    throw new Error(`Invalid lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Invalid lexicon at ${filePath}: ${schemaProblems(errorMessage(err))}`);
   }
   return { path: filePath, scope, lexicon, exists: true };
 }

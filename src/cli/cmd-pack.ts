@@ -214,7 +214,7 @@ export async function runPackRemove(name: string, opts: PackRegistryCliOptions, 
         line(io, JSON.stringify(jsonOk({ ...result, notInstalled: true, summary, ...(dry ? { dryRun: true } : {}) }), null, 2));
         return 0;
       }
-      line(io, `${safe(name)} is not installed`);
+      line(io, `${safe(name)} is not installed${opts.project ? ' in the project lexicon' : ''}; nothing was removed (lexicon pack list${opts.project ? ' --project' : ''} shows what is installed)`);
       return 0;
     }
     if (opts.json) {

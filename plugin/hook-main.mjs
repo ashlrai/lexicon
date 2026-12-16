@@ -20638,6 +20638,12 @@ async function fileInTheWay(dir) {
     if (import_node_path5.default.dirname(p) === p) return void 0;
   }
 }
+function schemaProblems(message) {
+  const detail = message.replace(/^Invalid lexicon:\s*/, "");
+  if (detail === message) return message;
+  return detail.includes("\n") ? `these fields are wrong:
+  ${detail}` : detail.replace(/^- /, "");
+}
 function parseLexiconText(text, filePath, scope) {
   let raw;
   try {
@@ -20652,7 +20658,7 @@ function parseLexiconText(text, filePath, scope) {
   try {
     lexicon = parseLexicon(raw);
   } catch (err) {
-    throw new Error(`Invalid lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Invalid lexicon at ${filePath}: ${schemaProblems(errorMessage(err))}`);
   }
   return { path: filePath, scope, lexicon, exists: true };
 }
