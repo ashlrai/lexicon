@@ -24,6 +24,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isRecord } from '../util/record.js';
+import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
 import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';
@@ -570,7 +571,10 @@ export function listImportSources(): VocabImportSource[] {
 /** Look up one source by id; throws for an unknown id. */
 export function getImportSource(id: string): VocabImportSource {
   const found = listImportSources().find((s) => s.id === id);
-  if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(', ')})`);
+  if (!found) throw actionableError(
+    `unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(', ')})`,
+    `pass one of those ids, e.g. lexicon import --guided --sources ${IMPORT_SOURCE_IDS[0]}`,
+  );
   return found;
 }
 

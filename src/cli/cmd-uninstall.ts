@@ -14,7 +14,7 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
@@ -265,7 +265,7 @@ async function uninstallToml(ctx: Ctx, target: InstallTarget): Promise<void> {
     text = await fs.readFile(target.file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
-    throw new Error(`could not read ${target.file}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
   }
   // The forms install refuses (an inline table or dotted keys defining the
   // server, an array of tables) are refused here too: removing only the

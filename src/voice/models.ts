@@ -13,7 +13,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage } from '../util/errors.js';
 import { sleep } from '../util/sleep.js';
 
 export const DEFAULT_MODEL = 'base.en';
@@ -487,8 +487,10 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
   const resolved = resolveModel(spec, opts);
   if (resolved.present) return resolved;
   if (!resolved.url || resolved.modified) {
-    if (resolved.problem !== undefined) throw new Error(`whisper model ${resolved.path} is not usable: ${resolved.problem}`);
-    throw new Error(`whisper model not found: ${resolved.path}`);
+    if (resolved.problem !== undefined) {
+      throw actionableError(`whisper model ${resolved.path} is not usable: ${resolved.problem}`, `use a named model that downloads itself (lexicon voice --model base.en), or point --model at a good ggml file`);
+    }
+    throw actionableError(`whisper model not found: ${resolved.path}`, 'check the path, or use a named model that downloads itself: lexicon voice --model base.en');
   }
   const download = opts.download ?? defaultDownloader;
   const log = opts.log ?? ((s: string) => void process.stderr.write(`${s}\n`));

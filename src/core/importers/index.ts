@@ -178,7 +178,10 @@ function previewWithFormat(filename: string | undefined, format: string): string
 
 export function importLexicon(content: string, format: ImportFormat, opts: ImportOptions = {}): ImportResult {
   if (!isImportFormat(format)) {
-    throw new Error(`Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(', ')}`);
+    throw actionableError(
+      `Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(', ')}`,
+      'pass one of the known formats with --format, or --format auto to detect it from the file, e.g. lexicon import <file> --format auto --dry-run',
+    );
   }
   const resolved: ConcreteImportFormat = format === 'auto' ? detectImportFormat(content, opts.filename) : format;
   const raw = PARSERS[resolved](content);
@@ -203,10 +206,10 @@ function assertNoLostCharacters(terms: readonly Term[], filename?: string): void
     // Quote enough to find the spot, not the whole term: a binary that slipped
     // through decoded as one multi-kilobyte "term" of garbage.
     const shown = lost.length > 40 ? `${lost.slice(0, 40)}…` : lost;
-    throw new Error(
+    throw actionableError(
       `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", ` +
-        'so the original spelling is already lost and importing it would record the wrong spelling. ' +
-        'Save the source as UTF-8 and import it again.',
+        'so the original spelling is already lost and importing it would record the wrong spelling.',
+      'save the source as UTF-8 (in most editors: Save As, encoding UTF-8; or iconv -f <encoding> -t UTF-8 <file> > fixed.txt), then run the import again',
     );
   }
 }

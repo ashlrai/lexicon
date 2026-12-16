@@ -25,7 +25,7 @@ import { ProjectTrustError, addTerms, effectiveHits, readHitsFor, readLexiconFil
 import type { StoreOptions } from './store.js';
 import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
 export const PACKS_DIR_NAME = 'packs';
@@ -363,7 +363,7 @@ export async function installLoadedPack(
       if (term.never) t.never = [...term.never];
       return t;
     });
-    if (incoming.length === 0) throw new Error(`pack "${pack.name}" has no terms`);
+    if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, 'nothing to install: pick another pack (lexicon pack list), or add terms to this one first');
     // The bytes before and after say whether the install changed anything:
     // `merged` counts every term the file already had, gained alias or not.
     const before = await readTextIfAny(targetPath);

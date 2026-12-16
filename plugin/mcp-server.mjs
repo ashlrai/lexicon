@@ -42846,8 +42846,9 @@ async function readLexiconText(filePath) {
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: "ENOTDIR" });
     }
     if (isBoundedReadError(err)) {
-      throw new Error(
-        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`
+      throw actionableError(
+        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`,
+        err.reason === "not-regular" ? "point LEXICON_PATH at a regular YAML file (or unset it to use ~/.config/lexicon/lexicon.yaml), then check it with: lexicon doctor" : "a lexicon this large is almost certainly the wrong file: check LEXICON_PATH, or trim the file, then check it with: lexicon doctor"
       );
     }
     throw await unreadableLexiconError(filePath, err);
@@ -43458,7 +43459,10 @@ async function loadHitsRegistry(opts) {
 async function readHitsRegistry(opts, forWrite = false) {
   const { registry: registry2, problem } = await loadHitsRegistry(opts);
   if (forWrite && problem !== void 0) {
-    throw new Error(`${getHitsPath(opts)} ${problem}; left as it is and no counts were written`);
+    throw actionableError(
+      `${getHitsPath(opts)} ${problem}; left as it is and no counts were written`,
+      "the lexicon itself is fine; fix or delete that hits file (rm it to start counting again), then check with: lexicon doctor"
+    );
   }
   return registry2;
 }
@@ -44314,7 +44318,7 @@ async function harvestReport(root, opts = {}) {
   const absRoot = import_node_path9.default.resolve(root);
   const stat = safeStat(absRoot);
   if (!stat || !stat.isDirectory()) {
-    throw new Error(`not a directory: ${absRoot}`);
+    throw actionableError(`not a directory: ${absRoot}`, "pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path");
   }
   const ignore2 = /* @__PURE__ */ new Set([...ALWAYS_IGNORED_DIRS, ...opts.ignore ?? []]);
   const wantGit = opts.git !== false;
@@ -44770,6 +44774,7 @@ var init_harvest = __esm({
     init_record();
     init_repo_path();
     init_which();
+    init_errors3();
     init_caps();
     HARVEST_MAX_FILES = 5e3;
     MAX_FILES = HARVEST_MAX_FILES;
@@ -46636,7 +46641,10 @@ function listImportSources() {
 }
 function getImportSource(id) {
   const found = listImportSources().find((s) => s.id === id);
-  if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(", ")})`);
+  if (!found) throw actionableError(
+    `unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(", ")})`,
+    `pass one of those ids, e.g. lexicon import --guided --sources ${IMPORT_SOURCE_IDS[0]}`
+  );
   return found;
 }
 async function harvestImportSources(ids, deps = {}, opts = {}) {
@@ -46679,6 +46687,7 @@ var init_import_sources = __esm({
     import_node_os4 = __toESM(require_node_os());
     import_node_path10 = __toESM(require_node_path());
     init_record();
+    init_errors3();
     init_caps();
     init_harvest();
     init_store();
@@ -47647,7 +47656,10 @@ function exportLexicon(lexicon, format, opts = {}) {
 function exportLexiconWithNotes(lexicon, format, opts = {}) {
   const exporter = EXPORTERS[format];
   if (!exporter) {
-    throw new Error(`Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(", ")}`);
+    throw actionableError(
+      `Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(", ")}`,
+      "pass one of the known formats, e.g. lexicon export claude-md (lexicon export --help lists them)"
+    );
   }
   const sink = { notes: [] };
   const text = exporter(applyOptions(lexicon, opts, format), opts, sink);
@@ -47697,6 +47709,7 @@ var init_exporters = __esm({
     init_text3();
     init_whisperPrompt();
     init_wispr();
+    init_errors3();
     EXPORT_FORMAT_INFO = {
       "wispr": { description: "Wispr Flow dictionary CSV", ext: "csv" },
       "superwhisper": { description: "Superwhisper replacements JSON", ext: "json" },
@@ -48569,7 +48582,10 @@ function previewWithFormat(filename, format) {
 }
 function importLexicon(content, format, opts = {}) {
   if (!isImportFormat(format)) {
-    throw new Error(`Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(", ")}`);
+    throw actionableError(
+      `Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(", ")}`,
+      "pass one of the known formats with --format, or --format auto to detect it from the file, e.g. lexicon import <file> --format auto --dry-run"
+    );
   }
   const resolved = format === "auto" ? detectImportFormat(content, opts.filename) : format;
   const raw = PARSERS[resolved](content);
@@ -48583,8 +48599,9 @@ function assertNoLostCharacters(terms, filename) {
     if (lost === void 0) continue;
     const where = filename ? `the imported file ${filename}` : "the imported text";
     const shown = lost.length > 40 ? `${lost.slice(0, 40)}\u2026` : lost;
-    throw new Error(
-      `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling. Save the source as UTF-8 and import it again.`
+    throw actionableError(
+      `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling.`,
+      "save the source as UTF-8 (in most editors: Save As, encoding UTF-8; or iconv -f <encoding> -t UTF-8 <file> > fixed.txt), then run the import again"
     );
   }
 }
@@ -50920,7 +50937,7 @@ async function installLoadedPack(pack, recordAs, opts = {}) {
       if (term.never) t.never = [...term.never];
       return t;
     });
-    if (incoming.length === 0) throw new Error(`pack "${pack.name}" has no terms`);
+    if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, "nothing to install: pick another pack (lexicon pack list), or add terms to this one first");
     const before = await readTextIfAny(targetPath);
     const current = await readLexiconFile(targetPath, scope);
     const packs = dedupe([...current.lexicon.settings?.packs ?? [], recordAs]);
@@ -55671,14 +55688,14 @@ async function readClaudeRegistrationAt(scope, files) {
 function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPromptSubmit"]) {
   const base = isRecord(settings) ? structuredClone(settings) : {};
   if (base.hooks !== void 0 && !isRecord(base.hooks)) {
-    throw new Error("settings.hooks is not an object; refusing to overwrite it");
+    throw actionableError("settings.hooks is not an object; refusing to overwrite it", SETTINGS_HOOKS_NEXT_STEP);
   }
   const hooks = isRecord(base.hooks) ? base.hooks : {};
   let changed = false;
   for (const event of events) {
     const existing = hooks[event];
     if (existing !== void 0 && !Array.isArray(existing)) {
-      throw new Error(`settings.hooks.${event} is not an array; refusing to overwrite it`);
+      throw actionableError(`settings.hooks.${event} is not an array; refusing to overwrite it`, SETTINGS_HOOKS_NEXT_STEP);
     }
     const groups = Array.isArray(existing) ? existing : [];
     const ours = (h) => isRecord(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
@@ -55770,7 +55787,7 @@ function execFailure(err) {
   if (!detail) return err;
   return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
-var import_node_fs19, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var import_node_fs19, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
   "src/cli/claude-settings.ts"() {
     import_node_fs19 = __toESM(require_node_fs());
@@ -55786,6 +55803,7 @@ var init_claude_settings = __esm({
     HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
     LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
     INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
+    SETTINGS_HOOKS_NEXT_STEP = 'nothing was changed: edit the settings file so "hooks" is an object whose events are arrays (or move the file aside), then run lexicon install again';
     NPX_CACHE_SEGMENT = /[\\/]_npx[\\/]/;
     PLUGIN_CACHE_SEGMENT = /[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]lexicon[\\/]/;
   }
@@ -56872,7 +56890,7 @@ async function readText2(file2) {
     return { text: await import_node_fs23.promises.readFile(file2, "utf8"), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: "", existed: false };
-    throw new Error(`could not read ${file2}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${file2}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
   }
 }
 async function writeText(file2, text) {
@@ -59700,7 +59718,7 @@ async function uninstallToml(ctx, target) {
     text = await import_node_fs28.promises.readFile(target.file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
-    throw new Error(`could not read ${target.file}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
   }
   const elsewhere = codexServerElsewhere(text);
   if (elsewhere) {
