@@ -43,6 +43,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- `lexicon add -i` lists the valid categories when it asks again after an unknown category. (#1171)
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
 - `lexicon import` merges rows the way the store compares spellings (any case, Unicode NFC). A file with `Café` written precomposed and decomposed previewed as two new terms, and an alias that only re-spelled the canonical was kept. Merging many rows into one canonical is now linear: 20,000 such rows took about 12 seconds.

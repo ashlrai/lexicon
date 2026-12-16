@@ -461,7 +461,7 @@ export async function runAdd(
           category = parsed;
           break;
         }
-        io.stderr(`lexicon: unknown category "${answer}"\n`);
+        io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`);
       }
     } catch (err) {
       return addInputClosed(err, trimmed, io);
