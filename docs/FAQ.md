@@ -23,7 +23,7 @@ Add the term once and Lexicon applies it everywhere. `lexicon setup` registers t
 
 ## Does Lexicon work with Wispr Flow, Superwhisper or macOS dictation?
 
-Yes, and in both directions. Lexicon runs after whatever produced the transcript, so it corrects the text those apps write before an agent or a text field sees it. It also exports into their own dictionaries: `lexicon export wispr` writes the CSV that Wispr Flow’s Dictionary > Import reads, `lexicon export superwhisper` writes its replacements JSON, and `lexicon export macos` writes a Text Replacement `.plist` for System Settings. `lexicon import` reads all three back, so a dictionary you have already trained comes over in one command instead of being retyped.
+Yes. Lexicon corrects the transcript and can export a dictionary for your dictation app. Use `lexicon export wispr --out wispr.csv` for Wispr Flow’s Dictionary > Import, `lexicon export superwhisper --out replacements.json` for Superwhisper, or `lexicon export macos --out replacements.plist` for Text Replacements in System Settings. `lexicon import` reads all three formats.
 
 ## Does Lexicon work in Slack, Mail, Notes and other Mac apps?
 
