@@ -7,7 +7,7 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +43,18 @@ export function npmCli() {
     join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
   ];
   const found = candidates.find((candidate) => existsSync(candidate));
-  if (!found) throw new Error('npm-cli.js was not found next to node');
-  return found;
+  if (found) return found;
+  for (const entry of (process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').filter(Boolean)) {
+    const candidate = join(entry, 'npm');
+    if (!existsSync(candidate)) continue;
+    try {
+      const resolved = realpathSync(candidate);
+      if (resolved.endsWith('npm-cli.js')) return resolved;
+    } catch {
+      // ignore unreadable PATH entries
+    }
+  }
+  throw new Error('npm-cli.js was not found next to node');
 }
 
 function npm(args, options = {}) {
@@ -79,31 +89,40 @@ function assertBytes(bytes, meta) {
 
 function installAndRun(bytes, filename, expectedVersion) {
   const dir = mkdtempSync(join(tmpdir(), 'lexicon-smoke-'));
-  const tarball = join(dir, filename);
-  const prefix = join(dir, 'prefix');
-  writeFileSync(tarball, bytes);
-  npm(['install', '--global', '--prefix', prefix, tarball], { cwd: dir });
-  const candidates = [
-    join(prefix, 'lib', 'node_modules', '@ashlr', 'lexicon', 'dist', 'cli', 'index.js'),
-    join(prefix, 'node_modules', '@ashlr', 'lexicon', 'dist', 'cli', 'index.js'),
-  ];
-  const entry = candidates.find((candidate) => existsSync(candidate));
-  if (!entry) throw new Error('installed CLI entry was not found');
-  const run = spawnSync(process.execPath, [entry, '--version'], { encoding: 'utf8' });
-  if (run.status !== 0) throw new Error((run.stderr || 'lexicon --version failed').trim() || 'lexicon --version failed');
-  const version = (run.stdout || '').trim();
-  if (version !== expectedVersion) throw new Error(`installed ${version}, expected ${expectedVersion}`);
-  console.log(`install smoke ok ${expectedVersion}`);
+  try {
+    const tarball = join(dir, filename);
+    const prefix = join(dir, 'prefix');
+    writeFileSync(tarball, bytes);
+    npm(['install', '--global', '--no-audit', '--no-fund', '--prefix', prefix, tarball], { cwd: dir });
+    const candidates = [
+      join(prefix, 'lib', 'node_modules', '@ashlr', 'lexicon', 'dist', 'cli', 'index.js'),
+      join(prefix, 'node_modules', '@ashlr', 'lexicon', 'dist', 'cli', 'index.js'),
+    ];
+    const entry = candidates.find((candidate) => existsSync(candidate));
+    if (!entry) throw new Error('installed CLI entry was not found');
+    const run = spawnSync(process.execPath, [entry, '--version'], { encoding: 'utf8' });
+    if (run.status !== 0) throw new Error((run.stderr || 'lexicon --version failed').trim() || 'lexicon --version failed');
+    const version = (run.stdout || '').trim();
+    if (version !== expectedVersion) throw new Error(`installed ${version}, expected ${expectedVersion}`);
+    console.log(`install smoke ok ${expectedVersion}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 }
 
 function commitSmoke() {
   const expected = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-  const packed = jsonAfter(npm(['pack', '--ignore-scripts', '--json']), '[');
-  const item = requireChecksums(Array.isArray(packed) ? packed[packed.length - 1] : packed);
-  if (!item.filename) throw new Error('checksum missing');
-  const bytes = readFileSync(join(root, item.filename));
-  assertBytes(bytes, item);
-  installAndRun(bytes, item.filename, expected);
+  const packDir = mkdtempSync(join(tmpdir(), 'lexicon-pack-'));
+  try {
+    const packed = jsonAfter(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', packDir]), '[');
+    const item = requireChecksums(Array.isArray(packed) ? packed[packed.length - 1] : packed);
+    if (!item.filename) throw new Error('checksum missing');
+    const bytes = readFileSync(join(packDir, item.filename));
+    assertBytes(bytes, item);
+    installAndRun(bytes, item.filename, expected);
+  } finally {
+    rmSync(packDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 }
 
 async function releaseSmoke() {

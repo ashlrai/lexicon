@@ -94,9 +94,13 @@ describe('serializeIndex / deserializeIndex', () => {
   it('gives the same replacements as a freshly built index on the whole benchmark corpus', () => {
     const lexicon = loadBenchLexicon();
     const { built, cached } = roundTrip(lexicon);
-    for (const c of loadCorpus()) {
+    const corpus = loadCorpus();
+    for (let i = 0; i < corpus.length; i++) {
+      const c = corpus[i];
       expect(findReplacements(c.heard, cached!), c.id).toEqual(findReplacements(c.heard, built));
-      expect(normalizeWithIndex(c.heard, cached!).output, c.id).toBe(normalize(c.heard, lexicon).output);
+      expect(normalizeWithIndex(c.heard, cached!).output, c.id).toBe(normalizeWithIndex(c.heard, built).output);
+      // Sample direct normalize() (which rebuilds the index per call) across the corpus to confirm equivalence.
+      if (i % 50 === 0) expect(normalizeWithIndex(c.heard, cached!).output, c.id).toBe(normalize(c.heard, lexicon).output);
     }
   });
 
@@ -636,7 +640,8 @@ describe('fuzzy buckets sorted by length', () => {
           const highest = m > 0 ? Math.ceil(wlen / m) + 1 : Number.POSITIVE_INFINITY;
           const scanned: typeof bucket[number][] = [];
           for (let k = lowest > 0 ? firstAtLeast(bucket, lowest) : 0; k < bucket.length && bucket[k].normLower.length <= highest; k++) scanned.push(bucket[k]);
-          for (const e of admitted) expect(scanned).toContain(e);
+          const scannedSet = new Set(scanned);
+          for (const e of admitted) if (!scannedSet.has(e)) expect(scanned).toContain(e);
         }
       }
     }

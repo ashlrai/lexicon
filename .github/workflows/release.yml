@@ -114,11 +114,13 @@ jobs:
           version=$(node scripts/release-contract.mjs source . "$RELEASE_TAG")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: node --test scripts/release-contract.test.mjs
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npm run typecheck
       - run: npm run build
       - run: npm run check:bundle
       - run: npm test
+        env:
+          LEXICON_E2E_DIST: '1'
       - run: npm run check:facts
       - run: npm run check:server-json -- --offline
       - name: Verify generated CLI documentation

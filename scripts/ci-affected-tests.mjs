@@ -7,9 +7,9 @@
  * macOS matrix stays on the daily schedule.
  */
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -107,6 +107,17 @@ function finishFailure(failure) {
   process.exit(1);
 }
 
+export function affectedOutcome(status, report) {
+  const filesRun = Array.isArray(report?.testResults) ? report.testResults.length : 0;
+  if (status === 0 && report?.success !== false) {
+    const message = filesRun === 0
+      ? 'No affected test files.'
+      : `Affected tests passed (${filesRun} file${filesRun === 1 ? '' : 's'}).`;
+    return { ok: true, filesRun, message };
+  }
+  return { ok: false, filesRun, failure: report ? firstFailure(report) : null };
+}
+
 function main() {
   const base = process.env.BASE_SHA || '';
   if (!base) {
@@ -120,36 +131,24 @@ function main() {
     process.exit(1);
   }
 
-  const listed = runVitest(['list', '--changed', base, '--filesOnly']);
-  if (listed.status !== 0) {
-    const detail = diagnosticText(listed.stderr, listed.stdout);
-    writeSummary(`Could not list affected tests.\n\n${detail}\n`);
-    console.log(`::error::${commandFor(detail)}`);
-    process.exit(1);
-  }
-
-  const files = parseFileList(listed.stdout || '');
-  if (files.length === 0) {
-    writeSummary('No affected test files.\n');
-    console.log('No affected test files.');
-    return;
-  }
-
+  // Single vitest pass: avoids booting Vite/Vitest twice (list + run).
   const reportPath = join(mkdtempSync(join(tmpdir(), 'lexicon-affected-')), 'report.json');
-  const run = runVitest(['run', '--bail=1', '--reporter=json', `--outputFile=${reportPath}`, ...files]);
+  const run = runVitest(['run', '--changed', base, '--passWithNoTests', '--bail=1', '--reporter=json', `--outputFile=${reportPath}`]);
   let report = null;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
   } catch {
     report = null;
+  } finally {
+    rmSync(dirname(reportPath), { recursive: true, force: true });
   }
-  if (run.status === 0 && report?.success !== false) {
-    writeSummary(`Affected tests passed (${files.length} file${files.length === 1 ? '' : 's'}).\n`);
-    console.log(`Affected tests passed (${files.length} file${files.length === 1 ? '' : 's'}).`);
+  const outcome = affectedOutcome(run.status, report);
+  if (outcome.ok) {
+    writeSummary(`${outcome.message}\n`);
+    console.log(outcome.message);
     return;
   }
-  const failure = report ? firstFailure(report) : null;
-  if (failure) finishFailure(failure);
+  if (outcome.failure) finishFailure(outcome.failure);
   const detail = diagnosticText(run.stderr, run.stdout);
   finishFailure({ file: '', line: null, title: 'vitest failed', message: detail });
 }

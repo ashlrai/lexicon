@@ -50,7 +50,7 @@
     "test": "node --test tests/macos-signing-scope.test.mjs test/hook-main-sonar.test.mjs tests/docs-index-first-run.test.mjs tests/setup-dotted-brand.test.mjs tests/cli-dry-run.test.mjs tests/ci-affected-tests.test.mjs tests/ci-os-gates.test.mjs && vitest run",
     "test:e2e": "vitest run tests/e2e.test.ts",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p extension/tsconfig.json --noEmit && tsc -p site/tsconfig.json --noEmit",
+    "typecheck": "node scripts/typecheck.mjs tsconfig.json extension/tsconfig.json site/tsconfig.json",
     "lint": "tsc -p tsconfig.json --noEmit",
     "mcp": "node dist/mcp/server.js",
     "bench": "node --import tsx bench/run.ts",

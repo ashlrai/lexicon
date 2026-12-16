@@ -4,36 +4,46 @@
  *
  *   npm run docs:cli
  *
- * Runs the CLI from source (`node --import tsx src/cli/index.ts`), so no build
- * is needed. Commands are discovered from the top-level help, which means new
- * commands registered anywhere (index.ts or a cmd-*.ts module) are picked up.
+ * Builds the commander program in-process from source (`src/cli/program.ts`),
+ * so no build step and no per-command child spawns are needed. Commands are
+ * discovered from the top-level help, which means new commands registered
+ * anywhere (program.ts or a cmd-*.ts module) are picked up.
  */
-import { execFileSync } from 'node:child_process';
+import { CommanderError } from 'commander';
+import type { Command } from 'commander';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { IO } from '../src/cli/args.js';
+import { buildProgram } from '../src/cli/program.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CLI = path.join(REPO_ROOT, 'src', 'cli', 'index.ts');
 const OUT = path.join(REPO_ROOT, 'docs', 'CLI.md');
 
 /** Fixed width so the output is identical on every terminal and in CI. */
-const COLUMNS = '100';
+const HELP_WIDTH = 80;
+
+const sink: IO = { stdout: () => undefined, stderr: () => undefined };
+
+function captureTree(command: Command, write: (chunk: string) => void): void {
+  command.exitOverride();
+  command.configureHelp({ helpWidth: HELP_WIDTH });
+  command.configureOutput({ writeOut: write, writeErr: write });
+  for (const sub of command.commands) captureTree(sub, write);
+}
 
 function help(args: readonly string[]): string {
-  return execFileSync(process.execPath, ['--import', 'tsx', CLI, ...args, '--help'], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, COLUMNS, NO_COLOR: '1', FORCE_COLOR: '0' },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-    // commander writes CRLF on Windows. This output is embedded verbatim
-    // inside the fenced blocks of docs/CLI.md, which CI then asserts with
-    // `git diff --exit-code`, so an un-normalized \r is committed content
-    // rather than something git's clean filter hides: the generated file
-    // would differ byte-for-byte depending on which OS generated it.
-    .replace(/\r\n/g, '\n')
-    .trimEnd();
+  let stdout = '';
+  const program = buildProgram(sink);
+  // Mirror src/cli/run.ts so `doctor|status` matches the shipped CLI help.
+  program.commands.find((command) => command.name() === 'doctor')?.alias('status');
+  captureTree(program, (chunk) => { stdout += chunk; });
+  try {
+    program.parse(['node', 'lexicon', ...args, '--help']);
+  } catch (err) {
+    if (!(err instanceof CommanderError) || err.code !== 'commander.helpDisplayed') throw err;
+  }
+  return stdout.replace(/\r\n/g, '\n').trimEnd();
 }
 
 interface CommandEntry {

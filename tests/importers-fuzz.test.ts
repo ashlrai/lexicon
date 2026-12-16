@@ -5,8 +5,11 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IMPORT_FORMATS, importLexicon, parseCsvImport } from '../src/core/importers/index.js';
+import { SUBPROCESS_CONCURRENCY } from './helpers.js';
+
+vi.setConfig({ maxConcurrency: SUBPROCESS_CONCURRENCY });
 
 const run = promisify(execFile);
 const helper = fileURLToPath(new URL('./helpers/importers-fuzz.ts', import.meta.url));
@@ -30,7 +33,7 @@ describe('importers: deterministic malformed, huge and mixed-encoding corpus', (
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
-  it.each(cases)('$format / $scenario completes without runtime failures', async ({ format, scenario }) => {
+  it.concurrent.each(cases)('$format / $scenario completes without runtime failures', async ({ format, scenario }) => {
     // A Vitest timeout cannot interrupt a synchronous infinite loop. A child
     // deadline can, and also reports uncaught errors and abnormal exits.
     const { stdout, stderr } = await run(process.execPath, [executable, format, scenario], {
