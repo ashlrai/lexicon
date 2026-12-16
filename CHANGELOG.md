@@ -39,6 +39,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
 
 ### Internal

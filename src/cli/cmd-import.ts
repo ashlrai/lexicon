@@ -96,9 +96,12 @@ function formatList(): string {
 
 export { MAX_IMPORT_BYTES };
 
-function tooLarge(what: string, bytes?: number): Error {
+function tooLarge(what: string, bytes?: number): CliRefusal {
   const size = bytes === undefined ? 'exceeds' : `is ${bytes} bytes, over`;
-  return new Error(`${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`);
+  return new CliRefusal(
+    `${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`,
+    'split the export into smaller valid files. Preview each part, for example: lexicon import ./terms-part-1.csv --dry-run',
+  );
 }
 
 /** Stdin as bytes, so the encoding is decided the same way for `-` as for a file. Mirrors readStdin's cap. */
@@ -327,7 +330,11 @@ export async function runImportCli(
   };
   if (merged.guided) {
     if (file !== undefined) {
-      process.exitCode = refuse(io, merged.json, '--guided takes no file argument (it harvests from your sources instead)');
+      process.exitCode = refuse(
+        io, merged.json,
+        '--guided takes no file argument because it gathers vocabulary from your sources',
+        'start the wizard with lexicon import --guided, or drop --guided to import the file',
+      );
       return;
     }
     const code = await runImportGuided(merged, io);
@@ -335,7 +342,11 @@ export async function runImportCli(
     return;
   }
   if (file === undefined) {
-    process.exitCode = refuse(io, merged.json, 'pass a file to import, - for stdin, or --guided for the vocabulary import wizard');
+    process.exitCode = refuse(
+      io, merged.json,
+      'import needs an input file or - to read from stdin',
+      'preview your export with lexicon import ./terms.csv --dry-run (use your file path), or start with lexicon import --guided',
+    );
     return;
   }
   const code = await runImport(file, merged, io);

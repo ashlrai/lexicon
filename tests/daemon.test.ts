@@ -775,9 +775,10 @@ describe('runDaemonCommand', () => {
 
   it('--paste without --once is rejected', async () => {
     // Catches: the refusal named no command to run instead.
-    await expect(runDaemonCommand({ paste: true, read: async () => '', write: async () => undefined })).rejects.toThrow(
-      '--paste works only with --once (correct the clipboard once, then paste); run: lexicon daemon --once --paste',
-    );
+    await expect(runDaemonCommand({ paste: true, read: async () => '', write: async () => undefined })).rejects.toMatchObject({
+      message: expect.stringContaining('--paste works only with --once'),
+      nextStep: 'correct the clipboard once and paste on macOS with: lexicon daemon --once --paste',
+    });
   });
 });
 

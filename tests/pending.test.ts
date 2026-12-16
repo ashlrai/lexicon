@@ -298,7 +298,8 @@ describe('lexicon pending CLI', () => {
     const o = await opts();
     let io = makeIO();
     expect(await runPendingAccept([], o, io)).toBe(1);
-    expect(io.err).toContain('name one or more ids, or pass --all');
+    expect(io.err).toContain('nothing to accept: no ids were given');
+    expect(io.err).toContain('run lexicon pending list');
     io = makeIO();
     expect(await runPendingReject(['deadbeef'], o, io)).toBe(1);
     expect(io.err).toContain('no pending alias with id deadbeef; run lexicon pending list to see the ids\n');

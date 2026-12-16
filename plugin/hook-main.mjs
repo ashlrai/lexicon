@@ -21631,6 +21631,7 @@ var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
 var PendingFileError = class extends Error {
+  nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
 };
 var HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
 function pendingPathFor(globalLexiconPath2) {

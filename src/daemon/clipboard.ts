@@ -25,7 +25,8 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
-import { errorMessage } from '../util/errors.js';
+import { actionableError, errorMessage } from '../util/errors.js';
+import { commandLine } from '../util/shell.js';
 
 /** Options shared by the loop and once modes. */
 export interface ClipboardCommonOptions {
@@ -471,16 +472,14 @@ export interface ClipboardOnceResult {
   pasted: boolean;
 }
 
+export const DRY_RUN_PASTE_ERROR =
+  '--paste cannot be combined with --dry-run: previewing leaves the clipboard unchanged and would paste the original text';
+
 /**
  * Read the clipboard once, correct it, write it back if anything changed,
  * print the diff (or "no changes") and return. Exit code semantics for the
  * CLI: 0 unless `--paste` was requested and the keystroke failed.
  */
-/** The refusal of `--once --paste --dry-run`, thrown before the clipboard is read. */
-export const DRY_RUN_PASTE_ERROR =
-  '--paste cannot be combined with --dry-run: a dry run leaves the clipboard uncorrected, so the paste would send the original text; ' +
-  'run: lexicon daemon --once --dry-run to preview, or lexicon daemon --once --paste to correct and paste';
-
 export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise<ClipboardOnceResult> {
   const dryRun = opts.dryRun ?? false;
   const quiet = opts.quiet ?? false;
@@ -491,7 +490,12 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
 
   // A dry run leaves the clipboard as it was, so the paste that followed sent
   // the uncorrected text to the frontmost app, with nothing saying so.
-  if (opts.paste && dryRun) throw new Error(DRY_RUN_PASTE_ERROR);
+  if (opts.paste && dryRun) {
+    throw actionableError(
+      DRY_RUN_PASTE_ERROR,
+      'preview with lexicon daemon --once --dry-run, or correct and paste with lexicon daemon --once --paste',
+    );
+  }
 
   const { read, write } = await resolveClipboard(opts);
   // A read past the backend's cap (MAX_CLIPBOARD_READ_BYTES) is the same
@@ -608,20 +612,31 @@ export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
 
+  if (opts.socketPath !== undefined && !opts.expander) {
+    throw actionableError(
+      '--socket works only with --expander because the clipboard modes open no socket',
+      `start the expander with: ${commandLine(['lexicon', 'daemon', '--expander', '--socket', opts.socketPath], platform)}`,
+    );
+  }
+  if (opts.expander && (opts.once || opts.paste || opts.which)) {
+    const clash = opts.once ? '--once' : opts.paste ? '--paste' : '--which';
+    const clipboard = opts.paste ? '--once --paste' : clash;
+    throw actionableError(
+      `${clash} cannot be combined with --expander because it starts a resident socket server`,
+      `run lexicon daemon ${clipboard} for the clipboard action, or start the server separately with lexicon daemon --expander`,
+    );
+  }
+  if (opts.paste && !opts.once && !opts.which) {
+    throw actionableError(
+      '--paste works only with --once because clipboard watching does not automatically paste changes',
+      'correct the clipboard once and paste on macOS with: lexicon daemon --once --paste',
+    );
+  }
   if (opts.json && (opts.expander || (!opts.once && !opts.which))) {
     out(`${JSON.stringify(jsonError('JSON output needs a one-shot clipboard command', 'use lexicon daemon --once --json=v1 or lexicon daemon --which --json=v1'))}\n`);
     return 1;
   }
-
-  if (opts.socketPath !== undefined && !opts.expander) {
-    throw new Error('--socket works only with --expander; run: lexicon daemon --expander --socket <path>');
-  }
   if (opts.expander) {
-    const clash = opts.once ? '--once' : opts.paste ? '--paste' : opts.which ? '--which' : undefined;
-    if (clash) {
-      // The resident process does both through its socket: {"op":"clipboard","paste":true}.
-      throw new Error(`${clash} cannot be combined with --expander; the expander's "clipboard" request corrects (and pastes) without a new process`);
-    }
     // Loaded on demand: the clipboard commands never pay for the server module.
     const { runExpanderServer } = await import('./expander-server.js');
     return daemonStopExitCode(await runExpanderServer(opts));
@@ -645,12 +660,6 @@ export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise
       if (opts.json) out(`${JSON.stringify(jsonError(message(e), 'install a clipboard backend, then run lexicon daemon --which --json=v1'))}\n`);
       return 1;
     }
-  }
-
-  if (opts.paste && !opts.once) {
-    // It named no way on: the watcher cannot paste (it would paste on every
-    // clipboard change), so say what --once does and the command to run.
-    throw new Error('--paste works only with --once (correct the clipboard once, then paste); run: lexicon daemon --once --paste');
   }
 
   if (opts.once) {

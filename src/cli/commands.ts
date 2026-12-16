@@ -1049,12 +1049,11 @@ export async function runHarvest(
   // --full is --json with one object on stdout instead of the bare array.
   const json = opts.json === true || opts.full === true;
   if (!existsSync(target)) {
-    return refuse(io, json, `harvest: path does not exist: ${target}`, 'pass a directory that exists, or leave the path out to harvest the current directory', EXIT_NOT_FOUND);
+    const fallback = shownCommand(['lexicon', 'harvest', opts.cwd ? cwd : '.']);
+    return refuse(io, json, `harvest: path does not exist: ${target}`, `check the path, or scan the working directory with: ${fallback}`, EXIT_NOT_FOUND);
   }
-  // A file (package.json, a README) is refused here with the same hint: the
-  // scan's own `not a directory` came with the generic next step.
   if (!statSync(target).isDirectory()) {
-    return refuse(io, json, `harvest: not a directory: ${target}`, 'pass a directory (the repository root, not a file in it), or leave the path out to harvest the current directory');
+    return refuse(io, json, `harvest: not a directory: ${target}`, `scan the containing directory with: ${shownCommand(['lexicon', 'harvest', path.dirname(target)])}`);
   }
 
   const tty = (deps.isInteractive ?? isInteractive)();

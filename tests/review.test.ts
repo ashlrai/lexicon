@@ -14,6 +14,7 @@ import { PromptClosedError, askKey, splitList } from '../src/cli/prompt.js';
 import type { Prompter } from '../src/cli/prompt.js';
 import { addTerm, isTrusted, loadLexicon, recordHits, trustProject, writeLexiconFile } from '../src/core/index.js';
 import type { HarvestCandidate, Lexicon, Term } from '../src/core/index.js';
+import { commandLine } from '../src/util/shell.js';
 import { makeIO, scripted } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -661,10 +662,10 @@ describe('review', () => {
   // Catches: `review --project` with no project file said `run: lexicon init
   // --project`, which makes an empty file that review then has nothing in.
   it('--project with no project file names a step that gives review terms', async () => {
-    await expect(runReview({ cwd: repo, project: true, globalPath }, makeIO(), scripted([]))).rejects.toThrow(
-      `no project lexicon found for ${repo}, so nothing to review yet ` +
-        '(run: lexicon harvest -i to pull names from this repo, or lexicon add "Ashlr.AI" Ashler --project)',
-    );
+    await expect(runReview({ cwd: repo, project: true, globalPath }, makeIO(), scripted([]))).rejects.toMatchObject({
+      message: `no project lexicon found for ${repo}, so nothing to review yet`,
+      nextStep: expect.stringContaining(commandLine(['lexicon', '--cwd', repo, 'add', 'Ashlr.AI', 'Ashler', '--project'])),
+    });
   });
 
   // Catches: a first `lexicon review` said only `no global lexicon at <path>`,
@@ -833,7 +834,7 @@ describe('review', () => {
     await expect(runReview({ globalPath, category: 'nope' }, makeIO(), scripted([]))).rejects.toMatchObject({
       name: 'CliRefusal',
       message: 'unknown category "nope" (expected one of: brand, person, product, acronym, identifier, place, other)',
-      nextStep: 'pass one of brand, person, product, acronym, identifier, place, other to --category, or leave --category out',
+      nextStep: 'use one of the listed categories, for example: lexicon list --category brand',
     });
   });
 });

@@ -49099,6 +49099,7 @@ var init_pending = __esm({
     MAX_PENDING_BYTES = 256 * 1024;
     MAX_REJECTED = 500;
     PendingFileError = class extends Error {
+      nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
     };
     HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
   }
@@ -55273,7 +55274,8 @@ function fail(io, err, json2, code = EXIT_FAILURE) {
   return code;
 }
 function debugRequested(argv = process.argv, env = process.env) {
-  return argv.slice(2).includes("--debug") || env.LEXICON_DEBUG === "1";
+  const end = argv.indexOf("--", 2);
+  return env.LEXICON_DEBUG === "1" || argv.slice(2, end === -1 ? void 0 : end).includes("--debug");
 }
 function systemErrorHint(err) {
   const code = errorCode(err);
@@ -55301,7 +55303,7 @@ function parseCategory(value) {
   if (!TERM_CATEGORIES.includes(lower2)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(", ")})`,
-      `pass one of ${TERM_CATEGORIES.join(", ")} to --category, or leave --category out`
+      "use one of the listed categories, for example: lexicon list --category brand"
     );
   }
   return lower2;
@@ -59120,10 +59122,11 @@ async function runHarvest(root, opts, io, deps = {}) {
   const target = import_node_path28.default.resolve(cwd, root ?? ".");
   const json2 = opts.json === true || opts.full === true;
   if (!(0, import_node_fs27.existsSync)(target)) {
-    return refuse(io, json2, `harvest: path does not exist: ${target}`, "pass a directory that exists, or leave the path out to harvest the current directory", EXIT_NOT_FOUND);
+    const fallback = shownCommand(["lexicon", "harvest", opts.cwd ? cwd : "."]);
+    return refuse(io, json2, `harvest: path does not exist: ${target}`, `check the path, or scan the working directory with: ${fallback}`, EXIT_NOT_FOUND);
   }
   if (!(0, import_node_fs27.statSync)(target).isDirectory()) {
-    return refuse(io, json2, `harvest: not a directory: ${target}`, "pass a directory (the repository root, not a file in it), or leave the path out to harvest the current directory");
+    return refuse(io, json2, `harvest: not a directory: ${target}`, `scan the containing directory with: ${shownCommand(["lexicon", "harvest", import_node_path28.default.dirname(target)])}`);
   }
   const tty = (deps.isInteractive ?? isInteractive)();
   if (opts.interactive && !tty) {
@@ -62780,7 +62783,10 @@ function formatList2() {
 }
 function tooLarge(what, bytes) {
   const size = bytes === void 0 ? "exceeds" : `is ${bytes} bytes, over`;
-  return new Error(`${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`);
+  return new CliRefusal(
+    `${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`,
+    "split the export into smaller valid files. Preview each part, for example: lexicon import ./terms-part-1.csv --dry-run"
+  );
 }
 async function readStdinBytes(maxBytes) {
   if (process.stdin.isTTY) {
@@ -62949,7 +62955,12 @@ async function runImportCli(program2, io, file2, formatArg, opts) {
   };
   if (merged.guided) {
     if (file2 !== void 0) {
-      process.exitCode = refuse(io, merged.json, "--guided takes no file argument (it harvests from your sources instead)");
+      process.exitCode = refuse(
+        io,
+        merged.json,
+        "--guided takes no file argument because it gathers vocabulary from your sources",
+        "start the wizard with lexicon import --guided, or drop --guided to import the file"
+      );
       return;
     }
     const code2 = await runImportGuided(merged, io);
@@ -62957,7 +62968,12 @@ async function runImportCli(program2, io, file2, formatArg, opts) {
     return;
   }
   if (file2 === void 0) {
-    process.exitCode = refuse(io, merged.json, "pass a file to import, - for stdin, or --guided for the vocabulary import wizard");
+    process.exitCode = refuse(
+      io,
+      merged.json,
+      "import needs an input file or - to read from stdin",
+      "preview your export with lexicon import ./terms.csv --dry-run (use your file path), or start with lexicon import --guided"
+    );
     return;
   }
   const code = await runImport(file2, merged, io);

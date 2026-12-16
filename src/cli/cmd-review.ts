@@ -33,7 +33,7 @@ import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermCategory, TermSc
 import { PromptClosedError, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
-import { CliRefusal, bold, dim, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage } from './io.js';
+import { CliRefusal, bold, dim, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 function isCategory(value: string): value is TermCategory {
@@ -468,7 +468,12 @@ async function pickFile(
     // `lexicon init --project` makes an empty file, which review then calls
     // empty: name a step that gives it terms to review.
     if (!paths.project) {
-      throw new Error(`no project lexicon found for ${cwd}, so nothing to review yet (run: ${PROJECT_FIRST_STEP})`);
+      const harvest = shownCommand(['lexicon', '--cwd', cwd, 'harvest', '--interactive']);
+      const add = shownCommand(['lexicon', '--cwd', cwd, 'add', 'Ashlr.AI', 'Ashler', '--project']);
+      throw new CliRefusal(
+        `no project lexicon found for ${cwd}, so nothing to review yet`,
+        `gather terms with ${harvest}, or add a term with ${add} (substitute your spelling and alias)`,
+      );
     }
     return readLexiconFile(paths.project, 'project');
   }
@@ -895,7 +900,12 @@ export async function runEdit(
   let target: string;
   let scope: TermScope;
   if (opts.project) {
-    if (!paths.project) throw new Error(`no project lexicon found for ${cwd} (run: lexicon init --project)`);
+    if (!paths.project) {
+      throw new CliRefusal(
+        `no project lexicon found for ${cwd}, so there is no file to open`,
+        `create it with ${shownCommand(['lexicon', '--cwd', cwd, 'init', '--project'])}, then rerun edit`,
+      );
+    }
     target = paths.project;
     scope = 'project';
   } else {

@@ -51,7 +51,9 @@ export interface RejectedAlias {
   rejectedAt: string;
 }
 
-export class PendingFileError extends Error {}
+export class PendingFileError extends Error {
+  readonly nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
+}
 
 const HEADER =
   '# Lexicon: aliases noticed in your corrections, waiting for review.\n' +
