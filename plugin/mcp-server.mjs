@@ -29163,16 +29163,16 @@ var require_foldFlowLines = __commonJS({
         onFold();
       let res = text.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
-        const fold2 = folds[i2];
+        const fold = folds[i2];
         const end2 = folds[i2 + 1] || text.length;
-        if (fold2 === 0)
+        if (fold === 0)
           res = `
 ${indent2}${text.slice(0, end2)}`;
         else {
-          if (mode === FOLD_QUOTED && escapedFolds[fold2])
-            res += `${text[fold2]}\\`;
+          if (mode === FOLD_QUOTED && escapedFolds[fold])
+            res += `${text[fold]}\\`;
           res += `
-${indent2}${text.slice(fold2 + 1, end2)}`;
+${indent2}${text.slice(fold + 1, end2)}`;
         }
       }
       return res;
@@ -32811,8 +32811,8 @@ var require_resolve_flow_scalar = __commonJS({
         if (ch === "\r" && source[i + 1] === "\n")
           continue;
         if (ch === "\n") {
-          const { fold: fold2, offset } = foldNewline(source, i);
-          res += fold2;
+          const { fold, offset } = foldNewline(source, i);
+          res += fold;
           i = offset;
         } else if (ch === "\\") {
           let next = source[++i];
@@ -32852,19 +32852,19 @@ var require_resolve_flow_scalar = __commonJS({
       return res;
     }
     function foldNewline(source, offset) {
-      let fold2 = "";
+      let fold = "";
       let ch = source[offset + 1];
       while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
         if (ch === "\r" && source[offset + 2] !== "\n")
           break;
         if (ch === "\n")
-          fold2 += "\n";
+          fold += "\n";
         offset += 1;
         ch = source[offset + 1];
       }
-      if (!fold2)
-        fold2 = " ";
-      return { fold: fold2, offset };
+      if (!fold)
+        fold = " ";
+      return { fold, offset };
     }
     var escapeCodes = {
       "0": "\0",
@@ -48861,20 +48861,20 @@ function nameWord(token) {
 function namesSoundAlike(heard, meant, lexicon) {
   const hTokens = heard.split(/\s+/).filter((t) => t.length > 0);
   const mTokens = meant.split(/\s+/).filter((t) => t.length > 0);
-  const fold2 = (t) => spellingWords(t).join("");
-  const mFolded = new Set(mTokens.map(fold2));
-  const hFolded = new Set(hTokens.map(fold2));
-  const hRest = hTokens.filter((t) => !mFolded.has(fold2(t)));
-  const mRest = mTokens.filter((t) => !hFolded.has(fold2(t)));
+  const fold = (t) => spellingWords(t).join("");
+  const mFolded = new Set(mTokens.map(fold));
+  const hFolded = new Set(hTokens.map(fold));
+  const hRest = hTokens.filter((t) => !mFolded.has(fold(t)));
+  const mRest = mTokens.filter((t) => !hFolded.has(fold(t)));
   if (hRest.length !== 1 || mRest.length !== 1) return false;
   const [h] = hRest;
   const [m] = mRest;
   if (!nameWord(h) || !nameWord(m)) return false;
-  if (STOPLIST.has(fold2(h))) return false;
-  const kh = looseKey(fold2(h));
-  const km = looseKey(fold2(m));
+  if (STOPLIST.has(fold(h))) return false;
+  const kh = looseKey(fold(h));
+  const km = looseKey(fold(m));
   if (kh === "" || km === "") return false;
-  if (kh === km && !STOPLIST.has(fold2(m))) return true;
+  if (kh === km && !STOPLIST.has(fold(m))) return true;
   if (!lexicon) return false;
   const owner = lexicon.terms.find((t) => sameText(t.canonical, meant) || t.aliases.some((a) => sameText(a, meant)));
   if (!owner) return false;
@@ -49495,16 +49495,6 @@ function toHistoryEntry(value) {
   }
   return entry;
 }
-function fold(s) {
-  const base = /[^\x00-\x7f]/.test(s) ? s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "") : s;
-  return base.toLowerCase();
-}
-function alphaOnly2(s) {
-  return fold(s).replace(/[^\p{L}]+/gu, "");
-}
-function collapse2(s) {
-  return fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
-}
 function isOrdinaryWord(lower2) {
   return new RegExp("^\\p{Ll}+$", "u").test(lower2) && (STOPLIST.has(lower2) || FUNCTION_WORDS.has(lower2));
 }
@@ -49556,7 +49546,7 @@ function tokenize2(text) {
     const start = m.index;
     const end = start + raw.length;
     const base = POSSESSIVE_RE2.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
-    const lower2 = fold(base);
+    const lower2 = foldLower(base);
     const prev = toks[toks.length - 1];
     const gap = prev ? blanked.slice(prev.end, start) : "";
     if (prev) prev.joinsNext = /^\s+$/.test(gap);
@@ -49582,7 +49572,7 @@ function buildCatalogue(index) {
   let maxCollapsedLength = 0;
   for (const entries2 of index.exact.values()) {
     for (const entry of entries2) {
-      const alpha = alphaOnly2(entry.normLower);
+      const alpha = alphaOnly(entry.normLower);
       const key = alpha.length >= 3 ? doubleMetaphone(alpha)[0] : "";
       const item = { entry, alpha, key };
       if (key.length >= 3) push(byKey, key, item);
@@ -49597,7 +49587,7 @@ function buildCatalogue(index) {
     }
   }
   for (const term of index.lexicon.terms) {
-    for (const word of fold(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
+    for (const word of foldLower(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
   }
   return { index, byKey, byPrefix, known, canonicalByForm, maxCollapsedLength, nearCache: /* @__PURE__ */ new Map() };
 }
@@ -49663,14 +49653,14 @@ function windows(text, toks, maxCollapsed) {
       if (length > maxCollapsed + 4) break;
       if (!last.stop && !last.fn) anyContent = true;
       if (!anyContent) continue;
-      if (n === 1 && alphaOnly2(last.lower).length < 3) continue;
+      if (n === 1 && alphaOnly(last.lower).length < 3) continue;
       if (n > 1 && (toks[i].fn || last.fn || DIGITS_RE.test(toks[i].lower) || DIGITS_RE.test(last.lower))) continue;
       const first = toks[i];
       const raw = text.slice(first.start, last.end);
       const base = text.slice(first.start, last.start) + last.base;
-      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: fold(base).replace(/\s+/g, " ") });
+      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: foldLower(base).replace(/\s+/g, " ") });
       if (raw !== base) {
-        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: fold(raw).replace(/\s+/g, " ") });
+        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: foldLower(raw).replace(/\s+/g, " ") });
       }
     }
   }
@@ -49715,7 +49705,7 @@ function diffTokens(a, b) {
   return { hunks, pairs };
 }
 function bump2(map2, canonical, word, count, evidence, confidence = 0, still = false) {
-  const key = `${fold(canonical)}\0${fold(word)}`;
+  const key = `${foldLower(canonical)}\0${foldLower(word)}`;
   let b = map2.get(key);
   if (!b) {
     b = { canonical, word, count: 0, evidence: [], confidenceSum: 0, still: false };
@@ -49730,7 +49720,7 @@ function bump2(map2, canonical, word, count, evidence, confidence = 0, still = f
   }
 }
 function dedupeKey(s) {
-  return `${s.kind}\0${fold(s.canonical)}\0${fold(s.alias ?? "")}`;
+  return `${s.kind}\0${foldLower(s.canonical)}\0${foldLower(s.alias ?? "")}`;
 }
 function mergeSuggestions(list) {
   const byKey = /* @__PURE__ */ new Map();
@@ -49793,7 +49783,7 @@ async function suggestTerms(input2) {
   for (const line2 of lines.values()) {
     const rawToks = tokenize2(line2.raw);
     for (const t of rawToks) seenTokens.add(t.lower);
-    const outputLower = fold(line2.output);
+    const outputLower = foldLower(line2.output);
     const changed = line2.raw !== line2.output;
     const near = [];
     for (const win of windows(line2.raw, rawToks, cat.maxCollapsedLength)) {
@@ -49840,7 +49830,7 @@ async function suggestTerms(input2) {
               for (let x = 0; x < r && aligned; x++) aligned = pairs.get(h.a1 + x) === h.b1 + x;
               if (!aligned) continue;
               const outText = line2.output.slice(outToks[b0].start, outToks[b1 - 1].end);
-              const term = cat.canonicalByForm.get(fold(outText)) ?? cat.canonicalByForm.get(collapse2(outText));
+              const term = cat.canonicalByForm.get(foldLower(outText)) ?? cat.canonicalByForm.get(collapse(outText));
               if (term) found = { term, a0, a1 };
             }
           }
@@ -49848,9 +49838,9 @@ async function suggestTerms(input2) {
           const start = rawToks[found.a0].start;
           const end = rawToks[found.a1 - 1].end;
           const original = line2.raw.slice(start, end);
-          const originalLower = fold(original).replace(/\s+/g, " ");
-          if (cat.known.has(originalLower) || cat.known.has(collapse2(original))) continue;
-          const current = reps.find((r) => r.start < end && start < r.end && fold(r.canonical) === fold(found.term.canonical));
+          const originalLower = foldLower(original).replace(/\s+/g, " ");
+          if (cat.known.has(originalLower) || cat.known.has(collapse(original))) continue;
+          const current = reps.find((r) => r.start < end && start < r.end && foldLower(r.canonical) === foldLower(found.term.canonical));
           if (current?.reason === "alias") continue;
           const still = current !== void 0;
           const ev = () => snippet(line2.raw, start, end);
@@ -49877,9 +49867,9 @@ async function suggestTerms(input2) {
       const first = run[0];
       const last = run[run.length - 1];
       const phrase = line2.output.slice(first.start, last.start) + last.base;
-      const phraseLower = fold(phrase).replace(/\s+/g, " ");
-      if (alphaOnly2(phraseLower).length < 4) continue;
-      if (cat.known.has(phraseLower) || cat.known.has(collapse2(phrase))) continue;
+      const phraseLower = foldLower(phrase).replace(/\s+/g, " ");
+      if (alphaOnly(phraseLower).length < 4) continue;
+      if (cat.known.has(phraseLower) || cat.known.has(collapse(phrase))) continue;
       if (nearest(cat, phraseLower)) continue;
       bump2(termBuckets, phrase, "", line2.count, () => snippet(line2.output, first.start, last.end));
     }
@@ -49913,19 +49903,19 @@ async function suggestTerms(input2) {
   }
   const guessed = /* @__PURE__ */ new Map();
   for (const b of promoteBuckets.values()) {
-    const key = fold(b.canonical);
+    const key = foldLower(b.canonical);
     let g = guessed.get(key);
     if (!g) {
       g = { canonical: b.canonical, words: /* @__PURE__ */ new Set(), count: 0, evidence: [] };
       guessed.set(key, g);
     }
-    g.words.add(fold(b.word));
+    g.words.add(foldLower(b.word));
     g.count += b.count;
     for (const e of b.evidence) if (g.evidence.length < MAX_EVIDENCE2 && !g.evidence.includes(e)) g.evidence.push(e);
   }
   for (const g of guessed.values()) {
     if (g.words.size < PHONETIC_MIN_GARBLES || g.count < PHONETIC_MIN_COUNT) continue;
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(g.canonical));
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(g.canonical));
     if (!term || (term.phonetic ?? "").trim() !== "") continue;
     const hint = syllableHint(term.canonical);
     if (!hint) continue;
@@ -49951,8 +49941,8 @@ async function suggestTerms(input2) {
     });
   }
   for (const b of neverBuckets.values()) {
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(b.canonical));
-    if (term?.never?.some((w) => fold(w) === fold(b.word))) continue;
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(b.canonical));
+    if (term?.never?.some((w) => foldLower(w) === foldLower(b.word))) continue;
     suggestions.push({
       kind: "never",
       canonical: b.canonical,
@@ -49979,7 +49969,7 @@ async function suggestTerms(input2) {
     const candidates = await harvestRepo(input2.cwd, { limit: HARVEST_LIMIT, minCount: HARVEST_MIN_COUNT });
     const repoName = import_node_path12.default.basename(import_node_path12.default.resolve(input2.cwd)) || input2.cwd;
     for (const c of candidates) {
-      if (cat.known.has(fold(c.canonical)) || cat.known.has(collapse2(c.canonical))) continue;
+      if (cat.known.has(foldLower(c.canonical)) || cat.known.has(collapse(c.canonical))) continue;
       suggestions.push({
         kind: "term",
         canonical: c.canonical,
@@ -50001,7 +49991,7 @@ async function suggestTerms(input2) {
     if (days < STALE_AFTER_DAYS) continue;
     const forms = [term.canonical, ...term.aliases];
     const seen = forms.some((f) => {
-      const words = fold(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
+      const words = foldLower(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
       return words.length > 0 && words.every((w) => seenTokens.has(w) || seenTokens.has(w.replace(/[^\p{L}\p{N}]+/gu, "")));
     });
     if (seen) continue;
@@ -50074,6 +50064,7 @@ var init_suggestTerms = __esm({
     init_harvest();
     init_matcher();
     init_build();
+    init_text();
     init_tuning();
     init_schema();
     init_collate();
@@ -55436,6 +55427,23 @@ function safeError(s) {
   if (lines.length > ERROR_MAX_LINES) shown.push(`  ... and ${plural2(lines.length - ERROR_MAX_LINES, "more line")}`);
   return shown.join("\n");
 }
+async function readStdinBytes(limit) {
+  if (process.stdin.isTTY) {
+    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (limit && total > limit.maxBytes) throw limit.tooLarge();
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+async function readStdin() {
+  return (await readStdinBytes()).toString("utf8");
+}
 function plural2(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -57974,13 +57982,13 @@ async function runDoctorReport(opts, deps = {}) {
   }
   const aliasOwners = /* @__PURE__ */ new Map();
   let aliasCanonicalConflicts = 0;
-  const fold2 = (w) => collapseWhitespace(w).toLowerCase();
+  const fold = (w) => collapseWhitespace(w).toLowerCase();
   for (const { term } of allTerms) {
-    const never2 = new Set((term.never ?? []).map(fold2));
+    const never2 = new Set((term.never ?? []).map(fold));
     for (const alias of term.aliases) {
       const key = spellingKey(alias);
       if (!key) continue;
-      if (never2.has(fold2(alias))) {
+      if (never2.has(fold(alias))) {
         push2("warn", `alias "${alias}" of "${term.canonical}" is also in its never list, so it never fires (remove one of them)`);
       }
       const other = canonicalOwners.get(key);
@@ -58653,7 +58661,6 @@ __export(commands_exports, {
   createLexiconFile: () => createLexiconFile,
   findInstalledLexiconPlugin: () => findInstalledLexiconPlugin,
   mergeHookIntoSettings: () => mergeHookIntoSettings,
-  readStdin: () => readStdin,
   renderDoctorReport: () => renderDoctorReport,
   renderTable: () => renderTable,
   resolveIntegrationPaths: () => resolveIntegrationPaths,
@@ -58687,16 +58694,6 @@ function parseOffsetOption(value, flag) {
 function parseCategoryLoose(value) {
   const lower2 = value.trim().toLowerCase();
   return TERM_CATEGORIES.includes(lower2) ? lower2 : void 0;
-}
-async function readStdin() {
-  if (process.stdin.isTTY) {
-    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
-  }
-  const chunks = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
 }
 async function runInit(opts, io) {
   const cwd = resolveCwd(opts);
@@ -63129,20 +63126,6 @@ function tooLarge(what, bytes) {
     "split the export into smaller valid files. Preview each part, for example: lexicon import ./terms-part-1.csv --dry-run"
   );
 }
-async function readStdinBytes(maxBytes) {
-  if (process.stdin.isTTY) {
-    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
-  }
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of process.stdin) {
-    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    total += buf.length;
-    if (total > maxBytes) throw tooLarge("stdin");
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks);
-}
 function importIsDirectory(resolved) {
   return new CliRefusal(
     `expected a file, got a directory: ${resolved}`,
@@ -63150,7 +63133,7 @@ function importIsDirectory(resolved) {
   );
 }
 async function readInputBytes(file2, cwd) {
-  if (file2 === "-") return { bytes: await readStdinBytes(MAX_IMPORT_BYTES) };
+  if (file2 === "-") return { bytes: await readStdinBytes({ maxBytes: MAX_IMPORT_BYTES, tooLarge: () => tooLarge("stdin") }) };
   const resolved = import_node_path35.default.resolve(cwd, file2);
   try {
     const stat = await import_node_fs34.promises.stat(resolved);

@@ -157,6 +157,38 @@ export function safeError(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Reading stdin
+// ---------------------------------------------------------------------------
+
+/**
+ * All of stdin as bytes, the one reader behind `lexicon normalize` and
+ * `lexicon import -`. On a terminal it first says how to finish. With a
+ * `limit`, its `tooLarge()` is thrown as soon as the total passes `maxBytes`,
+ * before the rest is read; without one the read is unbounded (`normalize` is a filter
+ * whose stdout round-trips the whole input, so there is no size it could
+ * refuse without breaking `cat notes.md | lexicon normalize`).
+ */
+export async function readStdinBytes(limit?: { maxBytes: number; tooLarge: () => Error }): Promise<Buffer> {
+  if (process.stdin.isTTY) {
+    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
+    total += buf.length;
+    if (limit && total > limit.maxBytes) throw limit.tooLarge();
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** All of stdin decoded as UTF-8, unbounded (see readStdinBytes). */
+export async function readStdin(): Promise<string> {
+  return (await readStdinBytes()).toString('utf8');
+}
+
+// ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
 
