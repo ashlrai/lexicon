@@ -21,7 +21,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ErrorCode, McpError, RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
-import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, withLexiconFix } from './shared.js';
+import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
@@ -371,7 +371,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       return await load({ parseSkipped: false });
     } catch (err) {
       const message = errorMessage(err);
-      const fixed = withLexiconFix(message);
+      const fixed = errorMessageWithFix(err);
       if (fixed === message) throw err;
       log('lexicon unreadable:', message);
       throw new Error(fixed);

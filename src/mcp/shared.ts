@@ -12,7 +12,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
 import type { IO } from '../cli/commands.js';
 import { unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
-import { errorMessage } from '../util/errors.js';
+import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
@@ -187,9 +187,25 @@ export function textResult(payload: unknown): CallToolResult {
 }
 
 function errorResult(err: unknown): CallToolResult {
-  const message = withLexiconFix(errorMessage(err));
+  const message = errorMessageWithFix(err);
   log('tool error:', message);
   return { isError: true, content: [{ type: 'text', text: message }] };
+}
+
+/**
+ * The message an MCP client sees for a thrown error: `withLexiconFix` for a
+ * lexicon file that does not parse, else the error's own `nextStep` (a core
+ * `actionableError`, a `CliRefusal`) on a second `Next step:` line. The CLI
+ * prints that step as its second `lexicon:` line; tools, resources and
+ * prompts used to drop it, so a model saw `unknown export format "x"` or an
+ * import that does not parse without the command that fixes it.
+ */
+export function errorMessageWithFix(err: unknown): string {
+  const message = errorMessage(err);
+  const fixed = withLexiconFix(message);
+  if (fixed !== message) return fixed;
+  const step = nextStepOf(err);
+  return step === undefined || message.includes(step) ? message : `${message}\nNext step: ${step}`;
 }
 
 /**

@@ -55417,8 +55417,8 @@ function renderTable(rows, header, opts = {}) {
 }
 function fail(io, err, json2, code = EXIT_FAILURE) {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
-  if (json2) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0));
+  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0);
+  if (json2) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}
 `);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
@@ -55551,7 +55551,7 @@ var init_io = __esm({
       ETIMEDOUT: "the connection timed out: check your network connection, then run the command again"
     };
     PACK_NOT_FOUND_NEXT_STEP = "run lexicon pack list to see the starter packs; a community pack is <author>/<name> with --registry <index> (lexicon pack search finds one)";
-    PROJECT_TRUST_NEXT_STEP = "review the project lexicon and run lexicon trust, then run the command again; or write to the global lexicon instead";
+    PROJECT_TRUST_NEXT_STEP = "run lexicon trust to review the project lexicon (it lists the terms before asking), then run the command again; or run the command without --project to write to the global lexicon";
   }
 });
 
@@ -60763,7 +60763,8 @@ function createServer(opts = {}) {
       if (heldLock) extra["Retry-After"] = String(BUSY_RETRY_AFTER_S);
       if (status === 413) extra["Connection"] = "close";
       if (status === 401) extra["WWW-Authenticate"] = "Bearer";
-      send(res, json2(status, { error: message }), extra, head);
+      const nextStep = status === 500 && !authed ? void 0 : nextStepOf(err);
+      send(res, json2(status, nextStep === void 0 ? { error: message } : { error: message, nextStep }), extra, head);
     });
   });
   server.on("checkContinue", (req, res) => {
@@ -60798,8 +60799,9 @@ ${body}`
       const onError = (err) => {
         if (err.code === "EADDRINUSE") {
           reject(
-            new Error(
-              `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`
+            actionableError(
+              `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`,
+              "stop the other server, or run this one on a free port: lexicon serve --port 0 (0 picks one and records it in serve.json)"
             )
           );
         } else {
@@ -72897,9 +72899,17 @@ function textResult(payload) {
   return { isError: false, content: [{ type: "text", text }] };
 }
 function errorResult(err) {
-  const message = withLexiconFix(errorMessage(err));
+  const message = errorMessageWithFix(err);
   log("tool error:", message);
   return { isError: true, content: [{ type: "text", text: message }] };
+}
+function errorMessageWithFix(err) {
+  const message = errorMessage(err);
+  const fixed = withLexiconFix(message);
+  if (fixed !== message) return fixed;
+  const step = nextStepOf(err);
+  return step === void 0 || message.includes(step) ? message : `${message}
+Next step: ${step}`;
 }
 function withLexiconFix(message) {
   if (/^Cannot read lexicon at /.test(message)) {
@@ -74800,7 +74810,7 @@ function createServer2(opts = {}) {
       return await load2({ parseSkipped: false });
     } catch (err) {
       const message = errorMessage(err);
-      const fixed = withLexiconFix(message);
+      const fixed = errorMessageWithFix(err);
       if (fixed === message) throw err;
       log("lexicon unreadable:", message);
       throw new Error(fixed);
