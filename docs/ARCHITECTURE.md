@@ -137,7 +137,8 @@ src/
                             terms, harvest, packs, setup, trust
 
 plugin/
-  mcp-server.mjs            esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
+  mcp-server.mjs            esbuild bundle of src/mcp/plugin-entry.ts: enables Node's compile cache, imports mcp-main.mjs (committed)
+  mcp-main.mjs              esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
   hook.mjs                  esbuild bundle of src/hooks/plugin-entry.ts: enables Node's compile cache, imports hook-main.mjs (committed)
   hook-main.mjs             esbuild bundle of src/hooks/user-prompt-submit.ts (committed)
 extension/
