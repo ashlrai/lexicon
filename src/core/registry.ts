@@ -45,6 +45,7 @@ import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
+import { shellWord } from '../util/shell.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -474,24 +475,36 @@ export function cachedPackPath(ref: string, opts: RegistryStoreOptions = {}): st
 const RegistryPacksSchema = z.record(z.string(), RegistryPackStateSchema);
 
 export async function readRegistryState(opts: RegistryStoreOptions = {}): Promise<RegistryState> {
+  const file = stateFile(opts);
+  // Every way the file can be wrong gets the same fix: it only records which
+  // packs came from a registry, so moving it aside is safe and `pack add`
+  // writes a fresh one. Without this the user saw a bare `Unexpected token`.
+  const broken = (why: string): Error =>
+    actionableError(
+      `registry state at ${file} ${why}`,
+      `move it aside (mv ${shellWord(file)} ${shellWord(`${file}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`,
+    );
+  let raw: string;
   try {
-    const raw = await fs.readFile(stateFile(opts), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) throw new Error('bad shape');
-    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
-      throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');
-    }
-    if (parsed.packs === undefined) return { packs: {} };
-    const validated = RegistryPacksSchema.safeParse(parsed.packs);
-    if (!validated.success) throw new Error('bad shape');
-    return { packs: validated.data };
+    raw = await fs.readFile(file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === 'bad shape') {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw broken('is not valid JSON');
+  }
+  if (!isRecord(parsed)) throw broken('is not a JSON object');
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
+    throw broken('belongs to a different or unknown installation scope (its "target" or "scope" does not match this lexicon)');
+  }
+  if (parsed.packs === undefined) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw broken('is invalid: expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 
 export async function writeRegistryState(state: RegistryState, opts: RegistryStoreOptions = {}): Promise<void> {
