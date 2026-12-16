@@ -1,9 +1,23 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
 // The browser-extension suites and the XML export check run under jsdom, whose
 // undici build needs Node 22+.
 // jsdom is a dev-only dependency, so on older runtimes we skip those files.
 const nodeMajor = Number(process.versions.node.split('.')[0]);
+
+// Cap the unit project's worker pool. Vitest's default is one worker per core,
+// and fleet hosts run many jobs at once: on an 18-core Mac a single `npm test`
+// spawned 17 forks, and several concurrent runs pushed the host to a load
+// average of ~150 with 0% idle CPU and ~28% system time, which slowed every job.
+// Four workers matches the phantom repo's unit-lane cap. Hosted 4-core runners
+// are unaffected (their default is already 3). LEXICON_VITEST_MAX_WORKERS
+// overrides it (1-32).
+const configuredUnitWorkers = Number(process.env['LEXICON_VITEST_MAX_WORKERS']);
+const unitMaxWorkers =
+  Number.isInteger(configuredUnitWorkers) && configuredUnitWorkers >= 1 && configuredUnitWorkers <= 32
+    ? configuredUnitWorkers
+    : Math.max(1, Math.min(4, availableParallelism() - 1));
 
 // Wall-clock assertions run after the parallel pool. The atomic write tests
 // also use short lock deadlines that compete with other suites for disk I/O.
@@ -45,6 +59,7 @@ export default defineConfig({
           name: 'unit',
           include: ['tests/**/*.test.ts', 'src/**/*.test.ts', 'bench/**/*.test.ts'],
           exclude: ['**/node_modules/**', ...(nodeMajor < 22 ? ['tests/extension.test.ts', 'tests/extension-api-health.test.ts', 'tests/extension-frames.test.ts', 'tests/extension-editing.test.ts', 'tests/extension-storage-write.test.ts', 'tests/exporters-xml.test.ts'] : []), ...PERF_FILES],
+          maxWorkers: unitMaxWorkers,
           sequence: { groupOrder: 0 },
         },
       },
