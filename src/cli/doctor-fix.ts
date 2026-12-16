@@ -238,7 +238,9 @@ async function backup(file: string, now: Date): Promise<string> {
 			if (errorCode(e) !== "EEXIST") throw e;
 		}
 	}
-	throw new Error(`no free backup name beside ${file}`);
+	throw new Error(
+		`no free backup name beside ${file} (100 backups made this second already exist); remove the ones you no longer need (ls ${file}.bak-*), then run lexicon doctor --fix --apply again`,
+	);
 }
 
 /**

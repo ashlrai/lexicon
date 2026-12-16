@@ -24,7 +24,16 @@ export function parseJsonImport(content: string): RawImport {
   } catch (err) {
     throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
-  const lexicon = parseLexicon(raw);
+  let lexicon: ReturnType<typeof parseLexicon>;
+  try {
+    lexicon = parseLexicon(raw);
+  } catch (err) {
+    // Same message as before (the fields the schema rejects), plus what the format is.
+    throw actionableError(
+      errorMessage(err),
+      'a json import is a lexicon document, { "version": 1, "terms": [{ "canonical": "Ashlr.AI", "aliases": ["Ashler"] }] }: fix the fields listed, or leave the format out so lexicon detects it: lexicon import <file> --dry-run',
+    );
+  }
   const rows = lexicon.terms.map((t, i) => {
     const { scope: _scope, createdAt: _createdAt, hits: _hits, ...rest } = t;
     const term: Term = { ...rest };

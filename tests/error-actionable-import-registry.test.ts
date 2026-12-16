@@ -1,10 +1,31 @@
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseSuperwhisperImport } from '../src/core/importers/superwhisper.js';
 import { parseEspansoImport } from '../src/core/importers/espanso.js';
 import { parseJsonImport } from '../src/core/importers/json.js';
-import { loadRegistryIndex } from '../src/core/registry.js';
+import { parseMacosImport } from '../src/core/importers/macos.js';
+import { parseCsv } from '../src/core/importers/csv-parse.js';
+import { decodeImportBytes } from '../src/core/importers/encoding.js';
+import { loadRegistryIndex, resolvePackUrl, verifyPackChecksum } from '../src/core/registry.js';
+import type { RegistryIndexEntry } from '../src/core/registry.js';
+import { parsePackText } from '../src/core/packs.js';
 import { fail, ownNextStep, systemErrorHint } from '../src/cli/io.js';
 import type { IO } from '../src/cli/args.js';
+
+const tmpDirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(tmpDirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
+});
+
+async function indexFile(contents: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-idx-'));
+  tmpDirs.push(dir);
+  const file = path.join(dir, 'index.yaml');
+  await fs.writeFile(file, contents);
+  return file;
+}
 
 function capture(): { io: IO; err: string[] } {
   const err: string[] = [];
@@ -26,6 +47,97 @@ describe('unparseable import files say how to fix them', () => {
     expect(fail(io, caught)).toBe(1);
     expect(err).toHaveLength(2);
     expect(err.join('')).not.toMatch(/\n\s+at /);
+  });
+});
+
+describe('a file that parses but is not the named format', () => {
+  // These used to stop at "expected ..." with no way forward: the message said
+  // what shape the file was not, but not that --format can be left to detection.
+  const cases: [string, () => unknown][] = [
+    ['espanso without a matches: list', () => parseEspansoImport('replacements:\n  - trigger: :x\n    replace: "y"\n')],
+    ['superwhisper that is not a list', () => parseSuperwhisperImport('{"foo": 1}')],
+    ['macos import of a non-plist', () => parseMacosImport('just some words\n')],
+    ['json that is not a lexicon document', () => parseJsonImport('{"version": 2, "terms": []}')],
+    ['csv whose quoted field never closes', () => parseCsv('canonical,alias\n"unclosed,x\nmore\n')],
+  ];
+  it.each(cases)('%s carries a next step naming the format or the fix', (_name, run) => {
+    let caught: unknown;
+    try { run(); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(Error);
+    expect(ownNextStep(caught)).toContain('lexicon import <file> --dry-run');
+    const { io, err } = capture();
+    expect(fail(io, caught)).toBe(1);
+    expect(err).toHaveLength(2);
+    expect(err[1]).toMatch(/^lexicon: /);
+    expect(err.join('')).not.toMatch(/\n\s+at /);
+  });
+});
+
+describe('damaged UTF-16 imports name the re-export and the preview', () => {
+  // The fix is identical for a cut-off file and an unpaired surrogate: get a
+  // clean copy out of the app and preview it before importing for real.
+  it('a truncated code unit', () => {
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('abc', 'utf16le'), Buffer.from([0x00])]);
+    const caught = (() => { try { decodeImportBytes(bytes); } catch (e) { return e; } })() as Error;
+    expect(caught.message).toContain('incomplete UTF-16');
+    expect(ownNextStep(caught)).toContain('export it again');
+    expect(ownNextStep(caught)).toContain('lexicon import');
+  });
+  it('an unpaired surrogate', () => {
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('a\uD800b', 'utf16le')]);
+    const caught = (() => { try { decodeImportBytes(bytes); } catch (e) { return e; } })() as Error;
+    expect(caught.message).toContain('unpaired surrogate');
+    expect(ownNextStep(caught)).toContain('export it again');
+  });
+});
+
+describe('registry index and pack validation', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const entry = (author: string, name: string): string =>
+    `  - author: ${author}\n    name: ${name}\n    title: T\n    url: ${name}.yaml\n    checksum: ${'a'.repeat(64)}\n    terms: 1\n    aliases: 0\n`;
+
+  it('an index that does not validate says how to fix it or do without it', async () => {
+    const file = await indexFile('packs: 42\n');
+    const caught = await loadRegistryIndex(file).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain('invalid registry index');
+    expect(ownNextStep(caught)).toContain('lexicon pack list');
+    expect(ownNextStep(caught)).toContain('--registry');
+  });
+
+  it('a ref listed twice says the same', async () => {
+    const file = await indexFile(`packs:\n${entry('ash', 'a')}${entry('ash', 'a')}`);
+    const caught = await loadRegistryIndex(file).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain('"ash/a" is listed twice');
+    expect(ownNextStep(caught)).toContain('lexicon pack list');
+  });
+
+  it('an index that does not parse says the same', async () => {
+    const file = await indexFile('packs: [unclosed');
+    const caught = await loadRegistryIndex(file).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain('invalid registry index');
+    expect(ownNextStep(caught)).toContain('lexicon pack list');
+  });
+});
+
+describe('a refused community pack says nothing was written and what to check', () => {
+  const ref = { author: 'ash', name: 'a', title: 'T', url: 'a.yaml' } as RegistryIndexEntry;
+  it('a checksum mismatch', () => {
+    const caught = (() => { try { verifyPackChecksum(Buffer.from('x'), 'a'.repeat(64), 'ash/a'); } catch (e) { return e; } })() as Error;
+    expect(caught.message).toContain('checksum mismatch');
+    expect(ownNextStep(caught)).toContain('nothing was written');
+    expect(ownNextStep(caught)).toContain('lexicon pack validate');
+  });
+  it('a remote index entry naming a local file', () => {
+    const entry = { ...ref, ref: 'ash/a', url: '/etc/passwd' };
+    const caught = (() => { try { resolvePackUrl(entry, 'https://example.com/'); } catch (e) { return e; } })() as Error;
+    expect(caught.message).toContain('refusing to install');
+    expect(ownNextStep(caught)).toContain('nothing was written');
+  });
+  it('a pack file that does not validate', () => {
+    const caught = (() => { try { parsePackText('name: bad name', 'x.yaml'); } catch (e) { return e; } })() as Error;
+    expect(caught.message).toContain('Invalid pack');
+    expect(ownNextStep(caught)).toContain('lexicon pack validate <file>');
+    expect(ownNextStep(caught)).toContain('lexicon pack show developer');
   });
 });
 

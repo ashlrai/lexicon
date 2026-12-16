@@ -260,6 +260,14 @@ function resolvedDeps(deps: RegistryDeps): Required<RegistryDeps> {
   };
 }
 
+/** What to do about a registry index that does not parse or validate (the `nextStep` of those errors). */
+const INVALID_REGISTRY_INDEX_NEXT_STEP =
+  'fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list';
+
+/** What to do about a community pack lexicon refused to install or update. */
+const REJECTED_COMMUNITY_PACK_NEXT_STEP =
+  'nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list';
+
 function parseIndexYaml(text: string, source: string): RegistryIndex {
   let raw: unknown;
   try {
@@ -268,18 +276,18 @@ function parseIndexYaml(text: string, source: string): RegistryIndex {
     // local file must not quote that file back into the conversation.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${i.message}`);
-    throw new Error(`invalid registry index at ${sourceLabel(source)}:\n${lines.join('\n')}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}:\n${lines.join('\n')}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const seen = new Set<string>();
   const packs: RegistryIndexEntry[] = [];
   for (const e of parsed.data.packs) {
     const ref = `${e.author}/${e.name}`;
-    if (seen.has(ref)) throw new Error(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`);
+    if (seen.has(ref)) throw actionableError(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`, INVALID_REGISTRY_INDEX_NEXT_STEP);
     seen.add(ref);
     packs.push({ ref, ...e });
   }
@@ -337,8 +345,9 @@ export function resolvePackUrl(entry: RegistryIndexEntry, base: string): string 
   if (/^https?:\/\//i.test(entry.url)) return entry.url;
   if (/^https?:\/\//i.test(base)) {
     if (path.isAbsolute(entry.url) || path.win32.isAbsolute(entry.url) || /^[a-z][a-z0-9+.-]*:/i.test(entry.url)) {
-      throw new Error(
+      throw actionableError(
         `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`,
+        REJECTED_COMMUNITY_PACK_NEXT_STEP,
       );
     }
     return base + entry.url.replace(/^\.\//, '');
@@ -355,8 +364,9 @@ export { sha256Hex };
 export function verifyPackChecksum(data: Buffer, expected: string, ref: string): void {
   const actual = sha256Hex(data);
   if (actual.toLowerCase() !== expected.toLowerCase()) {
-    throw new Error(
+    throw actionableError(
       `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`,
+      REJECTED_COMMUNITY_PACK_NEXT_STEP,
     );
   }
 }
@@ -668,12 +678,12 @@ export interface InstallRegistryOptions extends RegistryStoreOptions {
 
 function validatedPack(bytes: Buffer, entry: RegistryIndexEntry): Pack {
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
-  if (bytes.length > MAX_LEXICON_BYTES) throw new Error('community pack exceeds the lexicon size limit');
+  if (bytes.length > MAX_LEXICON_BYTES) throw actionableError('community pack exceeds the lexicon size limit', REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const pack = parsePackText(text, entry.url, entry.name);
-  if (pack.title !== entry.title) throw new Error(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`);
+  if (pack.title !== entry.title) throw actionableError(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const validation = validateCommunityPack(pack);
-  if (validation.errors.length) throw new Error(`community pack rejected: ${validation.errors.join('; ')}`);
+  if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join('; ')}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
 

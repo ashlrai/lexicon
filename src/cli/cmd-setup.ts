@@ -45,7 +45,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { listPacks } from '../core/index.js';
 import { bold, dim, fail, jsonError, ownNextStep, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
-import { errorMessage } from '../util/errors.js';
+import { actionableError, errorMessage } from '../util/errors.js';
 import type { IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive, onlyStdoutRedirected } from './prompt.js';
 import type { Ctx, SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
@@ -285,13 +285,19 @@ export async function runSetup(
   for (const [flag, value] of [['--company', opts.company], ['--person', opts.person]] as const) {
     const problem = value === undefined ? undefined : setupNameProblem(value);
     if (problem !== undefined) {
-      throw new Error(`${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`);
+      throw actionableError(
+        `${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`,
+        `fix the value or drop the flag, then preview the run: lexicon setup --dry-run`,
+      );
     }
   }
   // A multi-line or over-cap hint failed the same way, at the company write.
   const hintProblem = opts.phonetic === undefined ? undefined : setupHintProblem(opts.phonetic);
   if (hintProblem !== undefined) {
-    throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
+    throw actionableError(
+      `--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`,
+      'fix the hint or drop --phonetic, then preview the run: lexicon setup --dry-run',
+    );
   }
   if (opts.app !== undefined && !isSetupApp(opts.app.trim().toLowerCase())) {
     throw unknownSetupApp(opts.app);

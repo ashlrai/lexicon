@@ -1906,7 +1906,11 @@ export type AddTermOptions = StoreOptions & {
  */
 function prepareIncoming(term: Term): Term {
   const trimmed = term.canonical.trim();
-  if (!trimmed) throw new InputError('canonical must not be empty');
+  if (!trimmed) {
+    throw Object.assign(new InputError('canonical must not be empty'), {
+      nextStep: 'pass the intended spelling: lexicon add <canonical> [alias ...], or add_term { canonical } over MCP',
+    });
+  }
   assertNoBlankTermEntries(term);
   // Cleaned as the schema cleans them on the next read (stripInvisible, then
   // trim), so `Ash\u200bler` is a duplicate of `Ashler` and the file never
@@ -2247,7 +2251,9 @@ export async function removeAlias(
   if (!wanted) throw new InputError('canonical must not be empty');
   if (!drop) throw new InputError('alias must not be empty');
   if (sameCanonical(wanted, drop)) {
-    throw new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`);
+    throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
+      nextStep: 'remove the whole term instead: lexicon remove <canonical>',
+    });
   }
 
   let termFound = false;
@@ -2282,8 +2288,14 @@ export async function removeAlias(
   }
   if (firstTerm) return { term: firstTerm, files };
   const where = opts.scope ? `the ${opts.scope} lexicon` : 'the global or project lexicon';
-  if (!termFound) throw new InputError(`no term "${wanted}" in ${where}`);
-  throw new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`);
+  if (!termFound) {
+    throw Object.assign(new InputError(`no term "${wanted}" in ${where}`), {
+      nextStep: `check the exact canonical spelling: lexicon list --query "${wanted}" (over MCP: list_terms { query })`,
+    });
+  }
+  throw Object.assign(new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`), {
+    nextStep: `lexicon list --query "${wanted}" shows its aliases; pass one of those, or remove the whole term: lexicon remove "${wanted}"`,
+  });
 }
 
 /**

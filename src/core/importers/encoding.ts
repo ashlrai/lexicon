@@ -188,13 +188,19 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
       // Check complete units first: binaries can pass the NUL-pattern guess at either length.
       if (BINARY_CONTROL.test(text)) throw importEncodingError(source, 'not-text');
       if (buf.length % 2 !== 0) {
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
-          'Save or export a complete UTF-8 or UTF-16 copy before importing.');
+        throw actionableError(
+          `${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
+            'Save or export a complete UTF-8 or UTF-16 copy before importing.',
+          `the file was cut short (an interrupted copy or download): export it again from the app, then preview it with: ${importPreview(source)}`,
+        );
       }
       // With the Unicode flag, valid surrogate pairs are one code point outside this range.
       if (/[\uD800-\uDFFF]/u.test(text)) {
-        throw new Error(`${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. ` +
-          'Save or export a complete UTF-8 or UTF-16 copy before importing.');
+        throw actionableError(
+          `${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. ` +
+            'Save or export a complete UTF-8 or UTF-16 copy before importing.',
+          `the file is damaged text, not a dictionary export: export it again from the app, then preview it with: ${importPreview(source)}`,
+        );
       }
       return { text, encoding };
     }

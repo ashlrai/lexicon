@@ -51,6 +51,7 @@ import {
   powershellBackend,
 } from '../src/daemon/clipboard-backends.js';
 import * as backends from '../src/daemon/clipboard-backends.js';
+import { nextStepOf } from '../src/util/errors.js';
 import type { ClipboardExec } from '../src/daemon/clipboard-backends.js';
 
 interface Harness {
@@ -914,7 +915,9 @@ describe('detectClipboardBackend', () => {
 
   it('darwin -> pbcopy', async () => {
     expect((await detectClipboardBackend('darwin', {}, which('pbpaste', 'pbcopy'))).name).toBe('pbcopy');
-    await expect(detectClipboardBackend('darwin', {}, which())).rejects.toThrow(/pbpaste/);
+    const missing = await detectClipboardBackend('darwin', {}, which()).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(missing.message).toMatch(/pbpaste/);
+    expect(nextStepOf(missing)).toContain('lexicon daemon --which');
   });
 
   it('linux + WAYLAND_DISPLAY + wl-paste/wl-copy -> wl', async () => {

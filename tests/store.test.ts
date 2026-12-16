@@ -82,6 +82,7 @@ import { BACKUP_SUFFIX, LOCK_SUFFIX, isFileLockError, withFileLock } from '../sr
 import { bundleChildEntry } from './helpers.js';
 import { usableHome, xdgConfigHome, xdgStateHome } from '../src/util/xdg.js';
 import { unreadableLexiconHint } from '../src/cli/io.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 let tmp: string;
 let globalPath: string;
@@ -1065,14 +1066,18 @@ describe('removeAlias', () => {
     const { nested } = await makeRepo();
     await addTerm({ canonical: 'Hetzner', aliases: ['Hetsner'] }, { cwd: nested, globalPath });
     const before = await fs.readFile(globalPath);
-    await expect(removeAlias('Nope', 'x', { cwd: nested, globalPath })).rejects.toThrow('no term "Nope" in the global or project lexicon');
+    const caught = async (run: Promise<unknown>): Promise<Error> => run.then(() => { throw new Error('expected a refusal'); }, (e: unknown) => e as Error);
+    expect((await caught(removeAlias('Nope', 'x', { cwd: nested, globalPath }))).message).toBe('no term "Nope" in the global or project lexicon');
+    expect(nextStepOf(await caught(removeAlias('Nope', 'x', { cwd: nested, globalPath })))).toContain('lexicon list --query "Nope"');
     await expect(removeAlias('Hetzner', 'x', { cwd: nested, globalPath, scope: 'project' })).rejects.toThrow(
       'no term "Hetzner" in the project lexicon',
     );
-    await expect(removeAlias('Hetzner', 'Hetsnr', { cwd: nested, globalPath })).rejects.toThrow(
-      '"Hetsnr" is not an alias of "Hetzner"',
-    );
-    await expect(removeAlias('Hetzner', 'hetzner', { cwd: nested, globalPath })).rejects.toThrow(/canonical spelling/);
+    const notAlias = await caught(removeAlias('Hetzner', 'Hetsnr', { cwd: nested, globalPath }));
+    expect(notAlias.message).toContain('"Hetsnr" is not an alias of "Hetzner"');
+    expect(nextStepOf(notAlias)).toContain('lexicon remove "Hetzner"');
+    const canonical = await caught(removeAlias('Hetzner', 'hetzner', { cwd: nested, globalPath }));
+    expect(canonical.message).toMatch(/canonical spelling/);
+    expect(nextStepOf(canonical)).toContain('lexicon remove <canonical>');
     await expect(removeAlias('Hetzner', '  ', { cwd: nested, globalPath })).rejects.toThrow('alias must not be empty');
     expect(Buffer.compare(await fs.readFile(globalPath), before)).toBe(0);
   });

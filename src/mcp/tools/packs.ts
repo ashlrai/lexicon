@@ -14,6 +14,7 @@ import { HARVEST_ROOTS_ENV, IMPORT_FORMAT_VALUES, bufferIO, containedPath, coreF
 import type { ToolRegistrar } from '../shared.js';
 import { MAX_IMPORT_BYTES } from '../../cli/import-limit.js';
 import { cliCommand } from '../../util/cli-hint.js';
+import { actionableError } from '../../util/errors.js';
 
 const applyImportCandidates = coreFn('applyImportCandidates');
 const harvestImportSources = coreFn('harvestImportSources');
@@ -141,7 +142,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           // registry parameter", so an agent went looking for a registry for
           // a name that can never be a pack.
           const parsed = parseRegistryRef(name);
-          if (!registry) throw new Error('a community pack ref needs the registry parameter (the index it was listed from)');
+          if (!registry) throw actionableError('a community pack ref needs the registry parameter (the index it was listed from)', 'call again with the registry the pack was listed from: add_pack { name: "<author>/<name>", registry: <index path or https:// URL> }');
           await assertUserRegistry(registry, { cwd: ctx.cwd });
           const { index, base } = await loadRegistryIndex(registry);
           const entry = findRegistryEntry(index, parsed.ref);
@@ -169,7 +170,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
               next: 'Show this term list to the user; call again with confirm: true and this previewDigest only after they approve every term field.',
             });
           }
-          if (previewDigest !== digest) throw new Error('community pack contents or destination changed, or preview digest is missing; preview again before installing');
+          if (previewDigest !== digest) throw actionableError('community pack contents or destination changed, or preview digest is missing; preview again before installing', 'preview the pack again (add_pack without confirm), then pass the new previewDigest with confirm: true');
           const writeOpts = scope === 'project' ? await mcpWriteOpts(ctx) : {};
           const result = await installRegistryPack(entry, base, registry, {
             cwd: ctx.cwd,
@@ -296,7 +297,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           const saved = imports.get(previewToken);
           if (!saved || saved.destination !== destination(scope) ||
               JSON.stringify([...new Set(sources)].sort(compareSources)) !== JSON.stringify(saved.sources)) {
-            throw new Error('preview is missing, expired, or belongs to different sources/destination; preview again');
+            throw actionableError('preview is missing, expired, or belongs to different sources/destination; preview again', 'preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken');
           }
           const accepted = selectImportCandidates(saved.candidates, approvedCandidateIds);
           imports.delete(previewToken);

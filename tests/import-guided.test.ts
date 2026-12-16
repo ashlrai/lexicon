@@ -87,10 +87,12 @@ describe('runImportGuided', () => {
     expect(JSON.parse(io.out)).toEqual({ ok: false, error: expect.stringContaining('--json needs --sources'), nextStep: expect.stringContaining('--sources <list> --json') });
     const bad = makeIO();
     expect(await runImportGuided({ json: true, sources: 'carrier-pigeon', globalPath }, bad, fakeDeps())).toBe(1);
-    expect(JSON.parse(bad.out)).toEqual({ ok: false, error: expect.stringContaining('unknown import source'), nextStep: expect.any(String) });
+    expect(JSON.parse(bad.out)).toEqual({ ok: false, error: expect.stringContaining('unknown import source'), nextStep: expect.stringContaining('--sources') });
     const limit = makeIO();
     expect(await runImportGuided({ json: true, sources: 'github', limit: '-1', globalPath }, limit, fakeDeps())).toBe(1);
-    expect(JSON.parse(limit.out)).toEqual({ ok: false, error: '--limit must be a non-negative integer, got "-1"', nextStep: expect.any(String) });
+    expect(JSON.parse(limit.out)).toEqual({ ok: false, error: '--limit must be a non-negative integer, got "-1"', nextStep: expect.stringContaining('--limit 50') });
+    // Every guided refusal also prints the step on a second `lexicon:` line, not only under --json.
+    expect(limit.err.split('\n')[1]).toBe('lexicon: pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json');
   });
 
   it('rejects an unknown source', async () => {
@@ -164,6 +166,7 @@ describe('runImportGuided', () => {
     expect(await runImportGuided({ yes: true, sources: 'github', globalPath,
       previewId: preview.previewId, accept: preview.candidates[0].id }, applied, changed)).toBe(1);
     expect(applied.err).toMatch(/changed since preview/);
+    expect(applied.err).toContain('lexicon: run the preview again for the new digest');
     expect(existsSync(globalPath)).toBe(false);
   });
 
@@ -430,6 +433,7 @@ describe('runImportGuided review and guard rails', () => {
     const io = makeIO();
     expect(await runImportGuided({ globalPath, project: true, cwd: repo }, io, deps)).toBe(1);
     expect(io.err).toMatch(/lexicon trust/);
+    expect(io.err).toContain(`lexicon: review the file, then run: lexicon trust "${projectFile}"`);
     expect(harvest).not.toHaveBeenCalled();
     expect(p.asked.filter((q) => q.includes('add?'))).toEqual([]);
     expect(readFileSync(projectFile, 'utf8')).toBe(original);
@@ -440,7 +444,7 @@ describe('runImportGuided review and guard rails', () => {
     const exec = vi.fn(githubExec);
     const io = makeIO();
     expect(await runImportGuided({ yes: true, json: true, sources: 'github', previewId: 'abc', accept: 'x', globalPath }, io, fakeDeps({ exec }))).toBe(1);
-    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: '--preview-id must be the digest from the candidate preview.' });
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: '--preview-id must be the digest from the candidate preview.', nextStep: expect.stringContaining('lexicon import --guided --sources <list> --json') });
     expect(exec).not.toHaveBeenCalled();
     expect(existsSync(globalPath)).toBe(false);
   });
@@ -451,6 +455,7 @@ describe('runImportGuided review and guard rails', () => {
     expect(await runImportGuided({ sources: 'github', globalPath }, io, fakeDeps({ exec }))).toBe(1);
     expect(io.err).toContain('not a terminal');
     expect(io.err).toContain('--json');
+    expect(io.err).toContain('lexicon: run: lexicon import --guided --sources <list> --json');
     expect(exec).not.toHaveBeenCalled();
     expect(existsSync(globalPath)).toBe(false);
   });
