@@ -179,6 +179,8 @@ beforeEach(async () => {
   doctorHome = await tempDir('lexicon-report-fixture-');
   state.projectPath = undefined;
   vi.clearAllMocks();
+  vi.mocked(core.readLexiconFile).mockImplementation(async (p: string, scope) => ({ path: p, scope, lexicon: FIXED_LEXICON, exists: true }));
+  vi.mocked(core.isTrusted).mockImplementation(async () => 'trusted');
 });
 
 afterEach(async () => {
@@ -1262,6 +1264,7 @@ describe('export', () => {
     const dir = await tempDir('lexicon-cli-out-');
     const out = path.join(dir, 'lex.json');
     await fs.writeFile(out, 'old export\n', { mode: 0o640 });
+    if (process.platform !== 'win32') await fs.chmod(out, 0o640);
     const before = await fs.stat(out);
     const io = makeIO();
     expect(await runExport('json', { out }, io)).toBe(0);

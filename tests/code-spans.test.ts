@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { normalize } from '../src/core/normalize.js';
-import { collectRanges } from '../src/core/matcher/tokenize.js';
+import { codeSpanRanges, collectRanges } from '../src/core/matcher/tokenize.js';
 import type { Lexicon } from '../src/core/types.js';
+
+function cpuMs(fn: () => void): number {
+  const before = process.cpuUsage();
+  fn();
+  const diff = process.cpuUsage(before);
+  return (diff.user + diff.system) / 1000;
+}
 
 const LEX: Lexicon = {
   version: 1,
@@ -79,11 +86,15 @@ describe('code the matcher leaves alone', () => {
   });
 
   it('finds backtick spans in linear time', () => {
-    // Many unmatched runs of different lengths on one line.
+    // Many unmatched runs of different lengths on one line, and many lines with
+    // no backticks (or one trailing backtick) so line scanning never goes quadratic.
     const line = Array.from({ length: 4000 }, (_, i) => '`'.repeat((i % 50) + 1) + ' x ').join('');
-    const t0 = performance.now();
-    collectRanges(line);
-    expect(performance.now() - t0).toBeLessThan(500);
+    const manyLines = 'Ashler Ashlr.AI\n\n'.repeat(25_000);
+    expect(cpuMs(() => {
+      collectRanges(line);
+      expect(codeSpanRanges(manyLines)).toEqual([]);
+      expect(codeSpanRanges(`${manyLines}\``)).toEqual([]);
+    })).toBeLessThan(500);
   });
 });
 
@@ -123,12 +134,14 @@ describe('HTML code elements', () => {
 
   it('finds HTML code elements in linear time', () => {
     const unclosed = '<code> ashler <pre> '.repeat(20000);
-    const t0 = performance.now();
-    collectRanges(unclosed);
     const closed = '<code>x</code> <pre> '.repeat(20000);
-    collectRanges(closed);
-    collectRanges('<kbd> <samp> <script> <style> <code> <pre> ashler '.repeat(20000));
-    collectRanges('<kbd>x</kbd> <samp> <script>y</script> <style> '.repeat(20000));
-    expect(performance.now() - t0).toBeLessThan(500);
+    const mixed = '<kbd> <samp> <script> <style> <code> <pre> ashler '.repeat(20000);
+    const mixedClosed = '<kbd>x</kbd> <samp> <script>y</script> <style> '.repeat(20000);
+    expect(cpuMs(() => {
+      collectRanges(unclosed);
+      collectRanges(closed);
+      collectRanges(mixed);
+      collectRanges(mixedClosed);
+    })).toBeLessThan(500);
   });
 });

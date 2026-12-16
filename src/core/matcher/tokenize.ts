@@ -241,43 +241,39 @@ export function emailRanges(text: string): Range[] {
  */
 export function codeSpanRanges(text: string): Range[] {
   const out: Range[] = [];
-  let lineStart = 0;
-  while (lineStart <= text.length) {
-    let lineEnd = text.indexOf('\n', lineStart);
+  let tick = text.indexOf('`');
+  while (tick !== -1) {
+    let lineEnd = text.indexOf('\n', tick);
     if (lineEnd === -1) lineEnd = text.length;
-    let tick = text.indexOf('`', lineStart);
-    if (tick !== -1 && tick < lineEnd) {
-      const runs: { start: number; len: number }[] = [];
-      while (tick !== -1 && tick < lineEnd) {
-        let end = tick;
-        while (end < lineEnd && text.charCodeAt(end) === 96) end++;
-        runs.push({ start: tick, len: end - tick });
-        tick = text.indexOf('`', end);
-      }
-      const byLen = new Map<number, number[]>();
-      runs.forEach((r, i) => {
-        const list = byLen.get(r.len);
-        if (list) list.push(i);
-        else byLen.set(r.len, [i]);
-      });
-      const cursor = new Map<number, number>();
-      let i = 0;
-      while (i < runs.length) {
-        const r = runs[i];
-        const list = byLen.get(r.len) as number[];
-        let k = cursor.get(r.len) ?? 0;
-        while (k < list.length && list[k] <= i) k++;
-        cursor.set(r.len, k);
-        if (k < list.length) {
-          const close = runs[list[k]];
-          out.push({ start: r.start, end: close.start + close.len });
-          i = list[k] + 1;
-        } else {
-          i++;
-        }
+    const runs: { start: number; len: number }[] = [];
+    while (tick !== -1 && tick < lineEnd) {
+      let end = tick;
+      while (end < lineEnd && text.charCodeAt(end) === 96) end++;
+      runs.push({ start: tick, len: end - tick });
+      tick = text.indexOf('`', end);
+    }
+    const byLen = new Map<number, number[]>();
+    runs.forEach((r, i) => {
+      const list = byLen.get(r.len);
+      if (list) list.push(i);
+      else byLen.set(r.len, [i]);
+    });
+    const cursor = new Map<number, number>();
+    let i = 0;
+    while (i < runs.length) {
+      const r = runs[i];
+      const list = byLen.get(r.len) as number[];
+      let k = cursor.get(r.len) ?? 0;
+      while (k < list.length && list[k] <= i) k++;
+      cursor.set(r.len, k);
+      if (k < list.length) {
+        const close = runs[list[k]];
+        out.push({ start: r.start, end: close.start + close.len });
+        i = list[k] + 1;
+      } else {
+        i++;
       }
     }
-    lineStart = lineEnd + 1;
   }
   return out;
 }

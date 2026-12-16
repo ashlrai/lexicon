@@ -1118,13 +1118,31 @@ describe('a long prompt stays inside the hook budget', () => {
     // loaded machine a 2000-term build used up the whole budget and the
     // prompt came back uncorrected.
     const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    mocks.loadMatcherIndex.mockImplementationOnce(async (l: { merged: unknown }) => {
-      await new Promise((r) => setTimeout(r, 80));
-      return { lexicon: l.merged };
-    });
-    await runUserPromptSubmitHook(payload('deploy Ashler tonight'), { matchBudgetMs: 40 });
-    const opts = mocks.normalize.mock.calls[0][2] as { shouldStop: () => boolean };
-    expect(opts.shouldStop()).toBe(false);
+    let nowNs = 0n;
+    const hrtime = vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => nowNs);
+    try {
+      mocks.loadMatcherIndex.mockImplementationOnce(async (l: { merged: unknown }) => {
+        nowNs += 80_000_000n;
+        return { lexicon: l.merged };
+      });
+      let stoppedAtStart: boolean | undefined;
+      let stoppedBeforeBudget: boolean | undefined;
+      let stoppedAtBudget: boolean | undefined;
+      mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
+        stoppedAtStart = opts?.shouldStop?.();
+        nowNs += 39_000_000n;
+        stoppedBeforeBudget = opts?.shouldStop?.();
+        nowNs += 1_000_000n;
+        stoppedAtBudget = opts?.shouldStop?.();
+        return fakeNormalize(text);
+      });
+      await runUserPromptSubmitHook(payload('deploy Ashler tonight'), { matchBudgetMs: 40 });
+      expect(stoppedAtStart).toBe(false);
+      expect(stoppedBeforeBudget).toBe(false);
+      expect(stoppedAtBudget).toBe(true);
+    } finally {
+      hrtime.mockRestore();
+    }
   });
 
   // Catches: the match budget was counted from the scan start only, so the
@@ -1138,15 +1156,21 @@ describe('a long prompt stays inside the hook budget', () => {
     expect(hookMatchBudget(10_000)).toBe(HOOK_MATCH_FLOOR_MS);
     expect(hookMatchBudget(Number.NaN)).toBe(HOOK_MATCH_FLOOR_MS);
     expect(HOOK_MATCH_FLOOR_MS).toBeGreaterThan(0);
-    mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
-      // Time the floor runs out, then report what was found.
-      const until = Date.now() + HOOK_MATCH_FLOOR_MS + 30;
-      while (Date.now() < until && !opts?.shouldStop?.());
-      return fakeNormalize(text);
-    });
-    const long = `a long prompt with no names ${'x'.repeat(HOOK_SHORT_PROMPT_CHARS)}`;
-    const out = await runUserPromptSubmitHook(payload(long), { elapsedMs: () => 10_000 });
-    expect(context(out)).toMatch(new RegExp(`after its ${HOOK_MATCH_FLOOR_MS} ms budget`));
+    let nowNs = 0n;
+    const hrtime = vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => nowNs);
+    try {
+      mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
+        // Advance the monotonic clock past the floor budget deterministically.
+        nowNs += BigInt(HOOK_MATCH_FLOOR_MS) * 1_000_000n;
+        opts?.shouldStop?.();
+        return fakeNormalize(text);
+      });
+      const long = `a long prompt with no names ${'x'.repeat(HOOK_SHORT_PROMPT_CHARS)}`;
+      const out = await runUserPromptSubmitHook(payload(long), { elapsedMs: () => 10_000 });
+      expect(context(out)).toMatch(new RegExp(`after its ${HOOK_MATCH_FLOOR_MS} ms budget`));
+    } finally {
+      hrtime.mockRestore();
+    }
   });
 
   // Catches: under load a slow start left a two-word prompt only the 20 ms
@@ -1155,12 +1179,18 @@ describe('a long prompt stays inside the hook budget', () => {
     const { runUserPromptSubmitHook, hookMatchBudget, HOOK_MATCH_BUDGET_MS, HOOK_SHORT_PROMPT_CHARS } = await import('../src/hooks/user-prompt-submit.js');
     expect(hookMatchBudget(10_000, HOOK_SHORT_PROMPT_CHARS)).toBe(HOOK_MATCH_BUDGET_MS);
     expect(hookMatchBudget(10_000, HOOK_SHORT_PROMPT_CHARS + 1)).toBeLessThan(HOOK_MATCH_BUDGET_MS);
-    mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
-      const until = Date.now() + 40;
-      while (Date.now() < until && !opts?.shouldStop?.());
-      return fakeNormalize(text);
-    });
-    expect(await runUserPromptSubmitHook(payload('a short prompt'), { elapsedMs: () => 10_000 })).toBe('');
+    let nowNs = 0n;
+    const hrtime = vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => nowNs);
+    try {
+      mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
+        nowNs += 40_000_000n;
+        expect(opts?.shouldStop?.()).toBe(false);
+        return fakeNormalize(text);
+      });
+      expect(await runUserPromptSubmitHook(payload('a short prompt'), { elapsedMs: () => 10_000 })).toBe('');
+    } finally {
+      hrtime.mockRestore();
+    }
   });
 
   // Catches: the correction and data-block passes ran over the whole prompt,
@@ -1172,9 +1202,10 @@ describe('a long prompt stays inside the hook budget', () => {
     const tail = 'deploy the config to the edge and check the logs today. '.repeat(190_000);
     const prompt = `it's Vercel not versel. ping Ashler now. ${tail}`;
     expect(prompt.length).toBeGreaterThan(200 * HOOK_PROMPT_MAX_CHARS);
-    const started = Date.now();
+    const before = process.cpuUsage();
     const out = await runUserPromptSubmitHook(payload(prompt));
-    const ms = Date.now() - started;
+    const cpu = process.cpuUsage(before);
+    const ms = (cpu.user + cpu.system) / 1000;
     expect(context(out)).toContain('"Ashler" -> "Ashlr.AI"');
     expect(context(out)).toContain('learn_correction');
     expect(ms).toBeLessThan(1000);

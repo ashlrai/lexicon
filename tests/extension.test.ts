@@ -38,8 +38,6 @@ function fakeSend(req: Request): Promise<NormalizeReply> {
   return Promise.resolve({ ok: true, input: r.input, output: r.output, changed: r.changed, replacements: r.replacements, mode: 'embedded' });
 }
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
 function toastText(): string {
   const host = document.getElementById(TOAST_ID);
   return host?.shadowRoot?.textContent ?? '';
@@ -55,6 +53,7 @@ afterEach(() => {
   handle?.destroy();
   handle = null;
   document.getElementById(TOAST_ID)?.remove();
+  vi.useRealTimers();
 });
 
 // ---------------------------------------------------------------------------
@@ -232,6 +231,7 @@ describe('content: send interception', () => {
 
   it('after a precheck says "unchanged", Enter is not intercepted at all (zero delay)', async () => {
     const { composer } = chatgptDom('hello world');
+    vi.useFakeTimers();
     const send = vi.fn(fakeSend);
     handle = installContent({
       doc: document,
@@ -241,7 +241,7 @@ describe('content: send interception', () => {
       precheckDebounceMs: 5,
     });
     composer.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(5);
     expect(send).toHaveBeenCalledWith({ type: 'normalize', text: 'hello world', dryRun: true });
 
     const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -292,6 +292,7 @@ describe('content: send interception', () => {
   });
 
   it('live mode corrects text before the caret on an idle debounce (textarea)', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<form><textarea placeholder="Ask Grok anything"></textarea></form>';
     const t = document.querySelector('textarea')!;
     handle = installContent({
@@ -305,7 +306,7 @@ describe('content: send interception', () => {
     t.value = 'ping ashler and ashler';
     t.setSelectionRange(11, 11); // right after the first "ashler"
     t.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(5);
     expect(t.value).toBe('ping Ashlr.AI and ashler');
     expect(t.selectionEnd).toBe('ping Ashlr.AI'.length);
   });
@@ -313,23 +314,25 @@ describe('content: send interception', () => {
   // Catches: the toast compared the composer with the corrected prefix only,
   // so after a live rewrite with text after the caret Undo did nothing.
   it('undo after a live rewrite puts the original back when text follows the caret', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<form><textarea placeholder="Ask Grok anything"></textarea></form>';
     const t = document.querySelector('textarea')!;
     handle = installContent({ doc: document, hostname: 'grok.com', send: vi.fn(fakeSend), settings: { enabled: true, live: true }, liveDebounceMs: 5, precheckDebounceMs: 1000, toastMs: 60_000 });
     t.value = 'ping ashler and ashler';
     t.setSelectionRange(11, 11);
     t.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(5);
     expect(t.value).toBe('ping Ashlr.AI and ashler');
     document.getElementById(TOAST_ID)!.shadowRoot!.querySelector<HTMLButtonElement>('button.undo')!.click();
     // Past the live debounce: the restored text is not corrected straight back.
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(t.value).toBe('ping ashler and ashler');
   });
 
   // Catches: the undo's own input event cleared the precheck and scheduled a
   // new dry run, so the next Enter corrected the restored wording again.
   it('after undo, Enter sends the restored wording as it is', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<form><textarea placeholder="Ask Grok anything"></textarea><button aria-label="Submit"></button></form>';
     const t = document.querySelector('textarea')!;
     const send = vi.fn(fakeSend);
@@ -341,7 +344,7 @@ describe('content: send interception', () => {
     expect(t.value).toBe('ping Ashlr.AI');
     document.getElementById(TOAST_ID)!.shadowRoot!.querySelector<HTMLButtonElement>('button.undo')!.click();
     expect(t.value).toBe('ping ashler');
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     send.mockClear();
     t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await handle.idle();
@@ -350,6 +353,7 @@ describe('content: send interception', () => {
   });
 
   it('undo after a live rewrite in a contenteditable restores the text after the caret too', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<div id="e" contenteditable="true"><p>ping ashler and more</p></div>';
     const e = document.getElementById('e')!;
     handle = installContent({ doc: document, hostname: 'example.org', send: vi.fn(fakeSend), settings: { enabled: true, live: true }, liveDebounceMs: 5, precheckDebounceMs: 1000, toastMs: 60_000 });
@@ -361,10 +365,10 @@ describe('content: send interception', () => {
     document.getSelection()!.removeAllRanges();
     document.getSelection()!.addRange(r);
     e.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(5);
     expect(readText(e)).toBe('ping Ashlr.AI and more');
     document.getElementById(TOAST_ID)!.shadowRoot!.querySelector<HTMLButtonElement>('button.undo')!.click();
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(readText(e)).toBe('ping ashler and more');
   });
 });
@@ -393,13 +397,14 @@ describe('content: matching that stopped early', () => {
   });
 
   it('shows a notice even when nothing was corrected, and a precheck does not hide it', async () => {
+    vi.useFakeTimers();
     const composer = chatgptDom('hello world');
     const send = vi.fn(stoppedSend);
     handle = installContent({ doc: document, hostname: 'chatgpt.com', send, settings: { enabled: true, live: false }, precheckDebounceMs: 5 });
     const siteEnter = vi.fn((ev: KeyboardEvent) => ev.preventDefault());
     composer.addEventListener('keydown', siteEnter);
     composer.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(5);
     composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await handle.idle();
     expect(siteEnter).toHaveBeenCalledTimes(1);
@@ -1376,6 +1381,7 @@ describe('pairing (/pair page content script + background)', () => {
 
 describe('live-site regressions (2026-09-19)', () => {
   it('a dry-run precheck that found replacements still intercepts Enter', async () => {
+    vi.useFakeTimers();
     // The API and the embedded engine both report `changed: false` for a dry
     // run; the replacements list is what says the text needs fixing.
     document.body.innerHTML = '<form><textarea id="box"></textarea></form>';
@@ -1385,7 +1391,7 @@ describe('live-site regressions (2026-09-19)', () => {
     box.value = 'ping ashler about cooper netties';
     box.focus();
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(5);
     expect(send).toHaveBeenLastCalledWith({ type: 'normalize', text: 'ping ashler about cooper netties', dryRun: true });
 
     const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -1622,6 +1628,7 @@ describe('content: generic sites keep the Enter key working', () => {
   // Catches: with "any site" on, Enter in a login form's username field
   // rewrote the username ("ashler" -> "Ashlr.AI") before the form submitted.
   it('never rewrites a username, email or code field, or a text field in a form with a password', async () => {
+    vi.useFakeTimers();
     for (const html of [
       '<form id="f"><input id="u" type="text" autocomplete="username"><button type="submit">go</button></form>',
       '<form id="f"><input id="u" type="text" autocomplete="section-login email"><button type="submit">go</button></form>',
@@ -1638,7 +1645,7 @@ describe('content: generic sites keep the Enter key working', () => {
       u.value = 'ashler';
       u.focus();
       u.dispatchEvent(new Event('input', { bubbles: true }));
-      await wait(20);
+      await vi.advanceTimersByTimeAsync(20);
       u.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       await handle.idle();
       expect(u.value, html).toBe('ashler');
@@ -1720,6 +1727,7 @@ describe('content: undo never overwrites what the user typed since', () => {
 
 describe('content: live mode keeps the caret where the user is typing', () => {
   it('contenteditable: the caret ends after the corrected prefix, not after the first rewrite', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<div id="e" contenteditable="true"><p>ping ashler about cooper netties and</p></div>';
     const e = document.getElementById('e')!;
     handle = installContent({
@@ -1739,9 +1747,9 @@ describe('content: live mode keeps the caret where the user is typing', () => {
     sel.removeAllRanges();
     sel.addRange(r);
     e.dispatchEvent(new Event('input', { bubbles: true }));
-    // Poll rather than sleep a fixed 60 ms: under a loaded full-suite run the
-    // debounced rewrite can land well after the debounce interval.
-    for (let i = 0; i < 100 && readText(e) !== 'ping Ashlr.AI about Kubernetes and'; i++) await wait(20);
+    await vi.advanceTimersByTimeAsync(5);
+    // applyCorrections yields one setTimeout(..., 0) between multi-span edits.
+    await vi.advanceTimersByTimeAsync(1);
     expect(readText(e)).toBe('ping Ashlr.AI about Kubernetes and');
     const { caretOffset } = await import('../extension/src/editable.js');
     expect(caretOffset(document, e)).toBe('ping Ashlr.AI about Kubernetes and'.length);
@@ -2066,6 +2074,7 @@ describe('adapters: code editors are never composers', () => {
 
   for (const [name, html] of Object.entries(editors)) {
     it(`${name}: not a composer on a generic site, and Enter passes through untouched`, async () => {
+      vi.useFakeTimers();
       document.body.innerHTML = html;
       const e = document.getElementById('e') as HTMLElement;
       if (e.tagName === 'TEXTAREA') (e as HTMLTextAreaElement).value = 'ping ashler';
@@ -2078,7 +2087,7 @@ describe('adapters: code editors are never composers', () => {
       const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
       e.dispatchEvent(ev);
       expect(ev.defaultPrevented).toBe(false);
-      await wait(10);
+      await vi.advanceTimersByTimeAsync(10);
       await handle.idle();
       expect(send).not.toHaveBeenCalled();
       expect(readText(e)).toContain('ashler');
@@ -2176,12 +2185,13 @@ describe('content: code in a known site\'s composer is never corrected', () => {
   }
 
   it('a composer whose only match is in code passes Enter through after the precheck', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = sites.ChatGPT.html('<p>see</p><pre><code>ashler()</code></pre>');
     const composer = document.getElementById('prompt-textarea')!;
     const send = vi.fn(fakeSend);
     handle = installContent({ doc: document, hostname: 'chatgpt.com', send, settings: { enabled: true, live: false }, precheckDebounceMs: 1 });
     composer.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(20);
+    await vi.advanceTimersByTimeAsync(1);
     const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     composer.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
@@ -2295,6 +2305,7 @@ describe('content: a composer inside an open shadow root', () => {
   // component (any-site mode) was never corrected on Enter, never prechecked
   // on input, and findComposer missed it as the focused element.
   it('corrects a textarea inside a shadow root on Enter, and finds it as the focused composer', async () => {
+    vi.useFakeTimers();
     const host = document.createElement('chat-box');
     document.body.appendChild(host);
     const root = host.attachShadow({ mode: 'open' });
@@ -2306,7 +2317,7 @@ describe('content: a composer inside an open shadow root', () => {
     handle = installContent({ doc: document, hostname: 'example.org', send, settings: { enabled: true, live: false }, precheckDebounceMs: 5 });
     t.value = 'ping ashler';
     t.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(5);
     expect(send).toHaveBeenCalledWith({ type: 'normalize', text: 'ping ashler', dryRun: true });
     const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true, composed: true });
     t.dispatchEvent(ev);
@@ -2321,6 +2332,7 @@ describe('content: IME composition in live mode', () => {
   // still open (input events fire during it), which cancels or garbles the
   // word being composed. It now waits for compositionend.
   it('does not rewrite during a composition, and corrects once it ends', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const t = document.getElementById('t') as HTMLTextAreaElement;
     t.focus();
@@ -2329,14 +2341,15 @@ describe('content: IME composition in live mode', () => {
     t.value = 'ping ashler';
     t.setSelectionRange(11, 11);
     t.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, isComposing: true }));
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(t.value).toBe('ping ashler');
     t.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: 'ashler' }));
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(5);
     expect(t.value).toBe('ping Ashlr.AI');
   });
 
   it('a live check already scheduled does not fire once a composition starts', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const t = document.getElementById('t') as HTMLTextAreaElement;
     t.focus();
@@ -2346,7 +2359,7 @@ describe('content: IME composition in live mode', () => {
     t.setSelectionRange(11, 11);
     t.dispatchEvent(new Event('input', { bubbles: true }));
     t.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-    await wait(60);
+    await vi.advanceTimersByTimeAsync(60);
     expect(t.value).toBe('ping ashler');
     expect(send).not.toHaveBeenCalled();
   });

@@ -10,7 +10,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MCP = path.join(ROOT, 'src/mcp');
@@ -360,6 +360,7 @@ function arrowRanges(file: string, src: string): Fn[] {
 
 describe('loadCore is awaited on every MCP path', () => {
   it('core() throws until loadCore() resolves, then returns that module', async () => {
+    vi.resetModules();
     const { core, loadCore, shellWord } = await import('../src/mcp/shared.js');
     expect(shellWord("O'Brien")).toBe("'O'\\''Brien'");
     expect(() => core()).toThrow(/loadCore\(\) must be awaited/);

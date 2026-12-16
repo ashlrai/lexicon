@@ -142,9 +142,18 @@ function listBundleToolParams(bundle: string, env: NodeJS.ProcessEnv, cwd: strin
     const child = spawn(process.execPath, [bundle], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
     const timer = setTimeout(() => {
-      afterExit(child, () => reject(new Error(`no tools/list answer from ${bundle}; stderr: ${err}`)));
+      finish(() => afterExit(child, () => reject(new Error(`no tools/list answer from ${bundle}; stderr: ${err}`))));
     }, 15_000);
+    child.once('error', (e) => finish(() => reject(e)));
+    child.once('exit', (code, signal) => finish(() => reject(new Error(`${bundle} exited (${code ?? signal}) before tools/list answer; stderr: ${err}`))));
     child.stderr.on('data', (d: Buffer) => (err += d.toString()));
     child.stdout.on('data', (d: Buffer) => {
       out += d.toString();
@@ -156,11 +165,10 @@ function listBundleToolParams(bundle: string, env: NodeJS.ProcessEnv, cwd: strin
         if (!line.trim()) continue;
         const msg = JSON.parse(line) as { id?: number; result?: { tools?: Array<{ name: string; inputSchema?: { properties?: Record<string, unknown> } }> } };
         if (msg.id === 2) {
-          clearTimeout(timer);
           // Same EBUSY on Windows as callBundleTool below: resolve only after the
           // child has exited (main 6d46256, run 39107391634, tests/plugin.test.ts:174).
           const params = new Map((msg.result?.tools ?? []).map((t) => [t.name, Object.keys(t.inputSchema?.properties ?? {})]));
-          afterExit(child, () => resolve(params));
+          finish(() => afterExit(child, () => resolve(params)));
           return;
         }
       }
@@ -267,19 +275,29 @@ function callBundleTool(bundle: string, tool: string, env: NodeJS.ProcessEnv, cw
     const child = spawn(process.execPath, [bundle], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
     const timer = setTimeout(() => {
-      afterExit(child, () => reject(new Error(`no tools/call answer from ${bundle}; stderr: ${err}`)));
+      finish(() => afterExit(child, () => reject(new Error(`no tools/call answer from ${bundle}; stderr: ${err}`))));
     }, 15_000);
+    child.once('error', (e) => finish(() => reject(e)));
+    child.once('exit', (code, signal) => finish(() => reject(new Error(`${bundle} exited (${code ?? signal}) before tools/call answer; stderr: ${err}`))));
     child.stderr.on('data', (d: Buffer) => (err += d.toString()));
     child.stdout.on('data', (d: Buffer) => {
       out += d.toString();
-      for (const line of out.split('\n')) {
+      const lines = out.split('\n');
+      out = lines.pop() ?? '';
+      for (const line of lines) {
         if (!line.trim()) continue;
         const msg = JSON.parse(line) as { id?: number; result?: { content?: Array<{ text?: string }> } };
         if (msg.id === 2) {
-          clearTimeout(timer);
           const text = msg.result?.content?.[0]?.text ?? '';
-          afterExit(child, () => resolve(text));
+          finish(() => afterExit(child, () => resolve(text)));
           return;
         }
       }

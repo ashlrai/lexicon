@@ -911,7 +911,8 @@ describe.skipIf(process.platform === 'win32')('claude runs in the directory the 
       const real = await fs.realpath(cwd);
       expect((await fs.readFile(log, 'utf8')).trim().split('\n')).toEqual([`${real} add`, `${real} get`, `${real} remove`]);
     } finally {
-      process.env.PATH = savedPath;
+      if (savedPath === undefined) delete process.env.PATH;
+      else process.env.PATH = savedPath;
       if (savedLog === undefined) delete process.env.TEST_CLAUDE_LOG;
       else process.env.TEST_CLAUDE_LOG = savedLog;
       await fs.rm(bin, { recursive: true, force: true });

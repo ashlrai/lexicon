@@ -884,7 +884,8 @@ describe.skipIf(!posix)('voice file permissions', () => {
     // it was deleted after transcription; assert on what ffmpeg was handed instead
     const fgWav = fg.spawnCalls[0]?.args.at(-1) ?? '';
     await fs.writeFile(fgWav, '');
-    expect(await modeOf(fgWav)).not.toBe(0o600); // sanity: a plain write is not private ...
+    await fs.chmod(fgWav, 0o644);
+    expect(await modeOf(fgWav)).not.toBe(0o600); // sanity: a loose file is not private ...
     const { touchPrivateFile } = await import('../src/voice/recorder.js');
     await touchPrivateFile(fgWav);
     expect(await modeOf(fgWav)).toBe(0o600); // ... and the helper makes it so
@@ -901,6 +902,7 @@ describe.skipIf(!posix)('voice file permissions', () => {
     expect(await modeOf(historyPath(h.globalPath))).toBe(0o600);
 
     await fs.writeFile(stateFilePath(h.globalPath), '{}', { mode: 0o644 });
+    await fs.chmod(stateFilePath(h.globalPath), 0o644);
     await writeState(h.globalPath, { pid: 1, wav: 'w', startedAt: 't' });
     expect(await modeOf(stateFilePath(h.globalPath))).toBe(0o600);
   });
@@ -908,6 +910,7 @@ describe.skipIf(!posix)('voice file permissions', () => {
   it('ensureVoiceDir tightens a voice dir created earlier with a looser mode', async () => {
     const h = await harness();
     await fs.mkdir(voiceDir(h.globalPath), { recursive: true, mode: 0o755 });
+    await fs.chmod(voiceDir(h.globalPath), 0o755);
     expect(await modeOf(voiceDir(h.globalPath))).toBe(0o755);
     await ensureVoiceDir(h.globalPath);
     expect(await modeOf(voiceDir(h.globalPath))).toBe(0o700);

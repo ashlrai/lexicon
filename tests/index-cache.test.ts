@@ -358,8 +358,6 @@ describe('loadMatcherIndex', () => {
       const index = await loadMatcherIndex(await load(repos[i].repo));
       const name = 'abcde'[i];
       expect(normalizeWithIndex(`ping kwux ${name}`, index).output).toBe(`ping Quux${name}`);
-      // Spill mtimes order the entries; keep them apart on a coarse clock.
-      await new Promise((r) => setTimeout(r, 25));
     };
 
     await prompt(0);
@@ -375,6 +373,10 @@ describe('loadMatcherIndex', () => {
     expect(main.ino).toBe(spilled.ino);
     expect(await fs.readFile(cachePath(), 'utf8')).toBe(spilledText);
     expect(await spills()).toEqual([path.basename(spillOf(repos[1].projectPath))]);
+    // Backdate b's spill explicitly so LRU eviction does not depend on filesystem
+    // mtime granularity or wall-clock sleeps.
+    const older = new Date(Date.now() - 10_000);
+    await fs.utimes(spillOf(repos[1].projectPath), older, older);
 
     // Five repos: the least recently used (b, last used before c, d and e) is dropped.
     await prompt(2);

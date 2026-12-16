@@ -110,14 +110,14 @@ describe('bounded Doctor configuration inspection', () => {
     const env = { HOME: dir, USERPROFILE: dir, PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' };
     // A drive-letter path is an unsupported URL scheme to the ESM loader,
     // independently of whether that synthetic file exists on this host.
-    const raw = spawnSync(process.execPath, ['--input-type=module', '--eval', `await import(${JSON.stringify(windowsPath)})`], { timeout: 1500, encoding: 'utf8', env });
+    const raw = spawnSync(process.execPath, ['--input-type=module', '--eval', `await import(${JSON.stringify(windowsPath)})`], { timeout: 10_000, encoding: 'utf8', env });
     expect(raw.error).toBeUndefined(); expect(raw.status).toBe(1);
     expect(raw.stderr).toContain('ERR_UNSUPPORTED_ESM_URL_SCHEME');
     const module = path.join(dir, 'reader # % with space.mjs');
     await fs.writeFile(module, 'export const marker = "portable fixture";');
     const url = pathToFileURL(module);
     expect(fileURLToPath(url)).toBe(module);
-    const imported = spawnSync(process.execPath, ['--input-type=module', '--eval', `import {marker} from ${JSON.stringify(url.href)};console.log(marker)`], { timeout: 1500, encoding: 'utf8', env });
+    const imported = spawnSync(process.execPath, ['--input-type=module', '--eval', `import {marker} from ${JSON.stringify(url.href)};console.log(marker)`], { timeout: 10_000, encoding: 'utf8', env });
     expect(imported.error).toBeUndefined(); expect(imported.status).toBe(0);
     expect(imported.stdout).toBe('portable fixture\n');
   });
@@ -138,7 +138,7 @@ const fs={...actualFs,async open(...args){if(globalThis.fixtureRace){syncFs.unli
       else expect(spawnSync('/usr/bin/mkfifo', [file]).status).toBe(0);
       const child = path.join(dir, 'child.mjs');
       await fs.writeFile(child, `import {readDoctorConfigText} from ${JSON.stringify(pathToFileURL(bundle).href)};globalThis.fixtureRace=${race};process.stdout.write(JSON.stringify(await readDoctorConfigText(${JSON.stringify(file)})));`);
-      const result = spawnSync(process.execPath, [child], { timeout: 1500, encoding: 'utf8', env: { HOME: dir, USERPROFILE: dir, PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
+      const result = spawnSync(process.execPath, [child], { timeout: 10_000, encoding: 'utf8', env: { HOME: dir, USERPROFILE: dir, PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
       expect(result.error).toBeUndefined(); expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout).status).toBe('unconfirmed'); expect(result.stderr).not.toContain('TARGET_READ');
       if (race) expect(result.stderr).toContain('NONREGULAR_INSTALLED');

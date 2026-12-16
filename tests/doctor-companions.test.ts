@@ -184,6 +184,7 @@ describe.skipIf(process.platform === "win32")(
 				{ mode: 0o755 },
 			);
 			const prevPath = process.env["PATH"];
+			const prevSecret = process.env["LEXICON_TEST_SECRET_TOKEN"];
 			process.env["PATH"] = `${dir}${path.delimiter}${prevPath ?? ""}`;
 			process.env["LEXICON_TEST_SECRET_TOKEN"] = "sk-should-not-leak";
 			try {
@@ -202,8 +203,11 @@ describe.skipIf(process.platform === "win32")(
 					"--ashlr-handshake --json",
 				);
 			} finally {
-				process.env["PATH"] = prevPath;
-				delete process.env["LEXICON_TEST_SECRET_TOKEN"];
+				if (prevPath === undefined) delete process.env["PATH"];
+				else process.env["PATH"] = prevPath;
+				if (prevSecret === undefined) delete process.env["LEXICON_TEST_SECRET_TOKEN"];
+				else process.env["LEXICON_TEST_SECRET_TOKEN"] = prevSecret;
+				await fs.rm(dir, { recursive: true, force: true });
 			}
 		});
 
@@ -226,7 +230,9 @@ describe.skipIf(process.platform === "win32")(
 				expect(r.state).toBe("unknown");
 				expect(Date.now() - t0).toBeLessThan(5000);
 			} finally {
-				process.env["PATH"] = prevPath;
+				if (prevPath === undefined) delete process.env["PATH"];
+				else process.env["PATH"] = prevPath;
+				await fs.rm(dir, { recursive: true, force: true });
 			}
 		});
 

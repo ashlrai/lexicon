@@ -3,18 +3,23 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { markedFiles, planFreshness } from '../scripts/freshness/lib.mjs';
 
-const root = mkdtempSync(path.join(tmpdir(), 'freshness posix &-'));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
-writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+let root: string;
 const names = ['docs/a/z.md', 'docs/a.md', 'examples/deep/B.ts'];
-for (const name of names) {
-  const absolute = path.join(root, name);
-  mkdirSync(path.dirname(absolute), { recursive: true });
-  writeFileSync(absolute, '<!-- fresh:begin pin:tag -->v0.0.0<!-- fresh:end -->\n');
-}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'freshness posix &-'));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+  for (const name of names) {
+    const absolute = path.join(root, name);
+    mkdirSync(path.dirname(absolute), { recursive: true });
+    writeFileSync(absolute, '<!-- fresh:begin pin:tag -->v0.0.0<!-- fresh:end -->\n');
+  }
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it('returns forward slashes and sorts after normalization, retaining native IO paths', () => {
   const expected = ['docs/a.md', 'docs/a/z.md', 'examples/deep/B.ts'];
