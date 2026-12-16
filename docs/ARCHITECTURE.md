@@ -22,6 +22,7 @@ src/
     record.ts               object-shape predicates
     entry.ts                isMainModule(): entry-point guard for directly run modules
     hash.ts                 synchronous sha256 helper for checksums, digests and ids
+    builtins.ts             node:crypto and node:child_process loaded on first use, off the hook's and MCP server's startup
     repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
     sleep.ts                sleep(ms) timer helper
     text.ts                 browser-safe string helpers (stripBom)

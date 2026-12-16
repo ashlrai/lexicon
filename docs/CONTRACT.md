@@ -444,7 +444,7 @@ The numbers and name lists that CLI help and the MCP tool schemas need before an
 
 ## src/core/parsed-hash.ts
 Internal to core; `parsedContentHash` in `trust.ts` is the public reader. Keeps the sha256 of the exact bytes a project `LexiconFile` was parsed from (or last written as) in a `WeakMap` beside the object, so the trust gate checks the bytes that were merged rather than a second read a `git checkout` could change in between. A copy of the object has no entry and falls back to hashing the file on disk.
-- `sha256OfBytes(bytes): Promise<string>` (loads `node:crypto` on first use), `rememberParsedBytes(file, bytes)` (hashed only when asked, since the prompt hook never needs it), `rememberParsedHash(file, sha256)`, `shareParsedHash(from, to)`, `recalledParsedHash(file): Promise<string | undefined>`.
+- `rememberParsedBytes(file, bytes)` (hashed only when asked, since the prompt hook never needs it), `rememberParsedHash(file, sha256)`, `shareParsedHash(from, to)`, `recalledParsedHash(file): Promise<string | undefined>` (hashes with `util/hash.ts` `sha256Hex`, whose `node:crypto` loads on the first hash).
 
 ## src/core/redact.ts
 Not re-exported from `core/index.ts`; `serve/config.ts`, `core/registry.ts` and the extension import it by path.

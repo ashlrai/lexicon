@@ -20321,13 +20321,6 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// builtin-cjs:node:crypto
-var require_node_crypto = __commonJS({
-  "builtin-cjs:node:crypto"(exports, module) {
-    module.exports = __require("node:crypto");
-  }
-});
-
 // src/util/sleep.ts
 function sleep(ms) {
   return new Promise((resolve2) => setTimeout(resolve2, ms));
@@ -20351,6 +20344,25 @@ var init_repo_path = __esm({
   "src/util/repo-path.ts"() {
     import_node_fs = __toESM(require_node_fs());
     import_node_path = __toESM(require_node_path());
+  }
+});
+
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
+  }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
+}
+var import_node_module, load, cryptoModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 
@@ -20533,7 +20545,7 @@ async function blockingFile(dir) {
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${(0, import_node_crypto.randomBytes)(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -20560,7 +20572,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       if (transient !== void 0) throw transient;
       throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
     }
-    await sleep(wait / 2 + (0, import_node_crypto.randomInt)(wait));
+    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -20637,17 +20649,17 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs2, import_node_async_hooks, import_node_crypto, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs2, import_node_async_hooks, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs2 = __toESM(require_node_fs());
     import_node_async_hooks = __toESM(require_node_async_hooks());
-    import_node_crypto = __toESM(require_node_crypto());
     import_node_os = __toESM(require_node_os());
     import_node_path2 = __toESM(require_node_path());
     init_errors3();
     init_sleep();
     init_repo_path();
+    init_builtins();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -20736,11 +20748,17 @@ var init_bounded_read = __esm({
   }
 });
 
-// src/core/parsed-hash.ts
-async function sha256OfBytes(bytes) {
-  const { createHash: createHash2 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-  return createHash2("sha256").update(bytes).digest("hex");
+// src/util/hash.ts
+function sha256Hex(data) {
+  return nodeCrypto().createHash("sha256").update(data).digest("hex");
 }
+var init_hash = __esm({
+  "src/util/hash.ts"() {
+    init_builtins();
+  }
+});
+
+// src/core/parsed-hash.ts
 function rememberParsedBytes(file, bytes) {
   entries.set(file, { bytes });
 }
@@ -20755,7 +20773,7 @@ async function recalledParsedHash(file) {
   const entry = entries.get(file);
   if (!entry) return void 0;
   if (entry.sha256 === void 0 && entry.bytes !== void 0) {
-    entry.sha256 = await sha256OfBytes(entry.bytes);
+    entry.sha256 = sha256Hex(entry.bytes);
     delete entry.bytes;
   }
   return entry.sha256;
@@ -20763,6 +20781,7 @@ async function recalledParsedHash(file) {
 var entries;
 var init_parsed_hash = __esm({
   "src/core/parsed-hash.ts"() {
+    init_hash();
     entries = /* @__PURE__ */ new WeakMap();
   }
 });
@@ -20786,7 +20805,7 @@ function getTrustPath(opts = {}) {
 async function hashFile(filePath) {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    return await sha256OfBytes(bytes);
+    return sha256Hex(bytes);
   } catch {
     return void 0;
   }
@@ -20866,6 +20885,7 @@ var init_trust = __esm({
     init_store();
     init_bounded_read();
     init_parsed_hash();
+    init_hash();
     init_errors3();
     init_record();
     init_text2();
@@ -21606,13 +21626,6 @@ var init_store = __esm({
   }
 });
 
-// builtin-cjs:node:child_process
-var require_node_child_process = __commonJS({
-  "builtin-cjs:node:child_process"(exports, module) {
-    module.exports = __require("node:child_process");
-  }
-});
-
 // src/core/suggest.ts
 var init_suggest = __esm({
   "src/core/suggest.ts"() {
@@ -21620,24 +21633,19 @@ var init_suggest = __esm({
 });
 
 // src/core/harvest.ts
-var import_node_child_process, import_node_fs7, import_node_path6, MAX_FILE_BYTES;
+var import_node_fs7, import_node_path6, MAX_FILE_BYTES;
 var init_harvest = __esm({
   "src/core/harvest.ts"() {
-    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs7 = __toESM(require_node_fs());
     import_node_path6 = __toESM(require_node_path());
     MAX_FILE_BYTES = 512 * 1024;
   }
 });
 
-// src/util/hash.ts
-function sha256Hex(data) {
-  return (0, import_node_crypto2.createHash)("sha256").update(data).digest("hex");
-}
-var import_node_crypto2;
-var init_hash = __esm({
-  "src/util/hash.ts"() {
-    import_node_crypto2 = __toESM(require_node_crypto());
+// builtin-cjs:node:child_process
+var require_node_child_process = __commonJS({
+  "builtin-cjs:node:child_process"(exports, module) {
+    module.exports = __require("node:child_process");
   }
 });
 
