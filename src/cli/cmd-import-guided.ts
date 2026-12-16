@@ -182,6 +182,7 @@ export async function runImportGuided(
     return refuse(io, opts.json, 'not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.');
   }
 
+  const openPrompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
   let chosen = wanted;
   if (interactive) {
     for (const s of sources.filter((source) => !source.implemented)) {
@@ -191,8 +192,7 @@ export async function runImportGuided(
     if (offer.length === 0) {
       return refuse(io, opts.json, 'no implemented import source selected.');
     }
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
       line(io, bold('Where do your proper nouns live?'));
       for (const s of offer) line(io, dim(`   ${s.label}: ${s.privacy}`));
@@ -288,8 +288,7 @@ export async function runImportGuided(
   const accepted: HarvestCandidate[] = [];
   let skipped = 0;
   if (interactive) {
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
       line(io, `${bold(`${work.length} candidate${work.length === 1 ? '' : 's'}`)} ${dim('from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.')}`);
       line(io);
