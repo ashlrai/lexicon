@@ -5,7 +5,9 @@ import { escapeRegExp, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
-import { sha256OfBytes } from '../src/core/parsed-hash.js';
+import { nodeChildProcess, nodeCrypto } from '../src/util/builtins.js';
+import * as crypto from 'node:crypto';
+import * as childProcess from 'node:child_process';
 
 describe('errorCode', () => {
   it('returns the string code of a Node system error', () => {
@@ -80,10 +82,19 @@ describe('sha256Hex', () => {
     expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
 
-  // Catches: the core API's sha256Hex drifting from the shared helper, or the
-  // lazy sha256OfBytes (the hook's trust path) hashing differently.
-  it('is the one the core API exports and agrees with the lazy sha256OfBytes', async () => {
+  // Catches: the core API's sha256Hex drifting from the shared helper.
+  it('is the one the core API exports', () => {
     expect(coreSha256Hex).toBe(sha256Hex);
-    expect(await sha256OfBytes('Ashlr.AI')).toBe(sha256Hex('Ashlr.AI'));
+  });
+});
+
+describe('lazy builtins', () => {
+  // Catches: a getter returning a different module (or a stub) than a static
+  // import would, or loading again on every call.
+  it('return the same module a static import gives, once', () => {
+    expect(nodeCrypto().createHash).toBe(crypto.createHash);
+    expect(nodeCrypto()).toBe(nodeCrypto());
+    expect(nodeChildProcess().execFileSync).toBe(childProcess.execFileSync);
+    expect(nodeChildProcess()).toBe(nodeChildProcess());
   });
 });

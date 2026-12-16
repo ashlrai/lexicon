@@ -23775,37 +23775,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -24066,7 +24035,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -24290,18 +24258,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -24338,9 +24304,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -24382,15 +24345,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -24428,13 +24390,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -24443,7 +24404,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -24459,9 +24420,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -24508,33 +24469,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -24590,8 +24533,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -24619,7 +24563,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -24647,7 +24591,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -41711,13 +41655,6 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// builtin-cjs:node:crypto
-var require_node_crypto = __commonJS({
-  "builtin-cjs:node:crypto"(exports, module) {
-    module.exports = __require("node:crypto");
-  }
-});
-
 // src/util/sleep.ts
 function sleep(ms) {
   return new Promise((resolve5) => setTimeout(resolve5, ms));
@@ -41746,6 +41683,28 @@ var init_repo_path = __esm({
   "src/util/repo-path.ts"() {
     import_node_fs2 = __toESM(require_node_fs());
     import_node_path3 = __toESM(require_node_path());
+  }
+});
+
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
+  }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
+}
+function nodeChildProcess() {
+  return childProcessModule ??= load("node:child_process");
+}
+var import_node_module, load, cryptoModule, childProcessModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 
@@ -41934,7 +41893,7 @@ async function blockingFile(dir) {
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${(0, import_node_crypto.randomBytes)(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -41961,7 +41920,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       if (transient !== void 0) throw transient;
       throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
     }
-    await sleep(wait / 2 + (0, import_node_crypto.randomInt)(wait));
+    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -42038,17 +41997,17 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs3, import_node_async_hooks, import_node_crypto, import_node_os, import_node_path4, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs3, import_node_async_hooks, import_node_os, import_node_path4, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
     import_node_async_hooks = __toESM(require_node_async_hooks());
-    import_node_crypto = __toESM(require_node_crypto());
     import_node_os = __toESM(require_node_os());
     import_node_path4 = __toESM(require_node_path());
     init_errors3();
     init_sleep();
     init_repo_path();
+    init_builtins();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -42174,11 +42133,17 @@ var init_bounded_read = __esm({
   }
 });
 
-// src/core/parsed-hash.ts
-async function sha256OfBytes(bytes) {
-  const { createHash: createHash4 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-  return createHash4("sha256").update(bytes).digest("hex");
+// src/util/hash.ts
+function sha256Hex(data) {
+  return nodeCrypto().createHash("sha256").update(data).digest("hex");
 }
+var init_hash = __esm({
+  "src/util/hash.ts"() {
+    init_builtins();
+  }
+});
+
+// src/core/parsed-hash.ts
 function rememberParsedBytes(file2, bytes) {
   entries.set(file2, { bytes });
 }
@@ -42193,7 +42158,7 @@ async function recalledParsedHash(file2) {
   const entry = entries.get(file2);
   if (!entry) return void 0;
   if (entry.sha256 === void 0 && entry.bytes !== void 0) {
-    entry.sha256 = await sha256OfBytes(entry.bytes);
+    entry.sha256 = sha256Hex(entry.bytes);
     delete entry.bytes;
   }
   return entry.sha256;
@@ -42201,6 +42166,7 @@ async function recalledParsedHash(file2) {
 var entries;
 var init_parsed_hash = __esm({
   "src/core/parsed-hash.ts"() {
+    init_hash();
     entries = /* @__PURE__ */ new WeakMap();
   }
 });
@@ -42574,7 +42540,7 @@ function getTrustPath(opts = {}) {
 async function hashFile(filePath) {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    return await sha256OfBytes(bytes);
+    return sha256Hex(bytes);
   } catch {
     return void 0;
   }
@@ -42771,6 +42737,7 @@ var init_trust = __esm({
     init_atomic();
     init_bounded_read();
     init_parsed_hash();
+    init_hash();
     init_json();
     init_schema();
     init_errors3();
@@ -44141,13 +44108,6 @@ var init_normalize = __esm({
   }
 });
 
-// builtin-cjs:node:child_process
-var require_node_child_process = __commonJS({
-  "builtin-cjs:node:child_process"(exports, module) {
-    module.exports = __require("node:child_process");
-  }
-});
-
 // src/core/suggest.ts
 function suggestAliases(canonical) {
   const base = canonical.trim();
@@ -44520,7 +44480,7 @@ function gitCommand() {
 function gitFiles(root, ignore2) {
   let out;
   try {
-    out = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    out = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3,
@@ -44770,13 +44730,13 @@ function countDotTldBrands(text) {
 }
 function gitAuthors(root) {
   try {
-    const prefix = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "rev-parse", "--show-prefix"], {
+    const prefix = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "rev-parse", "--show-prefix"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3
     }).trim();
     const scope = prefix === "" ? [] : ["--", "."];
-    const out = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "log", "--format=%an", "-n", "500", ...scope], {
+    const out = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "log", "--format=%an", "-n", "500", ...scope], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3
@@ -44832,10 +44792,9 @@ function harvestAliases(canonical, category) {
 function capitalize(s) {
   return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
-var import_node_child_process, import_node_fs9, import_node_path9, HARVEST_MAX_FILES, MAX_FILES, MAX_FILE_BYTES, MAX_EVIDENCE, ALWAYS_IGNORED_DIRS, READ_EXTENSIONS, SOURCE_EXTENSIONS, GENERIC_ROOT_NAMES, GENERIC_IDENTIFIERS, GENERIC_PREFIXES, HARVEST_STOPLIST, GENERIC_DEP_WORDS, PASCAL_RE, DOT_TLD_RE;
+var import_node_fs9, import_node_path9, HARVEST_MAX_FILES, MAX_FILES, MAX_FILE_BYTES, MAX_EVIDENCE, ALWAYS_IGNORED_DIRS, READ_EXTENSIONS, SOURCE_EXTENSIONS, GENERIC_ROOT_NAMES, GENERIC_IDENTIFIERS, GENERIC_PREFIXES, HARVEST_STOPLIST, GENERIC_DEP_WORDS, PASCAL_RE, DOT_TLD_RE;
 var init_harvest = __esm({
   "src/core/harvest.ts"() {
-    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs9 = __toESM(require_node_fs());
     import_node_path9 = __toESM(require_node_path());
     init_collate();
@@ -44845,6 +44804,7 @@ var init_harvest = __esm({
     init_repo_path();
     init_which();
     init_errors3();
+    init_builtins();
     init_caps();
     HARVEST_MAX_FILES = 5e3;
     MAX_FILES = HARVEST_MAX_FILES;
@@ -46502,6 +46462,13 @@ var init_harvest = __esm({
   }
 });
 
+// builtin-cjs:node:child_process
+var require_node_child_process = __commonJS({
+  "builtin-cjs:node:child_process"(exports, module) {
+    module.exports = __require("node:child_process");
+  }
+});
+
 // src/core/import-sources.ts
 function resolveImportSourceDeps(deps = {}) {
   const d = defaultDeps();
@@ -46749,10 +46716,10 @@ async function applyImportCandidates(candidates, opts = {}) {
   }
   return { added, merged, skipped: 0, ...path32 !== void 0 ? { path: path32 } : {} };
 }
-var import_node_child_process2, import_node_fs10, import_node_os4, import_node_path10, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
+var import_node_child_process, import_node_fs10, import_node_os4, import_node_path10, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
 var init_import_sources = __esm({
   "src/core/import-sources.ts"() {
-    import_node_child_process2 = __toESM(require_node_child_process());
+    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs10 = __toESM(require_node_fs());
     import_node_os4 = __toESM(require_node_os());
     import_node_path10 = __toESM(require_node_path());
@@ -46782,7 +46749,7 @@ var init_import_sources = __esm({
           return void 0;
         }
       },
-      exec: (file2, args) => (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
+      exec: (file2, args) => (0, import_node_child_process.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
     });
     CONTACTS_QUERY = "SELECT ZFIRSTNAME, ZLASTNAME, ZORGANIZATION FROM ZABCDCONTACT WHERE ZFIRSTNAME IS NOT NULL OR ZLASTNAME IS NOT NULL OR ZORGANIZATION IS NOT NULL;";
     contactsSource = {
@@ -46967,17 +46934,6 @@ var init_import_sources = __esm({
         "not yet supported: needs a workspace token; local-only sources ship first"
       )
     };
-  }
-});
-
-// src/util/hash.ts
-function sha256Hex(data) {
-  return (0, import_node_crypto2.createHash)("sha256").update(data).digest("hex");
-}
-var import_node_crypto2;
-var init_hash = __esm({
-  "src/util/hash.ts"() {
-    import_node_crypto2 = __toESM(require_node_crypto());
   }
 });
 
@@ -51622,6 +51578,13 @@ var init_defaults = __esm({
   }
 });
 
+// builtin-cjs:node:crypto
+var require_node_crypto = __commonJS({
+  "builtin-cjs:node:crypto"(exports, module) {
+    module.exports = __require("node:crypto");
+  }
+});
+
 // builtin-cjs:node:net
 var require_node_net = __commonJS({
   "builtin-cjs:node:net"(exports, module) {
@@ -51773,7 +51736,7 @@ async function keepOwnerOnly(file2) {
   }
 }
 function generateToken() {
-  return (0, import_node_crypto3.randomBytes)(16).toString("hex");
+  return (0, import_node_crypto.randomBytes)(16).toString("hex");
 }
 function tokenProblem(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "it is not a JSON object";
@@ -51866,11 +51829,11 @@ async function probeHealth(baseUrl, opts = {}) {
   const given = typeof body === "object" && body !== null ? body.error : void 0;
   return { state: "failing", status: res.status, error: typeof given === "string" ? redactSecrets(given, [opts.token]) : `HTTP ${res.status}` };
 }
-var import_node_crypto3, import_node_net, import_node_fs16, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
+var import_node_crypto, import_node_net, import_node_fs16, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
 var init_config = __esm({
   "src/serve/config.ts"() {
     init_defaults();
-    import_node_crypto3 = __toESM(require_node_crypto());
+    import_node_crypto = __toESM(require_node_crypto());
     import_node_net = __toESM(require_node_net());
     import_node_fs16 = __toESM(require_node_fs());
     import_node_path18 = __toESM(require_node_path());
@@ -55844,14 +55807,14 @@ function launchCommandLine(launch, platform = process.platform) {
 }
 function defaultExec(file2, args, opts = {}) {
   try {
-    return (0, import_node_child_process3.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
+    return (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
   } catch (err) {
     throw execFailure(err);
   }
 }
 function defaultExecAsync(file2, args) {
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process3.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
+    const child = (0, import_node_child_process2.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
       if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
       else resolve5(stdout);
     });
@@ -55864,11 +55827,11 @@ function execFailure(err) {
   if (!detail) return err;
   return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
-var import_node_fs19, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var import_node_fs19, import_node_child_process2, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
   "src/cli/claude-settings.ts"() {
     import_node_fs19 = __toESM(require_node_fs());
-    import_node_child_process3 = __toESM(require_node_child_process());
+    import_node_child_process2 = __toESM(require_node_child_process());
     init_xdg();
     import_node_path21 = __toESM(require_node_path());
     import_node_url3 = __toESM(require_node_url());
@@ -55913,7 +55876,7 @@ function spawnHandshake(command, timeoutMs, env) {
     };
     let child;
     try {
-      child = (0, import_node_child_process4.spawn)(command, ["--ashlr-handshake", "--json"], {
+      child = (0, import_node_child_process3.spawn)(command, ["--ashlr-handshake", "--json"], {
         env,
         stdio: ["ignore", "pipe", "ignore"]
       });
@@ -56021,10 +55984,10 @@ function companionCheckMessage(r) {
   const detail = r.state === "ready" ? `${r.version ?? "?"} ready${caps}` : r.state === "degraded" ? `${r.version ?? "?"} health: ${r.health ?? "unknown"}${caps}` : r.state === "outdated" ? "installed, too old for --ashlr-handshake" : r.state === "unknown" ? "installed, handshake unreadable or timed out" : "not installed";
   return `companion ${r.name} (optional, report-only): ${detail}${r.fix ? `; ${r.fix}` : ""}`;
 }
-var import_node_child_process4, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
+var import_node_child_process3, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
 var init_companions = __esm({
   "src/cli/companions.ts"() {
-    import_node_child_process4 = __toESM(require_node_child_process());
+    import_node_child_process3 = __toESM(require_node_child_process());
     DOCTOR_COMPANIONS = [
       { name: "locus", command: "locus", repo: "ashlrai/locus" },
       { name: "ashlr-md", command: "mdopener-mcp", repo: "ashlrai/ashlr-md" }
@@ -56073,7 +56036,7 @@ function defaultClipboardExec(cmd, args, stdin, opts = {}) {
   const isWrite = stdin !== void 0;
   const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === "number" ? { timeoutMs: opts, env: void 0 } : opts;
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process5.spawn)(cmd, [...args], {
+    const child = (0, import_node_child_process4.spawn)(cmd, [...args], {
       stdio: [isWrite ? "pipe" : "ignore", isWrite ? "ignore" : "pipe", "pipe"],
       windowsHide: true,
       ...env ? { env } : {}
@@ -56252,10 +56215,10 @@ async function detectClipboardBackend(platform = process.platform, env = process
       );
   }
 }
-var import_node_child_process5, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, LINUX_INSTALL_HINT;
+var import_node_child_process4, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, LINUX_INSTALL_HINT;
 var init_clipboard_backends = __esm({
   "src/daemon/clipboard-backends.ts"() {
-    import_node_child_process5 = __toESM(require_node_child_process());
+    import_node_child_process4 = __toESM(require_node_child_process());
     init_which();
     init_errors3();
     init_text2();
@@ -56377,7 +56340,7 @@ function modelHashPath(modelPath) {
   return `${modelPath}${MODEL_HASH_SUFFIX}`;
 }
 function sha256OfFile(p) {
-  const hash2 = (0, import_node_crypto4.createHash)("sha256");
+  const hash2 = (0, import_node_crypto2.createHash)("sha256");
   const buf = Buffer.alloc(1024 * 1024);
   const fd = (0, import_node_fs20.openSync)(p, "r");
   try {
@@ -56458,10 +56421,10 @@ function resolveModel(spec, opts) {
   }
   return { name: spec, path: primary, present: false, url: modelUrl(spec), ...atPrimary !== "missing" ? flagged(atPrimary) : {} };
 }
-var import_node_crypto4, import_node_fs20, import_node_path22, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
+var import_node_crypto2, import_node_fs20, import_node_path22, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
 var init_models = __esm({
   "src/voice/models.ts"() {
-    import_node_crypto4 = __toESM(require_node_crypto());
+    import_node_crypto2 = __toESM(require_node_crypto());
     import_node_fs20 = __toESM(require_node_fs());
     init_xdg();
     import_node_path22 = __toESM(require_node_path());
@@ -56487,10 +56450,10 @@ function installHint(platform, missing = { ffmpeg: true, whisper: true }) {
   if (missing.whisper && !missing.ffmpeg) return INSTALL_HINTS_BY_TOOL[key].whisper;
   return INSTALL_HINTS[key];
 }
-var import_node_child_process6, import_node_fs21, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
+var import_node_child_process5, import_node_fs21, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
 var init_process = __esm({
   "src/voice/process.ts"() {
-    import_node_child_process6 = __toESM(require_node_child_process());
+    import_node_child_process5 = __toESM(require_node_child_process());
     import_node_fs21 = __toESM(require_node_fs());
     MAX_OUTPUT = 16 * 1024 * 1024;
     WHISPER_BIN_NAMES = ["whisper-cli", "whisper-cpp"];
@@ -57626,10 +57589,10 @@ async function detectClients(deps = {}, cwd = process.cwd()) {
   }
   return out;
 }
-var import_node_child_process7, import_node_fs24, import_node_path24, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
+var import_node_child_process6, import_node_fs24, import_node_path24, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
 var init_detect = __esm({
   "src/cli/setup/detect.ts"() {
-    import_node_child_process7 = __toESM(require_node_child_process());
+    import_node_child_process6 = __toESM(require_node_child_process());
     import_node_fs24 = __toESM(require_node_fs());
     init_xdg();
     import_node_path24 = __toESM(require_node_path());
@@ -57641,7 +57604,7 @@ var init_detect = __esm({
     init_types2();
     defaultSetupExec = (file2, args) => {
       const runnable = findRunnableSync(file2) ?? file2;
-      return (0, import_node_child_process7.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return (0, import_node_child_process6.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
     };
     APP_BUNDLES = {
       "claude-desktop": "Claude.app",
@@ -58823,10 +58786,10 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
   if (created + merged > 0) line(io, dim(NEXT_LIST));
   return writeError === void 0 ? 0 : 1;
 }
-var import_node_child_process8, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
+var import_node_child_process7, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
 var init_cmd_review = __esm({
   "src/cli/cmd-review.ts"() {
-    import_node_child_process8 = __toESM(require_node_child_process());
+    import_node_child_process7 = __toESM(require_node_child_process());
     import_node_fs26 = __toESM(require_node_fs());
     import_node_path27 = __toESM(require_node_path());
     init_core3();
@@ -60117,9 +60080,9 @@ function tokenMatches(header, token) {
   if (!header) return false;
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   if (!match) return false;
-  const given = (0, import_node_crypto5.createHash)("sha256").update(match[1], "utf8").digest();
-  const expected = (0, import_node_crypto5.createHash)("sha256").update(token, "utf8").digest();
-  return (0, import_node_crypto5.timingSafeEqual)(given, expected);
+  const given = (0, import_node_crypto3.createHash)("sha256").update(match[1], "utf8").digest();
+  const expected = (0, import_node_crypto3.createHash)("sha256").update(token, "utf8").digest();
+  return (0, import_node_crypto3.timingSafeEqual)(given, expected);
 }
 function expectsContinue(req) {
   return String(req.headers.expect ?? "").trim().toLowerCase() === "100-continue";
@@ -60367,7 +60330,7 @@ function createServer(opts = {}) {
     cache.set(cwd, entry);
     return entry;
   }
-  async function load(cwd) {
+  async function load2(cwd) {
     return (await loadEntry(cwd)).loaded;
   }
   function invalidateWritten(written) {
@@ -60394,7 +60357,7 @@ function createServer(opts = {}) {
     }
   }
   async function health(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       ok: true,
       version: version2,
@@ -60484,7 +60447,7 @@ function createServer(opts = {}) {
       ...given ? {} : { defaultAliases: suggestAliases(body.canonical) }
     });
     invalidateWritten([saved.file]);
-    const conflicts = await load(cwd).then(
+    const conflicts = await load2(cwd).then(
       (loaded) => spellingConflicts(loaded.merged, saved.term.aliases, saved.term.canonical),
       () => []
     );
@@ -60500,7 +60463,7 @@ function createServer(opts = {}) {
     };
   }
   async function handleLexicon(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       lexicon: loaded.merged,
       paths: { global: loaded.global.path, ...loaded.project ? { project: loaded.project.path } : {} },
@@ -60510,7 +60473,7 @@ function createServer(opts = {}) {
     };
   }
   async function handleStats(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       ...computeStats(loaded),
       ...loaded.projectTrust !== void 0 ? { projectTrust: loaded.projectTrust } : {},
@@ -60519,7 +60482,7 @@ function createServer(opts = {}) {
     };
   }
   async function handlePacks(cwd) {
-    const [packs, loaded] = await Promise.all([listPacks(), load(cwd)]);
+    const [packs, loaded] = await Promise.all([listPacks(), load2(cwd)]);
     const installed = installedPacks(loaded);
     const mismatch = await findRegistryRecordMismatch(loaded, { cwd, ...storeOpts3 });
     return {
@@ -60701,7 +60664,7 @@ function createServer(opts = {}) {
       strictQuery(url2, "GET /export/:format", ["cwd", "category", "limit", "json"], ["category"]);
       const exportOpts = exportQueryOptions(url2);
       const asJson = exportJsonFlag(url2);
-      const loaded = await load(await resolveCwd2(url2.searchParams.get("cwd")));
+      const loaded = await load2(await resolveCwd2(url2.searchParams.get("cwd")));
       const exported = exportLexiconWithNotes(loaded.merged, format, exportOpts);
       if (asJson) {
         const note2 = exportNote(loaded, format, exportOpts, [], { ascii: false });
@@ -60887,11 +60850,11 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto5, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto3, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
-    import_node_crypto5 = __toESM(require_node_crypto());
+    import_node_crypto3 = __toESM(require_node_crypto());
     import_node_fs29 = __toESM(require_node_fs());
     import_node_http = __toESM(require_node_http());
     import_node_net2 = __toESM(require_node_net());
@@ -61465,8 +61428,8 @@ async function runServeInstall(opts, io, deps = {}) {
     }
     const bootstrap = await runAndReport(exec, io, "launchctl", ["bootstrap", `gui/${uid}`, plistPath]);
     if (bootstrap.code !== 0) {
-      const load = await runAndReport(exec, io, "launchctl", ["load", plistPath]);
-      if (load.code !== 0) {
+      const load2 = await runAndReport(exec, io, "launchctl", ["load", plistPath]);
+      if (load2.code !== 0) {
         io.stderr(
           `lexicon: could not load the LaunchAgent; the plist is in place, so load it with: launchctl bootstrap gui/${uid} ${safe(plistPath)} (or log out and in), then check with: lexicon serve --status
 `
@@ -61760,10 +61723,10 @@ async function runServe(opts, io, deps = {}) {
     return fail(io, err, json2);
   }
 }
-var import_node_child_process9, import_node_fs30, import_node_os5, import_node_path31, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
+var import_node_child_process8, import_node_fs30, import_node_os5, import_node_path31, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
 var init_cmd_serve = __esm({
   "src/cli/cmd-serve.ts"() {
-    import_node_child_process9 = __toESM(require_node_child_process());
+    import_node_child_process8 = __toESM(require_node_child_process());
     import_node_fs30 = __toESM(require_node_fs());
     import_node_os5 = __toESM(require_node_os());
     init_xdg();
@@ -61790,7 +61753,7 @@ var init_cmd_serve = __esm({
       let stderr = "";
       let child;
       try {
-        child = (0, import_node_child_process9.spawn)(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+        child = (0, import_node_child_process8.spawn)(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       } catch (err) {
         resolve5({ code: null, stdout: "", stderr: errorMessage(err) });
         return;
@@ -72032,15 +71995,6 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-    if (options?.capabilities?.tools) {
-      this.setToolRequestHandlers();
-    }
-    if (options?.capabilities?.resources) {
-      this.setResourceRequestHandlers();
-    }
-    if (options?.capabilities?.prompts) {
-      this.setPromptRequestHandlers();
-    }
   }
   /**
    * Access experimental features.
@@ -73159,9 +73113,9 @@ function holdsAlias(terms, canonical, alias) {
   return (terms ?? []).some((t) => spellingKey2(t.canonical) === key && t.aliases.some((a) => spellingKey2(a) === drop));
 }
 var registerTermTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   async function whereElse(canonical, scope) {
-    const loaded = await load();
+    const loaded = await load2();
     if (scope === "global" && holds(loaded.project?.lexicon.terms, canonical)) {
       return {
         foundIn: "project",
@@ -73201,7 +73155,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ text, dryRun, minConfidence }) => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const index = await loadMatcherIndex2(loaded);
       const cut = normalizeCut(text, ctx.normalizeMaxChars);
       const head = cut < text.length ? text.slice(0, cut) : text;
@@ -73292,7 +73246,7 @@ var registerTermTools = (server, ctx) => {
       });
       const untrusted = writeOpts.leaveUntrusted === true && saved.file.scope === "project";
       const shown = untrusted && !saved.created ? term : saved.term;
-      const conflicts = spellingConflicts2((await load({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
+      const conflicts = spellingConflicts2((await load2({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
       const note = conflictNote2(conflicts, "mcp");
       const unchanged = saved.unchanged === true && !untrusted;
       return textResult({
@@ -73327,7 +73281,7 @@ var registerTermTools = (server, ctx) => {
         try {
           result = await removeAlias2(canonical, alias, opts);
         } catch (err) {
-          const loaded = await load();
+          const loaded = await load2();
           const global = termHolders2(loaded, canonical).find((h) => h.scope === "global");
           if (isProjectTrustError2(err) && global) {
             throw new Error(`${errorMessage(err)}. The global lexicon (${global.path}) also has "${canonical}"; call remove_term with alias and scope "global" to remove the alias from that copy only.`);
@@ -73342,7 +73296,7 @@ var registerTermTools = (server, ctx) => {
           }
           throw err;
         }
-        const untrustedProject2 = untrustedAliasHolder2(await load(), canonical, alias);
+        const untrustedProject2 = untrustedAliasHolder2(await load2(), canonical, alias);
         return textResult({
           canonical: result.term.canonical,
           alias,
@@ -73355,7 +73309,7 @@ var registerTermTools = (server, ctx) => {
           } : {}
         });
       }
-      const loadedBefore = await load();
+      const loadedBefore = await load2();
       const before = termHolders2(loadedBefore, canonical);
       let removed;
       try {
@@ -73366,7 +73320,7 @@ var registerTermTools = (server, ctx) => {
         throw new Error(`${errorMessage(err)}. The global lexicon (${global.path}) also has "${canonical}"; call remove_term with scope "global" to remove only that copy.`);
       }
       if (!removed) return textResult({ canonical, removed, ...await whereElse(canonical, scope) });
-      const loadedAfter = await load();
+      const loadedAfter = await load2();
       const after = termHolders2(loadedAfter, canonical);
       const from = before.find((b) => !after.some((a) => a.path === b.path));
       const stored = from ? storedCanonical(from.scope === "project" ? loadedBefore.project : loadedBefore.global, canonical) : void 0;
@@ -73404,7 +73358,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ query, category, offset, limit }) => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const needle = query?.trim().toLowerCase();
       const matched = loaded.merged.terms.filter((t) => {
         if (category && (t.category ?? "other") !== category) return false;
@@ -73456,7 +73410,7 @@ var registerTermTools = (server, ctx) => {
     async ({ format, categories, limit }) => guarded(async () => {
       const resolved = resolveExportFormat2(format);
       if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(", ")})`);
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const opts = {
         ...categories !== void 0 ? { categories } : {},
         ...limit !== void 0 ? { limit } : {}
@@ -73549,7 +73503,7 @@ var registerTermTools = (server, ctx) => {
           `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`
         );
       }
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const suggestions = suggestCanonicalFor2(heard, loaded.merged).map((s) => ({
         canonical: s.term.canonical,
         confidence: Number(s.confidence.toFixed(3)),
@@ -73567,7 +73521,7 @@ var registerTermTools = (server, ctx) => {
       inputSchema: {}
     },
     async () => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const emptyNote = emptyStatsNote2(loaded, "setup_lexicon or add_term adds some.");
       const empty = emptyNote !== void 0 ? { note: emptyNote } : {};
       return textResult({ ...computeStats2(loaded), ...skippedProjectFields(loaded), ...empty });
@@ -73619,7 +73573,7 @@ function emptySuggestionsNote(historyEntries) {
   return `No suggestions: ${history}, no term is stale yet, and the repo gave no name the lexicon lacks. Suggestions come from dictations recorded in the voice history, from terms that never fire, and from the repo. Tell the user, and offer add_term for a name they know is misheard; call suggest_terms again after they have dictated for a while.`;
 }
 var registerHarvestTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   server.registerTool(
     "harvest_repo",
     {
@@ -73744,8 +73698,8 @@ var registerHarvestTools = (server, ctx) => {
         );
       }
       if (suggestion !== void 0) {
-        const p = await prepareSuggestion(suggestion, scope, load);
-        if (p.kind === "stale") return textResult(await applyStale(p, load));
+        const p = await prepareSuggestion(suggestion, scope, load2);
+        if (p.kind === "stale") return textResult(await applyStale(p, load2));
         const writeOpts = await mcpWriteOpts(ctx);
         return textResult(describeAdd(p, await addTerm3(p.term, { ...p.storeOpts, ...writeOpts }), writeOpts));
       }
@@ -73805,7 +73759,7 @@ var registerHarvestTools = (server, ctx) => {
     const { kind, canonical, target } = p;
     const before = termHolders3(await current(), canonical);
     const removed = await removeTerm3(canonical, p.storeOpts);
-    const after = termHolders3(await load(), canonical);
+    const after = termHolders3(await load2(), canonical);
     const from = before.find((b) => !after.some((a) => a.path === b.path));
     const stillIn = after.length > 0 ? { stillIn: after } : {};
     const head = removed ? `removed "${canonical}"${from ? ` from ${from.path}` : ""}` : `"${canonical}" was not in the ${target ?? "global or project"} lexicon`;
@@ -73830,7 +73784,7 @@ var registerHarvestTools = (server, ctx) => {
     const failures = [];
     const fail2 = (index, s, err) => failures.push({ index, kind: s.kind, canonical: s.canonical, error: errorMessage(err) });
     let cached2;
-    const current = async () => cached2 ??= await load();
+    const current = async () => cached2 ??= await load2();
     let run = [];
     const flush = async () => {
       if (run.length === 0) return;
@@ -74327,9 +74281,9 @@ var registerSetupTools = (server, ctx) => {
 
 // src/mcp/tools/packs.ts
 init_zod();
-var import_node_crypto6 = __toESM(require_node_crypto());
 init_record();
 init_hash();
+init_builtins();
 init_caps();
 init_types();
 init_import_limit();
@@ -74362,7 +74316,7 @@ var IMPORT_PREVIEW_TTL_MS = 3e5;
 var compareSources = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var REGISTRY_SOURCE_DESC = "Registry index for community packs, as the user gave it: only an index the user registered is read (one they installed a pack from with the CLI, or one in LEXICON_REGISTRIES); any other is refused, and so is a blank one. Omit for the vendored starter packs only.";
 var registerPackTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   const imports = /* @__PURE__ */ new Map();
   const destination = (scope) => JSON.stringify({ cwd: ctx.cwd, scope: scope ?? "global", ...resolvePaths4({ cwd: ctx.cwd }) });
   const pruneImports = () => {
@@ -74378,7 +74332,7 @@ var registerPackTools = (server, ctx) => {
       }
     },
     async ({ registry: registry2 }) => guarded(async () => {
-      const [packs, loaded] = await Promise.all([listPacks2(), load({ parseSkipped: false })]);
+      const [packs, loaded] = await Promise.all([listPacks2(), load2({ parseSkipped: false })]);
       const installed = installedPacks2(loaded);
       const mismatch = await findRegistryRecordMismatch2(loaded, { cwd: ctx.cwd });
       const result = {
@@ -74583,7 +74537,7 @@ var registerPackTools = (server, ctx) => {
       const chosen = wanted.filter((id) => availability.some((s) => s.id === id && s.implemented && s.available));
       const candidates = chosen.length === 0 ? [] : await harvestImportSources2(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
       while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value);
-      const token = (0, import_node_crypto6.randomUUID)();
+      const token = nodeCrypto().randomUUID();
       imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
       return textResult({
         sources: availability,
@@ -74829,7 +74783,7 @@ function createServer2(opts = {}) {
   let cwd = explicit ?? process.cwd();
   let clientRoots = [];
   let rootsPending;
-  const load = async (loadOpts = {}) => {
+  const load2 = async (loadOpts = {}) => {
     if (rootsPending) await rootsPending;
     const { loadLexicon: loadLexicon3 } = await loadCore();
     return loadLexicon3({ cwd, ...loadOpts });
@@ -74893,7 +74847,7 @@ function createServer2(opts = {}) {
     get roots() {
       return clientRoots;
     },
-    load,
+    load: load2,
     normalizeBudgetMs: opts.normalizeBudgetMs ?? MCP_NORMALIZE_BUDGET_MS,
     normalizeMaxChars: opts.normalizeMaxChars ?? MCP_NORMALIZE_MAX_CHARS
   };
@@ -74901,7 +74855,7 @@ function createServer2(opts = {}) {
   server.server.setRequestHandler = setRequestHandler;
   const loadForContext = async () => {
     try {
-      return await load({ parseSkipped: false });
+      return await load2({ parseSkipped: false });
     } catch (err) {
       const message = errorMessage(err);
       const fixed = withLexiconFix(message);

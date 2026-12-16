@@ -27,12 +27,12 @@
  */
 import { promises as fs, unlinkSync } from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, randomInt } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
 import { sleep } from './sleep.js';
 import { canonicalPath } from './repo-path.js';
+import { nodeCrypto } from './builtins.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -528,7 +528,8 @@ export async function blockingFile(dir: string): Promise<string> {
 }
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {
-  const token = `${process.pid}-${Date.now().toString(36)}-${randomBytes(8).toString('hex')}`;
+  // node:crypto loads here, on the first lock, not when this module is imported.
+  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString('hex')}`;
   const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -566,7 +567,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
-    await sleep(wait / 2 + randomInt(wait));
+    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
     wait = Math.min(wait * 2, 120);
   }
 }

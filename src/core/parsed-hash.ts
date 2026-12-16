@@ -17,15 +17,10 @@
  * core: `parsedContentHash` in trust.ts is the public reader.
  */
 import type { LexiconFile } from './types.js';
+import { sha256Hex } from '../util/hash.js';
 
 /** The bytes, until someone asks for their hash; then the hash. */
 const entries = new WeakMap<LexiconFile, { bytes?: Uint8Array | string; sha256?: string }>();
-
-/** Hex sha256 of `bytes`. node:crypto is loaded on first use (see trust.ts hashFile). */
-export async function sha256OfBytes(bytes: Uint8Array | string): Promise<string> {
-  const { createHash } = await import('node:crypto');
-  return createHash('sha256').update(bytes).digest('hex');
-}
 
 /**
  * Remember the bytes `file` was parsed from (or written as). Hashed only when
@@ -59,7 +54,7 @@ export async function recalledParsedHash(file: LexiconFile): Promise<string | un
   const entry = entries.get(file);
   if (!entry) return undefined;
   if (entry.sha256 === undefined && entry.bytes !== undefined) {
-    entry.sha256 = await sha256OfBytes(entry.bytes);
+    entry.sha256 = sha256Hex(entry.bytes);
     delete entry.bytes;
   }
   return entry.sha256;

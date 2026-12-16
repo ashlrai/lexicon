@@ -8,9 +8,9 @@ import {
   recalledParsedHash,
   rememberParsedBytes,
   rememberParsedHash,
-  sha256OfBytes,
   shareParsedHash,
 } from '../src/core/parsed-hash.js';
+import { sha256Hex } from '../src/util/hash.js';
 import type { LexiconFile } from '../src/core/types.js';
 
 const ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -20,19 +20,20 @@ function project(path = '/repo/.lexicon.yaml'): LexiconFile {
   return { path, scope: 'project', lexicon: { version: 1, terms: [] }, exists: true };
 }
 
-describe('sha256OfBytes', () => {
-  it('hashes a string and its UTF-8 bytes to the same known digest', async () => {
-    expect(await sha256OfBytes('abc')).toBe(ABC_SHA256);
-    expect(await sha256OfBytes(new TextEncoder().encode('abc'))).toBe(ABC_SHA256);
+// The side table hashes with sha256Hex (node:crypto loaded on first use).
+describe('sha256Hex, as the side table uses it', () => {
+  it('hashes a string and its UTF-8 bytes to the same known digest', () => {
+    expect(sha256Hex('abc')).toBe(ABC_SHA256);
+    expect(sha256Hex(new TextEncoder().encode('abc'))).toBe(ABC_SHA256);
   });
 
-  it('hashes empty input to the empty-message digest', async () => {
-    expect(await sha256OfBytes('')).toBe(EMPTY_SHA256);
-    expect(await sha256OfBytes(new Uint8Array())).toBe(EMPTY_SHA256);
+  it('hashes empty input to the empty-message digest', () => {
+    expect(sha256Hex('')).toBe(EMPTY_SHA256);
+    expect(sha256Hex(new Uint8Array())).toBe(EMPTY_SHA256);
   });
 
-  it('rejects input that is neither a string nor bytes instead of hashing it', async () => {
-    await expect(sha256OfBytes(42 as unknown as string)).rejects.toThrow();
+  it('throws on input that is neither a string nor bytes instead of hashing it', () => {
+    expect(() => sha256Hex(42 as unknown as string)).toThrow();
   });
 });
 

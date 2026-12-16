@@ -21,7 +21,6 @@
  * Synchronous fs is used deliberately: the scan is bounded (5000 files, 512KB
  * each) and a single pass is simpler to reason about than an async walk.
  */
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { compareText } from './collate.js';
@@ -32,6 +31,7 @@ import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
 import { findRunnableSync } from '../util/which.js';
 import { actionableError } from '../util/errors.js';
+import { nodeChildProcess } from '../util/builtins.js';
 
 /** Most files one harvest reads; the rest of a larger tree is not scanned (`HarvestReport.truncated`). */
 export const HARVEST_MAX_FILES = 5000;
@@ -506,7 +506,7 @@ function gitCommand(): string {
 function gitFiles(root: string, ignore: Set<string>): WalkResult | undefined {
   let out: string;
   try {
-    out = execFileSync(gitCommand(), ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    out = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,
@@ -885,13 +885,13 @@ function countDotTldBrands(text: string): Map<string, number> {
  */
 function gitAuthors(root: string): string[] {
   try {
-    const prefix = execFileSync(gitCommand(), ['-C', root, 'rev-parse', '--show-prefix'], {
+    const prefix = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'rev-parse', '--show-prefix'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,
     }).trim();
     const scope = prefix === '' ? [] : ['--', '.'];
-    const out = execFileSync(gitCommand(), ['-C', root, 'log', '--format=%an', '-n', '500', ...scope], {
+    const out = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'log', '--format=%an', '-n', '500', ...scope], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,

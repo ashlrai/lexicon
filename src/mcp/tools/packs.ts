@@ -4,9 +4,9 @@
  * another dictation tool.
  */
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
 import { isRecord } from '../../util/record.js';
 import { sha256Hex } from '../../util/hash.js';
+import { nodeCrypto } from '../../util/builtins.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from '../../core/caps.js';
 import { TERM_SCOPES } from '../../core/types.js';
 import type { HarvestCandidate, ImportSourceId } from '../../core/index.js';
@@ -321,7 +321,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
         const chosen = wanted.filter((id) => availability.some((s) => s.id === id && s.implemented && s.available));
         const candidates = chosen.length === 0 ? [] : await harvestImportSources(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
         while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value!);
-        const token = randomUUID();
+        const token = nodeCrypto().randomUUID();
         imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
         return textResult({ sources: availability,
           candidates: candidates.map((c) => ({ id: importCandidateId(c), ...importCandidatePreview(c) })),
