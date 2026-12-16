@@ -31,15 +31,6 @@ public enum ServeOwnership: Equatable, Sendable {
     public static func launchAgentPlistPath(home: String, label: String = ServeOwnership.defaultLabel) -> String {
         (home as NSString).appendingPathComponent("Library/LaunchAgents/\(label).plist")
     }
-
-    /// True when this app must not start a `lexicon serve` child: someone else
-    /// already holds the port, or will take it back the moment we let go.
-    public var isOwnedByOther: Bool {
-        switch self {
-        case .launchAgent, .foreign: return true
-        case .appChild, .none: return false
-        }
-    }
 }
 
 /// The facts `ServeOwnership.resolve` reasons over. Everything here is

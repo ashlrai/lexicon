@@ -60,9 +60,6 @@ public struct OnboardingFlow: Equatable, Sendable {
 
     public func isComplete(_ step: OnboardingStep) -> Bool { completed.contains(step) }
 
-    /// One bool per step, for the progress dots row.
-    public var dots: [Bool] { OnboardingStep.allCases.map { $0 <= step } }
-
     /// Finishes the current step and advances. No-op on the last step.
     public mutating func next() {
         completed.insert(step)
@@ -190,10 +187,6 @@ public struct TermDraft: Equatable, Sendable, Identifiable {
         }
         chips.append(AliasChip(text: text, isOn: true, isCustom: true))
         return true
-    }
-
-    public mutating func removeChip(_ id: String) {
-        chips.removeAll { $0.id == id }
     }
 
     /// Wipes the chips when the canonical changes, so the old term's

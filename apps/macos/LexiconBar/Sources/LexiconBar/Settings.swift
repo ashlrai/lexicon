@@ -81,10 +81,6 @@ final class Settings: ObservableObject {
         var exclusions: AppExclusions
     }
 
-    var fixSettings: FixSettings {
-        FixSettings(enabled: fixEverywhere, settleMs: fixSettleMs, minWords: fixMinWords, exclusions: exclusions)
-    }
-
     /// Every change to those four knobs, carrying the **new** values, starting
     /// with the current ones as soon as anything subscribes.
     ///
