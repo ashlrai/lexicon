@@ -354,7 +354,7 @@ Three places, in priority order:
    here is time-limited, seat-limited or waiting behind a plan, and no
    capability that is free today will be moved behind one. Ashlr.AI separately
    operates a hosted shared lexicon for organizations
-   ([docs/COMMERCIAL.md](docs/COMMERCIAL.md)); that is a service we run, not a
+   ([docs/COMMERCIAL.md](COMMERCIAL.md)); that is a service we run, not a
    part of this tool that was taken out of it.
    ```
 
