@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_OK, EXIT_USAGE, exitCodesHelpText } from '../src/cli/exit-codes.js';
+import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE, exitCodesHelpText } from '../src/cli/exit-codes.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const home = mkdtempSync(join(tmpdir(), 'lexicon-exit-'));
@@ -41,11 +41,11 @@ function lexicon(args: string[]): { status: number | null; stdout: string; stder
 
 describe('exit codes', () => {
   it('names two numbers: 0 ok, 1 for usage, not found and runtime failure', () => {
-    expect([EXIT_OK, EXIT_USAGE, EXIT_NOT_FOUND, EXIT_FAILURE]).toEqual([0, 1, 1, 1]);
+    expect([EXIT_USAGE, EXIT_NOT_FOUND, EXIT_FAILURE]).toEqual([1, 1, 1]);
   });
 
   it('0 success: lexicon path', () => {
-    expect(lexicon(['path']).status).toBe(EXIT_OK);
+    expect(lexicon(['path']).status).toBe(0);
   });
 
   it('1 usage error: an unknown command', () => {

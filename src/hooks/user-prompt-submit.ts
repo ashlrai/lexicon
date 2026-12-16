@@ -314,8 +314,6 @@ export type HookEventName = 'UserPromptSubmit' | 'SessionStart';
 
 /** Subset of the Claude Code hook payload this file reads. */
 interface HookInput {
-  session_id?: string;
-  transcript_path?: string;
   cwd?: string;
   hook_event_name?: string;
   /** UserPromptSubmit only. */
