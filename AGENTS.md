@@ -66,15 +66,17 @@ The worked steps are in [docs/AGENTS.md](docs/AGENTS.md).
 ## You are here to change this codebase
 
 From a fresh clone, one command installs Node 20 when it is missing or older,
-installs dependencies, and runs the smoke test. It is safe to run again and
-asks nothing.
+installs dependencies, builds, and runs the smoke test. It is safe to run again
+and asks nothing.
 
 macOS and Linux: `bash scripts/setup.sh`
 
 Windows: `powershell -File scripts/setup.ps1`
 
-A dev container runs that script on create (`.devcontainer/devcontainer.json`).
-The same steps are in [CONTRIBUTING.md](CONTRIBUTING.md#new-contributors).
+With Node already installed, `node scripts/setup.mjs` does the same steps after
+the Node download; a dev container runs it on create
+(`.devcontainer/devcontainer.json`, Node 22). Use Node 22 to include the jsdom
+tests. See [CONTRIBUTING.md](CONTRIBUTING.md#setup).
 
 Read **[CLAUDE.md](CLAUDE.md)** first: it is the working brief for this
 repository (layout, conventions, the rules about rebuilding the plugin bundle
