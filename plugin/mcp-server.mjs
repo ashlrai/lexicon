@@ -49290,7 +49290,7 @@ function collapse2(s) {
   return fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
 }
 function isOrdinaryWord(lower2) {
-  return new RegExp("^\\p{Ll}+$", "u").test(lower2) && (STOPLIST.has(lower2) || FUNCTION_WORDS2.has(lower2));
+  return new RegExp("^\\p{Ll}+$", "u").test(lower2) && (STOPLIST.has(lower2) || FUNCTION_WORDS.has(lower2));
 }
 function looksCapitalized(s) {
   const letters = s.replace(/[^\p{L}]+/gu, "");
@@ -49351,7 +49351,7 @@ function tokenize2(text) {
       start,
       end,
       stop: STOPLIST.has(lower2),
-      fn: FUNCTION_WORDS2.has(lower2),
+      fn: FUNCTION_WORDS.has(lower2),
       sentenceStart: !prev || /[.!?\n]/.test(gap),
       joinsNext: false
     });
@@ -49848,7 +49848,7 @@ function withTarget(s, loaded) {
   const scope = held?.scope === "project" && loaded.project ? "project" : "global";
   return { ...s, scope, path: scope === "project" && loaded.project ? loaded.project.path : loaded.global.path };
 }
-var import_node_path12, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, FUNCTION_WORDS2, TOKEN_RE2, TRAILING_PUNCT_RE, POSSESSIVE_RE2, SKIP_RES, DIGITS_RE, VOWELS2;
+var import_node_path12, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, TOKEN_RE2, TRAILING_PUNCT_RE, POSSESSIVE_RE2, SKIP_RES, DIGITS_RE, VOWELS2;
 var init_suggestTerms = __esm({
   "src/core/suggestTerms.ts"() {
     init_caps();
@@ -49858,6 +49858,7 @@ var init_suggestTerms = __esm({
     init_harvest();
     init_matcher();
     init_build();
+    init_tuning();
     init_schema();
     init_collate();
     init_store();
@@ -49882,16 +49883,6 @@ var init_suggestTerms = __esm({
     HARVEST_MAX_CONFIDENCE = 0.7;
     MAX_DIFF_TOKENS = 200;
     DAY_MS = 24 * 60 * 60 * 1e3;
-    FUNCTION_WORDS2 = new Set(
-      `a an the and or but nor so yet if then than because although while whether unless
-at by for from in into of off on onto to with without about over under up down out through across between among
-after before during until since around near above below behind beside upon toward towards via per
-i me my mine you your yours he him his she hers it its we us our ours they them their theirs
-this that these those who whom whose which what
-am is are was were be been being do does did done have has had having
-can could may might must shall should will would
-not no yes there here now when where why how`.split(/\s+/).filter((w) => w.length > 0)
-    );
     TOKEN_RE2 = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT_RE = /[.'’\-]+$/u;
     POSSESSIVE_RE2 = /['’][sS]$/u;
