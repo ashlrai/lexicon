@@ -7,6 +7,7 @@
  * whole file through JSON.stringify reformatted a user's 4-space config and
  * expanded every inline array, and JSON.parse refused a file with a comment.
  */
+import { isRecord } from './record.js';
 
 /** A parsed value with the span of text it came from. */
 type Node =
@@ -145,7 +146,6 @@ interface Edit {
   text: string;
 }
 
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The whitespace a member line of the file is indented by, one level: tabs or the smallest run of spaces. */
@@ -325,7 +325,7 @@ function diff(text: string, node: Node, next: unknown, unit: string, edits: Edit
   const old = toValue(node);
   if (same(old, next)) return;
   const indent = lineIndent(text, node.start);
-  if (node.kind === 'object' && isPlain(next)) {
+  if (node.kind === 'object' && isRecord(next)) {
     const keys = Object.keys(next);
     const kept = node.members.filter((m) => Object.prototype.hasOwnProperty.call(next, m.key));
     // Keys only removed, the rest in order: delete those members in place.

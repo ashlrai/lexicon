@@ -25,6 +25,7 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
+import { errorMessage } from '../util/errors.js';
 
 /** Options shared by the loop and once modes. */
 export interface ClipboardCommonOptions {
@@ -128,7 +129,7 @@ function shown(s: string): string {
 }
 
 function message(e: unknown): string {
-  return shown(e instanceof Error ? e.message : String(e));
+  return shown(errorMessage(e));
 }
 
 interface ResolvedClipboard {

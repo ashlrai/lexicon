@@ -80,7 +80,7 @@ import {
 import type { RecordingState, WavCheck } from './recorder.js';
 import { MissingToolError, TranscribeInterruptedError, WhisperExitError, WhisperTimeoutError, transcribeFile } from './transcribe.js';
 import type { TranscribeOptions, TranscribeResult } from './transcribe.js';
-import { errorCode } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -283,18 +283,14 @@ async function runReported(
   try {
     code = await body(tracked, r);
   } catch (e) {
-    io.stderr(`lexicon voice: ${message(e)}\n`);
-    code = failed(r, EXIT_ERROR, message(e));
+    io.stderr(`lexicon voice: ${errorMessage(e)}\n`);
+    code = failed(r, EXIT_ERROR, errorMessage(e));
   }
   if (opts.json && code !== EXIT_OK && !r.printed) {
     const f = r.failure ?? { error: `lexicon voice exited ${code}` };
     tracked.stdout(`${JSON.stringify(jsonFailure(code, f.error, f.nextStep))}\n`);
   }
   return code;
-}
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 interface Tools {
@@ -404,7 +400,7 @@ export async function deliver(
     // `loaded` (the load the corrections came from) spares recordHits reading
     // both lexicon files again, and it holds a project file only when trusted.
     await recordHits(canonicals, { cwd: r.cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(loaded ? { loaded } : {}) }).catch((e: unknown) => {
-      r.log(`lexicon voice: recordHits: ${message(e)}`);
+      r.log(`lexicon voice: recordHits: ${errorMessage(e)}`);
     });
     r.log(`${result.normalized.replacements.length} correction${result.normalized.replacements.length === 1 ? '' : 's'}: ${diffSummary(result.normalized).replace(/\n/g, '; ')}`);
   } else {
@@ -438,8 +434,8 @@ export async function deliver(
     } catch (e) {
       // Said before the copy ran, "the text is on the clipboard" was false here.
       if (pasteUnsupported) io.stderr(`lexicon voice: --paste is not supported yet on ${r.platform}, and the copy it falls back to failed, so the text is not on the clipboard\n`);
-      io.stderr(`lexicon voice: could not copy to the clipboard: ${message(e)}\n`);
-      printJson(jsonFailure(EXIT_ERROR, `could not copy to the clipboard: ${message(e)}`, 'the corrected text is in output; run `lexicon doctor` to check the clipboard backend'));
+      io.stderr(`lexicon voice: could not copy to the clipboard: ${errorMessage(e)}\n`);
+      printJson(jsonFailure(EXIT_ERROR, `could not copy to the clipboard: ${errorMessage(e)}`, 'the corrected text is in output; run `lexicon doctor` to check the clipboard backend'));
       return EXIT_ERROR;
     }
     if (pasteUnsupported) io.stderr(`lexicon voice: --paste is not supported yet on ${r.platform}; the text is on the clipboard, paste it with your usual shortcut\n`);
@@ -455,13 +451,13 @@ export async function deliver(
       await sendPaste();
     } catch (e) {
       io.stderr(
-        `lexicon voice: --paste failed: ${message(e)}\n` +
+        `lexicon voice: --paste failed: ${errorMessage(e)}\n` +
           '  The app that runs this command (Terminal, Raycast, Hammerspoon, ...) needs Accessibility permission: System Settings > Privacy & Security > Accessibility. The text is on the clipboard.\n',
       );
       printJson(
         jsonFailure(
           EXIT_ERROR,
-          `--paste failed: ${message(e)}`,
+          `--paste failed: ${errorMessage(e)}`,
           'give the app that runs this command Accessibility permission: System Settings > Privacy & Security > Accessibility. The text is on the clipboard.',
         ),
       );
@@ -615,7 +611,7 @@ function refuseMissingModelPath(opts: VoiceOptions, io: VoiceIO, r: Resolved, de
       modelsDir(r.globalPath, r.env);
       named = resolveModel(spec, { globalPath: r.globalPath, env: r.env, ...(deps.modelFallbackDirs ? { fallbackDirs: deps.modelFallbackDirs } : {}) });
     } catch (e) {
-      return refuseWith(r, io, message(e), 'set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default');
+      return refuseWith(r, io, errorMessage(e), 'set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default');
     }
     // A downloaded model that changed on disk is not downloaded over (it may be the user's own).
     if (named.modified && named.problem !== undefined) {
@@ -739,7 +735,7 @@ async function transcribeCapture(
   try {
     loaded = await loadForVoice(r, opts);
   } catch (e) {
-    return refuseWith(r, io, `${message(e)} (audio kept at ${wav})`, 'fix the lexicon file (`lexicon doctor` names the problem), then transcribe the kept audio');
+    return refuseWith(r, io, `${errorMessage(e)} (audio kept at ${wav})`, 'fix the lexicon file (`lexicon doctor` names the problem), then transcribe the kept audio');
   }
   try {
     r.log('transcribing ...');
@@ -817,8 +813,8 @@ function transcribeFailed(r: Resolved, io: VoiceIO, e: unknown, wav: string, opt
     : e instanceof WhisperExitError
       ? whisperExitStep(e, wav, opts.model ?? DEFAULT_MODEL, r.platform)
       : undefined;
-  io.stderr(`lexicon voice: ${message(e)} (audio kept at ${wav})\n${step && !missing ? `  ${step}\n` : ''}`);
-  return failed(r, missing ? EXIT_MISSING_TOOL : EXIT_ERROR, `${message(e)} (audio kept at ${wav})`, step);
+  io.stderr(`lexicon voice: ${errorMessage(e)} (audio kept at ${wav})\n${step && !missing ? `  ${step}\n` : ''}`);
+  return failed(r, missing ? EXIT_MISSING_TOOL : EXIT_ERROR, `${errorMessage(e)} (audio kept at ${wav})`, step);
 }
 
 // ---------------------------------------------------------------------------
@@ -852,14 +848,14 @@ async function recordForeground(opts: VoiceOptions, io: VoiceIO, deps: VoiceDeps
   try {
     loaded = await loadForVoice(r, opts);
   } catch (e) {
-    return refuseWith(r, io, message(e), 'fix the lexicon file (`lexicon doctor` names the problem), then run `lexicon voice` again');
+    return refuseWith(r, io, errorMessage(e), 'fix the lexicon file (`lexicon doctor` names the problem), then run `lexicon voice` again');
   }
 
   let input;
   try {
     input = await resolveInput({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec, ...(opts.device ? { device: opts.device } : {}) });
   } catch (e) {
-    return refuseWith(r, io, message(e), DEVICE_HINT);
+    return refuseWith(r, io, errorMessage(e), DEVICE_HINT);
   }
 
   await fs.mkdir(r.tmpDir, { recursive: true });
@@ -1221,7 +1217,7 @@ async function startDetached(opts: VoiceOptions, io: VoiceIO, deps: VoiceDeps, r
   try {
     input = await resolveInput({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec, ...(opts.device ? { device: opts.device } : {}) });
   } catch (e) {
-    return refuseWith(r, io, message(e), DEVICE_HINT);
+    return refuseWith(r, io, errorMessage(e), DEVICE_HINT);
   }
 
   const dir = await ensureVoiceDir(r.globalPath);
@@ -1243,7 +1239,7 @@ async function startDetached(opts: VoiceOptions, io: VoiceIO, deps: VoiceDeps, r
   } catch (e) {
     await clearState(r.globalPath);
     await fs.rm(wav, { force: true }).catch(() => undefined);
-    return refuseWith(r, io, message(e), `check ffmpeg (\`${ffmpegVersionCommand(tools.ffmpeg, r.platform)}\`) and the input device (\`lexicon voice --list-devices\`), then try again`);
+    return refuseWith(r, io, errorMessage(e), `check ffmpeg (\`${ffmpegVersionCommand(tools.ffmpeg, r.platform)}\`) and the input device (\`lexicon voice --list-devices\`), then try again`);
   }
   await writeState(r.globalPath, { pid: child.pid, wav, startedAt: startedAt.toISOString() });
   // Sweep what is provably worthless (zero-byte captures, a claim breadcrumb a
@@ -1308,6 +1304,6 @@ async function listDevices(opts: VoiceOptions, io: VoiceIO, r: Resolved, deps: V
     else io.stdout(formatDeviceList(devices));
     return EXIT_OK;
   } catch (e) {
-    return refuseWith(r, io, `could not list devices: ${message(e)}`, `check ffmpeg with \`${ffmpegVersionCommand(tools.ffmpeg, r.platform)}\`, or skip the list and pass the device by name: lexicon voice --device <name>`);
+    return refuseWith(r, io, `could not list devices: ${errorMessage(e)}`, `check ffmpeg with \`${ffmpegVersionCommand(tools.ffmpeg, r.platform)}\`, or skip the list and pass the device by name: lexicon voice --device <name>`);
   }
 }

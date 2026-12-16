@@ -3,7 +3,7 @@
  * `lexicon review` (walk existing terms and keep/delete/edit them) and
  * `lexicon edit` (open a lexicon file in $VISUAL/$EDITOR and validate it
  * afterwards). Handlers take a Prompter so tests can script the answers;
- * registerReviewCommands() only wires commander.
+ * registerReviewCommands() in program.ts only wires commander.
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1012,5 +1012,3 @@ export async function runEdit(
   await refreshIndexCache({ scope, path: target }, store);
   return 0;
 }
-
-export { registerReviewCommands } from './program.js';

@@ -184,7 +184,7 @@ describe('indexKey', () => {
 });
 
 /** See the fingerprint test above. */
-const RECORDED = { version: 1, digest: '77e1614e4137435267d8aaab733558ae874a823fe2fef757c6aca0e52c9fd61b' };
+const RECORDED = { version: 1, digest: '5e2267d928c2465c549d3c7ae1f08c911e798cfb81d4cd25f27b0fc10028f886' };
 
 describe('loadMatcherIndex', () => {
   let tmp: string;

@@ -93,7 +93,7 @@ Run `npm run build:bundle` before committing any change that the MCP server or t
 
 ```bash
 npm ci                  # lockfile install; runs prepare (build + build:bundle)
-npm run build           # tsc -> dist/
+npm run build           # tsc -> dist/, then esbuild bundles dist/cli/run.js (scripts/build-cli-bundle.mjs)
 npm run build:bundle    # esbuild -> plugin/mcp-server.mjs + plugin/hook.mjs + plugin/hook-main.mjs (commit these)
 npm run check:bundle    # rebuild and fail if plugin/ differs from the checked-in files (the daily CI suite runs the same check)
 npm run dev             # tsc --watch into dist/

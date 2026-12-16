@@ -62,7 +62,7 @@ function splitAliases(chars: readonly LineChar[], sep: string): string[] {
   return parts.filter(Boolean);
 }
 
-export function parseTextLine(raw: string): { canonical: string; aliases: string[] } | undefined {
+function parseTextLine(raw: string): { canonical: string; aliases: string[] } | undefined {
   let text = raw.trim();
   if (!text) return undefined;
   // `\#hashtag` is the canonical "#hashtag", escaped so it is not a comment;

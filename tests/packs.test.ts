@@ -55,7 +55,8 @@ import {
   uninstallPack,
 } from '../src/core/index.js';
 import { STOPLIST } from '../src/core/stoplist.js';
-import { registerPackCommands, runPackAdd, runPackList, runPackRemove, runPackShow } from '../src/cli/cmd-pack.js';
+import { runPackAdd, runPackList, runPackRemove, runPackShow } from '../src/cli/cmd-pack.js';
+import { registerPackCommands } from '../src/cli/program.js';
 import { Command } from 'commander';
 import { makeIO } from './helpers.js';
 

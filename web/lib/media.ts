@@ -86,7 +86,7 @@ const CATALOG = {
   },
 } as const satisfies Record<string, Declared>;
 
-export type MediaName = keyof typeof CATALOG;
+type MediaName = keyof typeof CATALOG;
 
 export type Shot = {
   src: string;
@@ -112,15 +112,6 @@ export function shot(name: MediaName): Shot | null {
     alt: declared.alt,
     unoptimized: name.endsWith('.gif'),
   };
-}
-
-/** The first of these that exists. For a shot with an acceptable stand-in. */
-export function firstShot(...names: MediaName[]): Shot | null {
-  for (const name of names) {
-    const found = shot(name);
-    if (found) return found;
-  }
-  return null;
 }
 
 /**

@@ -906,7 +906,7 @@ export function pairPortNote(port: number): string {
   return `the extension pairs itself on port ${DEFAULT_PORT} only; for port ${port}, open its Options, set Base URL to ${serveUrl(port)} and click "pair in this browser" there, then allow access to that port`;
 }
 
-export interface PairPageInput {
+interface PairPageInput {
   token: string;
   port: number;
   version: string;

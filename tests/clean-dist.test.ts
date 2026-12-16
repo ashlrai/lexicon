@@ -19,7 +19,7 @@ describe('build clears dist/ first', () => {
   it('the build script removes dist/ before tsc writes it', async () => {
     const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     const build = pkg.scripts.build;
-    expect(build).toMatch(/^node scripts\/clean-dist\.mjs && tsc -p tsconfig\.build\.json$/);
+    expect(build).toMatch(/^node scripts\/clean-dist\.mjs && tsc -p tsconfig\.build\.json && node scripts\/build-cli-bundle\.mjs$/);
     // prepare and prepublishOnly both go through it.
     expect(pkg.scripts.prepare).toMatch(/^npm run build\b/);
     expect(pkg.scripts.prepublishOnly).toMatch(/^npm run build\b/);

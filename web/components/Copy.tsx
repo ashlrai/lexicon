@@ -11,7 +11,7 @@ type State = 'idle' | 'copied' | 'manual';
  * selected in place and the button says which keys to press. Some browsers and
  * embedded webviews refuse programmatic clipboard writes outright.
  */
-export function CopyButton({
+function CopyButton({
   value,
   target,
 }: {

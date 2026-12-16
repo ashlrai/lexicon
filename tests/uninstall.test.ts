@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runInstall } from '../src/cli/cmd-install.js';
 import type { InstallDeps } from '../src/cli/cmd-install.js';
 import {
-  registerUninstallCommands,
   removeHooksFromSettings,
   removeServerFromJson,
   removeServerFromToml,
   runUninstall,
 } from '../src/cli/cmd-uninstall.js';
+import { registerUninstallCommands } from '../src/cli/program.js';
 import type { UninstallDeps, UninstallOptions } from '../src/cli/cmd-uninstall.js';
 import { isInstalledLexiconHook, launchCommandLine, mergeHookIntoSettings } from '../src/cli/claude-settings.js';
 import { shellWord } from '../src/core/index.js';

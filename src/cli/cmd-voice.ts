@@ -98,5 +98,3 @@ export async function runVoiceCli(program: Command, io: IO, opts: VoiceCliOption
       else code = await runVoice(voiceOpts, io);
       if (code !== 0) process.exitCode = code;
 }
-
-export { registerVoiceCommands } from './program.js';

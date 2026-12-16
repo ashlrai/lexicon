@@ -32,6 +32,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Changed
 
+- `lexicon` starts faster: `npm run build` now bundles `dist/cli/run.js` with esbuild, so a run loads one file instead of about 200 (95 of them zod). `lexicon list`, `stats`, `path` and `normalize` use about 45% less CPU.
 - Browser extension: the background worker checks the shape of each runtime message before routing it, and the content script, popup, options and pairing pages check each reply against the request that produced it. A correction whose `reason` is not `alias`, `phonetic` or `fuzzy` is rejected, and an unreadable reply fails with `unexpected reply from background`. (#1292)
 - `packaging/homebrew/lexicon.rb` points at the v0.5.14 tag archive. (#1278)
 

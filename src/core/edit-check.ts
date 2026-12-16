@@ -29,6 +29,7 @@
 import { parse as parseYaml } from 'yaml';
 import { parseLexicon } from './schema.js';
 import type { Lexicon, Term } from './types.js';
+import { errorMessage } from '../util/errors.js';
 
 /** Largest edited region (characters, whole list items) the check parses; a bigger edit is left to the background refresh. */
 export const EDIT_CHECK_MAX_CHARS = 32 * 1024;
@@ -142,7 +143,7 @@ function hasSecondDocument(text: string): boolean {
 
 /** The first schema problem of `err`, a term named by `termName(k)` for `terms[k]` (`term at line 12`). */
 function schemaIssue(err: unknown, termName: (k: number) => string): string {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const issue = message.split('\n').find((l) => l.trim().startsWith('- ')) ?? message;
   return issue
     .trim()
@@ -275,6 +276,6 @@ function scalarValue(text: string): string | undefined {
 
 /** The YAML library's message up to its first line break (no source excerpt). */
 function firstSentence(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   return message.split('\n')[0].trim();
 }

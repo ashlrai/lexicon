@@ -11,8 +11,8 @@
  */
 import type { Lexicon, NormalizeResult, Term } from './generated/lexicon-core';
 
-export type { Lexicon, NormalizeResult, Term };
-export type Replacement = NormalizeResult['replacements'][number];
+export type { Lexicon, NormalizeResult };
+type Replacement = NormalizeResult['replacements'][number];
 
 export type Core = {
   normalize: (text: string, lexicon: Lexicon) => NormalizeResult;
@@ -54,7 +54,7 @@ export function loadCore(): Promise<Core> {
  * can carry the same marks the hero uses. `normalize()` returns offsets into
  * the INPUT, so the output offsets are accumulated as we walk left to right.
  */
-export type Segment =
+type Segment =
   | { kind: 'text'; text: string }
   | { kind: 'fix'; text: string; replacement: Replacement };
 

@@ -20,6 +20,7 @@
 import nodeModule from 'node:module';
 import path from 'node:path';
 import { globalLexiconPath } from '../util/xdg.js';
+import { errorMessage } from '../util/errors.js';
 
 /** Directory name of the compile cache, beside the global lexicon. */
 export const COMPILE_CACHE_DIR_NAME = 'node-compile-cache';
@@ -53,14 +54,14 @@ try {
   hook = (await import(target)) as { main: () => Promise<void> };
 } catch (err) {
   // The hook always exits 0: a missing or broken bundle must not block the prompt.
-  process.stderr.write(`lexicon hook: ${err instanceof Error ? err.message : String(err)}\n  ${BUNDLE_NEXT_STEP}\n`);
+  process.stderr.write(`lexicon hook: ${errorMessage(err)}\n  ${BUNDLE_NEXT_STEP}\n`);
   process.exitCode = 0;
 }
 if (hook) {
   try {
     await hook.main();
   } catch (err) {
-    process.stderr.write(`lexicon hook: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`lexicon hook: ${errorMessage(err)}\n`);
     process.exitCode = 0;
   }
 }

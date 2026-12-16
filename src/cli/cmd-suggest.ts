@@ -25,6 +25,7 @@ import { askKey, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { bold, dim, fail, line, plural, refuse, renderTable, safe, safeLines, stillInLine, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { errorMessage } from '../util/errors.js';
 
 export interface SuggestCliOptions extends CommonOptions {
   json?: boolean;
@@ -210,7 +211,7 @@ class ApplyFailure extends Error {
     readonly index: number,
     readonly failure: unknown,
   ) {
-    super(failure instanceof Error ? failure.message : String(failure));
+    super(errorMessage(failure));
   }
 }
 
@@ -328,7 +329,7 @@ export async function runSuggest(opts: SuggestCliOptions, io: IO, deps: SuggestD
       const shown = [...entries].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
       if (shown.length > 0) io.stdout(`${renderPending(shown)}\n`);
     } catch (err) {
-      io.stderr(`lexicon: could not read the pending queue: ${safeLines(err instanceof Error ? err.message : String(err))}\n`);
+      io.stderr(`lexicon: could not read the pending queue: ${safeLines(errorMessage(err))}\n`);
     }
   }
 
@@ -494,7 +495,7 @@ async function applyAllJson(
   } catch (failure) {
     if (!(failure instanceof ApplyFailure)) throw failure;
     const err = failure.failure;
-    const error = err instanceof Error ? err.message : String(err);
+    const error = errorMessage(err);
     const nextStep =
       err instanceof ProjectTrustError
         ? 'review the project lexicon and run lexicon trust, or drop --project to write new terms to the global lexicon, then run lexicon suggest --yes --json again'
@@ -506,5 +507,3 @@ async function applyAllJson(
   line(io, JSON.stringify({ ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped }, null, 2));
   return 0;
 }
-
-export { registerSuggestCommands } from './program.js';
