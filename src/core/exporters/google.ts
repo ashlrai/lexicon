@@ -12,6 +12,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { plural } from '../../util/text.js';
 
 /** Characters a phrase may hold (Google documents 100). Counted in code points. */
 export const GOOGLE_PHRASE_MAX_CHARS = 100;
@@ -34,10 +35,10 @@ export function exportGoogle(lexicon: Lexicon, _opts: ExportOptions = {}, sink?:
     phrases.push({ value: canonical, boost: isProperNounCategory(term.category) ? 20 : 10 });
   }
   if (tooLong.length > 0) {
-    sink?.notes.push(`left out ${tooLong.length} phrase${tooLong.length === 1 ? '' : 's'} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
+    sink?.notes.push(`left out ${plural(tooLong.length, 'phrase')} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? '' : 's'} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural(overCap.length, 'phrase')} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
   }
   return JSON.stringify({ adaptation: { phraseSets: [{ phrases }] } }, null, 2) + '\n';
 }

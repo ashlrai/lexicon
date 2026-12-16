@@ -30,6 +30,11 @@ export {
   type IO,
 } from './args.js';
 
+// plural lives in util/text.ts (a leaf the core, MCP and serve layers can all
+// reach); re-exported so `from './io.js'` callers keep working.
+import { plural } from '../util/text.js';
+export { plural };
+
 // ---------------------------------------------------------------------------
 // The output sink
 // ---------------------------------------------------------------------------
@@ -159,11 +164,6 @@ export function safeError(s: string): string {
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
-
-/** `2 terms` / `1 term`. */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
 
 export function indent(s: string, prefix: string): string {
   return s

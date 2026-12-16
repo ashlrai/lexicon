@@ -66,6 +66,8 @@ import {
   spellingConflicts,
   stripInvisible,
   suggestAliases,
+  TERM_CATEGORIES,
+  TERM_SCOPES,
   timeBudgetIncomplete,
   unchangedTermNote,
   uninstallPack,
@@ -101,7 +103,7 @@ import type { ServeConfig } from './config.js';
 import { isHeldLockError } from '../util/atomic.js';
 import { actionableError, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
-import { stripBom } from '../util/text.js';
+import { plural, stripBom } from '../util/text.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -319,17 +321,6 @@ export function exportContentType(format: ExportFormat): string {
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------
-
-const TERM_CATEGORIES = [
-  'brand',
-  'person',
-  'product',
-  'acronym',
-  'identifier',
-  'place',
-  'other',
-] as const satisfies readonly TermCategory[];
-const TERM_SCOPES = ['global', 'project'] as const satisfies readonly TermScope[];
 
 const CwdField = z.string().min(1).optional();
 
@@ -1314,7 +1305,7 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
     const shared = result.shared.length > 0 ? `; kept ${result.shared.length} another installed pack also has: ${result.shared.join(', ')}` : '';
     return {
       ...result,
-      summary: `removed ${result.removed.length} term${result.removed.length === 1 ? '' : 's'} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
+      summary: `removed ${plural(result.removed.length, 'term')} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
     };
   }
 

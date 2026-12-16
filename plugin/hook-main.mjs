@@ -6551,6 +6551,24 @@ var init_record = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+var init_text = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/schema.ts
 function findUnencodableChar(s) {
   const m = UNENCODABLE_RE.exec(s);
@@ -6727,7 +6745,7 @@ function parseLexicon(raw) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? "" : "s"} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:
 ${lines.join("\n")}`);
   }
@@ -6744,6 +6762,7 @@ var init_schema = __esm({
     init_caps();
     init_types();
     init_record();
+    init_text();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
     CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
     CONTROL_RE_G = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
@@ -18603,7 +18622,7 @@ function similarity(a, b) {
   return 1 - d / max;
 }
 var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text = __esm({
+var init_text2 = __esm({
   "src/core/matcher/text.ts"() {
     init_double_metaphone();
     import_fastest_levenshtein = __toESM(require_mod());
@@ -18629,21 +18648,6 @@ var init_text = __esm({
     NON_ASCII_RE = /[^\x00-\x7f]/;
     OSA_MAX_LENGTH = 40;
     OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function collapseWhitespace(value) {
-  return value.replace(/\s+/g, " ").trim();
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
   }
 });
 
@@ -18877,7 +18881,7 @@ function tokenize(text, skipCode) {
 var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
-    init_text();
+    init_text2();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -19071,8 +19075,8 @@ var init_build = __esm({
   "src/core/matcher/build.ts"() {
     init_double_metaphone();
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
   }
@@ -19360,7 +19364,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
-    init_text2();
+    init_text();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -20115,13 +20119,13 @@ var init_matcher = __esm({
     init_double_metaphone();
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     init_stoplist();
     init_tokenize();
     init_build();
     init_enumeration();
-    init_text();
+    init_text2();
     init_build();
     init_stoplist();
     REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
@@ -20888,7 +20892,7 @@ var init_trust = __esm({
     init_hash();
     init_errors3();
     init_record();
-    init_text2();
+    init_text();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
@@ -21596,7 +21600,7 @@ var init_store = __esm({
     init_repo_path();
     init_spellings();
     init_types();
-    init_text2();
+    init_text();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -21882,7 +21886,7 @@ init_suggest();
 init_caps();
 init_matcher();
 init_spellings();
-init_text2();
+init_text();
 var MAX_BARE_WORDS = 4;
 var BARE_WORD = `(?!not\\b)(?:[^\\s"\u201C\u201D\`,;:!?.]|\\.(?=\\S))+`;
 var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
@@ -21943,7 +21947,9 @@ function looksLikeName(phrase) {
   });
 }
 function cleanSide(raw) {
-  return raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "").replace(/\s+/g, " ").trim();
+  return collapseWhitespace(
+    raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "")
+  );
 }
 function allStoplisted(phrase) {
   const words = phrase.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
@@ -22055,7 +22061,7 @@ init_store();
 init_errors3();
 init_hash();
 init_record();
-init_text2();
+init_text();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -22211,7 +22217,7 @@ function isMainModule(moduleUrl) {
 
 // src/hooks/user-prompt-submit.ts
 init_errors3();
-init_text2();
+init_text();
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
@@ -22344,7 +22350,7 @@ function capCorrectionList(summary, max = CORRECTION_LIST_MAX_CHARS) {
   if (summary.length <= max) return summary;
   const counts = /* @__PURE__ */ new Map();
   for (const l of summary.split("\n")) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const more = (n) => `... ${n} more correction${n === 1 ? "" : "s"} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+  const more = (n) => `... ${plural(n, "more correction")} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept = [];
   let used = 0;
   let left = 0;
@@ -22494,7 +22500,7 @@ function formatCorrectionNotes(corrections) {
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? "" : "s"} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, "more spelling correction")} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join("\n");
 }
@@ -22621,7 +22627,7 @@ function dropDataBlockSpans(result) {
   return dropReplacements(result, (r) => overlapsAny(r, spans));
 }
 function sessionMoreLine(n) {
-  return `... ${n} more term${n === 1 ? "" : "s"}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
+  return `... ${plural(n, "more term")}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 async function queueForReview(corrections, loaded) {
   if (process.env.LEXICON_QUEUE_CORRECTIONS === "0") return;

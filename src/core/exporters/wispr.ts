@@ -22,6 +22,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { aliasPairs, csvField, isFormulaCell, quotedNames, sharedTriggerNote, uniqueTriggers } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { plural } from '../../util/text.js';
 
 export function exportWispr(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: ExportSink): string {
   const lines = ['word,replacement'];
@@ -35,7 +36,7 @@ export function exportWispr(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: 
   for (const { alias, canonical } of kept) lines.push(`${csvField(alias)},${csvField(canonical)}`);
   if (leftOut.length > 0) {
     sink?.notes.push(
-      `left out ${leftOut.length} pair${leftOut.length === 1 ? '' : 's'} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`,
+      `left out ${plural(leftOut.length, 'pair')} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`,
     );
   }
   const shared = sharedTriggerNote(dropped, 'word');

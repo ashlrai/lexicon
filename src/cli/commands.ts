@@ -1184,8 +1184,8 @@ export async function runHarvest(
     }
     const where = filePath ? ` in ${safe(filePath)}` : '';
     const summary = opts.dryRun
-      ? `would add ${created} new term${created === 1 ? '' : 's'}, merge ${merged}${where}; nothing was written`
-      : `added ${created} new term${created === 1 ? '' : 's'}, merged ${merged}${where}`;
+      ? `would add ${plural(created, 'new term')}, merge ${merged}${where}; nothing was written`
+      : `added ${plural(created, 'new term')}, merged ${merged}${where}`;
     if (json) io.stderr(`${summary}\n`);
     else line(io, opts.dryRun ? summary : green(summary));
     // addTerm(scope: 'project') registers the file as trusted at its new content.

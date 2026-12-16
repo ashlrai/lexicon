@@ -12,7 +12,7 @@
  * injectable so the loop can be tested without touching a real clipboard.
  */
 import { statSync } from 'node:fs';
-import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
+import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
   checkClipboardBackend,
@@ -25,8 +25,10 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
+import { safeMessage } from '../cli/io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import { commandLine } from '../util/shell.js';
+import { plural } from '../util/text.js';
 
 /** Options shared by the loop and once modes. */
 export interface ClipboardCommonOptions {
@@ -113,24 +115,14 @@ function hasLetters(s: string): boolean {
   return /\p{L}/u.test(s);
 }
 
-/** Longest line of an error or summary the daemon prints: PATH_MAX, so a path in it is never cut. */
-const SHOWN_LINE_MAX_CHARS = 4096;
-
 /**
- * `s` safe for the terminal, line by line: an error names a lexicon path (a
+ * `e` safe for the terminal, line by line: an error names a lexicon path (a
  * repository can sit in a directory named after an escape sequence) or
  * quotes a clipboard tool's stderr, and a correction summary quotes the
  * copied text. They were written as they came.
  */
-function shown(s: string): string {
-  return s
-    .split('\n')
-    .map((l) => sanitizeForDisplayMax(l, SHOWN_LINE_MAX_CHARS))
-    .join('\n');
-}
-
 function message(e: unknown): string {
-  return shown(errorMessage(e));
+  return safeMessage(errorMessage(e));
 }
 
 interface ResolvedClipboard {
@@ -203,12 +195,12 @@ export function emptyLexiconHint(loaded: Pick<LoadedLexicon, 'merged' | 'skipped
  * they had been written.
  */
 function correctionsHeader(count: number, dryRun: boolean): string {
-  const n = `${count} correction${count === 1 ? '' : 's'}`;
+  const n = plural(count, 'correction');
   return dryRun ? `(dry-run) ${n}; the clipboard was left unchanged` : n;
 }
 
 function formatSummary(result: NormalizeResult): string {
-  const summary = shown(diffSummary(result));
+  const summary = safeMessage(diffSummary(result));
   return summary.endsWith('\n') || summary === '' ? summary : `${summary}\n`;
 }
 

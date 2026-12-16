@@ -222,7 +222,7 @@ export async function runPackRemove(name: string, opts: PackRegistryCliOptions, 
       return 0;
     }
     if (result.files.length > 0) {
-      line(io, `${dry ? 'would remove' : 'removed'} ${result.removed.length} term${result.removed.length === 1 ? '' : 's'} of ${safe(name)} from ${safe(result.files.join(', '))}${dry ? '; nothing was written' : ''}`);
+      line(io, `${dry ? 'would remove' : 'removed'} ${plural(result.removed.length, 'term')} of ${safe(name)} from ${safe(result.files.join(', '))}${dry ? '; nothing was written' : ''}`);
     }
     if (result.registryRemoved) {
       line(io, `${dry ? 'would remove' : 'removed'} registry record and cached pack for ${safe(name)}${dry ? '; nothing was written' : ''}`);

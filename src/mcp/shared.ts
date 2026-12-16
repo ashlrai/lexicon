@@ -10,10 +10,10 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
-import type { IO } from '../cli/commands.js';
 import { unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
+import { canonicalPathSync } from '../util/repo-path.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
 
@@ -94,21 +94,8 @@ export const SERVER_NAME = 'lexicon';
  * then fails at load ("Class2 is not a constructor").
  */
 
-/** An `IO` sink that captures what a CLI handler would have printed, so a tool can return it. */
-export function bufferIO(): IO & { out: () => string; err: () => string } {
-  let out = '';
-  let err = '';
-  return {
-    stdout: (s) => {
-      out += s;
-    },
-    stderr: (s) => {
-      err += s;
-    },
-    out: () => out,
-    err: () => err,
-  };
-}
+/** The `IO` sink a tool gives a CLI handler to read its report back; lives in cli/capture-io.ts. */
+export { captureIO } from '../cli/capture-io.js';
 
 /**
  * A string holds more than whitespace and format characters (Cf: zero-width
@@ -237,14 +224,6 @@ export function withLexiconFix(message: string): string {
  */
 export const HARVEST_ROOTS_ENV = 'LEXICON_HARVEST_ROOTS';
 
-function realOrResolved(dir: string): string {
-  try {
-    return realpathSync(dir);
-  } catch {
-    return resolve(dir);
-  }
-}
-
 /**
  * Directories a model-chosen `path` may name: the server's directory and the
  * git root above it, the client's MCP roots, and `$LEXICON_HARVEST_ROOTS`.
@@ -258,7 +237,7 @@ export function readableRoots(ctx: Pick<ToolContext, 'cwd' | 'roots'>, env: Node
     const dir = raw.trim();
     if (dir && isAbsolute(dir)) dirs.push(dir);
   }
-  return [...new Set(dirs.map(realOrResolved))];
+  return [...new Set(dirs.map(canonicalPathSync))];
 }
 
 export { shellWord };
@@ -302,9 +281,9 @@ export function containedPath(ctx: Pick<ToolContext, 'cwd' | 'roots'>, path: str
  */
 export function writableProjectFile(ctx: Pick<ToolContext, 'cwd' | 'roots'>, file: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const own = core().resolvePaths({ cwd: ctx.cwd }).project ?? core().defaultProjectPath(ctx.cwd);
-  if (realOrResolved(file) === realOrResolved(own)) return true;
+  if (canonicalPathSync(file) === canonicalPathSync(own)) return true;
   const roots = readableRoots(ctx, env);
-  const real = existsSync(file) ? realOrResolved(file) : join(realOrResolved(dirname(file)), basename(file));
+  const real = existsSync(file) ? canonicalPathSync(file) : join(canonicalPathSync(dirname(file)), basename(file));
   return roots.some((root) => isWithin(real, root));
 }
 

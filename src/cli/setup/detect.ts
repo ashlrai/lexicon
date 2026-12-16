@@ -12,25 +12,13 @@ import path from 'node:path';
 import { LIMITS, UNENCODABLE_NOTE, findUnencodableChar, hasControlChars, stripInvisible } from '../../core/index.js';
 import { findOnPath, findRunnableSync } from '../../util/which.js';
 import { CliRefusal } from '../args.js';
-import type { IO } from '../io.js';
 import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
-/** An IO that collects everything, so an installer's multi-line report becomes one line here. */
-export function captureIO(): IO & { out: string; err: string } {
-  const sink = {
-    out: '',
-    err: '',
-    stdout(s: string) {
-      sink.out += s;
-    },
-    stderr(s: string) {
-      sink.err += s;
-    },
-  };
-  return sink;
-}
+import { isRecord } from '../../util/record.js';
+
+export { captureIO } from '../capture-io.js';
 
 export function lastLine(text: string): string {
   const lines = text
@@ -163,12 +151,12 @@ export async function readPackageIdentity(cwd: string): Promise<{ name?: string;
   try {
     const raw = await fs.readFile(path.join(cwd, 'package.json'), 'utf8');
     const pkg: unknown = JSON.parse(raw);
-    if (!pkg || typeof pkg !== 'object') return {};
+    if (!isRecord(pkg)) return {};
     const name = 'name' in pkg ? pkg.name : undefined;
     const author = 'author' in pkg ? pkg.author : undefined;
     // npm also accepts "Name <email> (url)" as an author string. Keep only
     // the name so the same brand matching applies as for an author object.
-    const authorName = author && typeof author === 'object' && 'name' in author
+    const authorName = isRecord(author) && 'name' in author
       ? author.name
       : typeof author === 'string'
         ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1]

@@ -27740,6 +27740,45 @@ var init_package = __esm({
   }
 });
 
+// src/util/repo-path.ts
+function joinGitPath(root, gitRel, platform = process.platform) {
+  const parts = gitRel.split(/[/\\]/).filter((part) => part !== "" && part !== ".");
+  const p = platform === "win32" ? import_node_path3.default.win32 : import_node_path3.default.posix;
+  return p.join(root, ...parts);
+}
+function findGitRoot(start, exists = import_node_fs2.existsSync) {
+  let dir = import_node_path3.default.resolve(start);
+  for (; ; ) {
+    if (exists(import_node_path3.default.join(dir, ".git"))) return dir;
+    const parent = import_node_path3.default.dirname(dir);
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+}
+async function canonicalPath(filePath) {
+  const resolved = import_node_path3.default.resolve(filePath);
+  try {
+    return await import_node_fs2.promises.realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+function canonicalPathSync(filePath) {
+  const resolved = import_node_path3.default.resolve(filePath);
+  try {
+    return (0, import_node_fs2.realpathSync)(resolved);
+  } catch {
+    return resolved;
+  }
+}
+var import_node_fs2, import_node_path3;
+var init_repo_path = __esm({
+  "src/util/repo-path.ts"() {
+    import_node_fs2 = __toESM(require_node_fs());
+    import_node_path3 = __toESM(require_node_path());
+  }
+});
+
 // src/util/cli-hint.ts
 function cliCommand(args) {
   return `\`lexicon ${args}\` (or \`npx @ashlr/lexicon ${args}\`)`;
@@ -27769,6 +27808,25 @@ function commandLine(words, platform = hostPlatform()) {
 }
 var init_shell = __esm({
   "src/util/shell.ts"() {
+  }
+});
+
+// src/cli/capture-io.ts
+function captureIO() {
+  const sink = {
+    out: "",
+    err: "",
+    stdout(s) {
+      sink.out += s;
+    },
+    stderr(s) {
+      sink.err += s;
+    }
+  };
+  return sink;
+}
+var init_capture_io = __esm({
+  "src/cli/capture-io.ts"() {
   }
 });
 
@@ -27859,6 +27917,24 @@ var init_caps = __esm({
       "csv",
       "json"
     ];
+  }
+});
+
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function plural2(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+var init_text = __esm({
+  "src/util/text.ts"() {
   }
 });
 
@@ -28054,7 +28130,7 @@ function parseLexicon(raw) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? "" : "s"} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural2(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:
 ${lines.join("\n")}`);
   }
@@ -28072,6 +28148,7 @@ var init_schema = __esm({
     init_types();
     init_errors3();
     init_record();
+    init_text();
     init_caps();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
     CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
@@ -35436,37 +35513,6 @@ var require_dist2 = __commonJS({
   }
 });
 
-// src/util/repo-path.ts
-function joinGitPath(root, gitRel, platform = process.platform) {
-  const parts = gitRel.split(/[/\\]/).filter((part) => part !== "" && part !== ".");
-  const p = platform === "win32" ? import_node_path3.default.win32 : import_node_path3.default.posix;
-  return p.join(root, ...parts);
-}
-function findGitRoot(start, exists = import_node_fs2.existsSync) {
-  let dir = import_node_path3.default.resolve(start);
-  for (; ; ) {
-    if (exists(import_node_path3.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path3.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
-async function canonicalPath(filePath) {
-  const resolved = import_node_path3.default.resolve(filePath);
-  try {
-    return await import_node_fs2.promises.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-var import_node_fs2, import_node_path3;
-var init_repo_path = __esm({
-  "src/util/repo-path.ts"() {
-    import_node_fs2 = __toESM(require_node_fs());
-    import_node_path3 = __toESM(require_node_path());
-  }
-});
-
 // src/core/spellings.ts
 function spellingKey(spelling) {
   return spelling.trim().toLowerCase().normalize("NFC");
@@ -39949,7 +39995,7 @@ function similarity(a, b) {
   return 1 - d / max;
 }
 var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text = __esm({
+var init_text2 = __esm({
   "src/core/matcher/text.ts"() {
     init_double_metaphone();
     import_fastest_levenshtein = __toESM(require_mod());
@@ -39975,21 +40021,6 @@ var init_text = __esm({
     NON_ASCII_RE = /[^\x00-\x7f]/;
     OSA_MAX_LENGTH = 40;
     OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function collapseWhitespace(value) {
-  return value.replace(/\s+/g, " ").trim();
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
   }
 });
 
@@ -40223,7 +40254,7 @@ function tokenize(text, skipCode) {
 var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
-    init_text();
+    init_text2();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -40417,8 +40448,8 @@ var init_build = __esm({
   "src/core/matcher/build.ts"() {
     init_double_metaphone();
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
   }
@@ -40706,7 +40737,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
-    init_text2();
+    init_text();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -41461,14 +41492,14 @@ var init_matcher = __esm({
     init_double_metaphone();
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     init_stoplist();
     init_tokenize();
     init_build();
     init_enumeration();
     init_tuning();
-    init_text();
+    init_text2();
     init_build();
     init_stoplist();
     REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
@@ -42750,7 +42781,7 @@ var init_trust = __esm({
     init_schema();
     init_errors3();
     init_record();
-    init_text2();
+    init_text();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
@@ -44025,7 +44056,7 @@ var init_store = __esm({
     init_repo_path();
     init_spellings();
     init_types();
-    init_text2();
+    init_text();
     init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
@@ -44232,7 +44263,7 @@ var init_suggest = __esm({
   "src/core/suggest.ts"() {
     init_stoplist();
     init_tuning();
-    init_text2();
+    init_text();
     VOWELS = /* @__PURE__ */ new Set(["a", "e", "i", "o", "u", "y"]);
     DIGRAPHS = /* @__PURE__ */ new Set(["sh", "ch", "th", "ph", "wh", "ck", "ng"]);
   }
@@ -46729,7 +46760,7 @@ var init_import_sources = __esm({
     init_caps();
     init_harvest();
     init_store();
-    init_text2();
+    init_text();
     IMPORT_SOURCE_IDS = ["contacts", "calendar", "github", "email", "slack"];
     defaultDeps = () => ({
       platform: process.platform,
@@ -47064,12 +47095,13 @@ function uniqueTriggers(pairs, key = (a) => a) {
 }
 function sharedTriggerNote(dropped, what) {
   if (dropped.length === 0) return void 0;
-  return `left out ${dropped.length} ${what}${dropped.length === 1 ? "" : "s"} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
+  return `left out ${plural2(dropped.length, what)} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
 }
 var CATEGORY_ORDER;
 var init_shared = __esm({
   "src/core/exporters/shared.ts"() {
     init_collate();
+    init_text();
     CATEGORY_ORDER = {
       brand: 0,
       person: 1,
@@ -47093,10 +47125,10 @@ function exportAssemblyai(lexicon, _opts = {}, sink) {
     else word_boost.push(canonical);
   }
   if (tooLong.length > 0) {
-    sink?.notes.push(`left out ${tooLong.length} phrase${tooLong.length === 1 ? "" : "s"} over AssemblyAI's ${ASSEMBLYAI_PHRASE_MAX_WORDS} words per phrase: ${quotedNames(tooLong)}`);
+    sink?.notes.push(`left out ${plural2(tooLong.length, "phrase")} over AssemblyAI's ${ASSEMBLYAI_PHRASE_MAX_WORDS} words per phrase: ${quotedNames(tooLong)}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "phrase")} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
   }
   return JSON.stringify({ word_boost, boost_param: "high" }, null, 2) + "\n";
 }
@@ -47104,6 +47136,7 @@ var ASSEMBLYAI_WORD_BOOST_MAX, ASSEMBLYAI_PHRASE_MAX_WORDS;
 var init_assemblyai = __esm({
   "src/core/exporters/assemblyai.ts"() {
     init_shared();
+    init_text();
     ASSEMBLYAI_WORD_BOOST_MAX = 1e3;
     ASSEMBLYAI_PHRASE_MAX_WORDS = 6;
   }
@@ -47129,7 +47162,7 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
   }
   if (overCap.length > 0) {
     sink?.notes.push(
-      `left out ${overCap.length} term${overCap.length === 1 ? "" : "s"} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`
+      `left out ${plural2(overCap.length, "term")} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`
     );
   }
   return JSON.stringify({ additional_vocab }, null, 2) + "\n";
@@ -47138,7 +47171,7 @@ var SPEECHMATICS_VOCAB_MAX;
 var init_speechmatics = __esm({
   "src/core/exporters/speechmatics.ts"() {
     init_shared();
-    init_text2();
+    init_text();
     SPEECHMATICS_VOCAB_MAX = 1e3;
   }
 });
@@ -47149,7 +47182,7 @@ function exportAzure(lexicon, _opts = {}, sink) {
   const phraseList = all.slice(0, AZURE_PHRASES_MAX);
   const dropped = all.slice(AZURE_PHRASES_MAX);
   if (dropped.length > 0) {
-    sink?.notes.push(`left out ${dropped.length} phrase${dropped.length === 1 ? "" : "s"} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
+    sink?.notes.push(`left out ${plural2(dropped.length, "phrase")} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
   }
   return JSON.stringify({ phraseList }, null, 2) + "\n";
 }
@@ -47157,6 +47190,7 @@ var AZURE_PHRASES_MAX;
 var init_azure = __esm({
   "src/core/exporters/azure.ts"() {
     init_shared();
+    init_text();
     AZURE_PHRASES_MAX = 500;
   }
 });
@@ -47234,7 +47268,7 @@ function exportCsv(lexicon, _opts = {}, sink) {
   }
   if (guarded2.size > 0) {
     sink?.notes.push(
-      `wrote ${guarded2.size} value${guarded2.size === 1 ? "" : "s"} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded2])}`
+      `wrote ${plural2(guarded2.size, "value")} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded2])}`
     );
   }
   if (sink) sink.rows = lines.length - 1;
@@ -47243,6 +47277,7 @@ function exportCsv(lexicon, _opts = {}, sink) {
 var init_csv = __esm({
   "src/core/exporters/csv.ts"() {
     init_shared();
+    init_text();
   }
 });
 
@@ -47282,16 +47317,16 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
     keywords.push(`${keyword}:${isProperNounCategory(term.category) ? 2 : 1}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} name${overCap.length === 1 ? "" : "s"} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "name")} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
   }
   if (keytermRepeats.length > 0) {
-    sink?.notes.push(`left out ${keytermRepeats.length} name${keytermRepeats.length === 1 ? "" : "s"} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
+    sink?.notes.push(`left out ${plural2(keytermRepeats.length, "name")} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
   }
   if (onlyColons.length > 0) {
-    sink?.notes.push(`left out ${onlyColons.length} name${onlyColons.length === 1 ? "" : "s"} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
+    sink?.notes.push(`left out ${plural2(onlyColons.length, "name")} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
   }
   if (collided.length > 0) {
-    sink?.notes.push(`left out ${collided.length} name${collided.length === 1 ? "" : "s"} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
+    sink?.notes.push(`left out ${plural2(collided.length, "name")} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
   }
   return JSON.stringify({ keyterm, keywords }, null, 2) + "\n";
 }
@@ -47299,7 +47334,7 @@ var DEEPGRAM_KEYTERM_MAX;
 var init_deepgram = __esm({
   "src/core/exporters/deepgram.ts"() {
     init_shared();
-    init_text2();
+    init_text();
     DEEPGRAM_KEYTERM_MAX = 100;
   }
 });
@@ -47332,7 +47367,7 @@ function exportEspanso(lexicon, _opts = {}, sink) {
   }
   if (unrenderable.length > 0) {
     sink?.notes.push(
-      `left out ${unrenderable.length} pair${unrenderable.length === 1 ? "" : "s"} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`
+      `left out ${plural2(unrenderable.length, "pair")} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`
     );
   }
   if (sink) sink.rows = matches.length;
@@ -47345,6 +47380,7 @@ var init_espanso = __esm({
   "src/core/exporters/espanso.ts"() {
     import_yaml3 = __toESM(require_dist2());
     init_shared();
+    init_text();
     ESPANSO_VAR_RE = /\{\{\s*(\w+)(\.(\w+))?\s*\}\}/;
   }
 });
@@ -47366,10 +47402,10 @@ function exportGoogle(lexicon, _opts = {}, sink) {
     phrases.push({ value: canonical, boost: isProperNounCategory(term.category) ? 20 : 10 });
   }
   if (tooLong.length > 0) {
-    sink?.notes.push(`left out ${tooLong.length} phrase${tooLong.length === 1 ? "" : "s"} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
+    sink?.notes.push(`left out ${plural2(tooLong.length, "phrase")} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "phrase")} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
   }
   return JSON.stringify({ adaptation: { phraseSets: [{ phrases }] } }, null, 2) + "\n";
 }
@@ -47377,6 +47413,7 @@ var GOOGLE_PHRASE_MAX_CHARS, GOOGLE_PHRASES_MAX;
 var init_google = __esm({
   "src/core/exporters/google.ts"() {
     init_shared();
+    init_text();
     GOOGLE_PHRASE_MAX_CHARS = 100;
     GOOGLE_PHRASES_MAX = 1e3;
   }
@@ -47447,7 +47484,7 @@ function exportMacos(lexicon, _opts = {}, sink) {
   }
   if (unencodable.length > 0) {
     sink?.notes.push(
-      `left out ${unencodable.length} pair${unencodable.length === 1 ? "" : "s"} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`
+      `left out ${plural2(unencodable.length, "pair")} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`
     );
   }
   const { kept, dropped } = uniqueTriggers(pairs, (a) => a.toLowerCase());
@@ -47475,6 +47512,7 @@ var init_macos = __esm({
     init_schema();
     init_shared();
     init_xml();
+    init_text();
   }
 });
 
@@ -47543,17 +47581,17 @@ function exportWhisperPrompt(lexicon, opts = {}, sink) {
   }
   if (repeats.length > 0) {
     sink?.notes.push(
-      `left out ${repeats.length} name${repeats.length === 1 ? "" : "s"} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`
+      `left out ${plural2(repeats.length, "name")} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`
     );
   }
   if (pastDefault.length > 0) {
     sink?.notes.push(
-      `left out ${pastDefault.length} name${pastDefault.length === 1 ? "" : "s"} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`
+      `left out ${plural2(pastDefault.length, "name")} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`
     );
   }
   if (dropped.length > 0) {
     sink?.notes.push(
-      `left out ${dropped.length} name${dropped.length === 1 ? "" : "s"} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`
+      `left out ${plural2(dropped.length, "name")} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`
     );
   }
   if (sink) sink.names = kept.length;
@@ -47563,7 +47601,7 @@ var WHISPER_PROMPT_DEFAULT_LIMIT, WHISPER_PROMPT_TOKEN_BUDGET, utf8;
 var init_whisperPrompt = __esm({
   "src/core/exporters/whisperPrompt.ts"() {
     init_shared();
-    init_text2();
+    init_text();
     WHISPER_PROMPT_DEFAULT_LIMIT = 100;
     WHISPER_PROMPT_TOKEN_BUDGET = 223;
     utf8 = new TextEncoder();
@@ -47641,7 +47679,7 @@ function exportWispr(lexicon, _opts = {}, sink) {
   for (const { alias, canonical } of kept) lines.push(`${csvField(alias)},${csvField(canonical)}`);
   if (leftOut.length > 0) {
     sink?.notes.push(
-      `left out ${leftOut.length} pair${leftOut.length === 1 ? "" : "s"} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`
+      `left out ${plural2(leftOut.length, "pair")} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`
     );
   }
   const shared = sharedTriggerNote(dropped, "word");
@@ -47652,6 +47690,7 @@ function exportWispr(lexicon, _opts = {}, sink) {
 var init_wispr = __esm({
   "src/core/exporters/wispr.ts"() {
     init_shared();
+    init_text();
   }
 });
 
@@ -47920,7 +47959,7 @@ function decodeImportBytes(bytes, source = {}) {
 var REPLACEMENT_CHAR, SAMPLE_BYTES, BINARY_CONTROL;
 var init_encoding = __esm({
   "src/core/importers/encoding.ts"() {
-    init_text2();
+    init_text();
     init_errors3();
     init_shell();
     init_schema();
@@ -47998,7 +48037,7 @@ function parseCsv(content) {
 }
 var init_csv_parse = __esm({
   "src/core/importers/csv-parse.ts"() {
-    init_text2();
+    init_text();
     init_errors3();
   }
 });
@@ -48149,7 +48188,7 @@ var init_espanso2 = __esm({
     import_yaml5 = __toESM(require_dist2());
     init_shared2();
     init_errors3();
-    init_text2();
+    init_text();
   }
 });
 
@@ -48188,7 +48227,7 @@ var init_json3 = __esm({
     init_yaml_guard();
     init_schema();
     init_shared2();
-    init_text2();
+    init_text();
     init_errors3();
   }
 });
@@ -48287,7 +48326,7 @@ function parseMacosImport(content) {
 var init_macos2 = __esm({
   "src/core/importers/macos.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     init_xml();
     init_errors3();
   }
@@ -48441,7 +48480,7 @@ var init_markdown2 = __esm({
   "src/core/importers/markdown.ts"() {
     init_claudeMd();
     init_shared2();
-    init_text2();
+    init_text();
     BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
     SEPARATOR_CELL = /^:?-{3,}:?$/;
     HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -48489,7 +48528,7 @@ function parseSuperwhisperImport(content) {
 var init_superwhisper2 = __esm({
   "src/core/importers/superwhisper.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     init_errors3();
     init_shared2();
   }
@@ -48557,7 +48596,7 @@ var ESCAPED_HASH, TEXT_ESCAPABLE, isSpace3, isBare, joined;
 var init_text4 = __esm({
   "src/core/importers/text.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     ESCAPED_HASH = /^\\+#/;
     TEXT_ESCAPABLE = "\\|,:=";
     isSpace3 = (ch) => ch !== void 0 && !ch.escaped && /\s/.test(ch.c);
@@ -48728,7 +48767,7 @@ var init_importers = __esm({
     init_superwhisper2();
     init_text4();
     init_wispr2();
-    init_text2();
+    init_text();
     init_errors3();
     init_shell();
     init_encoding();
@@ -48799,7 +48838,7 @@ function reversedCorrectionNote(heard, meant, canonical, scope, audience = "cli"
 var init_conflict_note = __esm({
   "src/core/conflict-note.ts"() {
     init_shell2();
-    init_text2();
+    init_text();
   }
 });
 
@@ -48822,7 +48861,9 @@ function looksLikeName(phrase) {
   });
 }
 function cleanSide(raw) {
-  return raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "").replace(/\s+/g, " ").trim();
+  return collapseWhitespace(
+    raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "")
+  );
 }
 function allStoplisted(phrase) {
   const words = phrase.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
@@ -49073,7 +49114,7 @@ var init_learn = __esm({
     init_errors3();
     init_collate();
     init_suggest();
-    init_text2();
+    init_text();
     init_conflict_note();
     MAX_BARE_WORDS = 4;
     MIN_SUGGEST_CONFIDENCE = 0.6;
@@ -49318,7 +49359,7 @@ var init_pending = __esm({
     init_errors3();
     init_hash();
     init_record();
-    init_text2();
+    init_text();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
@@ -49389,7 +49430,7 @@ function emptyLexiconNote(step = 'add one with: lexicon add "Ashlr.AI" Ashler, o
 }
 function noTermMatchesNote(context) {
   const lister = context.lister ?? CLI_TERM_LISTER;
-  const terms = `${context.total} term${context.total === 1 ? "" : "s"}`;
+  const terms = plural2(context.total, "term");
   return `No term matches ${context.filter}; the lexicon has ${terms} in all, which ${lister.name} without ${context.filters === 1 ? "it" : "them"} ${lister.verb}.`;
 }
 function pageTermList(items, request = {}) {
@@ -49440,6 +49481,7 @@ var FIRST_TERM_STEP, TRUST_STEP, CLI_TRUST_VOICE, CLI_TERM_LISTER, CLI_EXPORT_ST
 var init_notes = __esm({
   "src/core/notes.ts"() {
     init_exporters();
+    init_text();
     FIRST_TERM_STEP = "run `lexicon setup`, or add one with: lexicon learn <heard> <meant>";
     TRUST_STEP = "review it and run `lexicon trust`";
     CLI_TRUST_VOICE = { who: "", trust: "`lexicon trust`" };
@@ -49944,7 +49986,7 @@ async function suggestTerms(input2) {
       kind: "alias",
       canonical: b.canonical,
       alias: b.word,
-      reason: `rewritten to ${b.canonical} ${b.count} time${b.count === 1 ? "" : "s"} before; the current rules no longer match it`,
+      reason: `rewritten to ${b.canonical} ${plural2(b.count, "time")} before; the current rules no longer match it`,
       confidence: round(Math.min(0.75, 0.5 + 0.1 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count
@@ -49957,7 +49999,7 @@ async function suggestTerms(input2) {
       kind: "never",
       canonical: b.canonical,
       alias: b.word,
-      reason: b.still ? `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? "" : "s"}; the current rules still do it` : `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? "" : "s"} under earlier rules`,
+      reason: b.still ? `ordinary word rewritten by guess ${plural2(b.count, "time")}; the current rules still do it` : `ordinary word rewritten by guess ${plural2(b.count, "time")} under earlier rules`,
       confidence: round(b.still ? 0.7 : Math.min(0.65, 0.5 + 0.05 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count
@@ -50081,6 +50123,7 @@ var init_suggestTerms = __esm({
     init_suggest();
     init_bounded_read();
     init_record();
+    init_text();
     STALE_AFTER_DAYS = 30;
     MAX_EVIDENCE2 = 5;
     EVIDENCE_MAX_CHARS = 120;
@@ -50863,7 +50906,7 @@ var init_registry = __esm({
 // src/core/packs.ts
 function packAlreadyInstalledNote(name, result, show = (s) => s) {
   const { terms, aliases } = result.pack;
-  return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? "" : "s"}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
+  return `${show(name)} is already installed in ${show(result.path)} (${plural2(terms, "term")}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
 }
 function packsDir(opts = {}) {
   if (opts.dir) return import_node_path14.default.resolve(opts.dir);
@@ -51112,6 +51155,7 @@ var init_packs = __esm({
     init_trust();
     init_errors3();
     init_package();
+    init_text();
     PACKS_DIR_NAME = "packs";
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     DEFAULT_PACKS = ["developer", "ai", "voice-tools"];
@@ -51874,7 +51918,7 @@ var init_config = __esm({
     init_json();
     init_record();
     init_errors3();
-    init_text2();
+    init_text();
     SERVE_FILE_MODE = 384;
     SERVE_FILE_NAME = "serve.json";
     EXTENSION_ORIGIN_PREFIXES = [
@@ -55433,9 +55477,6 @@ function safeError(s) {
   if (lines.length > ERROR_MAX_LINES) shown.push(`  ... and ${plural2(lines.length - ERROR_MAX_LINES, "more line")}`);
   return shown.join("\n");
 }
-function plural2(n, word) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
 function indent(s, prefix) {
   return s.split("\n").map((l) => prefix + l).join("\n");
 }
@@ -55582,6 +55623,7 @@ var init_io = __esm({
     init_exit_codes();
     init_lexicon_edit_hint();
     init_args();
+    init_text();
     ({ bold, dim, red, green, yellow } = styler(process.stdout));
     safe = sanitizeForDisplay;
     ERROR_LINE_MAX_CHARS = 4096;
@@ -56263,7 +56305,7 @@ var init_clipboard_backends = __esm({
     import_node_child_process4 = __toESM(require_node_child_process());
     init_which();
     init_errors3();
-    init_text2();
+    init_text();
     CLIPBOARD_BACKEND_NAMES = ["pbcopy", "wl", "xclip", "xsel", "powershell"];
     ExecError = class extends Error {
       constructor(cmd, exitCode, stderr) {
@@ -57732,7 +57774,7 @@ function summarize(checks, state, audience = "cli") {
   const mcp = audience === "mcp";
   const fails = checks.filter((c) => c.level === "fail");
   const warns = checks.filter((c) => c.level === "warn");
-  const counts = `${state.terms} term${state.terms === 1 ? "" : "s"}`;
+  const counts = plural2(state.terms, "term");
   if (state.unreadable.length > 0) {
     const first = state.unreadable[0];
     const second = state.unreadable[1];
@@ -57762,7 +57804,7 @@ function summarize(checks, state, audience = "cli") {
     };
   }
   if (state.terms === 0 && state.untrustedProject && state.skippedProjectTerms > 0) {
-    const skipped = `${state.skippedProjectTerms} term${state.skippedProjectTerms === 1 ? "" : "s"}`;
+    const skipped = plural2(state.skippedProjectTerms, "term");
     return {
       ready: false,
       summary: `Lexicon has no terms it applies: this repo's project lexicon (${skipped}) is not trusted, so it is not merged and nothing will be corrected.`,
@@ -57786,7 +57828,7 @@ function summarize(checks, state, audience = "cli") {
   if (fails.length > 0) {
     return {
       ready: false,
-      summary: `Lexicon has ${counts} but ${fails.length} check${fails.length === 1 ? "" : "s"} failed: ${fails[0].message}`,
+      summary: `Lexicon has ${counts} but ${plural2(fails.length, "check")} failed: ${fails[0].message}`,
       // Every failing message ends in its own "(run: ...)" hint, so the first
       // failure carries its fix with it (for `mcp`, already rewritten by
       // runDoctorReport along with every other check).
@@ -57809,7 +57851,7 @@ function summarize(checks, state, audience = "cli") {
   }
   return {
     ready: true,
-    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${warns.length} optional item${warns.length === 1 ? "" : "s"} not configured` : ""}.`,
+    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${plural2(warns.length, "optional item")} not configured` : ""}.`,
     nextStep: "Nothing to fix in the configuration. Dictate a sentence with one of your names to verify the client applies it."
   };
 }
@@ -57830,7 +57872,7 @@ function renderDoctorReport(report2, io) {
   for (const c of report2.checks) line(io, renderCheck(c));
   const failures = report2.checks.filter((c) => c.level === "fail").length;
   line(io);
-  line(io, failures === 0 ? green("all checks passed") : red(`${failures} check${failures === 1 ? "" : "s"} failed`));
+  line(io, failures === 0 ? green("all checks passed") : red(`${plural2(failures, "check")} failed`));
   line(io, safeMessage(report2.summary));
   const nextStep = safeMessage(report2.nextStep);
   line(io, report2.ready && failures === 0 ? dim(nextStep) : yellow(nextStep));
@@ -58169,7 +58211,7 @@ var init_cmd_doctor = __esm({
     init_claude_settings();
     init_serve_paths();
     init_io();
-    init_text2();
+    init_text();
     COMMON_WORDS = /* @__PURE__ */ new Set([
       "the",
       "and",
@@ -58479,7 +58521,7 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
       return 1;
     }
   }
-  line(io, `${bold(`${candidates.length} candidate${candidates.length === 1 ? "" : "s"}`)} ${dim(HARVEST_HELP)}`);
+  line(io, `${bold(plural2(candidates.length, "candidate"))} ${dim(HARVEST_HELP)}`);
   line(io);
   const work = candidates.map((c) => ({ ...c, suggestedAliases: [...c.suggestedAliases] }));
   let created = 0;
@@ -59245,7 +59287,7 @@ async function runHarvest(root, opts, io, deps = {}) {
       return code;
     }
     const where = filePath ? ` in ${safe(filePath)}` : "";
-    const summary = opts.dryRun ? `would add ${created} new term${created === 1 ? "" : "s"}, merge ${merged}${where}; nothing was written` : `added ${created} new term${created === 1 ? "" : "s"}, merged ${merged}${where}`;
+    const summary = opts.dryRun ? `would add ${plural2(created, "new term")}, merge ${merged}${where}; nothing was written` : `added ${plural2(created, "new term")}, merged ${merged}${where}`;
     if (json2) io.stderr(`${summary}
 `);
     else line(io, opts.dryRun ? summary : green(summary));
@@ -59807,19 +59849,6 @@ __export(detect_exports, {
   tryExec: () => tryExec2,
   unknownSetupApp: () => unknownSetupApp
 });
-function captureIO() {
-  const sink = {
-    out: "",
-    err: "",
-    stdout(s) {
-      sink.out += s;
-    },
-    stderr(s) {
-      sink.err += s;
-    }
-  };
-  return sink;
-}
 function lastLine(text) {
   const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
   return lines[lines.length - 1] ?? "";
@@ -59905,10 +59934,10 @@ async function readPackageIdentity(cwd) {
   try {
     const raw = await import_node_fs28.promises.readFile(import_node_path29.default.join(cwd, "package.json"), "utf8");
     const pkg = JSON.parse(raw);
-    if (!pkg || typeof pkg !== "object") return {};
+    if (!isRecord(pkg)) return {};
     const name = "name" in pkg ? pkg.name : void 0;
     const author = "author" in pkg ? pkg.author : void 0;
-    const authorName = author && typeof author === "object" && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
+    const authorName = isRecord(author) && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
     return {
       ...typeof name === "string" ? { name } : {},
       ...typeof authorName === "string" ? { author: authorName } : {}
@@ -59972,6 +60001,8 @@ var init_detect = __esm({
     init_claude_settings();
     init_cmd_install();
     init_types2();
+    init_record();
+    init_capture_io();
     defaultSetupExec = (file2, args) => {
       const runnable = findRunnableSync(file2) ?? file2;
       return (0, import_node_child_process7.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -60057,9 +60088,9 @@ function exportQueryOptions(url2) {
   for (const raw of url2.searchParams.getAll("category").flatMap((v) => v.split(","))) {
     const value = raw.trim().toLowerCase();
     if (value === "") continue;
-    const category = TERM_CATEGORIES2.find((c) => c === value);
+    const category = TERM_CATEGORIES.find((c) => c === value);
     if (category === void 0) {
-      throw new HttpError(400, `unknown category "${sanitizeForDisplay(raw.trim())}" (one of: ${TERM_CATEGORIES2.join(", ")})`);
+      throw new HttpError(400, `unknown category "${sanitizeForDisplay(raw.trim())}" (one of: ${TERM_CATEGORIES.join(", ")})`);
     }
     if (!categories.includes(category)) categories.push(category);
   }
@@ -60543,7 +60574,7 @@ function createServer(opts = {}) {
     strictQuery(url2, "DELETE /packs/:name", ["scope", "cwd"]);
     const cwd = await resolveCwd2(url2.searchParams.get("cwd"));
     const scopeParam = url2.searchParams.get("scope");
-    const scope = TERM_SCOPES2.find((s) => s === scopeParam);
+    const scope = TERM_SCOPES.find((s) => s === scopeParam);
     if (scopeParam !== null && scope === void 0) throw new HttpError(400, `invalid scope "${sanitizeForDisplay(scopeParam)}" (global or project)`);
     const result = await uninstallPack(name, { cwd, ...storeOpts3, ...scope !== void 0 ? { scope } : {} });
     invalidateWritten(scopedFiles(cwd, result.files));
@@ -60554,7 +60585,7 @@ function createServer(opts = {}) {
     const shared = result.shared.length > 0 ? `; kept ${result.shared.length} another installed pack also has: ${result.shared.join(", ")}` : "";
     return {
       ...result,
-      summary: `removed ${result.removed.length} term${result.removed.length === 1 ? "" : "s"} of ${result.pack.name} from ${result.files.join(", ")}${kept}${shared}`
+      summary: `removed ${plural2(result.removed.length, "term")} of ${result.pack.name} from ${result.files.join(", ")}${kept}${shared}`
     };
   }
   function handleAliases(url2) {
@@ -60886,7 +60917,7 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto3, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto3, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
@@ -60902,7 +60933,7 @@ var init_server = __esm({
     init_atomic();
     init_errors3();
     init_package();
-    init_text2();
+    init_text();
     MAX_BODY_BYTES = 1024 * 1024;
     MAX_SERVE_CONFIG_BYTES = 64 * 1024;
     MAX_CONCURRENT_REQUESTS = 64;
@@ -60927,16 +60958,6 @@ var init_server = __esm({
       plist: "application/xml; charset=utf-8",
       yml: "application/yaml; charset=utf-8"
     };
-    TERM_CATEGORIES2 = [
-      "brand",
-      "person",
-      "product",
-      "acronym",
-      "identifier",
-      "place",
-      "other"
-    ];
-    TERM_SCOPES2 = ["global", "project"];
     CwdField = external_exports.string().min(1).optional();
     NormalizeBody = external_exports.object({
       text: external_exports.string(),
@@ -60948,22 +60969,22 @@ var init_server = __esm({
     LearnBody = external_exports.object({
       heard: external_exports.string(),
       meant: external_exports.string(),
-      scope: external_exports.enum(TERM_SCOPES2).optional(),
+      scope: external_exports.enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     AddBody = external_exports.object({
       canonical: external_exports.string().min(1),
       aliases: external_exports.array(external_exports.string()).optional(),
       phonetic: external_exports.string().optional(),
-      category: external_exports.enum(TERM_CATEGORIES2).optional(),
+      category: external_exports.enum(TERM_CATEGORIES).optional(),
       notes: external_exports.string().optional(),
       never: external_exports.array(external_exports.string()).optional(),
       context: external_exports.array(external_exports.string()).optional(),
-      scope: external_exports.enum(TERM_SCOPES2).optional(),
+      scope: external_exports.enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     PackBody = external_exports.object({
-      scope: external_exports.enum(TERM_SCOPES2).optional(),
+      scope: external_exports.enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     ROUTES = [
@@ -61124,7 +61145,7 @@ async function runServeStatus(opts, io, deps = {}) {
   if (up) {
     const version2 = typeof health?.version === "string" ? health.version : "?";
     const terms = typeof health?.terms === "number" ? health.terms : 0;
-    line(io, `lexicon serve is up at ${url2} (version ${safe(version2)}, ${terms} term${terms === 1 ? "" : "s"})`);
+    line(io, `lexicon serve is up at ${url2} (version ${safe(version2)}, ${plural2(terms, "term")})`);
     return 0;
   }
   if (probe.state === "failing") {
@@ -62112,7 +62133,7 @@ async function stepHarvest(ctx) {
   if (ctx.plan) {
     ctx.plan.wouldHarvest = candidates.map((c) => c.canonical);
     const file3 = safePath(import_node_path32.default.join(tildify(root, ctx.home), ".lexicon.yaml"));
-    const found = `${candidates.length} name${candidates.length === 1 ? "" : "s"} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(", "))}`;
+    const found = `${plural2(candidates.length, "name")} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(", "))}`;
     if (ctx.opts.harvest === true) {
       ctx.say(`   would add to ${file3}: ${found}`);
     } else if (ctx.plan.interactive) {
@@ -62155,10 +62176,10 @@ async function stepHarvest(ctx) {
   }
   if (leaveUntrusted && file2 !== void 0) {
     ctx.summary.untrustedProject = file2;
-    ctx.say(`   added ${created} new term${created === 1 ? "" : "s"}, merged ${merged} in ${safePath(tildify(file2, ctx.home))} (not trusted: review it and run lexicon trust)`);
+    ctx.say(`   added ${plural2(created, "new term")}, merged ${merged} in ${safePath(tildify(file2, ctx.home))} (not trusted: review it and run lexicon trust)`);
     return;
   }
-  ctx.say(`   added ${created} new term${created === 1 ? "" : "s"}, merged ${merged} in ${safePath(tildify(file2 ?? root, ctx.home))} (trusted)`);
+  ctx.say(`   added ${plural2(created, "new term")}, merged ${merged} in ${safePath(tildify(file2 ?? root, ctx.home))} (trusted)`);
 }
 async function stepClients(ctx) {
   stepHeading(ctx, 4, "Agent clients");
@@ -62461,7 +62482,7 @@ function printPlan(ctx, p) {
     asks("packs") ? `   starter packs: ${dim("asks")} (checklist, checked: ${packs}; Enter installs them)` : typeof ctx.opts.packs === "string" && p.wouldInstallPacks.length > 0 ? `   starter packs: would install ${packs}` : p.wouldInstallPacks.length > 0 ? `   starter packs: ${dim("none")} (--packs ${p.wouldInstallPacks.join(",")} installs the defaults)` : `   starter packs: ${dim("none")}`
   );
   const names = p.wouldHarvest.length > 0 ? safe(p.wouldHarvest.join(", ")) : dim("nothing");
-  const onOffer = `${p.wouldHarvest.length} name${p.wouldHarvest.length === 1 ? "" : "s"} on offer: ${names}`;
+  const onOffer = `${plural2(p.wouldHarvest.length, "name")} on offer: ${names}`;
   ctx.say(
     ctx.opts.harvest === false ? `   repo harvest: ${dim("skipped")} (--no-harvest)` : p.wouldHarvest.length === 0 ? `   repo harvest: ${dim("nothing to add")}` : ctx.opts.harvest === true ? `   repo harvest: would add ${names}` : asks("harvest") ? `   repo harvest: ${dim("asks")} (default no), ${onOffer}` : `   repo harvest: ${dim("nothing added")} (--harvest adds them), ${onOffer}`
   );
@@ -62899,7 +62920,7 @@ async function runImportGuided(opts, io, deps = {}) {
       io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
 `);
     } else {
-      line(io, bold(`dry run: ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} (nothing written)`));
+      line(io, bold(`dry run: ${plural2(candidates.length, "candidate")} (nothing written)`));
       line(io, dim("Duplicate names are combined case-insensitively; counts, evidence and aliases are merged."));
       showImportPreview(io, candidates);
     }
@@ -62918,7 +62939,7 @@ async function runImportGuided(opts, io, deps = {}) {
   if (interactive) {
     const p = openPrompter();
     try {
-      line(io, `${bold(`${work.length} candidate${work.length === 1 ? "" : "s"}`)} ${dim("from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.")}`);
+      line(io, `${bold(plural2(work.length, "candidate"))} ${dim("from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.")}`);
       line(io);
       let addAll = false;
       let quit = false;
@@ -72912,8 +72933,10 @@ init_zod();
 init_lexicon_edit_hint();
 init_errors3();
 init_package();
+init_repo_path();
 init_cli_hint();
 init_shell();
+init_capture_io();
 var coreMod;
 var coreLoading;
 function loadCore() {
@@ -72931,20 +72954,6 @@ function coreFn(name) {
   return ((...args) => core()[name](...args));
 }
 var SERVER_NAME = "lexicon";
-function bufferIO() {
-  let out = "";
-  let err = "";
-  return {
-    stdout: (s) => {
-      out += s;
-    },
-    stderr: (s) => {
-      err += s;
-    },
-    out: () => out,
-    err: () => err
-  };
-}
 var NOT_BLANK_RE = /[^\s\u00AD\u0600-\u0605\u061C\u06DD\u070F\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]/;
 function nonBlank() {
   return external_exports.string().min(1).regex(NOT_BLANK_RE, "must not be blank");
@@ -72998,13 +73007,6 @@ Nothing was read or changed. Ask the user to make that path readable, or to poin
 Nothing was read or changed. Ask the user to fix that file by running ${cliCommand(edit.replace(/^lexicon /, ""))}, then check it with lexicon_doctor.`;
 }
 var HARVEST_ROOTS_ENV = "LEXICON_HARVEST_ROOTS";
-function realOrResolved(dir) {
-  try {
-    return (0, import_node_fs14.realpathSync)(dir);
-  } catch {
-    return (0, import_node_path15.resolve)(dir);
-  }
-}
 function readableRoots(ctx, env = process.env) {
   const dirs = [ctx.cwd, ...ctx.roots];
   const project = core().resolvePaths({ cwd: ctx.cwd }).project;
@@ -73013,7 +73015,7 @@ function readableRoots(ctx, env = process.env) {
     const dir = raw.trim();
     if (dir && (0, import_node_path15.isAbsolute)(dir)) dirs.push(dir);
   }
-  return [...new Set(dirs.map(realOrResolved))];
+  return [...new Set(dirs.map(canonicalPathSync))];
 }
 function isWithin(child, parent) {
   const rel = (0, import_node_path15.relative)(parent, child);
@@ -73035,9 +73037,9 @@ function containedPath(ctx, path32, cliArgs, env = process.env) {
 }
 function writableProjectFile(ctx, file2, env = process.env) {
   const own2 = core().resolvePaths({ cwd: ctx.cwd }).project ?? core().defaultProjectPath(ctx.cwd);
-  if (realOrResolved(file2) === realOrResolved(own2)) return true;
+  if (canonicalPathSync(file2) === canonicalPathSync(own2)) return true;
   const roots = readableRoots(ctx, env);
-  const real = (0, import_node_fs14.existsSync)(file2) ? realOrResolved(file2) : (0, import_node_path15.join)(realOrResolved((0, import_node_path15.dirname)(file2)), (0, import_node_path15.basename)(file2));
+  const real = (0, import_node_fs14.existsSync)(file2) ? canonicalPathSync(file2) : (0, import_node_path15.join)(canonicalPathSync((0, import_node_path15.dirname)(file2)), (0, import_node_path15.basename)(file2));
   return roots.some((root) => isWithin(real, root));
 }
 async function mcpWriteOpts(ctx) {
@@ -73075,12 +73077,14 @@ function skippedProjectFields(loaded, consequence) {
 
 // src/mcp/server.ts
 init_errors3();
+init_text();
 
 // src/mcp/tools/terms.ts
 init_zod();
 init_caps();
 init_types();
 init_errors3();
+init_text();
 init_cli_hint();
 var addTerm2 = coreFn("addTerm");
 var computeStats2 = coreFn("computeStats");
@@ -73481,7 +73485,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard, meant, scope }) => guarded(async () => {
-      const tooLong = [...heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...meant.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
+      const tooLong = [...collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...collapseWhitespace(meant).length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
       if (tooLong.length > 0) {
         throw new Error(
           `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
@@ -73490,8 +73494,8 @@ var registerTermTools = (server, ctx) => {
       const writeOpts = await mcpWriteOpts(ctx);
       const learned = await learnCorrection2({ heard, meant }, { cwd: ctx.cwd, ...scope !== void 0 ? { scope } : {}, ...writeOpts });
       const untrusted = writeOpts.leaveUntrusted === true && learned.file.scope === "project";
-      const heardText = heard.trim().replace(/\s+/g, " ");
-      const meantText = meant.trim().replace(/\s+/g, " ");
+      const heardText = collapseWhitespace(heard);
+      const meantText = collapseWhitespace(meant);
       const caseOnly = heardText.toLowerCase() === meantText.toLowerCase();
       const term = untrusted && !learned.created ? { canonical: meantText, aliases: learned.aliasAdded && !caseOnly ? [heardText] : [] } : learned.term;
       const saved = learned.aliasAdded ? `"${heardText}" -> "${term.canonical}" saved` : learned.reversed && !untrusted ? reversedCorrectionNote2(heardText, meantText, term.canonical, learned.file.scope, "mcp").replace(/^Nothing was added: /, "").replace(/\.$/, "") : heardText.toLowerCase() === term.canonical.toLowerCase() ? `"${term.canonical}" is already the canonical spelling; "${heardText}" is corrected to it` : `"${heardText}" was already an alias of "${term.canonical}"`;
@@ -73526,7 +73530,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard }) => guarded(async () => {
-      if (heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH) {
+      if (collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH) {
         throw new Error(
           `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`
         );
@@ -73563,6 +73567,7 @@ init_zod();
 init_caps();
 init_types();
 init_errors3();
+init_text();
 init_cli_hint();
 var addTerm3 = coreFn("addTerm");
 var addTerms2 = coreFn("addTerms");
@@ -73863,7 +73868,7 @@ var registerHarvestTools = (server, ctx) => {
     await flush();
     applied.sort((a, b) => a.index - b.index);
     failures.sort((a, b) => a.index - b.index);
-    const summary = `applied ${applied.length} of ${list.length} suggestion${list.length === 1 ? "" : "s"}` + (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : "");
+    const summary = `applied ${applied.length} of ${plural2(list.length, "suggestion")}` + (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : "");
     const payload = { count: list.length, applied, failures, summary };
     if (applied.length === 0 && failures.length > 0) return { ...textResult(payload), isError: true };
     return textResult(payload);
@@ -74091,7 +74096,7 @@ var registerSetupTools = (server, ctx) => {
     },
     async ({ client, apply, scope }) => guarded(async () => {
       const { reloadStepFor: reloadStepFor2, runInstall: runInstall2 } = await Promise.resolve().then(() => (init_cmd_install(), cmd_install_exports));
-      const io = bufferIO();
+      const io = captureIO();
       const cliDir = cliDirForInstall();
       const written = [];
       const onWritten = (file2, outcome) => {
@@ -74111,7 +74116,7 @@ var registerSetupTools = (server, ctx) => {
         }
         throw err;
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       const ok = code === 0;
       return textResult({
         client,
@@ -74119,7 +74124,7 @@ var registerSetupTools = (server, ctx) => {
         applied: apply === true,
         ok,
         written,
-        output: io.out().trimEnd(),
+        output: io.out.trimEnd(),
         ...stderr ? { stderr } : {},
         // A failed preview is not one to confirm: `next` said to apply it anyway.
         // What the user does so the client loads the server (also the output's `then:` line).
@@ -74141,7 +74146,7 @@ var registerSetupTools = (server, ctx) => {
     },
     async ({ client, apply, scope }) => guarded(async () => {
       const { runUninstall: runUninstall2 } = await Promise.resolve().then(() => (init_cmd_uninstall(), cmd_uninstall_exports));
-      const io = bufferIO();
+      const io = captureIO();
       const applied = apply === true;
       const code = await runUninstall2(
         client,
@@ -74150,12 +74155,12 @@ var registerSetupTools = (server, ctx) => {
       );
       let doc;
       try {
-        const parsed = JSON.parse(io.out());
+        const parsed = JSON.parse(io.out);
         doc = isRecord(parsed) ? parsed : {};
       } catch {
         doc = {};
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       const output2 = typeof doc.output === "string" ? doc.output : "";
       const changes = Array.isArray(doc.changes) ? doc.changes : [];
       if (doc.ok !== true && !Array.isArray(doc.changes)) {
@@ -74213,7 +74218,7 @@ var registerSetupTools = (server, ctx) => {
           throw new Error(`${field} ${problem}; nothing was written. Pass only the name, spelled as the user writes it, or omit ${field}.`);
         }
       }
-      const io = bufferIO();
+      const io = captureIO();
       const cliDir = cliDirForInstall();
       const applied = apply === true;
       const options = {
@@ -74245,7 +74250,7 @@ var registerSetupTools = (server, ctx) => {
         ...applied ? {} : { dryRun: true }
       };
       const { code, summary, plan } = await runSetup2(options, io, cliDir !== void 0 ? { cliDir } : {});
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       if (!applied) {
         return textResult({
           ...plan,
@@ -74310,6 +74315,7 @@ var registerSetupTools = (server, ctx) => {
 // src/mcp/tools/packs.ts
 init_zod();
 init_record();
+init_text();
 init_hash();
 init_builtins();
 init_caps();
@@ -74458,7 +74464,7 @@ var registerPackTools = (server, ctx) => {
           alreadyInstalled: result2.alreadyInstalled === true,
           path: result2.path,
           scope: result2.scope,
-          summary: result2.alreadyInstalled ? packAlreadyInstalledNote2(result2.ref, result2) : `installed community pack ${result2.ref}: ${result2.added} new term${result2.added === 1 ? "" : "s"}, ${result2.merged} merged into ${result2.path}`,
+          summary: result2.alreadyInstalled ? packAlreadyInstalledNote2(result2.ref, result2) : `installed community pack ${result2.ref}: ${plural2(result2.added, "new term")}, ${result2.merged} merged into ${result2.path}`,
           ...writeOpts2.leaveUntrusted ? untrustedWriteFields(result2.path, `The ${result2.ref} terms`, true) : {}
         });
       }
@@ -74490,7 +74496,7 @@ var registerPackTools = (server, ctx) => {
         alreadyInstalled: result.alreadyInstalled === true,
         path: result.path,
         scope: result.scope,
-        summary: result.alreadyInstalled ? packAlreadyInstalledNote2(result.pack.name, result) : `installed ${result.pack.name}: ${result.added} new term${result.added === 1 ? "" : "s"}, ${result.merged} merged into ${result.path}`,
+        summary: result.alreadyInstalled ? packAlreadyInstalledNote2(result.pack.name, result) : `installed ${result.pack.name}: ${plural2(result.added, "new term")}, ${result.merged} merged into ${result.path}`,
         ...writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.pack.name} pack's terms`, true) : {}
       });
     })
@@ -74544,7 +74550,7 @@ var registerPackTools = (server, ctx) => {
           added: result.added,
           merged: result.merged,
           path: result.path,
-          summary: `imported ${result.added + result.merged} term${result.added + result.merged === 1 ? "" : "s"} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ""}`,
+          summary: `imported ${plural2(result.added + result.merged, "term")} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ""}`,
           ...writeOpts.leaveUntrusted && result.path !== void 0 ? untrustedWriteFields(result.path, "The imported terms", true) : {}
         });
       }
@@ -74602,7 +74608,7 @@ var registerPackTools = (server, ctx) => {
         );
       }
       const file2 = content === void 0 && path32 !== void 0 ? containedPath(ctx, path32, (f) => `import ${posixShellWord(f)}`) : path32 ?? "-";
-      const io = bufferIO();
+      const io = captureIO();
       const writeOpts = scope === "project" ? await mcpWriteOpts(ctx) : {};
       const { runImport: runImport2 } = await Promise.resolve().then(() => (init_cmd_import(), cmd_import_exports));
       const code = await runImport2(
@@ -74611,15 +74617,15 @@ var registerPackTools = (server, ctx) => {
         io,
         content !== void 0 ? async () => content : void 0
       );
-      if (code !== 0) throw new Error(io.err().trim() || `import failed (exit ${code})`);
-      const out = io.out().trim();
+      if (code !== 0) throw new Error(io.err.trim() || `import failed (exit ${code})`);
+      const out = io.out.trim();
       let report2;
       try {
         report2 = JSON.parse(out);
       } catch {
         report2 = { output: out };
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       if (isRecord(report2) && report2.ok === true) delete report2.ok;
       const target = isRecord(report2) && typeof report2.path === "string" && writeOpts.leaveUntrusted === true ? report2.path : void 0;
       const pending = target === void 0 ? {} : dryRun !== true ? untrustedWriteFields(target, "The imported terms", true) : {
@@ -74738,7 +74744,7 @@ function dirsFromRoots(roots) {
 }
 var MODEL_CONTEXT_MAX_CHARS = 16e3;
 function moreTermsLine(omitted) {
-  return `... ${omitted} more term${omitted === 1 ? "" : "s"} left out to keep this short (the most used, then brand, person and product names, are kept). Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.`;
+  return `... ${plural2(omitted, "more term")} left out to keep this short (the most used, then brand, person and product names, are kept). Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.`;
 }
 function lexiconForModel(loaded) {
   const { exportClaudeMdWithin: exportClaudeMdWithin2, exportLexicon: exportLexicon2, neutralizeMarkup: neutralizeMarkup3 } = core();
@@ -74748,7 +74754,7 @@ function lexiconForModel(loaded) {
 }
 var LEXICON_JSON_MAX_CHARS = MODEL_CONTEXT_MAX_CHARS * 4;
 function jsonOmittedNote(omitted, total) {
-  return `${omitted} of ${total} term${total === 1 ? "" : "s"} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.`;
+  return `${omitted} of ${plural2(total, "term")} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.`;
 }
 function lexiconJsonWithin(merged, extra) {
   const render2 = (terms, more) => `${JSON.stringify({ ...merged, terms, ...extra, ...more }, null, 2)}

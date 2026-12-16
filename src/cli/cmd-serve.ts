@@ -19,7 +19,7 @@ import { errorMessage, isEnoent } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
 import { xmlEscape } from '../util/xml.js';
-import { fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
+import { fail, jsonError, jsonOk, line, plural, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   LAUNCH_AGENT_LABEL,
@@ -230,7 +230,7 @@ export async function runServeStatus(opts: ServeOptions, io: IO, deps: ServeDeps
   if (up) {
     const version = typeof health?.version === 'string' ? health.version : '?';
     const terms = typeof health?.terms === 'number' ? health.terms : 0;
-    line(io, `lexicon serve is up at ${url} (version ${safe(version)}, ${terms} term${terms === 1 ? '' : 's'})`);
+    line(io, `lexicon serve is up at ${url} (version ${safe(version)}, ${plural(terms, 'term')})`);
     return 0;
   }
   if (probe.state === 'failing') {

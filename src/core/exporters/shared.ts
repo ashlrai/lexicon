@@ -4,6 +4,7 @@
  */
 import { compareText as compareCanonical } from '../collate.js';
 import type { Lexicon, Term, TermCategory } from '../types.js';
+import { plural } from '../../util/text.js';
 
 export { compareCanonical };
 
@@ -212,5 +213,5 @@ export function uniqueTriggers(
 /** The note for the pairs `uniqueTriggers` dropped, or undefined when there are none. */
 export function sharedTriggerNote(dropped: readonly AliasPair[], what: string): string | undefined {
   if (dropped.length === 0) return undefined;
-  return `left out ${dropped.length} ${what}${dropped.length === 1 ? '' : 's'} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
+  return `left out ${plural(dropped.length, what)} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
 }

@@ -8,6 +8,7 @@ import { HARVEST_MAX_LIMIT, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from '../
 import { TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { LexiconFile, LoadedLexicon, Term, TermScope, VoiceHistoryEntry } from '../../core/index.js';
 import { errorMessage } from '../../util/errors.js';
+import { plural } from '../../util/text.js';
 import { HARVEST_ROOTS_ENV, SUGGESTION_KINDS, containedPath, coreFn, guarded, log, mcpWriteOpts, nonBlank, readableRoots, shellWord, textResult, untrustedWriteFields, writableProjectFile } from '../shared.js';
 import { cliCommand } from '../../util/cli-hint.js';
 import type { ToolRegistrar } from '../shared.js';
@@ -468,7 +469,7 @@ export const registerHarvestTools: ToolRegistrar = (server, ctx) => {
     applied.sort((a, b) => a.index - b.index);
     failures.sort((a, b) => a.index - b.index);
     const summary =
-      `applied ${applied.length} of ${list.length} suggestion${list.length === 1 ? '' : 's'}` +
+      `applied ${applied.length} of ${plural(list.length, 'suggestion')}` +
       (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : '');
     const payload = { count: list.length, applied, failures, summary };
     // Nothing applied: not a success the agent should report as done.

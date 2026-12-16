@@ -4,7 +4,7 @@ import type { Lexicon, NormalizeResult } from '../src/core/types.js';
 vi.mock('../src/core/index.js', async () => {
   // The shared note wording (core/notes.ts) is used as is.
   const notes = await vi.importActual<typeof import('../src/core/notes.js')>('../src/core/notes.js');
-  const { sanitizeForDisplayMax } = await vi.importActual<typeof import('../src/core/schema.js')>('../src/core/schema.js');
+  const { sanitizeForDisplay, sanitizeForDisplayMax } = await vi.importActual<typeof import('../src/core/schema.js')>('../src/core/schema.js');
   const lexicon: Lexicon = { version: 1, terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }] };
   const normalize = (text: string): NormalizeResult => {
     const output = text.replace(/Ashler/g, 'Ashlr.AI');
@@ -22,6 +22,7 @@ vi.mock('../src/core/index.js', async () => {
   const recordHits = vi.fn(async (_canonicals: string[], _opts?: unknown) => undefined);
   return {
     ...notes,
+    sanitizeForDisplay,
     sanitizeForDisplayMax,
     normalize: vi.fn(normalize),
     diffSummary: vi.fn((r: NormalizeResult) => r.replacements.map((x) => `"${x.original}" -> "${x.replacement}"`).join('\n')),

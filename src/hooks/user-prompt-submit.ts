@@ -33,7 +33,7 @@ import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
 import { errorMessage } from '../util/errors.js';
-import { collapseWhitespace } from '../util/text.js';
+import { collapseWhitespace, plural } from '../util/text.js';
 
 export interface HookOptions {
   /** Overrides the payload's `cwd` when resolving the project lexicon. */
@@ -419,7 +419,7 @@ export function capCorrectionList(summary: string, max: number = CORRECTION_LIST
   const counts = new Map<string, number>();
   for (const l of summary.split('\n')) counts.set(l, (counts.get(l) ?? 0) + 1);
   const more = (n: number): string =>
-    `... ${n} more correction${n === 1 ? '' : 's'} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+    `... ${plural(n, 'more correction')} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept: string[] = [];
   let used = 0;
   let left = 0;
@@ -730,7 +730,7 @@ export function formatCorrectionNotes(corrections: readonly Correction[]): strin
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? '' : 's'} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, 'more spelling correction')} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join('\n');
 }
@@ -924,7 +924,7 @@ export function dropDataBlockSpans(result: NormalizeResult): NormalizeResult {
 
 /** The line after the rows a capped SessionStart table kept. */
 function sessionMoreLine(n: number): string {
-  return `... ${n} more term${n === 1 ? '' : 's'}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
+  return `... ${plural(n, 'more term')}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 
 /**

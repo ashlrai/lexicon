@@ -3,6 +3,7 @@ import { stringify as stringifyYaml } from 'yaml';
 import type { ExportOptions, Lexicon } from '../types.js';
 import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { plural } from '../../util/text.js';
 
 /**
  * What espanso's renderer does with a `replace` body (espanso-render,
@@ -66,7 +67,7 @@ export function exportEspanso(lexicon: Lexicon, _opts: ExportOptions = {}, sink?
   // MCP export_lexicon's note said nothing about these pairs.
   if (unrenderable.length > 0) {
     sink?.notes.push(
-      `left out ${unrenderable.length} pair${unrenderable.length === 1 ? '' : 's'} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`,
+      `left out ${plural(unrenderable.length, 'pair')} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`,
     );
   }
   if (sink) sink.rows = matches.length;
