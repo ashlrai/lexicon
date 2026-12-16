@@ -109,7 +109,13 @@ describe('contributor hygiene', () => {
     const contributing = readText('CONTRIBUTING.md');
     const pkg = readJson<{ scripts: Record<string, string> }>('package.json');
     expect(DASH.test(contributing)).toBe(false);
+    expect(contributing).toContain('bash scripts/setup.sh');
+    expect(contributing).toContain('powershell -File scripts/setup.ps1');
     expect(contributing).toContain('node scripts/setup.mjs');
+    expect(contributing).toContain('npm ci --ignore-scripts');
+    expect(contributing).toContain('npm run build:bundle');
+    expect(contributing).toContain('npm run smoke');
+    expect(contributing).toContain('tests/contrib-hygiene.test.ts');
     expect(contributing).toContain('npm run typecheck');
     expect(contributing).toContain('npm run build');
     expect(contributing).toContain('npm run check:crypto');
