@@ -934,55 +934,6 @@ function sessionMoreLine(n: number): string {
 }
 
 /**
- * Keeps a claude-md export under `max` characters by keeping the table rows
- * that fit, in order (a row too long to fit is dropped, later rows still
- * count), and adding a "... N more terms" line. Header and footer survive so
- * the model still gets the instructions around the table.
- */
-export function truncateSessionContext(text: string, max = SESSION_CONTEXT_MAX_CHARS): string {
-  if (text.length <= max) return text;
-  const lines = text.split('\n');
-  const sep = lines.findIndex((l) => /^\|\s*-+\s*\|/.test(l));
-  if (sep === -1) return hardCut(text, max);
-
-  const header = lines.slice(0, sep + 1);
-  let end = sep + 1;
-  while (end < lines.length && lines[end].startsWith('|')) end += 1;
-  const rows = lines.slice(sep + 1, end);
-  const footer = lines.slice(end);
-
-  const moreLine = sessionMoreLine;
-  const fixed = header.join('\n').length + footer.join('\n').length + moreLine(rows.length).length + 3; // 3 joining newlines
-  let used = fixed;
-  const kept: string[] = [];
-  // A row that does not fit is skipped, not the end of the table: one long
-  // row near the top used to hide every later row that would have fit.
-  for (const row of rows) {
-    if (used + row.length + 1 > max) continue;
-    used += row.length + 1;
-    kept.push(row);
-  }
-  const dropped = rows.length - kept.length;
-  const out = [...header, ...kept, moreLine(dropped), ...footer].join('\n');
-  // Header + footer alone can exceed a tiny cap; the cap is the contract, so hard-cut then.
-  return out.length <= max ? out : hardCut(out, max);
-}
-
-/**
- * `text` cut to `max` characters with `...`, never inside a surrogate pair:
- * a cut after a high surrogate left half an emoji, not valid UTF-8, which
- * reached the model context as U+FFFD (or was refused by a strict encoder).
- */
-function hardCut(text: string, max: number): string {
-  if (max < 3) return '...'.slice(0, Math.max(0, max));
-  let end = max - 3;
-  const before = text.charCodeAt(end - 1);
-  if (before >= 0xd800 && before <= 0xdbff) end -= 1;
-  return `${text.slice(0, end)}...`;
-}
-
-
-/**
  * Queue the prompt's corrections in the pending file (`lexicon pending`) for
  * the user to accept or reject. Nothing is learned here: the matcher never
  * reads the pending file, so matching is unchanged until the user accepts.

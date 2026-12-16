@@ -1035,58 +1035,6 @@ describe('runHook', () => {
       expect(ctx).toMatch(/more terms; read the lexicon:\/\/me resource for more, or call the list_terms tool to look any term up\./);
       expect(ctx.split('\n').at(-1)).toMatch(/^Note: this repo's \.lexicon\.yaml at .* changed since/);
     });
-
-    it('truncateSessionContext leaves short text alone and hard-cuts text without a table', async () => {
-      const { truncateSessionContext } = await import('../src/hooks/user-prompt-submit.js');
-      expect(truncateSessionContext('short', 10)).toBe('short');
-      expect(truncateSessionContext('a'.repeat(50), 10)).toBe('a'.repeat(7) + '...');
-      const rows = Array.from({ length: 40 }, (_, i) => `| row${i} | value ${i} |`);
-      const table = ['## H', '', '| a | b |', '| --- | --- |', ...rows, '', 'footer'].join('\n');
-      const max = Math.floor(table.length / 2);
-      const cut = truncateSessionContext(table, max);
-      expect(cut.length).toBeLessThanOrEqual(max);
-      expect(cut.startsWith('## H\n\n| a | b |\n| --- | --- |\n| row0 | value 0 |')).toBe(true);
-      expect(cut).not.toContain('| row39 |');
-      const more = /^\.\.\. (\d+) more terms; read the lexicon:\/\/me resource for more, or call the list_terms tool to look any term up\.$/m.exec(cut);
-      expect(more).not.toBeNull();
-      expect((cut.match(/^\| row\d+ \|/gm) ?? []).length + Number(more![1])).toBe(40);
-      expect(cut.endsWith('\n\nfooter')).toBe(true);
-      // A cap smaller than header + footer still holds: hard cut.
-      expect(truncateSessionContext(table, 20).length).toBeLessThanOrEqual(20);
-    });
-
-    // Catches: the hard cut sliced at max - 3 whatever was there, so a cut
-    // after a high surrogate left half an emoji (not valid UTF-8).
-    it('truncateSessionContext never cuts inside a surrogate pair', async () => {
-      const { truncateSessionContext } = await import('../src/hooks/user-prompt-submit.js');
-      const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-      const emoji = '\u{1F600}'.repeat(40);
-      for (let max = 0; max <= 30; max += 1) {
-        // No table: the hard cut directly.
-        const plain = truncateSessionContext(`a${emoji}`, max);
-        expect(plain.length, `plain ${max}`).toBeLessThanOrEqual(max);
-        expect(lone.test(plain), `plain ${max}`).toBe(false);
-        // A table whose header alone is over the cap: the hard cut of the output.
-        const table = truncateSessionContext([`## ${emoji}`, '', '| a | b |', '| --- | --- |', '| r | x |'].join('\n'), max);
-        expect(table.length, `table ${max}`).toBeLessThanOrEqual(max);
-        expect(lone.test(table), `table ${max}`).toBe(false);
-      }
-    });
-
-    // Catches: the loop stopped at the first row that did not fit, so one long
-    // row near the top hid every later short row that would have fit.
-    it('truncateSessionContext skips a row that does not fit and keeps the later ones that do', async () => {
-      const { truncateSessionContext } = await import('../src/hooks/user-prompt-submit.js');
-      const long = `| Long | ${'x'.repeat(400)} |`;
-      const rows = ['| row0 | a |', long, ...Array.from({ length: 10 }, (_, i) => `| row${i + 1} | a |`)];
-      const table = ['## H', '', '| a | b |', '| --- | --- |', ...rows, '', 'footer'].join('\n');
-      const cut = truncateSessionContext(table, 400);
-      expect(cut.length).toBeLessThanOrEqual(400);
-      expect(cut).not.toContain('| Long |');
-      expect((cut.match(/^\| row\d+ \|/gm) ?? []).length).toBe(11);
-      expect(cut).toMatch(/^\.\.\. 1 more term; read the lexicon:\/\/me resource/m);
-      expect(cut.indexOf('| row10 |')).toBeLessThan(cut.indexOf('... 1 more term'));
-    });
   });
 });
 
