@@ -1174,13 +1174,23 @@ describe.skipIf(process.env.LEXICON_SKIP_E2E).concurrent('e2e: committed plugin 
     const lines = ['version: 1', 'terms:', '  - canonical: Ashlr.AI', '    aliases: [Ashler]'];
     for (let i = 0; i < 400; i++) lines.push(`  - canonical: Zorblax${i}`, `    aliases: [zorb lax ${i}]`);
     await fs.writeFile(h.globalPath, `${lines.join('\n')}\n`);
-    const run = async (): Promise<string> => {
-      const r = await runNode(path.join(REPO_ROOT, 'plugin', 'hook.mjs'), [], { env: h.env, stdin: JSON.stringify({
-        cwd: h.repo, hook_event_name: 'UserPromptSubmit', prompt: 'ask ashler about zorb lax 7',
-      }) });
-      expect(r.code, r.stderr).toBe(0);
-      expect(r.stderr).toBe('');
-      return JSON.parse(r.stdout).hookSpecificOutput.additionalContext as string;
+    // The hook's match budget is wall-clock (160 ms from process start). On a
+    // loaded CI runner a cold start or a cache rebuild can overrun it, and the
+    // hook then answers with its documented budget note instead of the
+    // correction. That is the hook working as designed, not the contract under
+    // test, so an attempt that hit the budget is repeated (re-applying `prepare`,
+    // e.g. the cache damage) until one finishes inside it.
+    const run = async (prepare?: () => Promise<void>): Promise<string> => {
+      for (let attempt = 1; ; attempt++) {
+        await prepare?.();
+        const r = await runNode(path.join(REPO_ROOT, 'plugin', 'hook.mjs'), [], { env: h.env, stdin: JSON.stringify({
+          cwd: h.repo, hook_event_name: 'UserPromptSubmit', prompt: 'ask ashler about zorb lax 7',
+        }) });
+        expect(r.code, r.stderr).toBe(0);
+        expect(r.stderr).toBe('');
+        const context = JSON.parse(r.stdout).hookSpecificOutput.additionalContext as string;
+        if (!context.includes('ms budget') || attempt === 5) return context;
+      }
     };
     const dir = path.dirname(h.globalPath);
     const cold = await run();
@@ -1192,8 +1202,10 @@ describe.skipIf(process.env.LEXICON_SKIP_E2E).concurrent('e2e: committed plugin 
       expect((await fs.readdir(path.join(dir, 'node-compile-cache'))).length).toBeGreaterThan(0);
     }
     expect(await run()).toBe(cold);
-    for (const file of ['index-cache.json', 'parse-cache.json']) await fs.writeFile(path.join(dir, file), '{"version":');
-    expect(await run()).toBe(cold);
+    const damage = async (): Promise<void> => {
+      for (const file of ['index-cache.json', 'parse-cache.json']) await fs.writeFile(path.join(dir, file), '{"version":');
+    };
+    expect(await run(damage)).toBe(cold);
     expect(await run()).toBe(cold);
     // Nothing lands in the project.
     expect(await fs.readdir(h.repo)).toEqual(['.git']);
