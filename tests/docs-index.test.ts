@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,18 +9,12 @@ describe('documentation index', () => {
 
     expect(reference).toBeDefined();
     expect(reference).toMatch(/CLI reference describes the current source tree/);
-    expect(reference).toMatch(/published npm package[\s\S]*available only in source/);
-    // The source-only gap was npm 0.5.4's; it has shipped, so the index says so and links the release table.
-    expect(reference).toMatch(/npm package\s+0\.5\.4/);
-    expect(reference).toContain('[source-versus-npm-commands.md](source-versus-npm-commands.md)');
-    for (const command of [
-      'lexicon doctor --fix', 'lexicon doctor --json', 'lexicon add --json',
-      'lexicon install --json', 'lexicon uninstall', 'lexicon pending',
-      'lexicon --version', 'lexicon --help', 'lexicon doctor --help',
-    ]) {
+    for (const command of ['lexicon --version', 'npm view @ashlr/lexicon version', 'lexicon --help']) {
       expect(reference).toContain(`\`${command}\``);
     }
-    expect(reference).toContain('[FIRST-RUN.md](FIRST-RUN.md)');
+    // The npm 0.5.4 source-only gap closed in 0.5.8; the index no longer narrates it.
+    expect(reference).not.toMatch(/only in source/);
+    expect(existsSync(path.join(process.cwd(), 'docs', 'source-versus-npm-commands.md'))).toBe(false);
   });
 
   it('links to and describes the first-run report', () => {

@@ -115,7 +115,7 @@ and the built-in-example note.
    exited 1 with `error: unknown option`; only the source tree had them.
    Both are on npm now, since 0.5.8, the first npm release after 0.5.4
    (`doctor --json` is in the 0.5.6 CHANGELOG section and `doctor --fix` in
-   0.5.7, neither of which was published; see [source-versus-npm-commands.md](source-versus-npm-commands.md)).
+   0.5.7, neither of which was published).
 
 ## Agent use
 
