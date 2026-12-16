@@ -15,7 +15,7 @@ import {
 import type { ToolRegistrar } from '../shared.js';
 import type { SetupOptions } from '../../cli/cmd-setup.js';
 import { LIMITS } from '../../core/caps.js';
-import { isRecord } from '../../util/json.js';
+import { isRecord } from '../../util/record.js';
 import { errorMessage } from '../../util/errors.js';
 import type { InstallOutcome } from '../../cli/cmd-install.js';
 import { cliCommand } from '../../util/cli-hint.js';

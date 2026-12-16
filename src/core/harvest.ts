@@ -28,7 +28,7 @@ import { compareText } from './collate.js';
 import { STOPLIST } from './stoplist.js';
 import { suggestAliases } from './suggest.js';
 import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from './types.js';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
 import { findRunnableSync } from '../util/which.js';
 

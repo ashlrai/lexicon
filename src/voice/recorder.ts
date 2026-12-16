@@ -22,6 +22,7 @@ import type { AudioDevice } from './devices.js';
 import type { ChildHandle, ProcessDescribe, ProcessList, VoiceExec, VoiceSpawn } from './process.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { errorCode } from '../util/errors.js';
+import { sleep as defaultSleep } from '../util/sleep.js';
 
 /** A forgotten `--toggle` must not fill the disk: ffmpeg stops on its own after this. */
 export const MAX_TOGGLE_SECONDS = 600;
@@ -487,7 +488,7 @@ export interface StopResult {
  * buffer size are from documented semantics, not from a run on a Windows box.
  */
 export async function stopRecorder(opts: StopRecorderOptions): Promise<StopResult> {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? defaultSleep;
   const graceMs = opts.graceMs ?? STOP_GRACE_MS;
   // A Ctrl-C the user typed is a real console event that Windows delivered to
   // the whole process group, so the foreground recorder did get to flush; only

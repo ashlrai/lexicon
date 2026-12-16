@@ -10,8 +10,6 @@ import { writeFileAtomic } from './atomic.js';
 import { errorMessage, isEnoent } from './errors.js';
 import { editJsonText, parseJsonc } from './jsonc.js';
 
-export { isRecord } from './record.js';
-
 /** How a JSON config file is formatted when this tool writes it. */
 export function formatJson(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;

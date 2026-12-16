@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
-import { isRecord } from '../../util/json.js';
+import { isRecord } from '../../util/record.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from '../../core/caps.js';
 import { TERM_SCOPES } from '../../core/types.js';
 import type { HarvestCandidate, ImportSourceId } from '../../core/index.js';

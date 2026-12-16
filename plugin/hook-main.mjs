@@ -19981,6 +19981,15 @@ var require_node_crypto = __commonJS({
   }
 });
 
+// src/util/sleep.ts
+function sleep(ms) {
+  return new Promise((resolve2) => setTimeout(resolve2, ms));
+}
+var init_sleep = __esm({
+  "src/util/sleep.ts"() {
+  }
+});
+
 // src/util/atomic.ts
 async function resolveWriteTarget(target) {
   const abs = import_node_path.default.resolve(target);
@@ -20272,9 +20281,6 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-function sleep(ms) {
-  return new Promise((resolve2) => setTimeout(resolve2, ms));
-}
 var import_node_fs, import_node_async_hooks, import_node_crypto, import_node_os, import_node_path, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
@@ -20284,6 +20290,7 @@ var init_atomic = __esm({
     import_node_os = __toESM(require_node_os());
     import_node_path = __toESM(require_node_path());
     init_errors3();
+    init_sleep();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -20412,7 +20419,6 @@ var import_node_fs3;
 var init_json = __esm({
   "src/util/json.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
-    init_record();
   }
 });
 
@@ -21197,6 +21203,7 @@ var init_store = __esm({
     init_atomic();
     init_bounded_read();
     init_json();
+    init_record();
     init_xdg();
     init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
