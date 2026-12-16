@@ -622,7 +622,8 @@ class ParagraphIndex {
     let length = 0;
     let i = from;
     while (i < to) {
-      const cp = this.text.codePointAt(i)!;
+      const cp = this.text.codePointAt(i);
+      if (cp === undefined) break;
       const width = cp > 0xffff ? 2 : 1;
       const piece = cp < 128 ? ASCII_FOLD[cp] : foldPerCodePoint(String.fromCodePoint(cp));
       before[i - from] = length;
@@ -654,7 +655,8 @@ function foldPerCodePoint(value: string): string {
 function foldSpellingRange(text: string, from: number, to: number): string {
   let out = '';
   for (let i = from; i < to; i++) {
-    const cp = text.codePointAt(i)!;
+    const cp = text.codePointAt(i);
+    if (cp === undefined) break;
     out += cp < 128 ? ASCII_FOLD[cp] : foldPerCodePoint(String.fromCodePoint(cp));
     if (cp > 0xffff) i++;
   }
@@ -666,7 +668,7 @@ function foldSpellingRange(text: string, from: number, to: number): string {
  * Pure, and order-preserving for everything it keeps.
  */
 export function declineCollapsedMentions<T extends MentionSpan>(text: string, spans: readonly T[]): T[] {
-  if (spans.length === 0) return spans as T[];
+  if (spans.length === 0) return [];
 
   const declined = new Set<number>();
   const occurrences = new Map<string, number[]>();
@@ -813,6 +815,6 @@ export function declineCollapsedMentions<T extends MentionSpan>(text: string, sp
     }
   }
 
-  if (declined.size === 0) return spans as T[];
+  if (declined.size === 0) return [...spans];
   return spans.filter((_, i) => !declined.has(i));
 }

@@ -27,6 +27,7 @@
  * `undefined` on the first thing that is off, so a truncated or hand-edited
  * file costs a rebuild, never a wrong match or a crash.
  */
+import { isRecord } from '../../util/record.js';
 import type { Lexicon, Term } from '../types.js';
 import type { AliasEntry, MatcherIndex, PhoneticEntry } from './build.js';
 import { push, sortFuzzyBuckets } from './build.js';
@@ -111,7 +112,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
-const isArr = Array.isArray;
+const isArr = (v: unknown): v is readonly unknown[] => Array.isArray(v);
 
 /**
  * Rebuild the index serializeIndex wrote, bound to `lexicon` (whose key the
@@ -119,16 +120,21 @@ const isArr = Array.isArray;
  * shape serializeIndex writes.
  */
 export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex | undefined {
-  if (typeof data !== 'object' || data === null) return undefined;
-  const d = data as Record<string, unknown>;
-  if (d.v !== INDEX_FORMAT_VERSION) return undefined;
-  if (!isNum(d.minConfidence) || !isBool(d.phonetic) || !isBool(d.fuzzy) || !isBool(d.skipCode)) return undefined;
-  if (!isInt(d.maxWindow) || !isInt(d.maxFuzzyWindow) || !isNum(d.phoneticMinLen) || !isNum(d.phoneticMaxLen)) return undefined;
-  if (!isArr(d.protectedWords) || !d.protectedWords.every(isStr)) return undefined;
-  if (!isArr(d.aliases) || !isArr(d.phonetics) || !isArr(d.never) || !isArr(d.hasExplicitAliases)) return undefined;
+  if (!isRecord(data)) return undefined;
+  if (data.v !== INDEX_FORMAT_VERSION) return undefined;
+  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return undefined;
+  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return undefined;
+  if (!isArr(data.protectedWords)) return undefined;
+  const protectedWords = new Set<string>();
+  for (let i = 0; i < data.protectedWords.length; i++) {
+    const word = data.protectedWords[i];
+    if (!isStr(word)) return undefined;
+    protectedWords.add(word);
+  }
+  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return undefined;
   const terms: readonly Term[] = lexicon.terms;
   const n = terms.length;
-  if (d.never.length !== n || d.hasExplicitAliases.length !== n) return undefined;
+  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return undefined;
 
   const aliasEntries: AliasEntry[] = [];
   const phoneticEntries: PhoneticEntry[] = [];
@@ -137,24 +143,29 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
   const fuzzyBuckets = new Map<number, AliasEntry[]>();
   // Indexed loops and no destructuring: this runs once per hook process, in
   // V8's interpreter, where an array destructure walks the iterator protocol.
-  const aliases = d.aliases as unknown[];
+  const aliases = data.aliases;
   for (let i = 0; i < aliases.length; i++) {
     const t = aliases[i];
     if (!isArr(t) || t.length !== 9) return undefined;
-    const termIndex = t[0] as unknown;
-    const alias = t[1] as unknown;
-    const normRaw = t[2] as unknown;
-    const normLowerRaw = t[3] as unknown;
-    const collapsedRawRaw = t[4] as unknown;
-    const collapsedLowerRaw = t[5] as unknown;
-    const seps = t[6] as unknown;
-    const explicit = t[7] as unknown;
-    const tokenCount = t[8] as unknown;
+    const termIndex = t[0];
+    const alias = t[1];
+    const normRaw = t[2];
+    const normLowerRaw = t[3];
+    const collapsedRawRaw = t[4];
+    const collapsedLowerRaw = t[5];
+    const seps = t[6];
+    const explicit = t[7];
+    const tokenCount = t[8];
     if (!isInt(termIndex) || termIndex >= n || typeof alias !== 'string') return undefined;
     if (!(normRaw === 0 || typeof normRaw === 'string') || !(normLowerRaw === 0 || typeof normLowerRaw === 'string')) return undefined;
     if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === 'string') || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === 'string')) return undefined;
     if (!isArr(seps) || (explicit !== 0 && explicit !== 1) || !isInt(tokenCount) || tokenCount < 1) return undefined;
-    for (let k = 0; k < seps.length; k++) if (!isInt(seps[k])) return undefined;
+    const separators = new Set<number>();
+    for (let k = 0; k < seps.length; k++) {
+      const sep = seps[k];
+      if (!isInt(sep)) return undefined;
+      separators.add(sep);
+    }
     const norm = normRaw === 0 ? alias : normRaw;
     const normLower = normLowerRaw === 0 ? norm : normLowerRaw;
     const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
@@ -167,7 +178,7 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
       collapsedRaw: collapsedRawRaw === 0 ? norm : collapsedRawRaw,
       collapsed: collapsedLower,
       tokenCount,
-      separators: new Set(seps as number[]),
+      separators,
       explicit: explicit === 1,
     };
     aliasEntries.push(entry);
@@ -179,15 +190,15 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
   sortFuzzyBuckets(fuzzyBuckets);
 
   const phoneticKeys = new Map<string, PhoneticEntry[]>();
-  const phonetics = d.phonetics as unknown[];
+  const phonetics = data.phonetics;
   for (let i = 0; i < phonetics.length; i++) {
     const t = phonetics[i];
     if (!isArr(t) || t.length !== 5) return undefined;
-    const termIndex = t[0] as unknown;
-    const alias = t[1] as unknown;
-    const alpha = t[2] as unknown;
-    const key = t[3] as unknown;
-    const flags = t[4] as unknown;
+    const termIndex = t[0];
+    const alias = t[1];
+    const alpha = t[2];
+    const key = t[3];
+    const flags = t[4];
     if (!isInt(termIndex) || termIndex >= n || typeof alias !== 'string' || typeof alpha !== 'string') return undefined;
     if (typeof key !== 'string' || key === '' || !isInt(flags)) return undefined;
     const entry: PhoneticEntry = {
@@ -205,12 +216,20 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
   }
 
   const never: Set<string>[] = [];
-  for (const words of d.never as unknown[]) {
-    if (!isArr(words) || !words.every(isStr)) return undefined;
-    never.push(new Set(words));
+  for (let i = 0; i < data.never.length; i++) {
+    const words = data.never[i];
+    if (!isArr(words)) return undefined;
+    const set = new Set<string>();
+    for (let k = 0; k < words.length; k++) {
+      const word = words[k];
+      if (!isStr(word)) return undefined;
+      set.add(word);
+    }
+    never.push(set);
   }
   const hasExplicitAliases: boolean[] = [];
-  for (const b of d.hasExplicitAliases as unknown[]) {
+  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
+    const b = data.hasExplicitAliases[i];
     if (b !== 0 && b !== 1) return undefined;
     hasExplicitAliases.push(b === 1);
   }
@@ -218,15 +237,15 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
   return {
     lexicon,
     hasExplicitAliases,
-    minConfidence: d.minConfidence,
-    phonetic: d.phonetic,
-    fuzzy: d.fuzzy,
-    skipCode: d.skipCode,
-    protectedWords: new Set(d.protectedWords as string[]),
-    maxWindow: d.maxWindow,
-    maxFuzzyWindow: d.maxFuzzyWindow,
-    phoneticMinLen: d.phoneticMinLen,
-    phoneticMaxLen: d.phoneticMaxLen,
+    minConfidence: data.minConfidence,
+    phonetic: data.phonetic,
+    fuzzy: data.fuzzy,
+    skipCode: data.skipCode,
+    protectedWords,
+    maxWindow: data.maxWindow,
+    maxFuzzyWindow: data.maxFuzzyWindow,
+    phoneticMinLen: data.phoneticMinLen,
+    phoneticMaxLen: data.phoneticMaxLen,
     exact,
     collapsed,
     phoneticKeys,

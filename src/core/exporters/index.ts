@@ -67,7 +67,7 @@ export const EXPORT_FORMAT_INFO: Record<ExportFormat, { description: string; ext
 };
 
 export function isExportFormat(value: string): value is ExportFormat {
-  return (EXPORT_FORMATS as readonly string[]).includes(value);
+  return EXPORT_FORMATS.some((f) => f === value);
 }
 
 /**

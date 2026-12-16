@@ -262,7 +262,11 @@ export function codeSpanRanges(text: string): Range[] {
     let i = 0;
     while (i < runs.length) {
       const r = runs[i];
-      const list = byLen.get(r.len) as number[];
+      const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
       let k = cursor.get(r.len) ?? 0;
       while (k < list.length && list[k] <= i) k++;
       cursor.set(r.len, k);

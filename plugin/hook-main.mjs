@@ -1363,7 +1363,7 @@ function datetime(args) {
   const timeRegex = args.local ? `${qualified}|${timeSource({ precision: args.precision })}` : qualified;
   return new RegExp(`^${dateSource}T(?:${timeRegex})$`);
 }
-var cuid, cuid2, ulid, xid, ksuid, nanoid, duration, guid, uuid, email, _emoji, ipv4, ipv6, cidrv4, cidrv6, base64, base64url, httpProtocol, e164, dateSource, date, anyString, number, boolean, lowercase, uppercase;
+var cuid, cuid2, ulid, xid, ksuid, nanoid, duration, guid, uuid, email, _emoji, ipv4, ipv6, cidrv4, cidrv6, base64, base64url, httpProtocol, e164, dateSource, date, anyString, integer, number, boolean, lowercase, uppercase;
 var init_regexes = __esm({
   "node_modules/zod/v4/core/regexes.js"() {
     cuid = /^[cC][0-9a-z]{6,}$/;
@@ -1392,6 +1392,7 @@ var init_regexes = __esm({
     dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`;
     date = /* @__PURE__ */ anchor(dateSource);
     anyString = /^[\s\S]{0,}$/;
+    integer = /^-?\d+$/;
     number = /^-?\d+(?:\.\d+)?$/;
     boolean = /^(?:true|false)$/i;
     lowercase = /^[^A-Z]*$/;
@@ -2217,7 +2218,7 @@ function handleRefineResult(result, payload, input, inst) {
     payload.issues.push(issue(_iss));
   }
 }
-var $ZodType, toStandardResult, $ZodString, $ZodStringFormat, $ZodGUID, $ZodUUID, $ZodEmail, URL_BAD_FORMAT, URL_UNPARSEABLE, asciiTabOrNewline, $ZodURL, $ZodEmoji, $ZodNanoID, $ZodCUID, $ZodCUID2, $ZodULID, $ZodXID, $ZodKSUID, $ZodISODateTime, $ZodISODate, $ZodISOTime, $ZodISODuration, $ZodIPv4, ipv6Alphabet, $ZodIPv6, $ZodCIDRv4, $ZodCIDRv6, base64Charset, $ZodBase64, base64urlCharset, $ZodBase64URL, $ZodE164, $ZodJWT, $ZodNumber, $ZodNumberFormat, $ZodBoolean, $ZodUnknown, $ZodNever, arraySize, $ZodArray, NO_SYMBOL_KEYS, $ZodObject, $ZodObjectJIT, $ZodUnion, $ZodIntersection, $ZodEnum, $ZodLiteral, $ZodTransform, $ZodOptional, $ZodExactOptional, $ZodNullable, $ZodDefault, $ZodPrefault, $ZodNonOptional, $ZodCatch, $ZodPipe, $ZodPreprocess, $ZodReadonly, $ZodCustom;
+var $ZodType, toStandardResult, $ZodString, $ZodStringFormat, $ZodGUID, $ZodUUID, $ZodEmail, URL_BAD_FORMAT, URL_UNPARSEABLE, asciiTabOrNewline, $ZodURL, $ZodEmoji, $ZodNanoID, $ZodCUID, $ZodCUID2, $ZodULID, $ZodXID, $ZodKSUID, $ZodISODateTime, $ZodISODate, $ZodISOTime, $ZodISODuration, $ZodIPv4, ipv6Alphabet, $ZodIPv6, $ZodCIDRv4, $ZodCIDRv6, base64Charset, $ZodBase64, base64urlCharset, $ZodBase64URL, $ZodE164, $ZodJWT, $ZodNumber, $ZodNumberFormat, $ZodBoolean, $ZodUnknown, $ZodNever, arraySize, $ZodArray, NO_SYMBOL_KEYS, $ZodObject, $ZodObjectJIT, $ZodUnion, $ZodIntersection, $ZodRecord, $ZodEnum, $ZodLiteral, $ZodTransform, $ZodOptional, $ZodExactOptional, $ZodNullable, $ZodDefault, $ZodPrefault, $ZodNonOptional, $ZodCatch, $ZodPipe, $ZodPreprocess, $ZodReadonly, $ZodCustom;
 var init_schemas = __esm({
   "node_modules/zod/v4/core/schemas.js"() {
     init_checks();
@@ -2962,6 +2963,161 @@ var init_schemas = __esm({
           });
         }
         return handleIntersectionResults(payload, left, right);
+      };
+    });
+    $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
+      $ZodType.init(inst, def);
+      const memo2 = globalConfig.memoizer;
+      memo2?.attach(inst);
+      inst._zod.parse = (payload, ctx) => {
+        const input = payload.value;
+        if (!isPlainObject(input)) {
+          payload.issues.push({
+            expected: "record",
+            code: "invalid_type",
+            input,
+            inst
+          });
+          return payload;
+        }
+        const proms = [];
+        const values = def.keyType._zod.values;
+        if (values && !def.partial) {
+          payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
+          const recordKeys = /* @__PURE__ */ new Set();
+          for (const key of values) {
+            if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
+              recordKeys.add(typeof key === "number" ? key.toString() : key);
+              if (key === "__proto__")
+                continue;
+              const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
+              if (keyResult instanceof Promise) {
+                throw new Error("Async schemas not supported in object keys currently");
+              }
+              if (keyResult.issues.length) {
+                payload.issues.push({
+                  code: "invalid_key",
+                  origin: "record",
+                  issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+                  input: key,
+                  path: [key],
+                  inst
+                });
+                continue;
+              }
+              const outKey = keyResult.value;
+              if (outKey === "__proto__")
+                continue;
+              const result = def.valueType._zod.run({ value: input[key], issues: [] }, ctx);
+              if (result instanceof Promise) {
+                proms.push(result.then((result2) => {
+                  if (result2.issues.length) {
+                    payload.issues.push(...prefixIssues(key, result2.issues));
+                  }
+                  payload.value[outKey] = result2.value;
+                }));
+              } else {
+                if (result.issues.length) {
+                  payload.issues.push(...prefixIssues(key, result.issues));
+                }
+                payload.value[outKey] = result.value;
+              }
+            }
+          }
+          let unrecognized;
+          for (const key in input) {
+            if (!recordKeys.has(key)) {
+              if (def.mode === "loose") {
+                if (key === "__proto__")
+                  continue;
+                payload.value[key] = input[key];
+              } else {
+                unrecognized = unrecognized ?? [];
+                unrecognized.push(key);
+              }
+            }
+          }
+          if (unrecognized && unrecognized.length > 0) {
+            payload.issues.push({
+              code: "unrecognized_keys",
+              input,
+              inst,
+              keys: unrecognized,
+              continue: true
+            });
+          }
+        } else {
+          payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
+          let unrecognized;
+          for (const key of Reflect.ownKeys(input)) {
+            if (key === "__proto__")
+              continue;
+            if (!Object.prototype.propertyIsEnumerable.call(input, key))
+              continue;
+            let keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
+            if (keyResult instanceof Promise) {
+              throw new Error("Async schemas not supported in object keys currently");
+            }
+            const checkNumericKey = typeof key === "string" && number.test(key) && keyResult.issues.length;
+            if (checkNumericKey) {
+              const retryResult = def.keyType._zod.run({ value: Number(key), issues: [] }, ctx);
+              if (retryResult instanceof Promise) {
+                throw new Error("Async schemas not supported in object keys currently");
+              }
+              if (retryResult.issues.length === 0) {
+                keyResult = retryResult;
+              }
+            }
+            if (keyResult.issues.length) {
+              if (def.mode === "loose") {
+                payload.value[key] = input[key];
+              } else if (values) {
+                unrecognized = unrecognized ?? [];
+                unrecognized.push(key);
+              } else {
+                payload.issues.push({
+                  code: "invalid_key",
+                  origin: "record",
+                  issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+                  input: key,
+                  path: [key],
+                  inst
+                });
+              }
+              continue;
+            }
+            const outKey = keyResult.value;
+            if (outKey === "__proto__")
+              continue;
+            const result = def.valueType._zod.run({ value: input[key], issues: [] }, ctx);
+            if (result instanceof Promise) {
+              proms.push(result.then((result2) => {
+                if (result2.issues.length) {
+                  payload.issues.push(...prefixIssues(key, result2.issues));
+                }
+                payload.value[outKey] = result2.value;
+              }));
+            } else {
+              if (result.issues.length) {
+                payload.issues.push(...prefixIssues(key, result.issues));
+              }
+              payload.value[outKey] = result.value;
+            }
+          }
+          if (unrecognized && unrecognized.length > 0) {
+            payload.issues.push({
+              code: "unrecognized_keys",
+              input,
+              inst,
+              keys: unrecognized,
+              continue: true
+            });
+          }
+        }
+        if (proms.length) {
+          return Promise.all(proms).then(() => payload);
+        }
+        return payload;
       };
     });
     $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
@@ -4767,6 +4923,68 @@ function inputOptin(schema) {
   }
   return schema._zod.optin;
 }
+function stringifyKeyNames(bySchema, json, visited) {
+  if (json.$ref) {
+    if (visited.has(json))
+      return json;
+    visited.add(json);
+    const def = bySchema.get(json)?.def;
+    if (!def)
+      return json;
+    const inlined = stringifyKeyNames(bySchema, def, visited);
+    return inlined === def ? json : inlined;
+  }
+  for (const keyword of ["anyOf", "oneOf"]) {
+    const branches = json[keyword];
+    if (!Array.isArray(branches))
+      continue;
+    const mapped = branches.map((branch) => stringifyKeyNames(bySchema, branch, visited));
+    if (mapped.some((branch, i) => branch !== branches[i]))
+      json = { ...json, [keyword]: mapped };
+  }
+  const types = Array.isArray(json.type) ? json.type : [json.type];
+  const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
+  const values = json.enum ?? (json.const !== void 0 ? [json.const] : void 0);
+  if (!numericType && !values?.some((v) => typeof v === "number"))
+    return json;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id, ...rest } = json;
+  if (rest.enum)
+    rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
+  else if (typeof rest.const === "number")
+    rest.const = String(rest.const);
+  if (!numericType)
+    return rest;
+  rest.type = "string";
+  if (!values)
+    rest.pattern = (types.includes("number") ? number : integer).source;
+  return rest;
+}
+function rewriteKeyNames(ctx) {
+  const bySchema = /* @__PURE__ */ new Map();
+  for (const entry of ctx.seen.values()) {
+    if (entry.def && !bySchema.has(entry.schema))
+      bySchema.set(entry.schema, entry);
+  }
+  const rewrites = /* @__PURE__ */ new Map();
+  for (const record2 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record2);
+    const names = (seen?.def ?? seen?.schema)?.propertyNames;
+    if (!names || names === true || rewrites.has(names))
+      continue;
+    const rewritten = stringifyKeyNames(bySchema, names, /* @__PURE__ */ new Set());
+    if (rewritten !== names)
+      rewrites.set(names, rewritten);
+  }
+  if (!rewrites.size)
+    return;
+  for (const entry of ctx.seen.values()) {
+    for (const carrier of [entry.schema, entry.def]) {
+      const rewritten = carrier && rewrites.get(carrier.propertyNames);
+      if (rewritten)
+        carrier.propertyNames = rewritten;
+    }
+  }
+}
 function serializeDefaultValue(value, schema, ctx, json, params) {
   let unrepresentable = false;
   const serialized = JSON.stringify(value, (_, val) => {
@@ -4780,7 +4998,7 @@ function serializeDefaultValue(value, schema, ctx, json, params) {
   handleUnrepresentable(schema, ctx, json, params, "BigInt defaults cannot be represented in JSON Schema");
   return UNREPRESENTABLE_DEFAULT;
 }
-var narrowMin, narrowMax, narrowBoth, addDivisor, addPattern, intersectMime, setFormat, minContributor, maxContributor, formatContributor, contributors, formatMap, exactPatterns, exactPattern, stringProcessor, numberProcessor, booleanProcessor, neverProcessor, unknownProcessor, enumProcessor, literalProcessor, customProcessor, transformProcessor, arrayProcessor, objectProcessor, unionProcessor, intersectionProcessor, nullableProcessor, nonoptionalProcessor, UNREPRESENTABLE_DEFAULT, defaultProcessor, prefaultProcessor, catchProcessor, pipeProcessor, readonlyProcessor, optionalProcessor;
+var narrowMin, narrowMax, narrowBoth, addDivisor, addPattern, intersectMime, setFormat, minContributor, maxContributor, formatContributor, contributors, formatMap, exactPatterns, exactPattern, stringProcessor, numberProcessor, booleanProcessor, neverProcessor, unknownProcessor, enumProcessor, literalProcessor, customProcessor, transformProcessor, arrayProcessor, objectProcessor, unionProcessor, intersectionProcessor, pendingRecords, recordProcessor, nullableProcessor, nonoptionalProcessor, UNREPRESENTABLE_DEFAULT, defaultProcessor, prefaultProcessor, catchProcessor, pipeProcessor, readonlyProcessor, optionalProcessor;
 var init_json_schema_processors = __esm({
   "node_modules/zod/v4/core/json-schema-processors.js"() {
     init_regexes();
@@ -5084,6 +5302,50 @@ var init_json_schema_processors = __esm({
       json.allOf = allOf;
       ctx.intersections.push(allOf);
     };
+    pendingRecords = /* @__PURE__ */ new WeakMap();
+    recordProcessor = (schema, ctx, _json, params) => {
+      const json = _json;
+      const def = schema._zod.def;
+      json.type = "object";
+      const keyType = def.keyType;
+      const patterns = aggregateChecks(keyType).patterns;
+      if (def.mode === "loose" && patterns && patterns.size > 0) {
+        const valueSchema = processSchema(def.valueType, ctx, {
+          ...params,
+          path: [...params.path, "patternProperties", "*"]
+        });
+        json.patternProperties = {};
+        for (const pattern of patterns) {
+          assignProp(json.patternProperties, exactPattern(pattern).source, valueSchema);
+        }
+      } else {
+        if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
+          json.propertyNames = processSchema(def.keyType, ctx, {
+            ...params,
+            path: [...params.path, "propertyNames"]
+          });
+          let pending = pendingRecords.get(ctx);
+          if (!pending) {
+            pending = [];
+            pendingRecords.set(ctx, pending);
+            ctx.deferred.push(() => rewriteKeyNames(ctx));
+          }
+          pending.push(schema);
+        }
+        json.additionalProperties = processSchema(def.valueType, ctx, {
+          ...params,
+          path: [...params.path, "additionalProperties"]
+        });
+      }
+      const keyValues = keyType._zod.values;
+      const omittableOnInput = ctx.io === "input" && inputOptin(def.valueType) !== void 0;
+      if (keyValues && !def.partial && !omittableOnInput) {
+        const validKeyValues = [...keyValues].filter((v) => typeof v === "string" || typeof v === "number");
+        if (validKeyValues.length > 0) {
+          json.required = validKeyValues.map(String);
+        }
+      }
+    };
     nullableProcessor = (schema, ctx, json, params) => {
       const def = schema._zod.def;
       const inner = processSchema(def.innerType, ctx, params);
@@ -5322,6 +5584,22 @@ function intersection(left, right) {
     right
   });
 }
+function record(keyType, valueType, params) {
+  if (!valueType || !valueType._zod) {
+    return new ZodRecord({
+      type: "record",
+      keyType: string2(),
+      valueType: keyType,
+      ...util_exports.normalizeParams(valueType)
+    });
+  }
+  return new ZodRecord({
+    type: "record",
+    keyType,
+    valueType,
+    ...util_exports.normalizeParams(params)
+  });
+}
 function _enum(values, params) {
   const entries2 = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new ZodEnum({
@@ -5420,7 +5698,7 @@ function preprocess(fn, schema) {
     out: schema
   });
 }
-var ZodType, _ZodString, ZodString, ZodStringFormat, ZodISODateTime, ZodISODate, ZodISOTime, ZodISODuration, ZodEmail, ZodGUID, ZodUUID, ZodURL, ZodEmoji, ZodNanoID, ZodCUID, ZodCUID2, ZodULID, ZodXID, ZodKSUID, ZodIPv4, ZodIPv6, ZodCIDRv4, ZodCIDRv6, ZodBase64, ZodBase64URL, ZodE164, ZodJWT, ZodNumber, ZodNumberFormat, ZodBoolean, ZodUnknown, ZodNever, ZodArray, ZodObject, ZodUnion, ZodIntersection, ZodEnum, ZodLiteral, ZodTransform, ZodOptional, ZodExactOptional, ZodNullable, ZodDefault, ZodPrefault, ZodNonOptional, ZodCatch, ZodPipe, ZodPreprocess, ZodReadonly, ZodCustom;
+var ZodType, _ZodString, ZodString, ZodStringFormat, ZodISODateTime, ZodISODate, ZodISOTime, ZodISODuration, ZodEmail, ZodGUID, ZodUUID, ZodURL, ZodEmoji, ZodNanoID, ZodCUID, ZodCUID2, ZodULID, ZodXID, ZodKSUID, ZodIPv4, ZodIPv6, ZodCIDRv4, ZodCIDRv6, ZodBase64, ZodBase64URL, ZodE164, ZodJWT, ZodNumber, ZodNumberFormat, ZodBoolean, ZodUnknown, ZodNever, ZodArray, ZodObject, ZodUnion, ZodIntersection, ZodRecord, ZodEnum, ZodLiteral, ZodTransform, ZodOptional, ZodExactOptional, ZodNullable, ZodDefault, ZodPrefault, ZodNonOptional, ZodCatch, ZodPipe, ZodPreprocess, ZodReadonly, ZodCustom;
 var init_schemas2 = __esm({
   "node_modules/zod/v4/classic/schemas.js"() {
     init_core2();
@@ -6016,6 +6294,14 @@ var init_schemas2 = __esm({
       ZodType.init(inst, def);
       inst._zod.processJSONSchema = (ctx, json, params) => intersectionProcessor(inst, ctx, json, params);
     });
+    ZodRecord = /* @__PURE__ */ $constructor("ZodRecord", (inst, def) => {
+      _ensureDefaultMemoizer();
+      $ZodRecord.init(inst, def);
+      ZodType.init(inst, def);
+      inst._zod.processJSONSchema = (ctx, json, params) => recordProcessor(inst, ctx, json, params);
+      inst.keyType = def.keyType;
+      inst.valueType = def.valueType;
+    });
     ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
       $ZodEnum.init(inst, def);
       ZodType.init(inst, def);
@@ -6506,7 +6792,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    function isNode(node2) {
+    function isNode2(node2) {
       if (node2 && typeof node2 === "object")
         switch (node2[NODE_TYPE]) {
           case ALIAS:
@@ -6530,7 +6816,7 @@ var require_identity = __commonJS({
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
     exports.isMap = isMap2;
-    exports.isNode = isNode;
+    exports.isNode = isNode2;
     exports.isPair = isPair;
     exports.isScalar = isScalar2;
     exports.isSeq = isSeq2;
@@ -13892,11 +14178,9 @@ function check(before, after) {
   try {
     raw = (0, import_yaml.parse)(header + region, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : header.length;
-    return `line ${at(offset)}: ${firstSentence(err)}`;
+    return `line ${at(yamlErrorOffset(err, header.length))}: ${firstSentence(err)}`;
   }
-  const terms = raw?.terms;
+  const terms = isRecord(raw) ? raw.terms : void 0;
   if (!Array.isArray(terms)) return void 0;
   const itemLines = [];
   const localRe = new RegExp(`^${indent}- `, "gm");
@@ -13934,14 +14218,16 @@ function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
 }
+function yamlErrorOffset(err, fallback) {
+  const pos = isRecord(err) ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
 function checkText(text, lineOf) {
   let raw;
   try {
     raw = (0, import_yaml.parse)(text, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : 0;
-    return `line ${lineOf(offset)}: ${firstSentence(err)}`;
+    return `line ${lineOf(yamlErrorOffset(err, 0))}: ${firstSentence(err)}`;
   }
   if (raw === null || raw === void 0) return void 0;
   let parsed;
@@ -14020,6 +14306,7 @@ var init_edit_check = __esm({
     init_schema();
     init_spellings();
     init_errors3();
+    init_record();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -18445,6 +18732,10 @@ function codeSpanRanges(text) {
     while (i < runs.length) {
       const r = runs[i];
       const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
       let k = cursor.get(r.len) ?? 0;
       while (k < list.length && list[k] <= i) k++;
       cursor.set(r.len, k);
@@ -18935,13 +19226,14 @@ function foldSpellingRange(text, from, to) {
   let out = "";
   for (let i = from; i < to; i++) {
     const cp = text.codePointAt(i);
+    if (cp === void 0) break;
     out += cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
     if (cp > 65535) i++;
   }
   return out;
 }
 function declineCollapsedMentions(text, spans) {
-  if (spans.length === 0) return spans;
+  if (spans.length === 0) return [];
   const declined = /* @__PURE__ */ new Set();
   const occurrences = /* @__PURE__ */ new Map();
   const foldedResults = /* @__PURE__ */ new Map();
@@ -19041,7 +19333,7 @@ function declineCollapsedMentions(text, spans) {
       }
     }
   }
-  if (declined.size === 0) return spans;
+  if (declined.size === 0) return [...spans];
   return spans.filter((_, i) => !declined.has(i));
 }
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
@@ -19473,6 +19765,7 @@ var init_enumeration = __esm({
         let i = from;
         while (i < to) {
           const cp = this.text.codePointAt(i);
+          if (cp === void 0) break;
           const width = cp > 65535 ? 2 : 1;
           const piece = cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
           before[i - from] = length;
@@ -19863,22 +20156,27 @@ function serializeIndex(index) {
   };
 }
 function deserializeIndex(data, lexicon) {
-  if (typeof data !== "object" || data === null) return void 0;
-  const d = data;
-  if (d.v !== INDEX_FORMAT_VERSION) return void 0;
-  if (!isNum(d.minConfidence) || !isBool(d.phonetic) || !isBool(d.fuzzy) || !isBool(d.skipCode)) return void 0;
-  if (!isInt(d.maxWindow) || !isInt(d.maxFuzzyWindow) || !isNum(d.phoneticMinLen) || !isNum(d.phoneticMaxLen)) return void 0;
-  if (!isArr(d.protectedWords) || !d.protectedWords.every(isStr)) return void 0;
-  if (!isArr(d.aliases) || !isArr(d.phonetics) || !isArr(d.never) || !isArr(d.hasExplicitAliases)) return void 0;
+  if (!isRecord(data)) return void 0;
+  if (data.v !== INDEX_FORMAT_VERSION) return void 0;
+  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return void 0;
+  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return void 0;
+  if (!isArr(data.protectedWords)) return void 0;
+  const protectedWords = /* @__PURE__ */ new Set();
+  for (let i = 0; i < data.protectedWords.length; i++) {
+    const word = data.protectedWords[i];
+    if (!isStr(word)) return void 0;
+    protectedWords.add(word);
+  }
+  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return void 0;
   const terms = lexicon.terms;
   const n = terms.length;
-  if (d.never.length !== n || d.hasExplicitAliases.length !== n) return void 0;
+  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return void 0;
   const aliasEntries = [];
   const phoneticEntries = [];
   const exact = /* @__PURE__ */ new Map();
   const collapsed = /* @__PURE__ */ new Map();
   const fuzzyBuckets = /* @__PURE__ */ new Map();
-  const aliases = d.aliases;
+  const aliases = data.aliases;
   for (let i = 0; i < aliases.length; i++) {
     const t = aliases[i];
     if (!isArr(t) || t.length !== 9) return void 0;
@@ -19895,7 +20193,12 @@ function deserializeIndex(data, lexicon) {
     if (!(normRaw === 0 || typeof normRaw === "string") || !(normLowerRaw === 0 || typeof normLowerRaw === "string")) return void 0;
     if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === "string") || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === "string")) return void 0;
     if (!isArr(seps) || explicit !== 0 && explicit !== 1 || !isInt(tokenCount) || tokenCount < 1) return void 0;
-    for (let k = 0; k < seps.length; k++) if (!isInt(seps[k])) return void 0;
+    const separators = /* @__PURE__ */ new Set();
+    for (let k = 0; k < seps.length; k++) {
+      const sep = seps[k];
+      if (!isInt(sep)) return void 0;
+      separators.add(sep);
+    }
     const norm2 = normRaw === 0 ? alias : normRaw;
     const normLower = normLowerRaw === 0 ? norm2 : normLowerRaw;
     const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
@@ -19908,7 +20211,7 @@ function deserializeIndex(data, lexicon) {
       collapsedRaw: collapsedRawRaw === 0 ? norm2 : collapsedRawRaw,
       collapsed: collapsedLower,
       tokenCount,
-      separators: new Set(seps),
+      separators,
       explicit: explicit === 1
     };
     aliasEntries.push(entry);
@@ -19918,7 +20221,7 @@ function deserializeIndex(data, lexicon) {
   }
   sortFuzzyBuckets(fuzzyBuckets);
   const phoneticKeys = /* @__PURE__ */ new Map();
-  const phonetics = d.phonetics;
+  const phonetics = data.phonetics;
   for (let i = 0; i < phonetics.length; i++) {
     const t = phonetics[i];
     if (!isArr(t) || t.length !== 5) return void 0;
@@ -19943,27 +20246,35 @@ function deserializeIndex(data, lexicon) {
     push(phoneticKeys, key, entry);
   }
   const never2 = [];
-  for (const words of d.never) {
-    if (!isArr(words) || !words.every(isStr)) return void 0;
-    never2.push(new Set(words));
+  for (let i = 0; i < data.never.length; i++) {
+    const words = data.never[i];
+    if (!isArr(words)) return void 0;
+    const set = /* @__PURE__ */ new Set();
+    for (let k = 0; k < words.length; k++) {
+      const word = words[k];
+      if (!isStr(word)) return void 0;
+      set.add(word);
+    }
+    never2.push(set);
   }
   const hasExplicitAliases = [];
-  for (const b of d.hasExplicitAliases) {
+  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
+    const b = data.hasExplicitAliases[i];
     if (b !== 0 && b !== 1) return void 0;
     hasExplicitAliases.push(b === 1);
   }
   return {
     lexicon,
     hasExplicitAliases,
-    minConfidence: d.minConfidence,
-    phonetic: d.phonetic,
-    fuzzy: d.fuzzy,
-    skipCode: d.skipCode,
-    protectedWords: new Set(d.protectedWords),
-    maxWindow: d.maxWindow,
-    maxFuzzyWindow: d.maxFuzzyWindow,
-    phoneticMinLen: d.phoneticMinLen,
-    phoneticMaxLen: d.phoneticMaxLen,
+    minConfidence: data.minConfidence,
+    phonetic: data.phonetic,
+    fuzzy: data.fuzzy,
+    skipCode: data.skipCode,
+    protectedWords,
+    maxWindow: data.maxWindow,
+    maxFuzzyWindow: data.maxFuzzyWindow,
+    phoneticMinLen: data.phoneticMinLen,
+    phoneticMaxLen: data.phoneticMaxLen,
     exact,
     collapsed,
     phoneticKeys,
@@ -19976,13 +20287,14 @@ function deserializeIndex(data, lexicon) {
 var INDEX_FORMAT_VERSION, isStr, isInt, isNum, isBool, isArr;
 var init_serialize = __esm({
   "src/core/matcher/serialize.ts"() {
+    init_record();
     init_build();
     INDEX_FORMAT_VERSION = 1;
     isStr = (v) => typeof v === "string";
     isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
     isNum = (v) => typeof v === "number" && Number.isFinite(v);
     isBool = (v) => typeof v === "boolean";
-    isArr = Array.isArray;
+    isArr = (v) => Array.isArray(v);
   }
 });
 
@@ -20483,7 +20795,7 @@ function emptyRegistry() {
   return { version: 1, trusted: {} };
 }
 function isTrustEntry(value) {
-  return typeof value === "object" && value !== null && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
+  return isRecord(value) && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
 }
 async function loadTrustRegistry(opts) {
   let text;
@@ -20502,11 +20814,11 @@ async function loadTrustRegistry(opts) {
   } catch (err) {
     return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { registry: emptyRegistry(), problem: "is not a JSON object" };
   }
   const trustedRaw = raw.trusted;
-  if (typeof trustedRaw !== "object" || trustedRaw === null || Array.isArray(trustedRaw)) {
+  if (!isRecord(trustedRaw)) {
     return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
   }
   const trusted = {};
@@ -20551,6 +20863,7 @@ var init_trust = __esm({
     init_bounded_read();
     init_parsed_hash();
     init_errors3();
+    init_record();
     init_text2();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
@@ -20645,8 +20958,8 @@ async function readLexiconText(filePath) {
   }
 }
 async function unreadableLexiconError(filePath, err) {
-  const code = err?.code;
-  if (typeof code !== "string") return err instanceof Error ? err : new Error(errorMessage(err));
+  const code = errorCode(err);
+  if (code === void 0) return err instanceof Error ? err : new Error(errorMessage(err));
   const detail = code === "ENOTDIR" ? `${await blockingFile(import_node_path5.default.dirname(filePath))} is not a directory, so no lexicon file can be there` : code === "EACCES" || code === "EPERM" ? `permission denied (${code})` : errorMessage(err);
   return Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${detail}`, { cause: err }), { code });
 }
@@ -20691,6 +21004,42 @@ function cacheChecksum(text) {
   }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+function isStringArray(value) {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== "string") return false;
+  return true;
+}
+function isCachedTerm(value) {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical !== "string" || value.canonical.length === 0 || !isStringArray(value.aliases)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "string") return false;
+  if (value.category !== void 0 && (typeof value.category !== "string" || !TERM_CATEGORY_SET.has(value.category))) return false;
+  if (value.caseSensitive !== void 0 && typeof value.caseSensitive !== "boolean") return false;
+  if (value.scope !== void 0 && (typeof value.scope !== "string" || !TERM_SCOPE_SET.has(value.scope))) return false;
+  if (value.source !== void 0 && (typeof value.source !== "string" || !TERM_SOURCE_SET.has(value.source))) return false;
+  if (value.notes !== void 0 && typeof value.notes !== "string") return false;
+  if (value.createdAt !== void 0 && typeof value.createdAt !== "string") return false;
+  if (value.hits !== void 0 && (typeof value.hits !== "number" || !Number.isInteger(value.hits) || value.hits < 0)) return false;
+  if (value.never !== void 0 && !isStringArray(value.never)) return false;
+  if (value.context !== void 0 && !isStringArray(value.context)) return false;
+  return true;
+}
+function isCachedSettings(value) {
+  if (!isRecord(value)) return false;
+  if (value.minConfidence !== void 0 && (typeof value.minConfidence !== "number" || !Number.isFinite(value.minConfidence) || value.minConfidence < 0 || value.minConfidence > 1)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "boolean") return false;
+  if (value.fuzzy !== void 0 && typeof value.fuzzy !== "boolean") return false;
+  if (value.protectedWords !== void 0 && !isStringArray(value.protectedWords)) return false;
+  if (value.skipCode !== void 0 && typeof value.skipCode !== "boolean") return false;
+  if (value.packs !== void 0 && !isStringArray(value.packs)) return false;
+  return true;
+}
+function isCachedLexicon(value) {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.terms)) return false;
+  if (value.settings !== void 0 && !isCachedSettings(value.settings)) return false;
+  for (let i = 0; i < value.terms.length; i++) if (!isCachedTerm(value.terms[i])) return false;
+  return true;
+}
 async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   const read = await readLexiconText(filePath);
   if (read === void 0) return { file: { path: filePath, scope: "global", lexicon: emptyLexicon(), exists: false } };
@@ -20703,7 +21052,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     const cached2 = JSON.parse(await import_node_fs6.promises.readFile(cachePath, "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
+      if (isCachedLexicon(lexicon)) {
         const file2 = { path: filePath, scope: "global", lexicon, exists: true };
         if (cached2.text === read.text) return { file: file2 };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
@@ -20830,7 +21179,7 @@ async function readProjectCacheEntry(cachePath, key, bytes, text) {
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
+      if (isCachedLexicon(lexicon)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
     }
     return { id };
   } catch {
@@ -21196,7 +21545,7 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-var import_node_fs6, import_node_os3, import_node_path5, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, HITS_FILE_NAME, MAX_HITS_BYTES;
+var import_node_fs6, import_node_os3, import_node_path5, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, HITS_FILE_NAME, MAX_HITS_BYTES;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs6 = __toESM(require_node_fs());
@@ -21218,6 +21567,7 @@ var init_store = __esm({
     init_xdg();
     init_repo_path();
     init_spellings();
+    init_types();
     init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
@@ -21232,6 +21582,9 @@ var init_store = __esm({
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
     PARSE_CACHE_MIN_BYTES = 8 * 1024;
     PARSE_CACHE_VERSION = 5;
+    TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
+    TERM_SCOPE_SET = new Set(TERM_SCOPES);
+    TERM_SOURCE_SET = new Set(TERM_SOURCES);
     STALE_GLOBAL_MIN_BYTES = 64 * 1024;
     PARSE_FAILURE_FILE_NAME = "parse-failure.json";
     PARSE_FAILURE_VERSION = 1;
@@ -21293,7 +21646,7 @@ var init_packs = __esm({
 });
 
 // src/core/registry.ts
-var import_node_crypto3, import_node_fs10, import_node_path9, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema;
+var import_node_crypto3, import_node_fs10, import_node_path9, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_crypto3 = __toESM(require_node_crypto());
@@ -21329,6 +21682,7 @@ var init_registry = __esm({
       indexSource: string2().min(1),
       installedAt: string2().datetime()
     }).strict();
+    RegistryPacksSchema = record(string2(), RegistryPackStateSchema);
   }
 });
 
@@ -21642,6 +21996,7 @@ var import_yaml3 = __toESM(require_dist());
 init_atomic();
 init_store();
 init_errors3();
+init_record();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -21678,14 +22033,11 @@ function alreadyKnown(lexicon, heard, meant) {
   );
 }
 function isEntry(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.heard === "string" && typeof e.meant === "string" && typeof e.source === "string" && typeof e.count === "number" && typeof e.firstSeen === "string" && typeof e.lastSeen === "string";
+  if (!isRecord(v)) return false;
+  return typeof v.id === "string" && typeof v.heard === "string" && typeof v.meant === "string" && typeof v.source === "string" && typeof v.count === "number" && typeof v.firstSeen === "string" && typeof v.lastSeen === "string";
 }
 function isRejected(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.rejectedAt === "string";
+  return isRecord(v) && typeof v.id === "string" && typeof v.rejectedAt === "string";
 }
 async function readPendingFile(file) {
   let text;
@@ -21704,17 +22056,27 @@ async function readPendingFile(file) {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
   if (doc === null || doc === void 0) return { entries: [], rejected: [] };
-  const list = doc.pending;
-  if (typeof doc !== "object" || list !== void 0 && !Array.isArray(list)) {
+  if (!isRecord(doc) || doc.pending !== void 0 && !Array.isArray(doc.pending)) {
     throw new PendingFileError(`${file} does not hold a pending list`);
   }
-  const entries2 = list ?? [];
-  if (!entries2.every(isEntry)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
-  const rej = doc.rejected;
-  if (rej !== void 0 && (!Array.isArray(rej) || !rej.every(isRejected))) {
+  const rawPending = doc.pending ?? [];
+  const entries2 = [];
+  for (const item of rawPending) {
+    if (!isEntry(item)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
+    entries2.push(item);
+  }
+  const rawRejected = doc.rejected;
+  if (rawRejected !== void 0 && !Array.isArray(rawRejected)) {
     throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
   }
-  return { entries: entries2, rejected: rej ?? [] };
+  const rejected = [];
+  for (const item of rawRejected ?? []) {
+    if (!isRejected(item)) {
+      throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+    }
+    rejected.push(item);
+  }
+  return { entries: entries2, rejected };
 }
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };

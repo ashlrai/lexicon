@@ -31,6 +31,7 @@ import { parseLexicon } from './schema.js';
 import { spellingKey } from './spellings.js';
 import type { Lexicon, Term } from './types.js';
 import { errorMessage } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 
 /** Largest edited region (characters, whole list items) the check parses; a bigger edit is left to the background refresh. */
 export const EDIT_CHECK_MAX_CHARS = 32 * 1024;
@@ -111,11 +112,9 @@ function check(before: string, after: string): string | undefined {
   try {
     raw = parseYaml(header + region, { prettyErrors: false });
   } catch (err) {
-    const pos = (err as { pos?: unknown }).pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : header.length;
-    return `line ${at(offset)}: ${firstSentence(err)}`;
+    return `line ${at(yamlErrorOffset(err, header.length))}: ${firstSentence(err)}`;
   }
-  const terms = (raw as { terms?: unknown } | null)?.terms;
+  const terms = isRecord(raw) ? raw.terms : undefined;
   if (!Array.isArray(terms)) return undefined;
   // Where each item starts, for naming the line of a schema problem.
   const itemLines: number[] = [];
@@ -172,15 +171,19 @@ function checkWhole(after: string): string | undefined {
   return checkText(after, (offset) => lineNumber(after, offset));
 }
 
+/** Character offset carried by a YAML parse error's `pos` tuple, or `fallback`. */
+function yamlErrorOffset(err: unknown, fallback: number): number {
+  const pos = isRecord(err) ? err.pos : undefined;
+  return Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : fallback;
+}
+
 /** Parse and validate `text` as a whole lexicon, naming a YAML error's line through `lineOf` and a term by its place in the list. */
 function checkText(text: string, lineOf: (offset: number) => number): string | undefined {
   let raw: unknown;
   try {
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    const pos = (err as { pos?: unknown }).pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : 0;
-    return `line ${lineOf(offset)}: ${firstSentence(err)}`;
+    return `line ${lineOf(yamlErrorOffset(err, 0))}: ${firstSentence(err)}`;
   }
   if (raw === null || raw === undefined) return undefined;
   let parsed: Lexicon;

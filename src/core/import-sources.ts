@@ -76,8 +76,8 @@ const defaultDeps = (): Required<ImportSourceDeps> => ({
       return undefined;
     }
   },
-  exec: ((file, args) =>
-    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })) as ImportExec,
+  exec: (file, args) =>
+    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
 });
 
 export interface SourceAvailability {
@@ -569,7 +569,7 @@ export function listImportSources(): VocabImportSource[] {
 
 /** Look up one source by id; throws for an unknown id. */
 export function getImportSource(id: string): VocabImportSource {
-  const found = (Object.values(SOURCES) as VocabImportSource[]).find((s) => s.id === id);
+  const found = listImportSources().find((s) => s.id === id);
   if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(', ')})`);
   return found;
 }

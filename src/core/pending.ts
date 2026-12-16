@@ -22,6 +22,7 @@ import { resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { Lexicon } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
 /** Most entries kept; past this the least recently seen are dropped. */
@@ -100,23 +101,20 @@ export function alreadyKnown(lexicon: Lexicon, heard: string, meant: string): bo
 }
 
 function isEntry(v: unknown): v is PendingAlias {
-  if (!v || typeof v !== 'object') return false;
-  const e = v as Record<string, unknown>;
+  if (!isRecord(v)) return false;
   return (
-    typeof e.id === 'string' &&
-    typeof e.heard === 'string' &&
-    typeof e.meant === 'string' &&
-    typeof e.source === 'string' &&
-    typeof e.count === 'number' &&
-    typeof e.firstSeen === 'string' &&
-    typeof e.lastSeen === 'string'
+    typeof v.id === 'string' &&
+    typeof v.heard === 'string' &&
+    typeof v.meant === 'string' &&
+    typeof v.source === 'string' &&
+    typeof v.count === 'number' &&
+    typeof v.firstSeen === 'string' &&
+    typeof v.lastSeen === 'string'
   );
 }
 
 function isRejected(v: unknown): v is RejectedAlias {
-  if (!v || typeof v !== 'object') return false;
-  const e = v as Record<string, unknown>;
-  return typeof e.id === 'string' && typeof e.rejectedAt === 'string';
+  return isRecord(v) && typeof v.id === 'string' && typeof v.rejectedAt === 'string';
 }
 
 /** Entries in the pending file; [] when it does not exist. Throws PendingFileError on a bad file. */
@@ -142,17 +140,27 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
     throw new PendingFileError(`${file} is not valid YAML`);
   }
   if (doc === null || doc === undefined) return { entries: [], rejected: [] };
-  const list = (doc as { pending?: unknown }).pending;
-  if (typeof doc !== 'object' || (list !== undefined && !Array.isArray(list))) {
+  if (!isRecord(doc) || (doc.pending !== undefined && !Array.isArray(doc.pending))) {
     throw new PendingFileError(`${file} does not hold a pending list`);
   }
-  const entries = (list ?? []) as unknown[];
-  if (!entries.every(isEntry)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
-  const rej = (doc as { rejected?: unknown }).rejected;
-  if (rej !== undefined && (!Array.isArray(rej) || !rej.every(isRejected))) {
+  const rawPending: readonly unknown[] = doc.pending ?? [];
+  const entries: PendingAlias[] = [];
+  for (const item of rawPending) {
+    if (!isEntry(item)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
+    entries.push(item);
+  }
+  const rawRejected = doc.rejected;
+  if (rawRejected !== undefined && !Array.isArray(rawRejected)) {
     throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
   }
-  return { entries, rejected: (rej ?? []) as RejectedAlias[] };
+  const rejected: RejectedAlias[] = [];
+  for (const item of rawRejected ?? []) {
+    if (!isRejected(item)) {
+      throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+    }
+    rejected.push(item);
+  }
+  return { entries, rejected };
 }
 
 async function writePending(file: string, entries: PendingAlias[], rejected: RejectedAlias[]): Promise<void> {
@@ -289,7 +297,8 @@ export interface AcceptedAlias {
  */
 function withLexiconWriteLocks<T>(opts: StoreOptions, fn: () => Promise<T>): Promise<T> {
   const paths = resolvePaths(opts);
-  const inner = paths.project ? () => withLexiconLock(paths.project as string, fn) : fn;
+  const projectPath = paths.project;
+  const inner = projectPath ? () => withLexiconLock(projectPath, fn) : fn;
   return withLexiconLock(paths.global, inner);
 }
 

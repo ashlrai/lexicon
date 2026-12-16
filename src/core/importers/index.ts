@@ -70,7 +70,7 @@ export const IMPORT_FORMAT_INFO: Record<ImportFormat, { description: string }> =
 };
 
 export function isImportFormat(value: string): value is ImportFormat {
-  return (IMPORT_FORMATS as readonly string[]).includes(value);
+  return IMPORT_FORMATS.some((f) => f === value);
 }
 
 export interface ImportResult {

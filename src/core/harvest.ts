@@ -456,8 +456,9 @@ function walk(root: string, ignore: Set<string>): WalkResult {
   const files: string[] = [];
   const stack: string[] = [root];
   let truncated = false;
-  while (stack.length > 0 && !truncated) {
-    const dir = stack.pop() as string;
+  while (!truncated) {
+    const dir = stack.pop();
+    if (dir === undefined) break;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });

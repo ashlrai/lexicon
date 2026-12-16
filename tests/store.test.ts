@@ -1491,6 +1491,19 @@ describe('global parse cache', () => {
     await doctor(() => 'nope');
     expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
 
+    // A cached lexicon with a bad shape (wrong version, malformed term, bad category or settings) falls back to the YAML even with a matching checksum.
+    const badCached: unknown[] = [
+      { version: 2, terms: [{ canonical: 'G', aliases: ['bad-ver'] }] },
+      { version: 1, terms: [{ canonical: 5, aliases: [] }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: [42] }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: ['x'], category: 'bogus' }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: ['x'] }], settings: { minConfidence: 'high' } },
+    ];
+    for (const bad of badCached) {
+      await doctor(() => bad);
+      expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
+    }
+
     await fs.rm(cachePath());
     await fs.writeFile(globalPath, `${PAD}terms: [\n  - :::\n`);
     await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow(/Failed to parse lexicon YAML/);
@@ -1620,6 +1633,11 @@ describe('project parse cache', () => {
 
     // A damaged entry (checksum mismatch) falls back to the YAML.
     await fs.writeFile(cachePath(), JSON.stringify({ ...entry, lexicon }));
+    expect(findTerm((await loadLexicon({ cwd: root, globalPath })).merged, 'P')?.aliases).toEqual(['pee']);
+
+    // A structurally malformed cached lexicon falls back to the YAML even when its checksum matches.
+    const malformed = JSON.stringify({ version: 1, terms: [{ canonical: 'P', aliases: 'not-a-list' }] });
+    await fs.writeFile(cachePath(), JSON.stringify({ ...entry, lexicon: malformed, sum: cacheChecksum(`${entry.sha256}${malformed}`) }));
     expect(findTerm((await loadLexicon({ cwd: root, globalPath })).merged, 'P')?.aliases).toEqual(['pee']);
   });
 

@@ -40,6 +40,7 @@ import { compareText } from './collate.js';
 import { resolvePaths, spellingKey } from './store.js';
 import { suggestAliases } from './suggest.js';
 import { readRegularFileTail } from '../util/bounded-read.js';
+import { isRecord } from '../util/record.js';
 import type { LoadedLexicon, Replacement, Term, TermCategory, TermScope } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -193,16 +194,14 @@ async function readHistoryTail(file: string, max: number): Promise<string | unde
 }
 
 function toHistoryEntry(value: unknown): VoiceHistoryEntry | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const v = value as Record<string, unknown>;
-  if (typeof v.raw !== 'string' || typeof v.output !== 'string') return undefined;
-  const entry: VoiceHistoryEntry = { at: typeof v.at === 'string' ? v.at : '', raw: v.raw, output: v.output };
-  if (typeof v.model === 'string') entry.model = v.model;
-  const ms = v.ms;
-  if (typeof ms === 'object' && ms !== null) {
-    const m = ms as Record<string, unknown>;
-    if (typeof m.record === 'number' && typeof m.transcribe === 'number' && typeof m.normalize === 'number') {
-      entry.ms = { record: m.record, transcribe: m.transcribe, normalize: m.normalize };
+  if (!isRecord(value)) return undefined;
+  if (typeof value.raw !== 'string' || typeof value.output !== 'string') return undefined;
+  const entry: VoiceHistoryEntry = { at: typeof value.at === 'string' ? value.at : '', raw: value.raw, output: value.output };
+  if (typeof value.model === 'string') entry.model = value.model;
+  const ms = value.ms;
+  if (isRecord(ms)) {
+    if (typeof ms.record === 'number' && typeof ms.transcribe === 'number' && typeof ms.normalize === 'number') {
+      entry.ms = { record: ms.record, transcribe: ms.transcribe, normalize: ms.normalize };
     }
   }
   return entry;

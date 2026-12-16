@@ -660,6 +660,25 @@ describe('install / update / remove round trip', () => {
     expect(removed.kept).toContain('Metoprolol');
     expect(removed.removed).toContain('Echocardiogram');
   });
+
+  it('rejects malformed pack entries in registry.json instead of trusting unvalidated state', async () => {
+    const indexPath = writeIndex(dir, [{ file: 'cardiology.yaml', version: '1' }]);
+    const { index, base } = await loadRegistryIndex(indexPath);
+    await installRegistryPack(entryFor(index), base, indexPath, { globalPath });
+    const statePath = path.join(registryDir({ globalPath }), 'registry.json');
+    const raw = JSON.parse(readFileSync(statePath, 'utf8')) as Record<string, unknown>;
+
+    const badPacks: unknown[] = [
+      { 'example/cardiology': 'not-an-object' },
+      { 'example/cardiology': { checksum: 'not-a-sha256', version: '1', indexSource: indexPath, installedAt: '2026-01-01T00:00:00.000Z' } },
+      { 'example/cardiology': { checksum: 'a'.repeat(64), version: '1', indexSource: indexPath } },
+      { 'example/cardiology': { checksum: 'a'.repeat(64), version: '1', indexSource: indexPath, installedAt: '2026-01-01T00:00:00.000Z', extra: true } },
+    ];
+    for (const packs of badPacks) {
+      writeFileSync(statePath, JSON.stringify({ ...raw, packs }));
+      await expect(readRegistryState({ globalPath })).rejects.toThrow(/invalid registry state/);
+    }
+  });
 });
 
 describe('user-registered registries (the agent-surface gate)', () => {

@@ -33,7 +33,7 @@ export type TermSource = (typeof TERM_SOURCES)[number];
 
 /** True when `value` is one of the seven term categories. */
 export function isTermCategory(value: unknown): value is TermCategory {
-  return typeof value === 'string' && (TERM_CATEGORIES as readonly string[]).includes(value);
+  return typeof value === 'string' && TERM_CATEGORIES.some((c) => c === value);
 }
 
 export interface Term {

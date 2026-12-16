@@ -29,8 +29,14 @@ export function importPreviewDigest(sources: readonly string[], candidates: read
 /** Refuse unknown ids instead of silently importing all or a changed list. */
 export function selectImportCandidates(candidates: readonly HarvestCandidate[], approvedIds: readonly string[]): HarvestCandidate[] {
   const byId = new Map(candidates.map((candidate) => [importCandidateId(candidate), candidate]));
+  const selected: HarvestCandidate[] = [];
+  const seen = new Set<string>();
   for (const id of approvedIds) {
-    if (!byId.has(id)) throw new Error('approved candidate is absent from the preview; preview again before importing');
+    const candidate = byId.get(id);
+    if (!candidate) throw new Error('approved candidate is absent from the preview; preview again before importing');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    selected.push(candidate);
   }
-  return [...new Set(approvedIds)].map((id) => byId.get(id)!);
+  return selected;
 }

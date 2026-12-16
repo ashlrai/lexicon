@@ -467,22 +467,20 @@ export function cachedPackPath(ref: string, opts: RegistryStoreOptions = {}): st
   return path.join(registryDir(opts), 'packs', author, `${name}.yaml`);
 }
 
+const RegistryPacksSchema = z.record(z.string(), RegistryPackStateSchema);
+
 export async function readRegistryState(opts: RegistryStoreOptions = {}): Promise<RegistryState> {
   try {
     const raw = await fs.readFile(stateFile(opts), 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    if (isRecord(parsed)) {
-      const identity = parsed as { target?: unknown; scope?: unknown };
-      if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? 'global')) {
-        throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');
-      }
-      const packs = (parsed as { packs?: unknown }).packs;
-      if (packs !== undefined && (typeof packs !== 'object' || packs === null || Array.isArray(packs))) {
-        throw new Error('bad shape');
-      }
-      return { packs: (packs ?? {}) as RegistryState['packs'] };
+    if (!isRecord(parsed)) throw new Error('bad shape');
+    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
+      throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');
     }
-    throw new Error('bad shape');
+    if (parsed.packs === undefined) return { packs: {} };
+    const validated = RegistryPacksSchema.safeParse(parsed.packs);
+    if (!validated.success) throw new Error('bad shape');
+    return { packs: validated.data };
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
     if (err instanceof Error && err.message === 'bad shape') {
@@ -727,8 +725,9 @@ async function commitPack(
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i]!.toString('utf8'));
+          const prev = before[i];
+          if (prev === undefined) await fs.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString('utf8'));
         }
         // An unpinned install never touched the registry: restoring the bytes
         // restores the status, and a refresh would bless a changed file.
@@ -984,8 +983,9 @@ export async function uninstallRegistryPack(
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i]!.toString('utf8'));
+          const prev = before[i];
+          if (prev === undefined) await fs.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString('utf8'));
         }
         if (scoped.scope === 'project') await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
