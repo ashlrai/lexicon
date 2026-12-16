@@ -780,6 +780,10 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
           (error: unknown) => ({ error }),
         )
       : undefined;
+  // The companion handshakes (locus, ashlr-md) are the next slowest probe and
+  // are already asynchronous, so they start now too: the synchronous launchctl
+  // and phantom probes below used to run before they were even spawned.
+  const companionsProbe = detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
   const checks: DoctorCheck[] = [];
   const push = (level: DoctorLevel, message: string): void => {
     checks.push({ level, message });
@@ -1092,7 +1096,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   }
 
   // --- companions (locus, ashlr-md): info only, never warn or fail -------
-  const companions = await detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
+  const companions = await companionsProbe;
   for (const c of companions) push('info', companionCheckMessage(c));
 
   // For an agent every check's hint names the tool or the npx form, as
