@@ -8,7 +8,6 @@
  * `lexicon voice` keeps its own documented scheme (src/voice/voice.ts).
  * No imports: `--help` loads this file.
  */
-export const EXIT_OK = 0;
 /** Unknown command, option or value. */
 export const EXIT_USAGE = 1;
 /** No such term, alias, pack or path. */

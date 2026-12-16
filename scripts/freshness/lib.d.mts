@@ -34,7 +34,3 @@ export function planFreshness(root?: string): {
   files: FreshnessFile[];
   problems: FreshnessProblem[];
 };
-export function parseArgs(
-  argv: string[],
-  extraFlags?: string[],
-): { root: string; flags: Set<string>; help?: boolean };
