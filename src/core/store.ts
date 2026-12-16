@@ -37,6 +37,8 @@ import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { formatJson, isRecord } from '../util/json.js';
 import { globalLexiconPath } from '../util/xdg.js';
+import { realPathOrResolved } from '../util/real-path.js';
+import { findGitRoot } from '../util/repo-path.js';
 import type {
   Lexicon,
   LexiconFile,
@@ -124,17 +126,6 @@ const HEADER_COMMENT = [
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-/** Walk up from `start` until a directory containing `.git` (inclusive) or the filesystem root. */
-function findGitRoot(start: string): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
 
 /**
  * True when a `.lexicon.yaml` found by the walk may be announced as this
@@ -1355,16 +1346,6 @@ export function spellingKey(spelling: string): string {
   return spelling.trim().toLowerCase().normalize('NFC');
 }
 
-/** Absolute path with symlinks resolved when the file exists (macOS /var vs /private/var). */
-async function canonicalPath(filePath: string): Promise<string> {
-  const resolved = path.resolve(filePath);
-  try {
-    return await fs.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-
 function emptyHitsRegistry(): HitsRegistry {
   return { version: 1, projects: {} };
 }
@@ -1521,7 +1502,7 @@ export async function readProjectHits(
 ): Promise<Record<string, number>> {
   try {
     const registry = await readHitsRegistry(opts);
-    return registry.projects[await canonicalPath(projectPath)] ?? {};
+    return registry.projects[await realPathOrResolved(projectPath)] ?? {};
   } catch {
     return {};
   }
@@ -1540,7 +1521,7 @@ export function effectiveHits(term: Term, counts: Record<string, number>): numbe
 async function dropProjectHits(projectPath: string, canonical: string, opts: StoreOptions): Promise<void> {
   try {
     const hitsPath = getHitsPath(opts);
-    const key = await canonicalPath(projectPath);
+    const key = await realPathOrResolved(projectPath);
     await withFileLock(hitsPath, async () => {
       const registry = await readHitsRegistry(opts, true);
       const entry = registry.projects[key];
@@ -1585,7 +1566,7 @@ async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, op
   } catch {
     return;
   }
-  const projectCounts = project ? (registry.projects[await canonicalPath(project.path)] ?? {}) : {};
+  const projectCounts = project ? (registry.projects[await realPathOrResolved(project.path)] ?? {}) : {};
   const globalCounts = registry.global ?? {};
   if (Object.keys(projectCounts).length === 0 && Object.keys(globalCounts).length === 0) return;
   // A term the project file owns takes only the project count: `recordHits`
@@ -2298,7 +2279,7 @@ export async function recordHits(
         // Project file is consulted first; do not double-count in global.
         counts.delete(key);
       }
-      if (mine.size > 0) project = { key: await canonicalPath(projectFile.path), counts: mine };
+      if (mine.size > 0) project = { key: await realPathOrResolved(projectFile.path), counts: mine };
     }
     if (counts.size > 0) {
       const globalFile = opts.loaded?.global ?? (await readLexiconFile(paths.global, 'global'));

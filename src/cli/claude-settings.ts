@@ -14,8 +14,7 @@ import { homeDir, usableHome } from '../util/xdg.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRecord, readJsonFile } from '../util/json.js';
-import { PACKAGE_NAME, UNKNOWN_VERSION, packageVersion } from '../util/package.js';
-import { findPackageRoot } from './cli-entry.js';
+import { PACKAGE_NAME, UNKNOWN_VERSION, findPackageRoot, packageVersion } from '../util/package.js';
 
 /** Hook events the lexicon hook handles; `install-claude` registers both. */
 export const HOOK_EVENTS: readonly string[] = ['UserPromptSubmit', 'SessionStart'];
@@ -337,7 +336,7 @@ export interface IntegrationPaths {
  * at runtime, same files the Claude Code plugin uses) and falls back to the
  * tsc output under `<package root>/dist/` when they are absent (e.g. a
  * checkout that only ran `npm run build`). Without `cliDir` the package root
- * comes from `findPackageRoot` (cli-entry.ts), so the result is the same
+ * comes from `findPackageRoot` (util/package.ts), so the result is the same
  * whether this module runs from dist/ or inlined in the plugin bundle.
  */
 export function resolveIntegrationPaths(cliDir?: string): IntegrationPaths {

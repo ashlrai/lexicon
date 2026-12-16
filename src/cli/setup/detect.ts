@@ -112,16 +112,6 @@ export function parsePackList(value: string, available: readonly string[]): stri
   return out;
 }
 
-export function findGitRoot(start: string, exists: (p: string) => boolean): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (exists(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
-
 /**
  * A company name guess from the working directory: the scope of the
  * package.json name (`@ashlr/lexicon` -> `Ashlr`), else the org of the git

@@ -565,17 +565,18 @@ export function codexServerElsewhere(text: string): string | undefined {
   return undefined;
 }
 
+/** A TOML line that holds nothing: blank, or only a `#` comment. */
+export function isBlankOrComment(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed === '' || trimmed.startsWith('#');
+}
+
 /**
  * Insert or replace one top-level TOML table in `text`. The table spans from
  * its `[header]` line to (not including) the next line that starts with `[`,
  * so sub-tables such as `[mcp_servers.lexicon.env]` and every other table are
  * left alone. `block` must start with the `[header]` line.
  */
-function isBlankOrComment(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed === '' || trimmed.startsWith('#');
-}
-
 export function upsertTomlTable(text: string, header: string, block: string): MergeResult<string> {
   const lines = text.split('\n');
   const headerRe = tomlHeaderRe(header);

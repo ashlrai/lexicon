@@ -36,7 +36,7 @@ import {
 } from '../core/index.js';
 import { readServeConfigResult } from '../serve/config.js';
 import { configPathFor } from './cmd-install.js';
-import { findGitRoot } from './setup/detect.js';
+import { findGitRoot } from '../util/repo-path.js';
 import { cliCommand } from '../util/cli-hint.js';
 import type { LexiconFile, Term, TermScope } from '../core/index.js';
 import {
@@ -234,7 +234,7 @@ function parsesAsJson(text: string): boolean {
  */
 export function projectSettingsCandidates(cwd: string): string[] {
   const dirs = [path.resolve(cwd)];
-  const root = findGitRoot(cwd, existsSync);
+  const root = findGitRoot(cwd);
   if (root !== undefined && path.resolve(root) !== dirs[0]) dirs.push(path.resolve(root));
   return dirs.flatMap((dir) => [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')]);
 }

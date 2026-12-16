@@ -13,7 +13,9 @@ src/
     json.ts                 read/merge/write for the JSON configs this tool edits (settings.json, trust.json, serve.json)
     which.ts                findOnPath(): locate an executable without spawning which/where
     atomic.ts               write a temp sibling, then rename over the target
-    package.ts              findPackageRoot(), readPackageVersion()
+    package.ts              findPackageRoot(), packageVersion()
+    real-path.ts            realpath rules: realPathOrResolved(), realPathOfNearestExisting(), isMainModule()
+    repo-path.ts            findGitRoot(), joinGitPath()
     xdg.ts                  XDG Base Directory resolution, in one place
     cli-hint.ts             cliCommand(): a `lexicon` command named with its `npx @ashlr/lexicon` form, for text an agent relays
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)

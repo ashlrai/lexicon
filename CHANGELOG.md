@@ -43,6 +43,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Add regression tests for harvest marker boundaries and punctuation, schema error strings holding U+FFFF or a lone surrogate, `lexicon serve` and setup, and let each linear matcher performance case take the best of up to three runs, with the same 2.5 s bound. (#1281 to #1287)
 - Clarify the CLI quickstart and contributor dev loop, keep test caches out of Git, and simplify the daily CI matrix.
 - Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
+- One implementation each for the package-root walk, the git-root walk, the two realpath rules (trust/hits keys and atomic writes; the file lock and the `export --out` guard), the bin entry check and the TOML blank-line test (`src/util/package.ts`, `repo-path.ts` and the new `real-path.ts`). `findPackageRoot` from the core entry point is now a wrapper over the `src/util/package.ts` walk instead of a second copy of it.
 
 ## 0.5.14 (2026-12-14)
 

@@ -28,6 +28,7 @@ import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
 import { errorCode, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
+import { realPathOrResolved } from '../util/real-path.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -62,16 +63,6 @@ export const TRUST_ALL_ENV = 'LEXICON_TRUST_ALL';
 /** `<dirname(global lexicon)>/trust.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getTrustPath(opts: StoreOptions = {}): string {
   return path.join(path.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
-}
-
-/** Absolute path with symlinks resolved when the file exists (macOS /var vs /private/var). */
-async function canonicalPath(filePath: string): Promise<string> {
-  const resolved = path.resolve(filePath);
-  try {
-    return await fs.realpath(resolved);
-  } catch {
-    return resolved;
-  }
 }
 
 /**
@@ -242,8 +233,8 @@ export async function writeTrustRegistry(registry: TrustRegistry, opts: StoreOpt
  * rule would silently trust every repository under the home directory.
  */
 async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<boolean> {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
+  const globalPath = await realPathOrResolved(resolvePaths(opts).global);
+  const target = await realPathOrResolved(filePath);
   if (target === globalPath) return true;
   return path.dirname(target) === path.dirname(globalPath);
 }
@@ -260,7 +251,7 @@ export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {
   if (trustAllEnabled()) return 'trusted';
   if (!projectFile.exists) return 'trusted';
   if (await isInsideGlobalConfig(projectFile.path, opts)) return 'trusted';
-  const key = await canonicalPath(projectFile.path);
+  const key = await realPathOrResolved(projectFile.path);
   const registry = await readTrustRegistry(opts);
   const entry = registry.trusted[key];
   if (!entry) return 'untrusted';
@@ -284,7 +275,7 @@ export async function untrustedByPath(filePath: string, opts: StoreOptions = {})
   if (trustAllEnabled()) return false;
   if (await isInsideGlobalConfig(filePath, opts)) return false;
   const registry = await readTrustRegistry(opts);
-  return !registry.trusted[await canonicalPath(filePath)];
+  return !registry.trusted[await realPathOrResolved(filePath)];
 }
 
 /**
@@ -333,7 +324,7 @@ export async function trustProject(
   projectPath: string,
   opts: StoreOptions & { expectedSha256?: string } = {},
 ): Promise<TrustProjectResult> {
-  const key = await canonicalPath(projectPath);
+  const key = await realPathOrResolved(projectPath);
   const sha256 = await hashFile(key);
   if (sha256 === undefined) throw new Error(`cannot read the project lexicon at ${projectPath}`);
   if (opts.expectedSha256 !== undefined && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
@@ -357,7 +348,7 @@ export async function refreshTrust(
   projectPath: string,
   opts: StoreOptions & { expectedSha256?: string } = {},
 ): Promise<boolean> {
-  const key = await canonicalPath(projectPath);
+  const key = await realPathOrResolved(projectPath);
   return withTrustLock(async () => {
     const registry = await readTrustRegistryForUpdate(opts);
     const existing = registry.trusted[key];
@@ -380,7 +371,7 @@ export async function refreshTrust(
  * package: the pack registry's install and removal are the users.
  */
 export async function trustEntryOf(projectPath: string, opts: StoreOptions = {}): Promise<TrustEntry | undefined> {
-  const key = await canonicalPath(projectPath);
+  const key = await realPathOrResolved(projectPath);
   const entry = (await readTrustRegistry(opts)).trusted[key];
   return entry ? { ...entry } : undefined;
 }
@@ -393,7 +384,7 @@ export async function trustEntryOf(projectPath: string, opts: StoreOptions = {})
  * operation took its lock was snapshotted, restored and blessed.
  */
 export async function restoreTrustEntry(projectPath: string, entry: TrustEntry | undefined, opts: StoreOptions = {}): Promise<void> {
-  const key = await canonicalPath(projectPath);
+  const key = await realPathOrResolved(projectPath);
   await withTrustLock(async () => {
     const registry = await readTrustRegistry(opts);
     if (entry) registry.trusted[key] = { ...entry };
@@ -405,7 +396,7 @@ export async function restoreTrustEntry(projectPath: string, entry: TrustEntry |
 
 /** Remove `projectPath` from the registry. Returns false when it was not registered. */
 export async function untrustProject(projectPath: string, opts: StoreOptions = {}): Promise<boolean> {
-  const key = await canonicalPath(projectPath);
+  const key = await realPathOrResolved(projectPath);
   const apply = async () => {
     const registry = await readTrustRegistryForUpdate(opts);
     if (!(key in registry.trusted)) return false;

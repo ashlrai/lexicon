@@ -31,6 +31,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
+import { realPathOfNearestExisting, realPathOrResolved } from './real-path.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -130,14 +131,7 @@ export const DEFAULT_LOCK_QUEUE_TIMEOUT_MS = 300_000;
  * that is not mounted yet) is left exactly as it is rather than having its
  * destination invented here.
  */
-async function resolveWriteTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  try {
-    return await fs.realpath(abs);
-  } catch {
-    return abs;
-  }
-}
+const resolveWriteTarget = realPathOrResolved;
 
 /**
  * One physical lock identity for the path the atomic writer will replace.
@@ -147,21 +141,7 @@ async function resolveWriteTarget(target: string): Promise<string> {
  * change the identity while its caller holds the lock. A dangling file link
  * retains its own filename rather than inventing its missing destination.
  */
-async function resolveLockTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  let candidate = abs;
-  const suffix: string[] = [];
-  for (;;) {
-    try {
-      return path.join(await fs.realpath(candidate), ...suffix);
-    } catch {
-      const parent = path.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(path.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
+const resolveLockTarget = realPathOfNearestExisting;
 
 /**
  * The mode the finished file should have: the caller's, else the one the

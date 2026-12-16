@@ -53,6 +53,7 @@ import { dryRunPlan } from './dry-run-plan.js';
  */
 import { existsSync, promises as fs, statSync } from 'node:fs';
 import path from 'node:path';
+import { realPathOfNearestExisting } from '../util/real-path.js';
 import {
   DEMO_LEXICON,
   commandLine,
@@ -1350,24 +1351,11 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
 
 /** `p` resolved through links when it exists, case-folded where the filesystem usually ignores case. */
 async function samePathKey(p: string): Promise<string> {
-  const resolved = path.resolve(p);
   // Not there yet: resolve the nearest ancestor that exists and keep the rest
   // as given, so an --out reaching a lexicon path that does not exist yet
   // through a symlinked directory (`link/lexicon.yaml`, `link` -> its
   // directory) still compares equal. The path as given missed it.
-  let real = resolved;
-  const rest: string[] = [];
-  for (let dir = resolved; ; ) {
-    try {
-      real = path.join(await fs.realpath(dir), ...rest);
-      break;
-    } catch {
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      rest.unshift(path.basename(dir));
-      dir = parent;
-    }
-  }
+  const real = await realPathOfNearestExisting(p);
   return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase().normalize('NFC') : real;
 }
 
