@@ -268,6 +268,10 @@ const INVALID_REGISTRY_INDEX_NEXT_STEP =
 const REJECTED_COMMUNITY_PACK_NEXT_STEP =
   'nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list';
 
+/** What to do about a registry state file that does not parse or validate (the `nextStep` of those errors). */
+const INVALID_REGISTRY_STATE_NEXT_STEP =
+  'inspect that file (it records which registry packs were installed and approved): fix its JSON, or remove it to reset the record (the packs listed in the lexicon file itself are kept; lexicon pack list shows them), then run the command again';
+
 function parseIndexYaml(text: string, source: string): RegistryIndex {
   let raw: unknown;
   try {
@@ -432,7 +436,7 @@ const RegistryPackStateSchema = z.object({
 /** Approval covers version pins and provenance metadata as well as installed bytes. */
 function installedStateDigest(state: RegistryPackState): string {
   const parsed = RegistryPackStateSchema.safeParse(state);
-  if (!parsed.success) throw new Error('invalid installed pack state; inspect it before approving an update');
+  if (!parsed.success) throw actionableError('invalid installed pack state; inspect it before approving an update', INVALID_REGISTRY_STATE_NEXT_STEP);
   return sha256Hex(JSON.stringify({
     checksum: parsed.data.checksum,
     version: parsed.data.version,
@@ -474,24 +478,32 @@ export function cachedPackPath(ref: string, opts: RegistryStoreOptions = {}): st
 const RegistryPacksSchema = z.record(z.string(), RegistryPackStateSchema);
 
 export async function readRegistryState(opts: RegistryStoreOptions = {}): Promise<RegistryState> {
+  let raw: string;
   try {
-    const raw = await fs.readFile(stateFile(opts), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) throw new Error('bad shape');
-    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
-      throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');
-    }
-    if (parsed.packs === undefined) return { packs: {} };
-    const validated = RegistryPacksSchema.safeParse(parsed.packs);
-    if (!validated.success) throw new Error('bad shape');
-    return { packs: validated.data };
+    raw = await fs.readFile(stateFile(opts), 'utf8');
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === 'bad shape') {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  const invalid = (detail: string): Error =>
+    actionableError(`invalid registry state at ${stateFile(opts)}: ${detail}`, INVALID_REGISTRY_STATE_NEXT_STEP);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw invalid(errorMessage(err));
+  }
+  if (!isRecord(parsed)) throw invalid('expected { "packs": { "<author>/<name>": {...} } }');
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
+    throw actionableError(
+      'registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs',
+      INVALID_REGISTRY_STATE_NEXT_STEP,
+    );
+  }
+  if (parsed.packs === undefined) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw invalid('expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 
 export async function writeRegistryState(state: RegistryState, opts: RegistryStoreOptions = {}): Promise<void> {

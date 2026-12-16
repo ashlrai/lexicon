@@ -335,10 +335,10 @@ export const registerHarvestTools: ToolRegistrar = (server, ctx) => {
     }
     const storeOpts: StoreWriteOpts = { cwd: ctx.cwd, ...(target !== undefined ? { scope: target } : {}) };
     if (kind === 'stale') return { kind, canonical, target, storeOpts };
-    if (kind === 'alias' && !alias) throw new Error('an "alias" suggestion needs an alias');
+    if (kind === 'alias' && !alias) throw new Error('an "alias" suggestion needs an alias (the word to add); nothing was written');
     const phonetic = suggestion.phonetic?.trim();
     if (kind === 'phonetic' && !phonetic) throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written');
-    if (kind === 'never' && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written)');
+    if (kind === 'never' && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written); nothing was written');
     const listed = suggestion.aliases?.map((a) => a.trim()).filter((a) => a !== '') ?? [];
     const aliases = kind === 'never' || kind === 'phonetic' ? [] : kind === 'alias' && alias ? [alias] : listed.length > 0 ? listed : alias ? [alias] : suggestAliases(canonical);
     const term: Term = {

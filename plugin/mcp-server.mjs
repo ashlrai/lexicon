@@ -50405,7 +50405,7 @@ function findRegistryEntry(index, ref) {
 }
 function installedStateDigest(state) {
   const parsed = RegistryPackStateSchema.safeParse(state);
-  if (!parsed.success) throw new Error("invalid installed pack state; inspect it before approving an update");
+  if (!parsed.success) throw actionableError("invalid installed pack state; inspect it before approving an update", INVALID_REGISTRY_STATE_NEXT_STEP);
   return sha256Hex(JSON.stringify({
     checksum: parsed.data.checksum,
     version: parsed.data.version,
@@ -50439,24 +50439,31 @@ function cachedPackPath(ref, opts = {}) {
   return import_node_path13.default.join(registryDir(opts), "packs", author, `${name}.yaml`);
 }
 async function readRegistryState(opts = {}) {
+  let raw;
   try {
-    const raw = await import_node_fs12.promises.readFile(stateFile(opts), "utf8");
-    const parsed = JSON.parse(raw);
-    if (!isRecord(parsed)) throw new Error("bad shape");
-    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
-      throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
-    }
-    if (parsed.packs === void 0) return { packs: {} };
-    const validated = RegistryPacksSchema.safeParse(parsed.packs);
-    if (!validated.success) throw new Error("bad shape");
-    return { packs: validated.data };
+    raw = await import_node_fs12.promises.readFile(stateFile(opts), "utf8");
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === "bad shape") {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  const invalid = (detail) => actionableError(`invalid registry state at ${stateFile(opts)}: ${detail}`, INVALID_REGISTRY_STATE_NEXT_STEP);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw invalid(errorMessage(err));
+  }
+  if (!isRecord(parsed)) throw invalid('expected { "packs": { "<author>/<name>": {...} } }');
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
+    throw actionableError(
+      "registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs",
+      INVALID_REGISTRY_STATE_NEXT_STEP
+    );
+  }
+  if (parsed.packs === void 0) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw invalid('expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 async function writeRegistryState(state, opts = {}) {
   await import_node_fs12.promises.mkdir(registryDir(opts), { recursive: true });
@@ -50804,7 +50811,7 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
+var import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, INVALID_REGISTRY_STATE_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_fs12 = __toESM(require_node_fs());
@@ -50848,6 +50855,7 @@ var init_registry = __esm({
     REGISTRY_FETCH_NEXT_STEP = "check your network connection and the --registry address (open it in a browser, or: curl -I <url>), or pass a local index file instead: lexicon pack search <query> --registry ./index.json";
     INVALID_REGISTRY_INDEX_NEXT_STEP = "fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list";
     REJECTED_COMMUNITY_PACK_NEXT_STEP = "nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list";
+    INVALID_REGISTRY_STATE_NEXT_STEP = "inspect that file (it records which registry packs were installed and approved): fix its JSON, or remove it to reset the record (the packs listed in the lexicon file itself are kept; lexicon pack list shows them), then run the command again";
     RegistryPackStateSchema = object({
       checksum: string2().regex(/^[0-9a-f]{64}$/i),
       version: string2().max(32),
@@ -73112,7 +73120,9 @@ function containedPath(ctx, path32, cliArgs, env = process.env) {
   try {
     real = (0, import_node_fs14.realpathSync)(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path32)} does not exist (resolved from ${ctx.cwd}); nothing was read.`);
+    throw new Error(
+      `${JSON.stringify(path32)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the spelling, or pass a path inside one of the directories this server may read (${readableRoots(ctx, env).join(", ")}).`
+    );
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;
@@ -73854,10 +73864,10 @@ var registerHarvestTools = (server, ctx) => {
     }
     const storeOpts3 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
     if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts3 };
-    if (kind === "alias" && !alias) throw new Error('an "alias" suggestion needs an alias');
+    if (kind === "alias" && !alias) throw new Error('an "alias" suggestion needs an alias (the word to add); nothing was written');
     const phonetic = suggestion.phonetic?.trim();
     if (kind === "phonetic" && !phonetic) throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written');
-    if (kind === "never" && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written)');
+    if (kind === "never" && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written); nothing was written');
     const listed = suggestion.aliases?.map((a) => a.trim()).filter((a) => a !== "") ?? [];
     const aliases = kind === "never" || kind === "phonetic" ? [] : kind === "alias" && alias ? [alias] : listed.length > 0 ? listed : alias ? [alias] : suggestAliases3(canonical);
     const term = {

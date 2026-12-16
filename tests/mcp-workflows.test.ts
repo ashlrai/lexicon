@@ -123,6 +123,7 @@ describe('trust_project with a path that does not exist', () => {
       const res = await call('trust_project', { action, path: 'no-such-dir/.lexicon.yaml' });
       expect(res.isError, action).toBe(true);
       expect(res.text, action).toContain(`"no-such-dir/.lexicon.yaml" does not exist (resolved from ${repo}); nothing was read.`);
+      expect(res.text, action).toContain('directories this server may read');
       expect(res.text, action).not.toContain(`"${path.join(repo, 'no-such-dir')}"`);
     }
     // A missing file in a directory that exists is still 'missing' for status.
@@ -824,10 +825,12 @@ describe('apply_suggestion without an alias', () => {
     const alias = await call('apply_suggestion', { suggestion: { kind: 'alias', canonical: 'Kubernetes' } });
     expect(alias.isError).toBe(true);
     expect(alias.text).toContain('an "alias" suggestion needs an alias');
+    expect(alias.text).toContain('nothing was written');
     expect(alias.text).not.toContain('a "alias"');
     const never = await call('apply_suggestion', { suggestion: { kind: 'never', canonical: 'Kubernetes' } });
     expect(never.isError).toBe(true);
     expect(never.text).toContain('a "never" suggestion needs an alias');
+    expect(never.text).toContain('nothing was written');
   });
 });
 

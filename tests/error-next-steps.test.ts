@@ -15,9 +15,9 @@ import { runAdd, runExport, runHarvest, runList } from '../src/cli/commands.js';
 import { DEFAULT_NEXT_STEP } from '../src/cli/args.js';
 import { fail, ownNextStep } from '../src/cli/io.js';
 import { parsePackList, unknownSetupApp } from '../src/cli/setup/detect.js';
-import { findRegistryEntry, loadRegistryIndex } from '../src/core/registry.js';
+import { findRegistryEntry, loadRegistryIndex, readRegistryState } from '../src/core/registry.js';
 import type { Prompter } from '../src/cli/prompt.js';
-import { actionableError, nextStepOf } from '../src/util/errors.js';
+import { actionableError, errorMessage, nextStepOf } from '../src/util/errors.js';
 import { makeIO } from './helpers.js';
 
 let tmp: string;
@@ -232,5 +232,36 @@ describe('registry', () => {
         nextStep: expect.stringContaining('lexicon pack search <query> --registry <index>'),
       }),
     );
+  });
+
+  it('names the file and the reset for state that is not JSON at all', async () => {
+    const file = path.join(tmp, 'registry', 'registry.json');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '{ not json');
+    const err = await thrownBy(() => readRegistryState({ globalPath }));
+    expect(errorMessage(err)).toContain(`invalid registry state at ${file}: `);
+    // The raw SyntaxError used to reach the user with no file named and no way forward.
+    expect(nextStepOf(err)).toContain('remove it');
+    expect(reported(err).err).toContain('lexicon pack list');
+  });
+
+  it('names the file and the reset for state that is not a pack record', async () => {
+    const file = path.join(tmp, 'registry', 'registry.json');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '[]');
+    const err = await thrownBy(() => readRegistryState({ globalPath }));
+    expect(err).toMatchObject({
+      message: expect.stringContaining(`invalid registry state at ${file}: expected { "packs"`),
+      nextStep: expect.stringContaining('lexicon pack list'),
+    });
+  });
+
+  it('says the record belongs to another scope when it does, and what to do', async () => {
+    const file = path.join(tmp, 'registry', 'registry.json');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ target: '/elsewhere/lexicon.yaml', scope: 'global', packs: {} }));
+    const err = await thrownBy(() => readRegistryState({ globalPath }));
+    expect(errorMessage(err)).toContain('different or unknown installation scope');
+    expect(nextStepOf(err)).toContain('lexicon pack list');
   });
 });
