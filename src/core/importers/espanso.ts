@@ -5,7 +5,8 @@
  */
 import { guardYamlImport } from './yaml-guard.js';
 import { LineCounter, parseDocument, isSeq, isMap } from 'yaml';
-import { isRecord, rowFor } from './shared.js';
+import { INVALID_IMPORT_NEXT_STEP, isRecord, rowFor } from './shared.js';
+import { actionableError } from '../../util/errors.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
 
@@ -19,7 +20,7 @@ export function parseEspansoImport(content: string): RawImport {
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
   if (doc.errors.length > 0) {
-    throw new Error(`espanso: invalid YAML (${doc.errors[0].message.split('\n')[0]})`);
+    throw actionableError(`espanso: invalid YAML (${doc.errors[0].message.split('\n')[0]})`, INVALID_IMPORT_NEXT_STEP);
   }
   const root = doc.contents;
   const matches = isMap(root) ? root.get('matches', true) : undefined;

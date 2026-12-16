@@ -173,6 +173,10 @@ export function assertSecureRegistryUrl(url: string): void {
   );
 }
 
+/** The next step when a registry index or pack file cannot be fetched. */
+const REGISTRY_FETCH_NEXT_STEP =
+  'check your network connection and the --registry address (open it in a browser, or: curl -I <url>), or pass a local index file instead: lexicon pack search <query> --registry ./index.json';
+
 /** GET `url`, reading at most MAX_REGISTRY_FILE_BYTES of the body. */
 async function boundedFetch(url: string): Promise<Buffer> {
   let res: Response;
@@ -180,7 +184,7 @@ async function boundedFetch(url: string): Promise<Buffer> {
     res = await fetch(url, { signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS) });
   } catch (err) {
     // fetch's own message can quote the URL (a URL with a password, for one).
-    throw new Error(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(errorMessage(err), [url])}`);
+    throw actionableError(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(errorMessage(err), [url])}`, REGISTRY_FETCH_NEXT_STEP);
   }
   // fetch follows redirects, including an https -> http downgrade.
   if (res.url) {
@@ -191,7 +195,7 @@ async function boundedFetch(url: string): Promise<Buffer> {
       throw err;
     }
   }
-  if (!res.ok) throw new Error(`registry: GET ${safeUrlLabel(url)} failed (HTTP ${res.status})`);
+  if (!res.ok) throw actionableError(`registry: GET ${safeUrlLabel(url)} failed (HTTP ${res.status})`, REGISTRY_FETCH_NEXT_STEP);
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > MAX_REGISTRY_FILE_BYTES) {
     await res.body?.cancel().catch(() => undefined);
