@@ -62593,7 +62593,13 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
   if (!interactive && opts.sources === void 0) {
-    return refuse(io, opts.json, "--yes needs --sources <list>; all non-interactive previews and imports must name their sources.");
+    const why = opts.yes ? "--yes" : opts.json ? "--json" : "not a terminal, so this run";
+    return refuse(
+      io,
+      opts.json,
+      `${why} needs --sources <list>; all non-interactive previews and imports must name their sources.`,
+      `choose from ${listImportSources().filter((s) => s.implemented).map((s) => s.id).join(", ")}, then preview: lexicon import --guided --sources <list> --json`
+    );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === void 0 || opts.accept === void 0)) {
     return refuse(io, opts.json, "preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.");
