@@ -264,7 +264,7 @@ const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
   EPERM: 'the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
   EROFS: 'that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable',
   ENOSPC: 'the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written',
-  ENOENT: 'a file or directory in that path does not exist: check the spelling, or run lexicon init to create the lexicon',
+  ENOENT: 'a file or directory in that path does not exist: check the spelling, create the folder first (mkdir -p <dir>), or run lexicon init if it is the lexicon itself',
   ENOTDIR: 'part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory',
   EISDIR: 'that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)',
   EEXIST: 'that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it',
@@ -281,6 +281,10 @@ const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
 /** The next step for a Node system error, from its errno `code`. */
 export function systemErrorHint(err: unknown): string | undefined {
   const code = errorCode(err);
+  // A port the process may not bind is not a file permission problem.
+  if (code === 'EACCES' && (err as { syscall?: unknown }).syscall === 'listen') {
+    return 'that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)';
+  }
   return code === undefined ? undefined : SYSTEM_ERROR_HINTS[code];
 }
 
