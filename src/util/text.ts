@@ -12,3 +12,11 @@
 export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
+
+/**
+ * `value` with every regex metacharacter escaped, so interpolating it into a
+ * `new RegExp` pattern matches it literally.
+ */
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

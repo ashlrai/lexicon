@@ -78,6 +78,7 @@
  * On a surface that writes the rewrite back unseen, its 41.5% is the number to
  * weigh, not the rules.
  */
+import { escapeRegExp } from '../../util/text.js';
 
 export interface MentionSpan {
   start: number;
@@ -378,10 +379,6 @@ function blockBounds(text: string): number[] {
   }
   if (start < text.length) bounds.push(start, text.length);
   return bounds;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**

@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => {
     normalize: vi.fn(),
     diffSummary: vi.fn(),
     recordHits: vi.fn(),
+    // Route the background helper back through recordHits so the tests below
+    // still assert on one call with the distinct canonicals.
+    recordHitsInBackground: vi.fn((result: Pick<NormalizeResult, 'replacements'>, opts: unknown, onError: (err: unknown) => void) => {
+      const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+      if (canonicals.length) void m.recordHits(canonicals, opts).catch(onError);
+    }),
     queueCorrections: vi.fn(),
     learnCorrection: vi.fn(),
     addTerm: vi.fn(),

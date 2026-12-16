@@ -10,16 +10,13 @@
 import type { AmbiguityFinding, Severity } from './types.js';
 import { QUANTIFIER_PHRASES, VAGUE_MODIFIERS, WEAK_VERBS } from './terms.js';
 import { SOURCE_RULES } from './types.js';
+import { escapeRegExp } from '../util/text.js';
 
 interface CompiledRule {
   readonly pattern: RegExp;
   readonly type: AmbiguityFinding['type'];
   readonly severity: Severity;
   readonly rationale: string;
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 const COMPILED: readonly CompiledRule[] = [...VAGUE_MODIFIERS, ...WEAK_VERBS, ...QUANTIFIER_PHRASES].map(

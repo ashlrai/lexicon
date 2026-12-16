@@ -10,6 +10,7 @@
 import { MAX_CORRECTION_LENGTH } from './caps.js';
 import { STOPLIST, phoneticKey, similarity } from './matcher.js';
 import { addTerm, loadLexicon } from './store.js';
+import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
 import { InputError } from '../util/errors.js';
 import { compareText } from './collate.js';
 import type { StoreOptions } from './store.js';
@@ -423,12 +424,8 @@ export function parseCorrection(text: string, opts: ParseCorrectionOptions = {})
 // ---------------------------------------------------------------------------
 
 /** Trimmed, lowercased and in NFC, as store.ts compares spellings ("Caf\u00e9" and NFD "Cafe\u0301" are one). */
-function foldText(s: string): string {
-  return s.trim().toLowerCase().normalize('NFC');
-}
-
 function sameText(a: string, b: string): boolean {
-  return foldText(a) === foldText(b);
+  return spellingKey(a) === spellingKey(b);
 }
 
 /** The term `meant` refers to: canonical match first, then a term that lists `meant` as an alias. */
@@ -437,20 +434,6 @@ function termFor(lexicon: Lexicon, meant: string): Term | undefined {
     lexicon.terms.find((t) => sameText(t.canonical, meant)) ??
     lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)))
   );
-}
-
-function dedupeCaseInsensitive(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of values) {
-    const v = raw.trim();
-    if (!v) continue;
-    const key = foldText(v);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(v);
-  }
-  return out;
 }
 
 /**

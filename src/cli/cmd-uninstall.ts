@@ -34,7 +34,7 @@ import {
   readClaudeRegistrationAt,
 } from './claude-settings.js';
 import type { ClaudeRegistrationFiles } from './claude-settings.js';
-import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
+import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isBlankOrComment, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
 import type { InstallClient, InstallTarget } from './cmd-install.js';
 
 export interface UninstallOptions extends CommonOptions {
@@ -117,11 +117,6 @@ const isLexiconTable = (l: string): boolean => isTomlTableHeader(l, CODEX_TABLE)
 /** `[mcp_servers.lexicon]` or any of its sub-tables (`.env`, `.tools`, ...), however spelled. */
 const isLexiconAnyTable = (l: string): boolean => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
 const TABLE_RE = /^\s*\[/;
-
-function isBlankOrComment(l: string): boolean {
-  const t = l.trim();
-  return t === '' || t.startsWith('#');
-}
 
 /**
  * A TOML basic-string or array-of-basic-strings value, as `codexBlock` writes

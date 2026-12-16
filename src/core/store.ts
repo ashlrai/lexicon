@@ -39,11 +39,13 @@ import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
+import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
 import type {
   Lexicon,
   LexiconFile,
   LexiconSettings,
   LoadedLexicon,
+  NormalizeResult,
   Term,
   TermScope,
 } from './types.js';
@@ -1359,15 +1361,11 @@ export function getHitsPath(opts: StoreOptions = {}): string {
   return path.join(path.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
 }
 
-/**
- * The form two spellings are compared in across the store: trimmed,
- * lowercased and in NFC, so `Café` (precomposed) and `Cafe` plus U+0301 are
- * one canonical or one alias. For callers outside this module that look a
- * term or an alias up the way the store does (MCP tools, `lexicon doctor`).
- */
-export function spellingKey(spelling: string): string {
-  return spelling.trim().toLowerCase().normalize('NFC');
-}
+// spellingKey lives in core/spellings.ts so edit-check (imported below) can
+// share it without a cycle; it stays a store.js export for the callers
+// outside this module that look a term or an alias up the way the store does
+// (MCP tools, `lexicon doctor`).
+export { spellingKey } from './spellings.js';
 
 function emptyHitsRegistry(): HitsRegistry {
   return { version: 1, projects: {} };
@@ -2231,6 +2229,21 @@ export async function removeAlias(
 }
 
 /**
+ * `recordHits`' options: `StoreOptions` plus the `loaded` load and
+ * `lockTimeoutMs` bound below.
+ */
+export interface RecordHitsOptions extends StoreOptions {
+  loaded?: Pick<LoadedLexicon, 'global' | 'project' | 'projectTrust'>;
+  /**
+   * Give up on `hits.json`'s lock after this long (default
+   * DEFAULT_LOCK_TIMEOUT_MS). The prompt hook passes a short one: its
+   * process cannot exit while this waits, and a held lock kept it alive for
+   * ten seconds, past the plugin's own hook timeout.
+   */
+  lockTimeoutMs?: number;
+}
+
+/**
  * Count one use of each canonical. Never throws.
  *
  * Every count lands in the per-user sidecar (`hits.json`); no lexicon file is
@@ -2253,16 +2266,7 @@ export async function removeAlias(
  */
 export async function recordHits(
   canonicals: string[],
-  opts: StoreOptions & {
-    loaded?: Pick<LoadedLexicon, 'global' | 'project' | 'projectTrust'>;
-    /**
-     * Give up on `hits.json`'s lock after this long (default
-     * DEFAULT_LOCK_TIMEOUT_MS). The prompt hook passes a short one: its
-     * process cannot exit while this waits, and a held lock kept it alive for
-     * ten seconds, past the plugin's own hook timeout.
-     */
-    lockTimeoutMs?: number;
-  } = {},
+  opts: RecordHitsOptions = {},
 ): Promise<void> {
   try {
     if (canonicals.length === 0) return;
@@ -2335,6 +2339,25 @@ export async function recordHits(
   }
 }
 
+/**
+ * Bump `hits` for the distinct canonicals `result` rewrote to, without
+ * waiting for the write: a slow disk must not stall the caller's output or
+ * exit (the clipboard daemon's poll loop, the prompt hook's process).
+ * `recordHits` is best-effort by contract; `onError` only sees a rejecting
+ * call (a mocked or future implementation) and is how each caller logs.
+ */
+export function recordHitsInBackground(
+  result: Pick<NormalizeResult, 'replacements'>,
+  opts: RecordHitsOptions,
+  onError: (err: unknown) => void,
+): void {
+  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+  if (canonicals.length === 0) return;
+  // `loaded` (the load the corrections came from) spares recordHits reading
+  // both lexicon files again, and it holds a project file only when trusted.
+  void recordHits(canonicals, opts).catch(onError);
+}
+
 export function findTerm(lexicon: Lexicon, canonical: string): Term | undefined {
   return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
 }
@@ -2389,19 +2412,5 @@ function sameCanonical(a: string, b: string): boolean {
 export function dedupeAliases(aliases: string[], canonical: string): string[] {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
-}
-
-function dedupeCaseInsensitive(values: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of values) {
-    const value = typeof raw === 'string' ? raw.trim() : '';
-    if (!value) continue;
-    const key = spellingKey(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(value);
-  }
-  return out;
 }
 

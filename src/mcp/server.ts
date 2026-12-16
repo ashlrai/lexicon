@@ -14,8 +14,7 @@
  *  - Tool handlers never throw; failures come back as `{ isError: true }` results so
  *    the calling agent sees a readable message instead of a protocol error.
  */
-import { realpathSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -28,6 +27,7 @@ import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
+import { isMainModule } from '../util/entry.js';
 
 export interface ServerOptions {
   /**
@@ -519,17 +519,6 @@ export async function main(): Promise<void> {
   log('server started (stdio)');
 }
 
-function isMainModule(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    // realpath both sides so a `bin` symlink still matches the resolved module URL.
-    return realpathSync(resolve(entry)) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Answers `--version` / `-v` and `--help` / `-h` without starting the stdio
  * server. Returns the text to print, or undefined when the server should run.
@@ -542,7 +531,7 @@ export function cliFlagOutput(argv: readonly string[]): string | undefined {
   return undefined;
 }
 
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const flagOutput = cliFlagOutput(process.argv.slice(2));
   if (flagOutput !== undefined) {
     process.stdout.write(`${flagOutput}\n`);
