@@ -20,6 +20,7 @@ import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
 import type { Lexicon, Term } from './types.js';
 import { InputError } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
+import { plural } from '../util/text.js';
 
 export { LIMITS } from './caps.js';
 
@@ -502,7 +503,7 @@ export function parseLexicon(raw: unknown): Lexicon {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `  - ${formatPath(issue.path)}: ${issue.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? '' : 's'} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural(rest, 'more problem')} like these`);
     throw new Error(`Invalid lexicon:\n${lines.join('\n')}`);
   }
   const lexicon: Lexicon = result.data;

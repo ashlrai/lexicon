@@ -27,6 +27,7 @@ import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import { commandLine } from '../util/shell.js';
+import { plural } from '../util/text.js';
 
 /** Options shared by the loop and once modes. */
 export interface ClipboardCommonOptions {
@@ -203,7 +204,7 @@ export function emptyLexiconHint(loaded: Pick<LoadedLexicon, 'merged' | 'skipped
  * they had been written.
  */
 function correctionsHeader(count: number, dryRun: boolean): string {
-  const n = `${count} correction${count === 1 ? '' : 's'}`;
+  const n = plural(count, 'correction');
   return dryRun ? `(dry-run) ${n}; the clipboard was left unchanged` : n;
 }
 

@@ -101,7 +101,8 @@ import type { ServeConfig } from './config.js';
 import { isHeldLockError } from '../util/atomic.js';
 import { actionableError, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
-import { stripBom } from '../util/text.js';
+import { plural, stripBom } from '../util/text.js';
+import { LEXICON_PARSE_ERROR_RE } from '../cli/lexicon-edit-hint.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -496,8 +497,7 @@ export const BROKEN_LEXICON_ANONYMOUS = 'a lexicon file does not parse; run `lex
 
 /** True for store.ts's error for a lexicon file that does not parse or validate. */
 function brokenLexicon(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : '';
-  return message.startsWith('Failed to parse lexicon YAML at ') || message.startsWith('Invalid lexicon at ');
+  return LEXICON_PARSE_ERROR_RE.test(err instanceof Error ? err.message : '');
 }
 
 class HttpError extends Error {
@@ -1314,7 +1314,7 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
     const shared = result.shared.length > 0 ? `; kept ${result.shared.length} another installed pack also has: ${result.shared.join(', ')}` : '';
     return {
       ...result,
-      summary: `removed ${result.removed.length} term${result.removed.length === 1 ? '' : 's'} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
+      summary: `removed ${plural(result.removed.length, 'term')} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
     };
   }
 

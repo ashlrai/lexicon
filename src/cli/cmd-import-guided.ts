@@ -293,7 +293,7 @@ export async function runImportGuided(
     if (opts.json) {
       io.stdout(`${JSON.stringify(jsonOk(report), null, 2)}\n`);
     } else {
-      line(io, bold(`dry run: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'} (nothing written)`));
+      line(io, bold(`dry run: ${plural(candidates.length, 'candidate')} (nothing written)`));
       line(io, dim('Duplicate names are combined case-insensitively; counts, evidence and aliases are merged.'));
       showImportPreview(io, candidates);
     }
@@ -315,7 +315,7 @@ export async function runImportGuided(
   if (interactive) {
     const p = openPrompter();
     try {
-      line(io, `${bold(`${work.length} candidate${work.length === 1 ? '' : 's'}`)} ${dim('from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.')}`);
+      line(io, `${bold(plural(work.length, 'candidate'))} ${dim('from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.')}`);
       line(io);
       let addAll = false;
       let quit = false;

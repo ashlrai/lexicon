@@ -27,6 +27,7 @@ import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
 import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
+import { plural } from '../util/text.js';
 
 export { findPackageRoot };
 
@@ -107,7 +108,7 @@ export function packAlreadyInstalledNote(
   show: (s: string) => string = (s) => s,
 ): string {
   const { terms, aliases } = result.pack;
-  return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? '' : 's'}, ${aliases} ${aliases === 1 ? 'alias' : 'aliases'}); nothing was added`;
+  return `${show(name)} is already installed in ${show(result.path)} (${plural(terms, 'term')}, ${aliases} ${aliases === 1 ? 'alias' : 'aliases'}); nothing was added`;
 }
 
 /** Thrown by `loadPack` for a name that is not a pack file; HTTP callers map it to 404. */

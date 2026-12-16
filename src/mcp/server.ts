@@ -30,6 +30,7 @@ import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { plural } from '../util/text.js';
 
 export interface ServerOptions {
   /**
@@ -129,7 +130,7 @@ export const MODEL_CONTEXT_MAX_CHARS = 16_000;
 /** The line after the kept rows when `MODEL_CONTEXT_MAX_CHARS` left some out. */
 function moreTermsLine(omitted: number): string {
   return (
-    `... ${omitted} more term${omitted === 1 ? '' : 's'} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
+    `... ${plural(omitted, 'more term')} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
     'Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.'
   );
 }
@@ -159,7 +160,7 @@ export const LEXICON_JSON_MAX_CHARS = MODEL_CONTEXT_MAX_CHARS * 4;
 /** The `note` sentence when LEXICON_JSON_MAX_CHARS left terms out of lexicon://json. */
 function jsonOmittedNote(omitted: number, total: number): string {
   return (
-    `${omitted} of ${total} term${total === 1 ? '' : 's'} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
+    `${omitted} of ${plural(total, 'term')} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
     'Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.'
   );
 }

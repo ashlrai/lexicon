@@ -13,14 +13,13 @@
  * hotkey presses that race therefore produce one recorder: the loser sees
  * EEXIST and re-reads the file instead of spawning a second ffmpeg.
  */
-import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { listAudioDevices, pickDevice } from './devices.js';
 import type { AudioDevice } from './devices.js';
 import type { ChildHandle, ProcessDescribe, ProcessList, VoiceExec, VoiceSpawn } from './process.js';
-import { writeFileAtomic } from '../util/atomic.js';
+import { uniqueSuffix, writeFileAtomic } from '../util/atomic.js';
 import { errorCode } from '../util/errors.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
 
@@ -202,7 +201,7 @@ const STOPPING_PREFIX = 'stopping-';
 export async function claimStop(globalPath: string): Promise<RecordingState | undefined> {
   const claimed = path.join(
     voiceDir(globalPath),
-    `${STOPPING_PREFIX}${process.pid}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}.json`,
+    `${STOPPING_PREFIX}${uniqueSuffix()}.json`,
   );
   // Rename alone is not exclusive on Windows: libuv renames through a handle
   // to the file, so a press that opened the state file before another press

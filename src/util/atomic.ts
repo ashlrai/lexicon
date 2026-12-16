@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
 import { sleep } from './sleep.js';
-import { canonicalPath } from './repo-path.js';
+import { canonicalPath, canonicalPathDeep } from './repo-path.js';
 import { nodeCrypto } from './builtins.js';
 
 export interface AtomicWriteOptions {
@@ -92,6 +92,17 @@ export const BACKUP_ROTATE_MS = 15 * 60_000;
 /** Suffix of the lock file `withFileLock` creates beside its target. */
 export const LOCK_SUFFIX = '.lock';
 
+/**
+ * A suffix that makes one run's temp or claim file its own: this process's
+ * pid, the time in base 36 and four random bytes (`<pid>-<ts36>-<8 hex>`).
+ * The `<target>.<pid>.tmp` names above need only the pid; a caller that
+ * renames or fills outside a lock (a `.part` download, a claimed stop
+ * breadcrumb) takes the rest so a second run never reuses a file still open.
+ */
+export function uniqueSuffix(): string {
+  return `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(4).toString('hex')}`;
+}
+
 /** How long `withFileLock` waits for a held lock before giving up and throwing. */
 export const DEFAULT_LOCK_TIMEOUT_MS = 10_000;
 
@@ -117,30 +128,6 @@ export const DEFAULT_LOCK_STALE_MS = 30_000;
  * error someone can read rather than a process that never returns.
  */
 export const DEFAULT_LOCK_QUEUE_TIMEOUT_MS = 300_000;
-
-/**
- * One physical lock identity for the path the atomic writer will replace.
- * Native realpath also expands directory aliases and Windows short names.
- * For a target whose parents do not exist yet, resolve the nearest existing
- * ancestor and retain the missing suffix, so mkdir and the first write cannot
- * change the identity while its caller holds the lock. A dangling file link
- * retains its own filename rather than inventing its missing destination.
- */
-async function resolveLockTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  let candidate = abs;
-  const suffix: string[] = [];
-  for (;;) {
-    try {
-      return path.join(await fs.realpath(candidate), ...suffix);
-    } catch {
-      const parent = path.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(path.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
 
 /**
  * The mode the finished file should have: the caller's, else the one the
@@ -399,7 +386,11 @@ export async function withFileLock<T>(
   fn: () => Promise<T>,
   opts: FileLockOptions = {},
 ): Promise<T> {
-  const lockPath = `${await resolveLockTarget(target)}${LOCK_SUFFIX}`;
+  // One physical lock identity for the path the atomic writer will replace:
+  // the deep walk, so a target whose parents do not exist yet keeps the same
+  // identity after mkdir and the first write, and a dangling file link keeps
+  // its own filename rather than inventing its missing destination.
+  const lockPath = `${await canonicalPathDeep(target)}${LOCK_SUFFIX}`;
   const held = heldLocks.getStore();
   if (held?.get(lockPath)?.live === true) return fn();
 
