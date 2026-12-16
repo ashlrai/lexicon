@@ -55,6 +55,7 @@ import {
   uninstallPack,
 } from '../src/core/index.js';
 import { STOPLIST } from '../src/core/stoplist.js';
+import { packageVersion, UNKNOWN_VERSION } from '../src/util/package.js';
 import { runPackAdd, runPackList, runPackRemove, runPackShow } from '../src/cli/cmd-pack.js';
 import { registerPackCommands } from '../src/cli/program.js';
 import { Command } from 'commander';
@@ -376,6 +377,15 @@ describe('loadPack', () => {
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+
+  it('locates packs in a named package even when its manifest omits the version', async () => {
+    const nested = path.join(dir, 'plugin');
+    await fs.mkdir(nested);
+    await fs.writeFile(path.join(nested, 'package.json'), '{"name":"other","version":"1.0.0"}');
+    await fs.writeFile(path.join(dir, 'package.json'), '{"name":"@ashlr/lexicon"}');
+    expect(findPackageRoot(nested)).toBe(dir);
+    expect(packageVersion(nested)).toBe(UNKNOWN_VERSION);
   });
 
   it('rejects unknown and unsafe names before touching the filesystem', async () => {

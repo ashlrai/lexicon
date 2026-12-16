@@ -67,6 +67,24 @@ describe('pyproject.toml', () => {
     expect(got.has('Python')).toBe(false);
   });
 
+  it('harvests only requirement names from the dependencies array', async () => {
+    const got = await harvest({
+      'pyproject.toml': [
+        '[project]',
+        '# dependencies = ["obsolete"]',
+        'dependencies = [',
+        '  "httpx[http2]; sys_platform == \'darwin\'",',
+        '  # Ignore "commented" and the ] in this comment.',
+        String.raw`  "platformdirs; os_name == \"posix\"",`,
+        "  'sqlalchemy>=2',",
+        ']',
+        'keywords = ["unrelated"]',
+      ].join('\n'),
+    });
+    const deps = [...got.values()].filter((c) => c.evidence.includes('pyproject.toml#project.dependencies'));
+    expect(deps.map((c) => c.canonical).sort()).toEqual(['httpx', 'platformdirs', 'sqlalchemy']);
+  });
+
   it('ignores a manifest with no project table', async () => {
     const got = await harvest({ 'pyproject.toml': '[tool.ruff]\nline-length = 100\n' });
     expect([...got.values()].filter((c) => c.evidence.some((e) => e.startsWith('pyproject.toml#')))).toEqual([]);

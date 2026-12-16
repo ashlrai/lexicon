@@ -31,8 +31,17 @@ describe('system error hints', () => {
 
   it('has no hint for an unknown code or a plain error', () => {
     expect(systemErrorHint(sysErr('EWEIRD', 'x'))).toBeUndefined();
+    expect(systemErrorHint(sysErr('constructor', 'x'))).toBeUndefined();
     expect(systemErrorHint(new Error('x'))).toBeUndefined();
     expect(systemErrorHint(null)).toBeUndefined();
+  });
+
+  it('keeps replacement syntax and placeholder text literal in a recovery path', () => {
+    const file = '/tmp/$&/<dir>/word list';
+    const error = Object.assign(sysErr('EEXIST', 'already exists'), { path: file });
+    expect(systemErrorHint(error)).toContain(`(rm '${file}')`);
+    expect(systemErrorHint({ code: 'EEXIST', path: '-draft' })).toContain('(rm ./-draft)');
+    expect(systemErrorHint({ code: 'EEXIST', path: 'word\nlist' })).toContain('(rm <file>)');
   });
 
   it('puts the failing path and port in the command it names', () => {

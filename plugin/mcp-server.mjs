@@ -27708,28 +27708,25 @@ var init_record = __esm({
 
 // src/util/package.ts
 function findPackageRoot(from = import.meta.url) {
+  return locatePackage(from)?.root;
+}
+function packageVersion(moduleUrl) {
+  return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
+}
+function locatePackage(from) {
   let dir = from.startsWith("file:") ? import_node_path2.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path2.default.resolve(from);
   for (; ; ) {
-    if (readPackageJson(import_node_path2.default.join(dir, "package.json"))) return dir;
+    try {
+      const pkg = JSON.parse((0, import_node_fs.readFileSync)(import_node_path2.default.join(dir, "package.json"), "utf8"));
+      if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
+        return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
+      }
+    } catch {
+    }
     const parent = import_node_path2.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
-}
-function packageVersion(moduleUrl) {
-  const root = findPackageRoot(moduleUrl);
-  const pkg = root ? readPackageJson(import_node_path2.default.join(root, "package.json")) : void 0;
-  return pkg?.version ?? UNKNOWN_VERSION;
-}
-function readPackageJson(file2) {
-  try {
-    const parsed = JSON.parse((0, import_node_fs.readFileSync)(file2, "utf8"));
-    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
-      return { version: parsed.version };
-    }
-  } catch {
-  }
-  return void 0;
 }
 var import_node_fs, import_node_path2, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
 var init_package = __esm({
@@ -44571,20 +44568,6 @@ function harvestPackageJson(file2, rel, bump3) {
     for (const dep of Object.keys(deps)) harvestDependencyName(dep, `${rel}#${field}`, bump3);
   }
 }
-function tomlArrayBody(text, start) {
-  let quote;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === quote) quote = void 0;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "]") {
-      return text.slice(start, i);
-    }
-  }
-  return text.slice(start);
-}
 function harvestPyproject(file2, rel, bump3) {
   const text = readText(file2);
   if (text === void 0) return;
@@ -44592,11 +44575,13 @@ function harvestPyproject(file2, rel, bump3) {
   const project = sections.get("project") ?? sections.get("tool.poetry") ?? "";
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(project);
   if (name) bump3(name[1], "product", "harvest:package", `${rel}#project.name`, 1, true);
-  const depsList = /dependencies\s*=\s*\[/.exec(project);
+  const depsList = /^[ \t]*dependencies[ \t]*=[ \t]*\[/m.exec(project);
   if (depsList) {
-    const start = depsList.index + depsList[0].length;
-    for (const m of tomlArrayBody(project, start).matchAll(/["']([A-Za-z0-9_.-]+)/g)) {
-      harvestDependencyName(m[1], `${rel}#project.dependencies`, bump3);
+    const item = /[\s,]+|#[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'/y;
+    item.lastIndex = depsList.index + depsList[0].length;
+    for (let match = item.exec(project); match; match = item.exec(project)) {
+      const dep = /^["']\s*([A-Za-z0-9_.-]+)/.exec(match[0]);
+      if (dep) harvestDependencyName(dep[1], `${rel}#project.dependencies`, bump3);
     }
   }
   const poetryDeps = sections.get("tool.poetry.dependencies");
@@ -47861,10 +47846,13 @@ function howToConvert(source, from) {
   if (p === void 0) {
     return `Convert it to UTF-8 before piping it in, for example with \`iconv -f ${from} -t UTF-8\`.`;
   }
+  const saveCopy = "Open the export using its original encoding and save a UTF-8 copy.";
+  if (sanitizeForDisplayMax(p, Infinity) !== p) return saveCopy;
+  const psEncoding = { "UTF-32LE": "utf32", "UTF-32BE": "bigendianutf32", "WINDOWS-1252": "1252" }[from];
   return [
-    "Convert it to UTF-8 first and import the converted file:",
-    `  iconv -f ${from} -t UTF-8 "${p}" > "${p}.utf8.txt"`,
-    `  PowerShell: Get-Content -Raw "${p}" | Set-Content -Encoding utf8 "${p}.utf8.txt"`
+    `${saveCopy} If the source encoding is ${from}, you can also use these commands.`,
+    `  POSIX shell preview: iconv -f ${from} -t UTF-8 < ${posixShellWord(p)} | lexicon import - --dry-run`,
+    `  PowerShell 7: Get-Content -Raw -Encoding ${psEncoding} -LiteralPath ${powerShellWord(p)} | Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath ${powerShellWord(p + ".utf8.txt")}`
   ].join("\n");
 }
 function importEncodingError(source, encoding) {
@@ -47873,7 +47861,7 @@ function importEncodingError(source, encoding) {
     case "utf-32le":
     case "utf-32be":
       return new Error(`${name} is UTF-32 text, which lexicon does not read.
-${howToConvert(source, "UTF-32")}`);
+${howToConvert(source, encoding === "utf-32le" ? "UTF-32LE" : "UTF-32BE")}`);
     case "not-text":
       return actionableError(
         `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. If it is a Unicode export, save it as UTF-8 and import that.`,
@@ -47894,16 +47882,16 @@ function decodeImportBytes(bytes, source = {}) {
       return { text: buf.toString("utf8"), encoding };
     case "utf-16le":
     case "utf-16be": {
-      if (buf.length % 2 !== 0) {
-        const even = Buffer.from(buf.subarray(0, buf.length - 1));
-        if (BINARY_CONTROL.test((encoding === "utf-16le" ? even : even.swap16()).toString("utf16le"))) {
-          throw importEncodingError(source, "not-text");
-        }
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
-      }
-      const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
+      const complete = buf.subarray(0, buf.length - buf.length % 2);
+      const le = encoding === "utf-16le" ? complete : Buffer.from(complete).swap16();
       const text = stripBom(le.toString("utf16le"));
       if (BINARY_CONTROL.test(text)) throw importEncodingError(source, "not-text");
+      if (buf.length % 2 !== 0) {
+        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+      }
+      if (/[\uD800-\uDFFF]/u.test(text)) {
+        throw new Error(`${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+      }
       return { text, encoding };
     }
     default:
@@ -47916,6 +47904,7 @@ var init_encoding = __esm({
     init_text2();
     init_errors3();
     init_shell();
+    init_schema();
     REPLACEMENT_CHAR = "\uFFFD";
     SAMPLE_BYTES = 4096;
     BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
@@ -55450,18 +55439,15 @@ function systemErrorHint(err) {
   if (code === "ENOENT" && err.syscall === "mkdir") {
     return "that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again";
   }
-  const hint = code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
-  return hint === void 0 ? void 0 : withErrorPath(hint, err);
-}
-function withErrorPath(hint, err) {
-  const e = err;
-  let out = hint;
-  if (typeof e.path === "string" && e.path !== "") {
-    const dir = e.syscall === "mkdir" ? e.path : import_node_path19.default.dirname(e.path);
-    out = out.replace("<file>", shownWord(e.path)).replace("<link>", shownWord(e.path)).replace("<dir>", shownWord(dir));
-  }
-  if (typeof e.port === "number") out = out.replace("<port>", String(e.port));
-  return out;
+  if (code === void 0 || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return void 0;
+  const { path: file2, port } = err;
+  return SYSTEM_ERROR_HINTS[code].replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+    if (placeholder === "<port>") return typeof port === "number" ? String(port) : placeholder;
+    if (typeof file2 !== "string" || !file2) return placeholder;
+    const target = placeholder === "<dir>" ? import_node_path19.default.dirname(file2) : file2;
+    const word = shellWord(target.startsWith("-") ? `./${target}` : target);
+    return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
+  });
 }
 function ownNextStep(err) {
   if (err instanceof Error && err.name === "PackNotFoundError") return PACK_NOT_FOUND_NEXT_STEP;
