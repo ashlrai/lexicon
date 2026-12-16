@@ -253,7 +253,7 @@ async function copyThroughTemp(from: string, to: string): Promise<boolean> {
  * reading the file for a few milliseconds (or a virus scanner looking at a
  * file that just appeared), so a second is generous.
  */
-export const WINDOWS_RENAME_RETRY_MS = 1_000;
+const WINDOWS_RENAME_RETRY_MS = 1_000;
 
 /**
  * True for the errors Windows gives while another process briefly has a file

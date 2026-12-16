@@ -34,9 +34,9 @@ export const STOP_GRACE_MS = 3000;
 export const PROVISIONAL_TTL_MS = 5_000;
 
 /** Mode for every file under the voice directory. */
-export const VOICE_FILE_MODE = 0o600;
+const VOICE_FILE_MODE = 0o600;
 /** Mode for the voice directory itself. */
-export const VOICE_DIR_MODE = 0o700;
+const VOICE_DIR_MODE = 0o700;
 
 export interface RecordingState {
   /** The detached ffmpeg. Absent while a start is in flight (provisional record). */
@@ -302,7 +302,7 @@ export interface InputSpec {
   input: string;
 }
 
-export interface ResolveInputOptions {
+interface ResolveInputOptions {
   platform: NodeJS.Platform;
   ffmpeg: string;
   exec: VoiceExec;
@@ -375,7 +375,7 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<InputSpec
   }
 }
 
-export interface FfmpegArgsOptions {
+interface FfmpegArgsOptions {
   input: InputSpec;
   wav: string;
   /** Stop on its own after this many seconds. */
@@ -402,7 +402,7 @@ export function ffmpegRecordArgs(opts: FfmpegArgsOptions): string[] {
   return args;
 }
 
-export interface StartRecorderOptions {
+interface StartRecorderOptions {
   ffmpeg: string;
   spawn: VoiceSpawn;
   input: InputSpec;
@@ -419,7 +419,7 @@ export function startRecorder(opts: StartRecorderOptions): ChildHandle {
   return opts.spawn(opts.ffmpeg, args, { detached: opts.detached, ...(opts.logFile ? { logFile: opts.logFile } : {}) });
 }
 
-export interface StopRecorderOptions {
+interface StopRecorderOptions {
   pid: number;
   isAlive: (pid: number) => boolean;
   kill: (pid: number, signal: NodeJS.Signals) => void;

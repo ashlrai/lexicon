@@ -46,7 +46,7 @@ export const EXPANDER_NAMED_KEYS = [
   'PageDown',
   'reset',
 ] as const;
-export type ExpanderNamedKey = (typeof EXPANDER_NAMED_KEYS)[number];
+type ExpanderNamedKey = (typeof EXPANDER_NAMED_KEYS)[number];
 
 export function isExpanderNamedKey(value: string): value is ExpanderNamedKey {
   return (EXPANDER_NAMED_KEYS as readonly string[]).includes(value);

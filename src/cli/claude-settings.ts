@@ -388,7 +388,7 @@ export function isVolatileEntry(p: string): boolean {
 }
 
 /** A command and its arguments, as a client config or a hook line needs them. */
-export interface StdioLaunch {
+interface StdioLaunch {
   command: string;
   args: string[];
   /**

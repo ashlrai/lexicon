@@ -254,7 +254,7 @@ function readModelHashRecord(modelPath: string): ModelHashRecord | undefined {
 }
 
 /** The `modified` reason of a model that no longer matches its record. */
-export const MODEL_CHANGED_PREFIX = 'it changed since Lexicon downloaded it';
+const MODEL_CHANGED_PREFIX = 'it changed since Lexicon downloaded it';
 
 /**
  * Why the model at `modelPath` no longer matches the sha256 recorded at its

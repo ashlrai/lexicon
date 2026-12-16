@@ -11,7 +11,7 @@
 import type { DoctorCheck } from './cmd-doctor.js';
 import { isEnoent } from '../util/errors.js';
 
-export interface PhantomPresenceProbe {
+interface PhantomPresenceProbe {
   env: NodeJS.ProcessEnv;
   /** Run a binary and return stdout; must throw on failure. */
   exec: (file: string, args: readonly string[]) => string;

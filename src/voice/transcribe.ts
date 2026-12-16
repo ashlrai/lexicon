@@ -49,7 +49,7 @@ function isNoiseTag(inner: string): boolean {
   return NOISE_WORDS.test(last) && words.split(/\s+/).length <= 3;
 }
 
-export interface WhisperArgsOptions {
+interface WhisperArgsOptions {
   modelPath: string;
   wav: string;
   /** Output base path (whisper writes `<outBase>.json`). */

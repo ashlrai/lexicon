@@ -359,7 +359,7 @@ export const LINUX_INSTALL_HINT =
   'install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)';
 
 /** The executables a backend runs, for checking a forced `--backend` before it is used. */
-export const CLIPBOARD_BACKEND_BINARIES: Readonly<Record<ClipboardBackendName, readonly string[]>> = {
+const CLIPBOARD_BACKEND_BINARIES: Readonly<Record<ClipboardBackendName, readonly string[]>> = {
   pbcopy: ['pbpaste', 'pbcopy'],
   wl: ['wl-paste', 'wl-copy'],
   xclip: ['xclip'],
