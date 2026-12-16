@@ -20,9 +20,11 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ErrorCode, McpError, RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
 import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
@@ -44,26 +46,23 @@ export interface ServerOptions {
   normalizeMaxChars?: number;
 }
 
-/**
- * A tool config whose raw `inputSchema` shape is replaced by a strict
- * z.object of the same shape, so undeclared arguments are refused instead of
- * silently dropped. A schema that is already a zod type is left alone.
- */
-export function strictInput(config: unknown): unknown {
-  if (typeof config !== 'object' || config === null) return config;
-  const shape = (config as { inputSchema?: unknown }).inputSchema;
-  if (shape === undefined || shape instanceof z.ZodType) return config;
-  return { ...config, inputSchema: z.object(shape as z.ZodRawShape).strict() };
+function isRawInputShape(shape: unknown): shape is z.ZodRawShape {
+  return isRecord(shape) && !(shape instanceof z.ZodType) &&
+    Object.values(shape).every((field) => field instanceof z.ZodType);
+}
+
+/** Replace a raw input shape with a strict object before handing it to the SDK. */
+export function strictInput<Config extends object, Input>(config: Config & { inputSchema?: Input }) {
+  const { inputSchema, ...rest } = config;
+  return isRawInputShape(inputSchema) ? { ...rest, inputSchema: z.object(inputSchema).strict() } : config;
 }
 
 /**
  * A tool config with its `annotations` from TOOL_ANNOTATIONS, unless it
  * names its own. Throws for a tool the table does not list.
  */
-export function withAnnotations(name: string, config: unknown): unknown {
-  if (typeof config !== 'object' || config === null) return config;
-  const own = (config as { annotations?: unknown }).annotations;
-  return { ...config, annotations: own ?? toolAnnotations(name) };
+export function withAnnotations<Config extends object>(name: string, config: Config & { annotations?: ToolAnnotations }) {
+  return { ...config, annotations: config.annotations ?? toolAnnotations(name) };
 }
 
 /**
@@ -322,29 +321,39 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   // Validate the envelope outside its execution-error catch: malformed requests
   // and unknown tools are protocol errors, unlike a known tool's invalid inputs.
   const setRequestHandler = server.server.setRequestHandler.bind(server.server);
-  server.server.setRequestHandler = (schema, handler) => {
-    if ((schema as unknown) === CallToolRequestSchema) {
+  type CallToolRegistration = Parameters<typeof setRequestHandler<typeof CallToolRequestSchema>>;
+  function isCallToolRegistration(registration: Parameters<typeof setRequestHandler>): registration is CallToolRegistration {
+    // The SDK pairs this exact schema with a callback for its parsed output.
+    return registration[0] === CallToolRequestSchema;
+  }
+  server.server.setRequestHandler = (...registration) => {
+    if (isCallToolRegistration(registration)) {
+      const [, handler] = registration;
       setRequestHandler(z.object({ method: z.literal('tools/call') }).passthrough(), async (request, extra) => {
         const parsed = CallToolRequestSchema.safeParse(request);
         if (!parsed.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${parsed.error.message}`);
         if (!registeredTools.has(parsed.data.params.name)) {
           throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${parsed.data.params.name}`);
         }
-        return handler(parsed.data as never, extra);
+        return handler(parsed.data, extra);
       });
     } else {
-      setRequestHandler(schema, handler);
+      setRequestHandler(...registration);
     }
   };
-  const gatedRegisterTool = (name: string, config: unknown, cb: (...args: unknown[]) => unknown): unknown => {
-    const tool = registerTool(name, withAnnotations(name, strictInput(config)) as never, (async (...args: unknown[]) => {
-      if (rootsPending) await rootsPending;
-      return cb(...args);
-    }) as never);
+  server.registerTool = (name, config, callback) => {
+    // The SDK passes context alone or parsed arguments plus context, according to the schema.
+    const gated = new Proxy(callback, {
+      async apply(target, receiver: unknown, args: unknown[]): Promise<unknown> {
+        if (rootsPending) await rootsPending;
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    const annotated = withAnnotations(name, strictInput(config));
+    const tool = registerTool<NonNullable<typeof config.outputSchema>, typeof annotated.inputSchema>(name, annotated, gated);
     registeredTools.add(name);
     return tool;
   };
-  server.registerTool = gatedRegisterTool as typeof server.registerTool;
 
   // `cwd` is a getter so every handler reads the directory as it is now.
   const ctx = {
