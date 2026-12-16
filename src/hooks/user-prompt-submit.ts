@@ -31,6 +31,7 @@ import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadL
 import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Replacement } from '../core/index.js';
 import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
+import { errorMessage } from '../util/errors.js';
 
 export interface HookOptions {
   /** Overrides the payload's `cwd` when resolving the project lexicon. */
@@ -197,7 +198,7 @@ async function loadForHook(cwd: string, opts: HookOptions): Promise<HookLoad> {
     try {
       await opts.startRefresh(cwd);
     } catch (err) {
-      process.stderr.write(`[lexicon hook] could not start the cache refresh: ${sanitizeForDisplayMax(errorText(err), 200)}\n`);
+      process.stderr.write(`[lexicon hook] could not start the cache refresh: ${sanitizeForDisplayMax(errorMessage(err), 200)}\n`);
       await releaseCacheRefresh(globalPath);
       claim = 'unavailable';
     }
@@ -392,7 +393,7 @@ export async function shouldEmitOnboardNote(globalPath: string, now: number = Da
     await fs.mkdir(dirname(file), { recursive: true });
     await fs.writeFile(file, `${JSON.stringify(state)}\n`, 'utf8');
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] onboard-note: ${message} (note skipped: its once a day state cannot be recorded)\n`);
     return false;
   }
@@ -991,7 +992,7 @@ function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: Lo
   if (canonicals.length === 0) return;
   // `loaded` spares recordHits re-reading both lexicon files.
   void recordHits(canonicals, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }).catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] recordHits: ${message}\n`);
   });
 }
@@ -1008,7 +1009,7 @@ async function queueForReview(corrections: readonly Correction[], loaded: Loaded
   try {
     await queueCorrections(corrections, { globalPath: loaded.global.path, source: 'prompt-hook', lexicon: loaded.merged, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] could not queue corrections for review: ${sanitizeForDisplayMax(message, 300)}\n`);
   }
 }
@@ -1110,7 +1111,7 @@ async function loadOrExplain(cwd: string, staleGlobal = false): Promise<{ loaded
     // reports a skipped file by path.
     return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
   } catch (err) {
-    const raw = neutralizeForModel(err instanceof Error ? err.message : String(err));
+    const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
     // Only a store parse/validation error is a file to fix with `lexicon edit`;
     // anything else (a file that cannot be read) used to be reported as one too.
@@ -1315,15 +1316,6 @@ async function sessionStart(payload: HookInput, opts: HookOptions): Promise<stri
 }
 
 /**
- * Returns the JSON string to print for the given raw stdin payload, or '' when
- * the prompt needs no corrections (printing nothing lets the prompt through untouched).
- * Kept for callers that only handle UserPromptSubmit; `runHook` dispatches on the event.
- */
-export async function runUserPromptSubmitHook(input: string, opts: HookOptions = {}): Promise<string> {
-  return userPromptSubmit(parseInput(input), opts);
-}
-
-/**
  * Dispatches on `hook_event_name`. A missing event is handled as
  * UserPromptSubmit (callers that predate the field). An unknown one
  * (registered for an event this hook does not handle, or a misspelling) gets
@@ -1442,20 +1434,16 @@ export function writeStdout(text: string, sink: StdoutSink = processSink): void 
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code !== 'EAGAIN') {
-      sink.stderr(`[lexicon hook] could not write the hook output (${code ?? errorText(err)}); the prompt goes through without it\n`);
+      sink.stderr(`[lexicon hook] could not write the hook output (${code ?? errorMessage(err)}); the prompt goes through without it\n`);
       return;
     }
     // EAGAIN: finish through the stream below
   }
   const stream = sink.stream;
   stream.once('error', (err: unknown) => {
-    sink.stderr(`[lexicon hook] could not write the hook output (${(err as NodeJS.ErrnoException | undefined)?.code ?? errorText(err)}); the prompt goes through without it\n`);
+    sink.stderr(`[lexicon hook] could not write the hook output (${(err as NodeJS.ErrnoException | undefined)?.code ?? errorMessage(err)}); the prompt goes through without it\n`);
   });
   stream.write(bytes.subarray(off));
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /**
@@ -1495,7 +1483,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (out) writeStdout(out);
   } catch (err) {
     // Silent by design: a broken hook must not break the user's prompt.
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] ${message}\n`);
   } finally {
     process.exitCode = 0;

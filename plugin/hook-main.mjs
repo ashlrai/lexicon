@@ -13896,7 +13896,7 @@ function hasSecondDocument(text) {
   return false;
 }
 function schemaIssue(err, termName) {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const issue2 = message.split("\n").find((l) => l.trim().startsWith("- ")) ?? message;
   return issue2.trim().replace(/^- /, "").replace(/^terms\[(\d+)\]\.?/, (m, k) => `the ${termName(Number(k))}${m.endsWith(".") ? ": " : ""}`);
 }
@@ -13991,7 +13991,7 @@ function scalarValue(text) {
   return t.replace(/\s+#.*$/, "").trim();
 }
 function firstSentence(err) {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   return message.split("\n")[0].trim();
 }
 var import_yaml, EDIT_CHECK_MAX_CHARS;
@@ -13999,6 +13999,7 @@ var init_edit_check = __esm({
   "src/core/edit-check.ts"() {
     import_yaml = __toESM(require_dist());
     init_schema();
+    init_errors3();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -20470,7 +20471,7 @@ async function loadTrustRegistry(opts) {
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    return { registry: emptyRegistry(), problem: `is not valid JSON (${err instanceof Error ? err.message : String(err)})` };
+    return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { registry: emptyRegistry(), problem: "is not a JSON object" };
@@ -21784,6 +21785,7 @@ function cliCommand(args) {
 }
 
 // src/hooks/user-prompt-submit.ts
+init_errors3();
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
@@ -21843,7 +21845,7 @@ async function loadForHook(cwd, opts) {
     try {
       await opts.startRefresh(cwd);
     } catch (err) {
-      process.stderr.write(`[lexicon hook] could not start the cache refresh: ${sanitizeForDisplayMax(errorText(err), 200)}
+      process.stderr.write(`[lexicon hook] could not start the cache refresh: ${sanitizeForDisplayMax(errorMessage(err), 200)}
 `);
       await releaseCacheRefresh(globalPath);
       claim2 = "unavailable";
@@ -21904,7 +21906,7 @@ async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
     await import_node_fs11.promises.writeFile(file, `${JSON.stringify(state)}
 `, "utf8");
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] onboard-note: ${message} (note skipped: its once a day state cannot be recorded)
 `);
     return false;
@@ -22232,7 +22234,7 @@ function recordHitsInBackground(result, cwd, loaded) {
   const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
   if (canonicals.length === 0) return;
   void recordHits(canonicals, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }).catch((err) => {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] recordHits: ${message}
 `);
   });
@@ -22242,7 +22244,7 @@ async function queueForReview(corrections, loaded) {
   try {
     await queueCorrections(corrections, { globalPath: loaded.global.path, source: "prompt-hook", lexicon: loaded.merged, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] could not queue corrections for review: ${sanitizeForDisplayMax(message, 300)}
 `);
   }
@@ -22301,7 +22303,7 @@ async function loadOrExplain(cwd, staleGlobal = false) {
   try {
     return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
   } catch (err) {
-    const raw = neutralizeForModel(err instanceof Error ? err.message : String(err));
+    const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
     if (!UNPARSEABLE_LEXICON_RE.test(raw)) {
       return {
@@ -22408,9 +22410,6 @@ async function sessionStart(payload, opts) {
   if (trailer) parts.push(trailer);
   return emit("SessionStart", parts);
 }
-async function runUserPromptSubmitHook(input, opts = {}) {
-  return userPromptSubmit(parseInput(input), opts);
-}
 async function runHook(input, opts = {}) {
   const payload = parseInput(input);
   const event = payload.hook_event_name;
@@ -22469,20 +22468,17 @@ function writeStdout(text, sink = processSink) {
   } catch (err) {
     const code = err?.code;
     if (code !== "EAGAIN") {
-      sink.stderr(`[lexicon hook] could not write the hook output (${code ?? errorText(err)}); the prompt goes through without it
+      sink.stderr(`[lexicon hook] could not write the hook output (${code ?? errorMessage(err)}); the prompt goes through without it
 `);
       return;
     }
   }
   const stream = sink.stream;
   stream.once("error", (err) => {
-    sink.stderr(`[lexicon hook] could not write the hook output (${err?.code ?? errorText(err)}); the prompt goes through without it
+    sink.stderr(`[lexicon hook] could not write the hook output (${err?.code ?? errorMessage(err)}); the prompt goes through without it
 `);
   });
   stream.write(bytes.subarray(off));
-}
-function errorText(err) {
-  return err instanceof Error ? err.message : String(err);
 }
 function hookFlagOutput(argv) {
   if (argv.includes("--version") || argv.includes("-v")) return packageVersion(import.meta.url);
@@ -22513,7 +22509,7 @@ async function main(argv = process.argv.slice(2)) {
     const out = await runHook(decodeStdin(read.bytes), { startRefresh: spawnCacheRefresh, elapsedMs: () => process.uptime() * 1e3 });
     if (out) writeStdout(out);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     process.stderr.write(`[lexicon hook] ${message}
 `);
   } finally {
@@ -22579,7 +22575,6 @@ export {
   readStdin,
   refreshHookCaches,
   runHook,
-  runUserPromptSubmitHook,
   shouldEmitOnboardNote,
   spawnCacheRefresh,
   truncateSessionContext,

@@ -968,8 +968,6 @@ async function installText(
   return 0;
 }
 
-export { registerInstallCommands } from './program.js';
-
 // ---------------------------------------------------------------------------
 // install claude: the MCP registration + the settings.json hooks
 // ---------------------------------------------------------------------------

@@ -40,7 +40,8 @@ import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
-import { errorCode } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 
 export { defaultExpanderSocketPath } from './fast-client.js';
 
@@ -63,10 +64,6 @@ export const MAX_EXPANDER_REQUEST_CHARS = 4 * MAX_CLIPBOARD_CHARS;
 export const MAX_EXPANDER_TYPE_CHARS = 4096;
 /** Most bytes a Unix socket path may have (macOS and the BSDs: 104 with the NUL). */
 const MAX_UNIX_SOCKET_PATH_BYTES = 103;
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /** `s` safe for the terminal: a path or an error can carry escape sequences. */
 function shown(s: string): string {
@@ -159,10 +156,6 @@ function lexiconCache(cwd: string, load: (cwd: string) => Promise<LoadedLexicon>
 }
 
 type Json = Record<string, unknown>;
-
-function isRecord(v: unknown): v is Json {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** What one connection needs from the server. */
 interface ConnectionContext {

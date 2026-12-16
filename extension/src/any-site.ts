@@ -49,7 +49,7 @@ export interface AnySiteApi {
 }
 
 /** Storage key: the `browser` string of the last browser that refused `matchOriginAsFallback`. */
-export const ANY_SITE_NO_FALLBACK_KEY = STORAGE_KEYS.anySiteNoFallback;
+const ANY_SITE_NO_FALLBACK_KEY = STORAGE_KEYS.anySiteNoFallback;
 
 /** The refusal remembered when no `store` is given. */
 let noFallbackBrowser: string | undefined;

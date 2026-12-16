@@ -170,7 +170,7 @@ const SPOKEN_DOMAIN_SUFFIXES: ReadonlySet<string> = new Set(['ai', 'io', 'dev', 
  * ("ashlar dot ai") and spells a two-letter suffix out ("ashlar a i"), so both
  * of those forms come along as well.
  */
-export function suffixedAliases(canonical: string, aliases: readonly string[]): string[] {
+function suffixedAliases(canonical: string, aliases: readonly string[]): string[] {
   const m = DOMAIN_SUFFIX.exec(canonical);
   if (!m) return [];
   const suffix = m[2].toLowerCase();

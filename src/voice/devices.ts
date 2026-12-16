@@ -122,7 +122,7 @@ export function pickDevice(devices: readonly AudioDevice[], selector: string): A
   );
 }
 
-export interface ListDevicesOptions {
+interface ListDevicesOptions {
   platform: NodeJS.Platform;
   ffmpeg: string;
   exec: VoiceExec;

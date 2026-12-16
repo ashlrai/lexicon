@@ -36,7 +36,7 @@ agent sees them. Not a dictation app. Ground truth for every doc is the code;
 
 ## Commands
 ```bash
-npm run build          # tsc -> dist/
+npm run build          # tsc -> dist/, then esbuild bundles dist/cli/run.js (scripts/build-cli-bundle.mjs)
 npm run build:bundle   # esbuild -> plugin/mcp-server.mjs + plugin/hook.mjs + plugin/hook-main.mjs
 npm run check:bundle   # rebuild and git diff --exit-code plugin/ (daily CI)
 npm test               # vitest, everything (LEXICON_SKIP_E2E=1 to skip the subprocess journeys)

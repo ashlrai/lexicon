@@ -2,7 +2,7 @@ import { dryRunPlan } from './dry-run-plan.js';
 /**
  * `lexicon learn` and `lexicon stats`: record a spelling correction from the
  * command line (or from a pasted sentence) and report how the lexicon is used.
- * Handlers are exported for tests; registerLearnCommands() only wires commander.
+ * Handlers are exported for tests; registerLearnCommands() in program.ts only wires commander.
  */
 import { CORRECTION_EXAMPLES, compareText, computeStats, conflictNote, emptyStatsNote, learnCorrection, learnUnchangedNote, loadLexicon, parseCorrection } from '../core/index.js';
 import type { Correction, LexiconStats, TermScope } from '../core/index.js';
@@ -301,5 +301,3 @@ export async function runStats(opts: StatsOptions, io: IO): Promise<number> {
     return fail(io, err, opts.json);
   }
 }
-
-export { registerLearnCommands } from './program.js';

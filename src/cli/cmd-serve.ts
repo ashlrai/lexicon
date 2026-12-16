@@ -3,7 +3,7 @@
  * and token, check whether it is up, open the extension pairing page
  * (`--pair`), or install it as a login service (launchd on macOS, a systemd
  * user unit on Linux, a Task Scheduler logon task on Windows).
- * Handlers are exported for tests; registerServeCommands() only wires commander.
+ * Handlers are exported for tests; registerServeCommands() in program.ts only wires commander.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, fstatSync, ftruncateSync, promises as fs } from 'node:fs';
@@ -1112,5 +1112,3 @@ export async function runServe(opts: ServeOptions, io: IO, deps: ServeDeps = {})
     return fail(io, err, json);
   }
 }
-
-export { registerServeCommands } from './program.js';

@@ -41,7 +41,7 @@ What is in `dist`:
 
 | file | source | notes |
 |---|---|---|
-| `core.js` | `extension/src/core.ts` | the browser-safe slice of `src/core` (schema, matcher, normalize, suggest) plus `yaml`; one ESM chunk shared by the worker and the options page |
+| `core.js` | `extension/src/core.ts` | the browser-safe slice of `src/core` (schema, matcher, normalize, conflict-note, redact) plus `yaml`; one ESM chunk shared by the worker and the options page |
 | `background.js` | `extension/src/background.ts` | module service worker; holds the token, does every fetch |
 | `content.js` | `extension/src/content.ts` | classic script injected into the chat sites; never sees the token |
 | `pair.js` | `extension/src/pair.ts` | classic script that runs only on `http://127.0.0.1:41733/pair` (and `localhost`), or on another port's `/pair` once Options was granted that port; reads the token the server put in the page and hands it to the worker |

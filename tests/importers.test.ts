@@ -604,7 +604,8 @@ vi.mock('../src/core/store.js', async (importOriginal) => {
   };
 });
 
-import { MAX_IMPORT_BYTES, importOptionConflict, registerImportCommands, runImport } from '../src/cli/cmd-import.js';
+import { MAX_IMPORT_BYTES, importOptionConflict, runImport } from '../src/cli/cmd-import.js';
+import { registerImportCommands } from '../src/cli/program.js';
 import { Command } from 'commander';
 import { readLexiconFile, resolvePaths } from '../src/core/store.js';
 import { makeIO } from './helpers.js';

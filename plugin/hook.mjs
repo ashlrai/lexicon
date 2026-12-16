@@ -89,6 +89,11 @@ function globalLexiconPath(env = process.env, home = import_node_os.default.home
   return env.LEXICON_PATH || import_node_path.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
 }
 
+// src/util/errors.ts
+function errorMessage(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+
 // src/hooks/plugin-entry.ts
 var COMPILE_CACHE_DIR_NAME = "node-compile-cache";
 function enableCompileCache() {
@@ -106,7 +111,7 @@ var hook;
 try {
   hook = await import(target);
 } catch (err) {
-  process.stderr.write(`lexicon hook: ${err instanceof Error ? err.message : String(err)}
+  process.stderr.write(`lexicon hook: ${errorMessage(err)}
   ${BUNDLE_NEXT_STEP}
 `);
   process.exitCode = 0;
@@ -115,7 +120,7 @@ if (hook) {
   try {
     await hook.main();
   } catch (err) {
-    process.stderr.write(`lexicon hook: ${err instanceof Error ? err.message : String(err)}
+    process.stderr.write(`lexicon hook: ${errorMessage(err)}
 `);
     process.exitCode = 0;
   }

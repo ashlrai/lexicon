@@ -149,7 +149,7 @@ import type { CommonOptions, IO } from './io.js';
  * The CLI's terminal surface lives in io.ts; re-exported here because
  * commands.js is the import path the other command modules and the tests use.
  */
-export { processIO, renderTable, safe, safeLines } from './io.js';
+export { renderTable, safe } from './io.js';
 export type { CommonOptions, IO } from './io.js';
 /**
  * `doctor`, `install claude` and the Claude-settings knowledge they share live
@@ -159,16 +159,14 @@ export type { CommonOptions, IO } from './io.js';
 export {
   HOOK_EVENTS,
   findInstalledLexiconPlugin,
-  hookConfigFor,
   mergeHookIntoSettings,
   resolveIntegrationPaths,
   settingsHasLexiconHook,
 } from './claude-settings.js';
-export type { ClaudeSettings, HookCommand, HookGroup, IntegrationPaths } from './claude-settings.js';
 export { checkLoginService, renderDoctorReport, runDoctor, runDoctorReport, withDoctorEnvelope } from './cmd-doctor.js';
-export type { DoctorAudience, DoctorCheck, DoctorCliOptions, DoctorDeps, DoctorLevel, DoctorReport, DoctorReportOptions } from './cmd-doctor.js';
-export { CLAUDE_MD_SNIPPET, runInstallClaude } from './cmd-install.js';
-export type { InstallClaudeDeps, InstallClaudeOptions, InstallOutcome } from './cmd-install.js';
+export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
+export { runInstallClaude } from './cmd-install.js';
+export type { InstallOutcome } from './cmd-install.js';
 import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
 import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';

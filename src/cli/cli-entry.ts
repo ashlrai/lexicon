@@ -20,7 +20,7 @@ export { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
 /** Environment variable that overrides every other CLI location. */
 export const CLI_ENV_VAR = 'LEXICON_CLI';
 
-export interface CliEntryOptions {
+interface CliEntryOptions {
   /** An explicit path wins over everything else (a caller that already knows). */
   cliPath?: string;
   /** Environment to read `LEXICON_CLI` and `PATH` from. Default process.env. */

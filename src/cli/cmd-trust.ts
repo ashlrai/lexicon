@@ -38,6 +38,7 @@ import { jsonError, jsonOk, line, renderTable, resolveCwd, safeMessage, safePath
 import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
+import { errorMessage } from '../util/errors.js';
 
 export interface TrustOptions extends CommonOptions {
   list?: boolean;
@@ -166,7 +167,7 @@ export async function runTrust(target: string | undefined, opts: TrustOptions, i
   try {
     file = await readLexiconFile(filePath, 'project');
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     // The skipped-project warning on every other command says `run: lexicon
     // trust`, so this is where a user with a broken file lands: name the fix.
     return fail(io, opts.json, 'trust', filePath, `refusing to trust an invalid lexicon: ${message}`, unreadableLexiconHint(message));
@@ -344,5 +345,3 @@ async function runTrustList(cwd: string, opts: TrustOptions, io: IO): Promise<nu
   io.stdout(renderTable(rows, ['path', 'status', 'trusted at'], { pathColumns: [0] }));
   return 0;
 }
-
-export { registerTrustCommands } from './program.js';

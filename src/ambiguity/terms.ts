@@ -7,7 +7,7 @@
 import type { FindingType, Severity } from './types.js';
 
 /** (term, finding type, severity, rationale) - one compiled rule per row. */
-export type TermRule = readonly [term: string, type: FindingType, severity: Severity, rationale: string];
+type TermRule = readonly [term: string, type: FindingType, severity: Severity, rationale: string];
 
 export const VAGUE_MODIFIERS: readonly TermRule[] = [
   ['user-friendly', 'vague_term', 'high', 'Subjective and untestable - define concrete usability criteria.'],

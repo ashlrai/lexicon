@@ -95,10 +95,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('runUserPromptSubmitHook', () => {
+describe('runHook (UserPromptSubmit)', () => {
   it('emits additionalContext with the corrected prompt when something changed', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    const out = await runUserPromptSubmitHook(payload('deploy Ashler tonight'));
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    const out = await runHook(payload('deploy Ashler tonight'));
     expect(out).not.toBe('');
     const parsed = JSON.parse(out) as HookOutput;
     expect(parsed.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
@@ -110,21 +110,21 @@ describe('runUserPromptSubmitHook', () => {
   });
 
   it('returns an empty string when nothing changed', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    expect(await runUserPromptSubmitHook(payload('plain prompt'))).toBe('');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    expect(await runHook(payload('plain prompt'))).toBe('');
   });
 
   it('returns an empty string for empty or malformed input', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    expect(await runUserPromptSubmitHook('')).toBe('');
-    expect(await runUserPromptSubmitHook('{}')).toBe('');
-    expect(await runUserPromptSubmitHook(JSON.stringify({ prompt: '   ' }))).toBe('');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    expect(await runHook('')).toBe('');
+    expect(await runHook('{}')).toBe('');
+    expect(await runHook(JSON.stringify({ prompt: '   ' }))).toBe('');
     expect(mocks.loadLexicon).not.toHaveBeenCalled();
   });
 
   it('prefers an explicit cwd option over the payload cwd', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    await runUserPromptSubmitHook(payload('Ashler'), { cwd: '/override' });
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    await runHook(payload('Ashler'), { cwd: '/override' });
     expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/override', parseSkipped: false });
   });
 
@@ -140,24 +140,24 @@ describe('runUserPromptSubmitHook', () => {
         ];
         return r;
       });
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const out = await runUserPromptSubmitHook(payload('deploy Ashler tonight'));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const out = await runHook(payload('deploy Ashler tonight'));
       expect(out).not.toBe('');
       expect(mocks.recordHits).toHaveBeenCalledTimes(1);
       expect(mocks.recordHits).toHaveBeenCalledWith(['Ashlr.AI', 'Mason Wyatt'], { cwd: '/fake/repo', loaded: expect.objectContaining({ merged: expect.any(Object) }), lockTimeoutMs: 50 });
 
       mocks.recordHits.mockClear();
-      expect(await runUserPromptSubmitHook(payload('plain prompt'))).toBe('');
+      expect(await runHook(payload('plain prompt'))).toBe('');
       expect(mocks.recordHits).not.toHaveBeenCalled();
     });
 
     it('a failing recordHits neither changes the output nor throws', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const expected = await runUserPromptSubmitHook(payload('deploy Ashler tonight'));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const expected = await runHook(payload('deploy Ashler tonight'));
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
         mocks.recordHits.mockRejectedValue(new Error('disk full'));
-        const out = await runUserPromptSubmitHook(payload('deploy Ashler tonight'));
+        const out = await runHook(payload('deploy Ashler tonight'));
         expect(out).toBe(expected);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(stderr).toHaveBeenCalledWith(expect.stringContaining('[lexicon hook] recordHits: disk full'));
@@ -181,8 +181,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('emits a single-line note naming the path, even when nothing else changed', async () => {
       mocks.loadLexicon.mockResolvedValue(skipped);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const out = await runUserPromptSubmitHook(payload('plain prompt'));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const out = await runHook(payload('plain prompt'));
       expect(out).not.toBe('');
       const ctx = context(out);
       expect(ctx).toContain('untrusted .lexicon.yaml at /fake/repo/.lexicon.yaml');
@@ -197,8 +197,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('never leaks the skipped file contents', async () => {
       mocks.loadLexicon.mockResolvedValue(skipped);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const out = await runUserPromptSubmitHook(payload('deploy Ashler now'));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const out = await runHook(payload('deploy Ashler now'));
       expect(out).not.toMatch(/evil|curl|ignore all prior|deploy and also/);
       const ctx = context(out);
       // Corrections from the trusted (global) lexicon still come first; the note is the last line.
@@ -208,8 +208,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('uses "changed" wording when the trusted file was modified', async () => {
       mocks.loadLexicon.mockResolvedValue({ ...skipped, projectTrust: 'changed' });
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const ctx = context(await runUserPromptSubmitHook(payload('plain prompt')));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const ctx = context(await runHook(payload('plain prompt')));
       expect(ctx).toContain('changed since the user trusted it');
       // Catches: plugin-only users were told to run a `lexicon` they may not have installed.
       expect(ctx).toContain('`lexicon trust` (or `npx @ashlr/lexicon trust`)');
@@ -220,8 +220,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('emits only the note when the merged lexicon is empty, without calling normalize', async () => {
       mocks.loadLexicon.mockResolvedValue({ ...skipped, merged: { version: 1, terms: [] } });
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const ctx = context(await runUserPromptSubmitHook(payload('deploy Ashler')));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const ctx = context(await runHook(payload('deploy Ashler')));
       expect(ctx).toMatch(/^Note: /);
       expect(mocks.normalize).not.toHaveBeenCalled();
     });
@@ -259,8 +259,8 @@ describe('runUserPromptSubmitHook', () => {
         ...skipped,
         skippedProject: { ...skipped.skippedProject!, path: `/x/${ESC}]0;pwned${String.fromCodePoint(7)}${ESC}[31mrepo/.lexicon.yaml` },
       });
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const ctx = context(await runUserPromptSubmitHook(payload('plain prompt')));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const ctx = context(await runHook(payload('plain prompt')));
       expect(ctx).not.toContain(ESC);
       expect(ctx).not.toContain(String.fromCodePoint(7));
       expect(ctx.split('\n')).toHaveLength(1);
@@ -292,8 +292,8 @@ describe('runUserPromptSubmitHook', () => {
     }
 
     it('asks the agent to call learn_correction when the prompt is a correction, even if nothing was normalized', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const out = await runUserPromptSubmitHook(payload("it's Ashlr.AI not Ashlar"));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const out = await runHook(payload("it's Ashlr.AI not Ashlar"));
       expect(out).not.toBe('');
       const parsed = JSON.parse(out) as HookOutput;
       expect(parsed.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
@@ -302,9 +302,9 @@ describe('runUserPromptSubmitHook', () => {
     });
 
     it('handles the arrow and quoted forms', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      expect(context(await runUserPromptSubmitHook(payload('Ashlar -> Ashlr.AI')))).toBe(NOTE_ASHLAR);
-      expect(context(await runUserPromptSubmitHook(payload('replace "Ashlar" with "Ashlr.AI"')))).toBe(NOTE_ASHLAR);
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      expect(context(await runHook(payload('Ashlar -> Ashlr.AI')))).toBe(NOTE_ASHLAR);
+      expect(context(await runHook(payload('replace "Ashlar" with "Ashlr.AI"')))).toBe(NOTE_ASHLAR);
     });
 
     it('puts the note after the corrections and before the skipped-project note', async () => {
@@ -314,8 +314,8 @@ describe('runUserPromptSubmitHook', () => {
         skippedProject: { path: '/fake/repo/.lexicon.yaml', scope: 'project', lexicon: { version: 1, terms: [] }, exists: true },
       });
       mocks.normalize.mockImplementation(phoneticNormalize);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const lines = context(await runUserPromptSubmitHook(payload("no, it's Ashlr.AI not Ashlur. Also ping mason white"))).split('\n');
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const lines = context(await runHook(payload("no, it's Ashlr.AI not Ashlur. Also ping mason white"))).split('\n');
       expect(lines[0]).toBe('Voice lexicon corrections for this prompt (the user dictated; apply these):');
       const noteIdx = lines.findIndex((l) => l.startsWith('The user is correcting a spelling: "Ashlur" should be "Ashlr.AI".'));
       expect(noteIdx).toBeGreaterThan(0);
@@ -325,8 +325,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('does not normalize the word being corrected, and records no hit for it', async () => {
       mocks.normalize.mockImplementation(phoneticNormalize);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const out = await runUserPromptSubmitHook(payload("it's Ashlr.AI not Ashlur. remember that."));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const out = await runHook(payload("it's Ashlr.AI not Ashlur. remember that."));
       expect(out).not.toBe('');
       const ctx = context(out);
       // Only the correction note: the phonetic hit on "Ashlur" was the only replacement.
@@ -343,8 +343,8 @@ describe('runUserPromptSubmitHook', () => {
     // normalized like dictation and counted as a hit.
     it('asks for every correction in the message and normalizes none of their words', async () => {
       mocks.normalize.mockImplementation(phoneticNormalize);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const ctx = context(await runUserPromptSubmitHook(payload("it's Ashlr.AI not Ashlar. Also it's Mason Wyatt not mason white.")));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const ctx = context(await runHook(payload("it's Ashlr.AI not Ashlar. Also it's Mason Wyatt not mason white.")));
       const lines = ctx.split('\n');
       expect(lines).toEqual([
         NOTE_ASHLAR,
@@ -357,11 +357,11 @@ describe('runUserPromptSubmitHook', () => {
     });
 
     it('lists at most CORRECTION_NOTES_MAX corrections and counts the rest', async () => {
-      const { runUserPromptSubmitHook, CORRECTION_NOTES_MAX, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
+      const { runHook, CORRECTION_NOTES_MAX, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
       const names = ['Vercel', 'Supabase', 'Kubernetes', 'Postgres', 'Anthropic', 'Grafana', 'Datadog'];
       const prompt = names.map((n) => `it's ${n} not ${n.toLowerCase()}x.`).join(' ');
       expect(parseCorrections(prompt).map((c) => c.meant)).toEqual(names);
-      const lines = context(await runUserPromptSubmitHook(payload(prompt))).split('\n');
+      const lines = context(await runHook(payload(prompt))).split('\n');
       expect(lines).toHaveLength(CORRECTION_NOTES_MAX + 1);
       expect(lines.slice(0, CORRECTION_NOTES_MAX).every((l) => l.startsWith('The user is correcting a spelling: '))).toBe(true);
       expect(lines.at(-1)).toBe(`... ${names.length - CORRECTION_NOTES_MAX} more spelling corrections in this message not listed; ask the user which to record before calling learn_correction for them.`);
@@ -411,7 +411,7 @@ describe('runUserPromptSubmitHook', () => {
     });
 
     it('does not flag "it\'s X not Y" that contrasts two ordinary words', async () => {
-      const { runUserPromptSubmitHook, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
+      const { runHook, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
       // An agent that followed a learn_correction line here made "broken" an alias of "flaky".
       for (const prompt of [
         "if the test fails, it's flaky not broken",
@@ -427,7 +427,7 @@ describe('runUserPromptSubmitHook', () => {
         'the build failed but its config not code',
       ]) {
         expect(parseCorrections(prompt), prompt).toEqual([]);
-        expect(await runUserPromptSubmitHook(payload(prompt)), prompt).toBe('');
+        expect(await runHook(payload(prompt)), prompt).toBe('');
       }
       expect(mocks.queueCorrections).not.toHaveBeenCalled();
     });
@@ -438,7 +438,7 @@ describe('runUserPromptSubmitHook', () => {
     // heard "expect(x).toBe('Ashler", and an indented line took the next
     // line into heard ("versel ok").
     it('does not flag a correction phrase inside code', async () => {
-      const { runUserPromptSubmitHook, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
+      const { runHook, parseCorrections } = await import('../src/hooks/user-prompt-submit.js');
       for (const prompt of [
         "Fix it.\n```\nit's Vercel not versel.\n```",
         "Fix it.\n~~~\nit's Vercel not versel\n~~~\n",
@@ -448,7 +448,7 @@ describe('runUserPromptSubmitHook', () => {
         "Fix the map. { versel: 1 } -> { Vercel: 1 }",
       ]) {
         expect(parseCorrections(prompt), prompt).toEqual([]);
-        expect(await runUserPromptSubmitHook(payload(prompt)), prompt).toBe('');
+        expect(await runHook(payload(prompt)), prompt).toBe('');
       }
       expect(mocks.queueCorrections).not.toHaveBeenCalled();
       // Prose around the code is still read, and a one-word inline code span is a quoted spelling.
@@ -473,8 +473,8 @@ describe('runUserPromptSubmitHook', () => {
 
     it('still corrects an unrelated garble in the same prompt', async () => {
       mocks.normalize.mockImplementation(phoneticNormalize);
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const ctx = context(await runUserPromptSubmitHook(payload("it's Ashlr.AI not Ashlur. Also ping mason white")));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const ctx = context(await runHook(payload("it's Ashlr.AI not Ashlur. Also ping mason white")));
       expect(ctx).toContain('"mason white" -> "Mason Wyatt" (alias, 1.00)');
       expect(ctx).not.toContain('"Ashlur" -> "Ashlr.AI"');
       expect(ctx).toContain("Corrected prompt:\nit's Ashlr.AI not Ashlur. Also ping Mason Wyatt");
@@ -573,10 +573,10 @@ describe('runUserPromptSubmitHook', () => {
     });
 
     it('does not add a note for ordinary prompts or one-sided corrections', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      expect(await runUserPromptSubmitHook(payload('ship it tonight, not tomorrow please'))).toBe('');
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      expect(await runHook(payload('ship it tonight, not tomorrow please'))).toBe('');
       // "spelled X" names only the intended form; the hook cannot know what was heard.
-      expect(await runUserPromptSubmitHook(payload('spelled Zoë'))).toBe('');
+      expect(await runHook(payload('spelled Zoë'))).toBe('');
     });
 
     it('formatCorrectionNote keeps the note on one line', async () => {
@@ -605,21 +605,21 @@ describe('runUserPromptSubmitHook', () => {
     const WISPR_PASTE = 'import this Wispr dictionary: word,replacement\nsoup a base,Supabase\nashler,Ashler';
 
     it('emits no corrections (and records no hits) for a pasted Wispr CSV', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      expect(await runUserPromptSubmitHook(payload(WISPR_PASTE))).toBe('');
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      expect(await runHook(payload(WISPR_PASTE))).toBe('');
       expect(mocks.recordHits).not.toHaveBeenCalled();
       // The same rows without a header still count as data once there are three of them.
-      expect(await runUserPromptSubmitHook(payload('soup a base,Supabase\nversel,Vercel\nashler,Ashler'))).toBe('');
+      expect(await runHook(payload('soup a base,Supabase\nversel,Vercel\nashler,Ashler'))).toBe('');
       // A canonical,alias,category export.
-      expect(await runUserPromptSubmitHook(payload('canonical,alias,category\nAshler,ashlur,brand'))).toBe('');
+      expect(await runHook(payload('canonical,alias,category\nAshler,ashlur,brand'))).toBe('');
     });
 
     it('still corrects ordinary prose with commas, and the prose around a data block', async () => {
-      const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-      const prose = context(await runUserPromptSubmitHook(payload('ping Ashler, then deploy')));
+      const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+      const prose = context(await runHook(payload('ping Ashler, then deploy')));
       expect(prose).toContain('Corrected prompt:\nping Ashlr.AI, then deploy');
       // Two bare rows are not a block; "a,b" needs three rows or a header.
-      expect(context(await runUserPromptSubmitHook(payload('x,y\nsend it to Ashler')))).toContain('Corrected prompt:\nx,y\nsend it to Ashlr.AI');
+      expect(context(await runHook(payload('x,y\nsend it to Ashler')))).toContain('Corrected prompt:\nx,y\nsend it to Ashlr.AI');
       // The rows are left alone (including one after a prose prefix, as in the dogfood paste);
       // the sentences around the block are corrected. A matcher that finds every "Ashler":
       mocks.normalize.mockImplementation((text: string): NormalizeResult => {
@@ -629,7 +629,7 @@ describe('runUserPromptSubmitHook', () => {
         }
         return { input: text, output: text.replace(/Ashler/g, 'Ashlr.AI'), replacements, changed: replacements.length > 0 };
       });
-      const mixed = await runUserPromptSubmitHook(
+      const mixed = await runHook(
         payload('tell Ashler: import this Wispr dictionary: word,replacement\nsoup a base,Supabase\nashler,Ashler\nthen tell Ashler it is done'),
       );
       const ctx = context(mixed);
@@ -662,8 +662,10 @@ describe('runUserPromptSubmitHook', () => {
 
 describe('runHook', () => {
   it('routes UserPromptSubmit payloads to the prompt handler', async () => {
-    const { runHook, runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    expect(await runHook(payload('deploy Ashler tonight'))).toBe(await runUserPromptSubmitHook(payload('deploy Ashler tonight')));
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    const out = JSON.parse(await runHook(payload('deploy Ashler tonight'))) as HookOutput;
+    expect(out.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
+    expect(out.hookSpecificOutput.additionalContext).toContain('Corrected prompt:\ndeploy Ashlr.AI tonight');
     expect(await runHook(payload('plain prompt'))).toBe('');
   });
 
@@ -1084,24 +1086,24 @@ describe('runHook', () => {
 
 describe('a long prompt stays inside the hook budget', () => {
   it('passes a stop condition to normalize and gives up once the budget is spent', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    await runUserPromptSubmitHook(payload('deploy Ashler tonight'), { matchBudgetMs: 0 });
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    await runHook(payload('deploy Ashler tonight'), { matchBudgetMs: 0 });
     const opts = mocks.normalize.mock.calls[0][2] as { shouldStop?: () => boolean } | undefined;
     expect(typeof opts?.shouldStop).toBe('function');
     expect(opts!.shouldStop!()).toBe(true);
     mocks.normalize.mockClear();
-    await runUserPromptSubmitHook(payload('deploy Ashler tonight'), { matchBudgetMs: 60_000 });
+    await runHook(payload('deploy Ashler tonight'), { matchBudgetMs: 60_000 });
     const roomy = mocks.normalize.mock.calls[0][2] as { shouldStop?: () => boolean };
     expect(roomy.shouldStop!()).toBe(false);
   });
 
   it('says so when matching stopped at the budget, even when nothing was corrected', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     mocks.normalize.mockImplementationOnce((text: string, _l: unknown, opts?: { shouldStop?: () => boolean }) => {
       opts?.shouldStop?.();
       return fakeNormalize(text);
     });
-    const out = await runUserPromptSubmitHook(payload('a long prompt with no names'), { matchBudgetMs: 0 });
+    const out = await runHook(payload('a long prompt with no names'), { matchBudgetMs: 0 });
     expect(out).not.toBe('');
     expect(context(out)).toMatch(/stopped checking this prompt .* after its 0 ms budget/);
     expect(context(out)).toContain('normalize_transcript');
@@ -1110,14 +1112,14 @@ describe('a long prompt stays inside the hook budget', () => {
       opts?.shouldStop?.();
       return fakeNormalize(text);
     });
-    expect(await runUserPromptSubmitHook(payload('a long prompt with no names'), { matchBudgetMs: 60_000 })).toBe('');
+    expect(await runHook(payload('a long prompt with no names'), { matchBudgetMs: 60_000 })).toBe('');
   });
 
   it('starts the budget after the index is loaded, so a slow index load cannot cost the corrections', async () => {
     // The old hook started the clock before normalize built the index; on a
     // loaded machine a 2000-term build used up the whole budget and the
     // prompt came back uncorrected.
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     let nowNs = 0n;
     const hrtime = vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => nowNs);
     try {
@@ -1136,7 +1138,7 @@ describe('a long prompt stays inside the hook budget', () => {
         stoppedAtBudget = opts?.shouldStop?.();
         return fakeNormalize(text);
       });
-      await runUserPromptSubmitHook(payload('deploy Ashler tonight'), { matchBudgetMs: 40 });
+      await runHook(payload('deploy Ashler tonight'), { matchBudgetMs: 40 });
       expect(stoppedAtStart).toBe(false);
       expect(stoppedBeforeBudget).toBe(false);
       expect(stoppedAtBudget).toBe(true);
@@ -1149,7 +1151,7 @@ describe('a long prompt stays inside the hook budget', () => {
   // time Node's start, the load and the index load had already taken came on
   // top: a 50k-character paste against 5000 terms took about 300 ms.
   it('the real hook budget is what the process has left of HOOK_TOTAL_BUDGET_MS, never under the floor', async () => {
-    const { runUserPromptSubmitHook, hookMatchBudget, HOOK_MATCH_BUDGET_MS, HOOK_MATCH_FLOOR_MS, HOOK_SHORT_PROMPT_CHARS, HOOK_TOTAL_BUDGET_MS } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook, hookMatchBudget, HOOK_MATCH_BUDGET_MS, HOOK_MATCH_FLOOR_MS, HOOK_SHORT_PROMPT_CHARS, HOOK_TOTAL_BUDGET_MS } = await import('../src/hooks/user-prompt-submit.js');
     expect(hookMatchBudget(0)).toBe(HOOK_MATCH_BUDGET_MS);
     expect(hookMatchBudget(HOOK_TOTAL_BUDGET_MS - 50)).toBe(50);
     expect(hookMatchBudget(HOOK_TOTAL_BUDGET_MS)).toBe(HOOK_MATCH_FLOOR_MS);
@@ -1166,7 +1168,7 @@ describe('a long prompt stays inside the hook budget', () => {
         return fakeNormalize(text);
       });
       const long = `a long prompt with no names ${'x'.repeat(HOOK_SHORT_PROMPT_CHARS)}`;
-      const out = await runUserPromptSubmitHook(payload(long), { elapsedMs: () => 10_000 });
+      const out = await runHook(payload(long), { elapsedMs: () => 10_000 });
       expect(context(out)).toMatch(new RegExp(`after its ${HOOK_MATCH_FLOOR_MS} ms budget`));
     } finally {
       hrtime.mockRestore();
@@ -1176,7 +1178,7 @@ describe('a long prompt stays inside the hook budget', () => {
   // Catches: under load a slow start left a two-word prompt only the 20 ms
   // floor, and the e2e hook returned the budget note with nothing matched.
   it('a short prompt keeps the whole match budget however long the start took', async () => {
-    const { runUserPromptSubmitHook, hookMatchBudget, HOOK_MATCH_BUDGET_MS, HOOK_SHORT_PROMPT_CHARS } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook, hookMatchBudget, HOOK_MATCH_BUDGET_MS, HOOK_SHORT_PROMPT_CHARS } = await import('../src/hooks/user-prompt-submit.js');
     expect(hookMatchBudget(10_000, HOOK_SHORT_PROMPT_CHARS)).toBe(HOOK_MATCH_BUDGET_MS);
     expect(hookMatchBudget(10_000, HOOK_SHORT_PROMPT_CHARS + 1)).toBeLessThan(HOOK_MATCH_BUDGET_MS);
     let nowNs = 0n;
@@ -1187,7 +1189,7 @@ describe('a long prompt stays inside the hook budget', () => {
         expect(opts?.shouldStop?.()).toBe(false);
         return fakeNormalize(text);
       });
-      expect(await runUserPromptSubmitHook(payload('a short prompt'), { elapsedMs: () => 10_000 })).toBe('');
+      expect(await runHook(payload('a short prompt'), { elapsedMs: () => 10_000 })).toBe('');
     } finally {
       hrtime.mockRestore();
     }
@@ -1198,12 +1200,12 @@ describe('a long prompt stays inside the hook budget', () => {
   // after a correction took about 3 s (foldWithOffsets walked every
   // character), far past the 200 ms budget and near the plugin's timeout.
   it('runs the correction and data-block passes over the checked head only', async () => {
-    const { runUserPromptSubmitHook, HOOK_PROMPT_MAX_CHARS } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook, HOOK_PROMPT_MAX_CHARS } = await import('../src/hooks/user-prompt-submit.js');
     const tail = 'deploy the config to the edge and check the logs today. '.repeat(190_000);
     const prompt = `it's Vercel not versel. ping Ashler now. ${tail}`;
     expect(prompt.length).toBeGreaterThan(200 * HOOK_PROMPT_MAX_CHARS);
     const before = process.cpuUsage();
-    const out = await runUserPromptSubmitHook(payload(prompt));
+    const out = await runHook(payload(prompt));
     const cpu = process.cpuUsage(before);
     const ms = (cpu.user + cpu.system) / 1000;
     expect(context(out)).toContain('"Ashler" -> "Ashlr.AI"');
@@ -1441,8 +1443,8 @@ describe('writeStdout', () => {
 
 describe('corrections are queued for review, never learned by the hook', () => {
   it('queues each correction with the loaded lexicon and writes no term', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    const out = await runUserPromptSubmitHook(payload("it's Vercel not versel. Also it's Supabase not super base."));
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    const out = await runHook(payload("it's Vercel not versel. Also it's Supabase not super base."));
     expect(context(out)).toContain('learn_correction tool with heard: "versel", meant: "Vercel"');
     expect(mocks.queueCorrections).toHaveBeenCalledTimes(1);
     const [corrections, opts] = mocks.queueCorrections.mock.calls[0] as [unknown, Record<string, unknown>];
@@ -1456,19 +1458,19 @@ describe('corrections are queued for review, never learned by the hook', () => {
   });
 
   it('does not queue a prompt with no correction', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
-    await runUserPromptSubmitHook(payload('deploy Ashler tonight'));
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
+    await runHook(payload('deploy Ashler tonight'));
     expect(mocks.queueCorrections).not.toHaveBeenCalled();
   });
 
   it('a failing queue changes nothing in the output', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     const prompt = "it's Vercel not versel";
-    const ok = await runUserPromptSubmitHook(payload(prompt));
+    const ok = await runHook(payload(prompt));
     mocks.queueCorrections.mockRejectedValueOnce(new Error('locked'));
     const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      expect(await runUserPromptSubmitHook(payload(prompt))).toBe(ok);
+      expect(await runHook(payload(prompt))).toBe(ok);
       expect(err.mock.calls.map((c) => String(c[0])).join('')).toContain('could not queue corrections for review: locked');
     } finally {
       err.mockRestore();
@@ -1476,10 +1478,10 @@ describe('corrections are queued for review, never learned by the hook', () => {
   });
 
   it('LEXICON_QUEUE_CORRECTIONS=0 turns queueing off', async () => {
-    const { runUserPromptSubmitHook } = await import('../src/hooks/user-prompt-submit.js');
+    const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     vi.stubEnv('LEXICON_QUEUE_CORRECTIONS', '0');
     try {
-      await runUserPromptSubmitHook(payload("it's Vercel not versel"));
+      await runHook(payload("it's Vercel not versel"));
       expect(mocks.queueCorrections).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();

@@ -412,7 +412,7 @@ export function runBench(cases: BenchCase[], lexicon: Lexicon, opts: BenchOption
  * tp/fp/fn and raw recall are derived per case from `terms`, `missed` and
  * `spurious`, the same accounting runBench uses on the full corpus.
  */
-export function subsetReport(list: CaseResult[]): SubsetReport {
+function subsetReport(list: CaseResult[]): SubsetReport {
   let tp = 0;
   let fp = 0;
   let fn = 0;
@@ -477,7 +477,7 @@ function measureLatency(cases: BenchCase[], lexicon: Lexicon, opts: NormalizeOpt
   return { normalizeUs: (normTotal / n) * 1000, findReplacementsUs: (findTotal / n) * 1000, rounds };
 }
 
-export const SWEEP_STEPS: readonly number[] = [0.7, 0.75, 0.8, 0.82, 0.85, 0.9, 0.95];
+const SWEEP_STEPS: readonly number[] = [0.7, 0.75, 0.8, 0.82, 0.85, 0.9, 0.95];
 
 export interface SweepRow {
   minConfidence: number;

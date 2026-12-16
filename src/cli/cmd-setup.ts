@@ -432,5 +432,3 @@ export async function runSetupCli(program: { opts(): { cwd?: string } }, io: IO,
   }
   if (code !== 0) process.exitCode = code;
 }
-
-export { registerSetupCommands } from './program.js';

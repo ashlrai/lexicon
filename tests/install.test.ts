@@ -10,10 +10,10 @@ import {
   configPathFor,
   lexiconServerEnv,
   mergeServerIntoJson,
-  registerInstallCommands,
   runInstall,
   upsertTomlTable,
 } from '../src/cli/cmd-install.js';
+import { registerInstallCommands } from '../src/cli/program.js';
 import type { InstallDeps, InstallOptions } from '../src/cli/cmd-install.js';
 import { hookTimeoutFor, isVolatileEntry, launchCommandLine, launchFor } from '../src/cli/claude-settings.js';
 import { shellWord } from '../src/core/index.js';
