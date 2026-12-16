@@ -46,6 +46,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Internal
 
+- Remove `scripts/fast-check.sh` and its two test files. No npm script, CI job or doc ran it; `lexicon test-select` and the `CI Gate` commands in CONTRIBUTING.md are the local check path.
 - Tighten contributor onboarding and hygiene: sync `plugin/mcp-server.mjs` with `package-lock.json` so `node scripts/setup.mjs` leaves a clean tree, clarify `CONTRIBUTING.md` dev-loop commands and public-API update notes, update the bug report version placeholder, PR checklist, and `SECURITY.md` supported version row (`0.5.x`), remove the duplicate `.gitignore` entry, and add `tests/contrib-hygiene.test.ts`.
 - Windows and macOS jobs no longer run on pull requests or in the merge queue, where a waiting runner could hold the queue. The `Checks (windows)` and `Checks (macos)` jobs and `scripts/ci-os-paths.mjs` are removed; the Windows and macOS install smokes run on the daily schedule and on manual dispatch, and `Gate (windows)` and `Gate (macos)` still report. `CI Gate` is unchanged. (#1279)
 - The secret-shape scan reads paths git treats as binary (`git diff --text --no-textconv`), so a NUL byte or a `binary` attribute no longer hides added lines from it. (#1280)
