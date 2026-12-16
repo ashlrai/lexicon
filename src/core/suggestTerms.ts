@@ -34,6 +34,7 @@ import { HARVEST_STOPLIST, harvestRepo } from './harvest.js';
 import { STOPLIST, buildIndex, findReplacements, similarity } from './matcher.js';
 import type { AliasEntry, MatcherIndex } from './matcher.js';
 import { push } from './matcher/build.js';
+import { alphaOnly, collapse, foldLower } from './matcher/text.js';
 import { FUNCTION_WORDS } from './matcher/tuning.js';
 import { sanitizeForDisplay } from './schema.js';
 import { compareText } from './collate.js';
@@ -211,20 +212,6 @@ function toHistoryEntry(value: unknown): VoiceHistoryEntry | undefined {
 // Text helpers
 // ---------------------------------------------------------------------------
 
-/** Diacritics stripped and lowercased: the comparison form the matcher index uses. */
-function fold(s: string): string {
-  const base = /[^\x00-\x7f]/.test(s) ? s.normalize('NFD').replace(/\p{M}+/gu, '') : s;
-  return base.toLowerCase();
-}
-
-function alphaOnly(s: string): string {
-  return fold(s).replace(/[^\p{L}]+/gu, '');
-}
-
-function collapse(s: string): string {
-  return fold(s).replace(/[^\p{L}\p{N}]+/gu, '');
-}
-
 function isOrdinaryWord(lower: string): boolean {
   return /^\p{Ll}+$/u.test(lower) && (STOPLIST.has(lower) || FUNCTION_WORDS.has(lower));
 }
@@ -320,7 +307,7 @@ function tokenize(text: string): Tok[] {
     const start = m.index;
     const end = start + raw.length;
     const base = POSSESSIVE_RE.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
-    const lower = fold(base);
+    const lower = foldLower(base);
     const prev = toks[toks.length - 1];
     const gap = prev ? blanked.slice(prev.end, start) : '';
     if (prev) prev.joinsNext = /^\s+$/.test(gap);
@@ -398,7 +385,7 @@ function buildCatalogue(index: MatcherIndex): Catalogue {
     }
   }
   for (const term of index.lexicon.terms) {
-    for (const word of fold(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
+    for (const word of foldLower(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
   }
   return { index, byKey, byPrefix, known, canonicalByForm, maxCollapsedLength, nearCache: new Map() };
 }
@@ -501,10 +488,10 @@ function windows(text: string, toks: readonly Tok[], maxCollapsed: number): Win[
       const first = toks[i];
       const raw = text.slice(first.start, last.end);
       const base = text.slice(first.start, last.start) + last.base;
-      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: fold(base).replace(/\s+/g, ' ') });
+      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: foldLower(base).replace(/\s+/g, ' ') });
       if (raw !== base) {
         // The possessive form as well ("ashlur's"): the matcher tries both.
-        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: fold(raw).replace(/\s+/g, ' ') });
+        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: foldLower(raw).replace(/\s+/g, ' ') });
       }
     }
   }
@@ -583,7 +570,7 @@ interface Bucket {
  * built only while the bucket still has room.
  */
 function bump(map: Map<string, Bucket>, canonical: string, word: string, count: number, evidence: () => string, confidence = 0, still = false): void {
-  const key = `${fold(canonical)}\0${fold(word)}`;
+  const key = `${foldLower(canonical)}\0${foldLower(word)}`;
   let b = map.get(key);
   if (!b) {
     b = { canonical, word, count: 0, evidence: [], confidenceSum: 0, still: false };
@@ -599,7 +586,7 @@ function bump(map: Map<string, Bucket>, canonical: string, word: string, count: 
 }
 
 function dedupeKey(s: TermSuggestion): string {
-  return `${s.kind}\0${fold(s.canonical)}\0${fold(s.alias ?? '')}`;
+  return `${s.kind}\0${foldLower(s.canonical)}\0${foldLower(s.alias ?? '')}`;
 }
 
 /**
@@ -687,7 +674,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
   for (const line of lines.values()) {
     const rawToks = tokenize(line.raw);
     for (const t of rawToks) seenTokens.add(t.lower);
-    const outputLower = fold(line.output);
+    const outputLower = foldLower(line.output);
     const changed = line.raw !== line.output;
 
     // --- alias signals on the raw transcript ------------------------------
@@ -751,7 +738,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
               for (let x = 0; x < r && aligned; x++) aligned = pairs.get(h.a1 + x) === h.b1 + x;
               if (!aligned) continue;
               const outText = line.output.slice(outToks[b0].start, outToks[b1 - 1].end);
-              const term = cat.canonicalByForm.get(fold(outText)) ?? cat.canonicalByForm.get(collapse(outText));
+              const term = cat.canonicalByForm.get(foldLower(outText)) ?? cat.canonicalByForm.get(collapse(outText));
               if (term) found = { term, a0, a1 };
             }
           }
@@ -759,9 +746,9 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
           const start = rawToks[found.a0].start;
           const end = rawToks[found.a1 - 1].end;
           const original = line.raw.slice(start, end);
-          const originalLower = fold(original).replace(/\s+/g, ' ');
+          const originalLower = foldLower(original).replace(/\s+/g, ' ');
           if (cat.known.has(originalLower) || cat.known.has(collapse(original))) continue; // exact alias or a case fix
-          const current = reps.find((r) => r.start < end && start < r.end && fold(r.canonical) === fold(found.term.canonical));
+          const current = reps.find((r) => r.start < end && start < r.end && foldLower(r.canonical) === foldLower(found.term.canonical));
           if (current?.reason === 'alias') continue;
           const still = current !== undefined;
           const ev = (): string => snippet(line.raw, start, end);
@@ -799,7 +786,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
       const first = run[0];
       const last = run[run.length - 1];
       const phrase = line.output.slice(first.start, last.start) + last.base;
-      const phraseLower = fold(phrase).replace(/\s+/g, ' ');
+      const phraseLower = foldLower(phrase).replace(/\s+/g, ' ');
       if (alphaOnly(phraseLower).length < 4) continue;
       if (cat.known.has(phraseLower) || cat.known.has(collapse(phrase))) continue;
       if (nearest(cat, phraseLower)) continue; // sounds like an existing term: alias material, not a new term
@@ -838,19 +825,19 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
   // --- pronunciation hints ------------------------------------------------
   const guessed = new Map<string, { canonical: string; words: Set<string>; count: number; evidence: string[] }>();
   for (const b of promoteBuckets.values()) {
-    const key = fold(b.canonical);
+    const key = foldLower(b.canonical);
     let g = guessed.get(key);
     if (!g) {
       g = { canonical: b.canonical, words: new Set(), count: 0, evidence: [] };
       guessed.set(key, g);
     }
-    g.words.add(fold(b.word));
+    g.words.add(foldLower(b.word));
     g.count += b.count;
     for (const e of b.evidence) if (g.evidence.length < MAX_EVIDENCE && !g.evidence.includes(e)) g.evidence.push(e);
   }
   for (const g of guessed.values()) {
     if (g.words.size < PHONETIC_MIN_GARBLES || g.count < PHONETIC_MIN_COUNT) continue;
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(g.canonical));
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(g.canonical));
     if (!term || (term.phonetic ?? '').trim() !== '') continue; // never overwrite a hint the user wrote
     const hint = syllableHint(term.canonical);
     if (!hint) continue; // no defensible hint: the alias promotions stand on their own
@@ -877,8 +864,8 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
     });
   }
   for (const b of neverBuckets.values()) {
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(b.canonical));
-    if (term?.never?.some((w) => fold(w) === fold(b.word))) continue;
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(b.canonical));
+    if (term?.never?.some((w) => foldLower(w) === foldLower(b.word))) continue;
     suggestions.push({
       kind: 'never',
       canonical: b.canonical,
@@ -908,7 +895,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
     const candidates = await harvestRepo(input.cwd, { limit: HARVEST_LIMIT, minCount: HARVEST_MIN_COUNT });
     const repoName = path.basename(path.resolve(input.cwd)) || input.cwd;
     for (const c of candidates) {
-      if (cat.known.has(fold(c.canonical)) || cat.known.has(collapse(c.canonical))) continue;
+      if (cat.known.has(foldLower(c.canonical)) || cat.known.has(collapse(c.canonical))) continue;
       suggestions.push({
         kind: 'term',
         canonical: c.canonical,
@@ -931,7 +918,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
     if (days < STALE_AFTER_DAYS) continue;
     const forms = [term.canonical, ...term.aliases];
     const seen = forms.some((f) => {
-      const words = fold(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
+      const words = foldLower(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
       return words.length > 0 && words.every((w) => seenTokens.has(w) || seenTokens.has(w.replace(/[^\p{L}\p{N}]+/gu, '')));
     });
     if (seen) continue;
