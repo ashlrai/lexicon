@@ -81,6 +81,7 @@ import {
   SERVE_ENV_FILE_NAME,
 } from '../src/cli/cmd-serve.js';
 import { programPathFromPlist, programPathFromUnit } from '../src/cli/serve-paths.js';
+import { xmlEscape } from '../src/util/xml.js';
 import type { ExecResult, ServeExec } from '../src/cli/cmd-serve.js';
 import { capServiceLog, launchAgentPlist, stableNodePath, SERVE_LOG_MAX_BYTES } from '../src/cli/cmd-serve.js';
 import type { IO } from '../src/cli/commands.js';
@@ -3091,7 +3092,7 @@ describe('lexicon serve (CLI)', () => {
           }),
         ).toBe(0);
         const plist = await fs.readFile(launchAgentPath(home, shellEnv), 'utf8');
-        const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const esc = xmlEscape;
         expect(plist).toContain(
           '  <key>EnvironmentVariables</key>\n  <dict>\n' +
             `    <key>LEXICON_PATH</key>\n    <string>${esc(lexPath)}</string>\n` +

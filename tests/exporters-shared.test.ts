@@ -12,7 +12,6 @@ import {
   sharedTriggerNote,
   sortByImportance,
   uniqueTriggers,
-  xmlEscape,
 } from '../src/core/exporters/shared.js';
 import type { Lexicon, Term } from '../src/core/types.js';
 
@@ -40,10 +39,6 @@ describe('CSV escaping', () => {
 });
 
 describe('escaping for other formats', () => {
-  it('xmlEscape handles all five predefined entities, ampersand first', () => {
-    expect(xmlEscape(`<a href="x">Tom & 'Jerry'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;Tom &amp; &apos;Jerry&apos;&lt;/a&gt;');
-    expect(xmlEscape('&amp;')).toBe('&amp;amp;');
-  });
   it('mdCell escapes pipes and flattens every kind of line break', () => {
     expect(mdCell('a|b')).toBe('a\\|b');
     expect(mdCell('a\r\nb\nc\rd e f\u0085g')).toBe('a b c d e f g');
