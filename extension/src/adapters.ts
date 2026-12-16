@@ -238,7 +238,7 @@ export function adapterFor(hostname: string): SiteAdapter {
 }
 
 /** Cross-realm DOM predicates (iframe nodes fail `instanceof` against the outer window). */
-export function isNode(value: unknown): value is Node {
+function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && 'nodeType' in value && typeof value.nodeType === 'number';
 }
 
@@ -250,11 +250,11 @@ export function isTextNode(value: unknown): value is Text {
   return isNode(value) && value.nodeType === 3 && 'data' in value && typeof value.data === 'string';
 }
 
-export function isHtmlElement(value: unknown): value is HTMLElement {
+function isHtmlElement(value: unknown): value is HTMLElement {
   return isElement(value) && 'hidden' in value && typeof value.hidden === 'boolean' && 'style' in value;
 }
 
-export function isTextAreaElement(value: unknown): value is HTMLTextAreaElement {
+function isTextAreaElement(value: unknown): value is HTMLTextAreaElement {
   return isHtmlElement(value) && value.tagName === 'TEXTAREA';
 }
 

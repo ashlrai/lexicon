@@ -4,7 +4,6 @@
  */
 import { isTermCategory } from '../types.js';
 import type { Term, TermCategory } from '../types.js';
-export { isTermCategory } from '../types.js';
 export { isRecord } from '../../util/json.js';
 
 /** One parsed row before merging: a partial term plus where it came from. */

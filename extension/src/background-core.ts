@@ -131,14 +131,14 @@ class TokenRejectedError extends Error {
  * status said Connected while every /normalize fell back. The server's tokens
  * are hex, so such a token can never be right.
  */
-export const MALFORMED_TOKEN_MESSAGE =
+const MALFORMED_TOKEN_MESSAGE =
   'The stored API token has characters a lexicon token never has (it is hex only); re-copy it from `lexicon serve --show`, or run `lexicon serve --pair`.';
 
 /** A bearer route with no token stored. Pairing is the one-command fix; pasting is the fallback. */
-export const NO_TOKEN_MESSAGE = 'No API token set: run `lexicon serve --pair` to pair this browser, or paste the token `lexicon serve --show` prints into Options.';
+const NO_TOKEN_MESSAGE = 'No API token set: run `lexicon serve --pair` to pair this browser, or paste the token `lexicon serve --show` prints into Options.';
 
 /** The step after a reply that says nothing of why the server failed (a bare status, a timeout, `ok: false`). */
-export const SERVE_STATUS_STEP = 'run `lexicon serve --status` to check the server';
+const SERVE_STATUS_STEP = 'run `lexicon serve --status` to check the server';
 
 /** A `/normalize` reply without `output` and `replacements`: most likely a server from another release. */
 export const NORMALIZE_SHAPE_MESSAGE =
@@ -168,7 +168,7 @@ export function foreignHealthMessage(baseUrl: string): string {
 }
 
 /** What a request that never reached the server says: where it went and how to start the server. */
-export function unreachableMessage(baseUrl: string): string {
+function unreachableMessage(baseUrl: string): string {
   return `cannot reach lexicon serve at ${baseUrl}; start it with \`lexicon serve\` (or \`lexicon serve --install\` to start it at login)`;
 }
 
@@ -629,9 +629,8 @@ export function createBackground(deps: BackgroundDeps): Background {
  * What a Learn in API mode that went to the embedded YAML must add (the
  * server is down, or up without a usable token): the server's lexicon did not
  * get it, why, and that Sync from local API replaces the embedded YAML.
- * Exported for tests.
  */
-export function embeddedOnlyNote(reason: string, again = 'once paired'): string {
+function embeddedOnlyNote(reason: string, again = 'once paired'): string {
   const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
   return ` Saved to the embedded lexicon only, not the server's: ${sentence} A later Sync from local API replaces the embedded lexicon, so learn it again ${again}.`;
 }

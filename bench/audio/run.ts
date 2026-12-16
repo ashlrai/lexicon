@@ -226,7 +226,6 @@ function parseArgs(argv: string[]): Args {
       case '--help':
       case '-h':
         usage();
-        break;
       default:
         console.error(`unknown option: ${a}`);
         usage();

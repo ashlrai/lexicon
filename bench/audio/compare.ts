@@ -360,7 +360,6 @@ function main(): void {
           'usage: node --import tsx bench/audio/compare.ts [--models a,b] [--voices a,b] [--lexicon f] [--out file.md]',
         );
         process.exit(2);
-        break;
       default:
         console.error(`unknown option: ${argv[i]}`);
         process.exit(2);

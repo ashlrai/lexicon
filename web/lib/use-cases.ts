@@ -5,7 +5,7 @@ export type Claim = {
   code?: string;
   sources: readonly [Source, ...Source[]];
 };
-export type UseCaseSection = { id: string; title: string; blocks: readonly Claim[] };
+type UseCaseSection = { id: string; title: string; blocks: readonly Claim[] };
 export type UseCase = {
   slug: string;
   title: string;
