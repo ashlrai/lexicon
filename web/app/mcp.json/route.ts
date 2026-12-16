@@ -76,7 +76,7 @@ const MANIFEST = {
     cli: 'lexicon normalize "tell Ashler to ship it"',
     expect: 'tell Ashlr.AI to ship it',
     doctor: 'lexicon doctor',
-    overMcp: 'call lexicon_doctor and read `ok`; call normalize_transcript on a sentence containing a known alias and read `changed`',
+    overMcp: 'call lexicon_doctor and read `ready`, `summary` and `nextStep`; then call normalize_transcript on a sentence containing a known alias and read `changed`',
   },
 
   tools: MCP_TOOLS,

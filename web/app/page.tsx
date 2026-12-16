@@ -796,7 +796,8 @@ function InstallSection() {
             <h2 className="h2 max-w-[16ch]">Install once. Say it once.</h2>
             <p className="lede mt-6">
               The setup wizard writes your lexicon, offers to harvest candidate terms from the repo
-              you are standing in, and registers the MCP server with every agent client it finds.
+              you are standing in, and tries each detected agent client, reporting any failure in
+              the setup summary.
             </p>
             <div className="mt-8 flex flex-col gap-3 text-[0.88rem] text-paper-2">
               <p>
