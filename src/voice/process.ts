@@ -186,17 +186,6 @@ export function defaultKill(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-/**
- * Directories searched after PATH. Hotkey launchers (Raycast, Hammerspoon,
- * Karabiner, launchd) often run with a minimal PATH that lacks Homebrew.
- */
-/**
- * PATH lookup lives in src/util/which.ts; re-exported here because this is
- * where the voice pipeline's callers (and `lexicon doctor`) look for it.
- */
-export { WELL_KNOWN_BIN_DIRS, locateTool, locateToolSync } from '../util/which.js';
-export type { LocateOptions } from '../util/which.js';
-
 /** Names tried for whisper.cpp's CLI, in order; `LEXICON_WHISPER_BIN` wins over all of them. */
 export const WHISPER_BIN_NAMES: readonly string[] = ['whisper-cli', 'whisper-cpp'];
 

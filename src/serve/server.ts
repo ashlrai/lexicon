@@ -70,8 +70,6 @@ import {
   unchangedTermNote,
   uninstallPack,
 } from '../core/index.js';
-// Built in core/notes.ts; still exported here, where POST /normalize uses it.
-export { emptyNormalizeHint } from '../core/index.js';
 import { EXPORT_MAX_LIMIT } from '../core/index.js';
 import type {
   ExportFormat,

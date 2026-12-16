@@ -20,26 +20,16 @@ import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
 // Help and usage-error helpers live in args.ts so --help does not load this
 // file's core import. Re-exported so existing `from './io.js'` imports stay.
 export {
-  argvRequestsJson,
   CliRefusal,
   DEFAULT_NEXT_STEP,
-  exampleAfterMissingArgument,
   jsonError,
-  jsonFlagsOf,
   line,
-  nonNegativeIntOption,
-  optsRequestJson,
-  parsePort,
   positiveIntOption,
   printJsonError,
   processIO,
-  unknownCommandHint,
-  usageErrorJson,
   wholeNumber,
   type IO,
-  type JsonError,
 } from './args.js';
-export { unreadableLexiconEdit } from './lexicon-edit-hint.js';
 
 // ---------------------------------------------------------------------------
 // The output sink
