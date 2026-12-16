@@ -51,7 +51,12 @@ const BUNDLE_NEXT_STEP =
 
 let hook: { main: () => Promise<void> } | undefined;
 try {
-  hook = (await import(target)) as { main: () => Promise<void> };
+  const loaded = (await import(target)) as { main?: unknown };
+  // A hook-main.mjs from another version can load and still lack `main`: that
+  // is a mismatched bundle too, so it gets the same fix instead of a bare
+  // "hook.main is not a function".
+  if (typeof loaded.main !== 'function') throw new Error(`${target} has no main export`);
+  hook = loaded as { main: () => Promise<void> };
 } catch (err) {
   // The hook always exits 0: a missing or broken bundle must not block the prompt.
   process.stderr.write(`lexicon hook: ${errorMessage(err)}\n  ${BUNDLE_NEXT_STEP}\n`);
