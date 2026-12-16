@@ -137,7 +137,12 @@ const PackFileSchema = z.object({
 export function packsDir(opts: PackOptions = {}): string {
   if (opts.dir) return path.resolve(opts.dir);
   const root = findPackageRoot();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${fileURLToPath(import.meta.url)})`);
+  if (!root) {
+    throw actionableError(
+      `could not locate the ${PACKAGE_NAME} package root (no package.json above ${fileURLToPath(import.meta.url)})`,
+      `the install is incomplete; reinstall with: npm install -g ${PACKAGE_NAME}@latest`,
+    );
+  }
   return path.join(root, PACKS_DIR_NAME);
 }
 

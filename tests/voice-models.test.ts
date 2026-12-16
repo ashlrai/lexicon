@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runDoctorReport } from '../src/cli/cmd-doctor.js';
 import { GGML_MAGIC, REPO_MODELS_DIR, checkModelHashRecord, claimedSha256, defaultDownloader, ensureModel, inspectModelFile, isWhisperModelName, modelFileName, modelHashPath, resolveModel } from '../src/voice/models.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -235,6 +236,31 @@ describe('a download that fails says why', () => {
     expect(thrown).toContain('there is no whisper model named base-en');
     expect(thrown).toContain('base.en');
     expect(thrown).not.toContain('check the network');
+  });
+
+  // Catches: a download the server sent wrong (a bad file, a sha256 that did
+  // not match) used to be wrapped in the generic "check the network" advice.
+  it('a mismatched sha256 keeps its own fix instead of blaming the network', async () => {
+    const d = tmp();
+    const globalPath = path.join(d, 'lexicon.yaml');
+    stubFetch(MODEL, { 'x-linked-etag': `"${'0'.repeat(64)}"` });
+    const opts = { globalPath, env: {}, fallbackDirs: [], log: () => undefined, progress: () => undefined };
+    const thrown = (await ensureModel('tiny.en', opts).catch((e: unknown) => e)) as Error;
+    expect(thrown.message).toContain('does not match the sha256 the server gave for it');
+    expect(nextStepOf(thrown)).toContain('fetch a clean copy');
+    expect(nextStepOf(thrown)).toContain('--model <file>');
+    expect(nextStepOf(thrown)).not.toContain('check the network');
+  });
+
+  it('a download that is not a model keeps its own fix too', async () => {
+    const d = tmp();
+    const globalPath = path.join(d, 'lexicon.yaml');
+    stubFetch(Buffer.from('<html>captive portal login page</html>'));
+    const opts = { globalPath, env: {}, fallbackDirs: [], log: () => undefined, progress: () => undefined };
+    const thrown = (await ensureModel('tiny.en', opts).catch((e: unknown) => e)) as Error;
+    expect(thrown.message).toContain('is not a ggml whisper model');
+    expect(nextStepOf(thrown)).toContain('run lexicon voice again to retry the download');
+    expect(nextStepOf(thrown)).not.toContain('check the network');
   });
 
   it('says the disk is full, with the model size, rather than blaming the network', async () => {

@@ -265,7 +265,7 @@ export function containedPath(ctx: Pick<ToolContext, 'cwd' | 'roots'>, path: str
   try {
     real = realpathSync(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path)} does not exist (resolved from ${ctx.cwd}); nothing was read.`);
+    throw new Error(`${JSON.stringify(path)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;

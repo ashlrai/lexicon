@@ -299,13 +299,16 @@ export class FileLockError extends Error {
    * created at all or an in-process ordering bug, which a retry repeats.
    */
   readonly held: boolean;
+  /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+  readonly nextStep?: string;
 
-  constructor(target: string, lockPath: string, detail: string, opts: { held?: boolean } = {}) {
+  constructor(target: string, lockPath: string, detail: string, opts: { held?: boolean; nextStep?: string } = {}) {
     super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
     this.name = 'FileLockError';
     this.path = target;
     this.lockPath = lockPath;
     this.held = opts.held ?? false;
+    this.nextStep = opts.nextStep;
   }
 }
 
@@ -428,7 +431,7 @@ export async function withFileLock<T>(
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async (): Promise<T> => {
-    if (abandoned) throw new FileLockError(target, lockPath, 'the caller stopped waiting for its turn');
+    if (abandoned) throw new FileLockError(target, lockPath, 'the caller stopped waiting for its turn', { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -448,6 +451,7 @@ export async function withFileLock<T>(
             target,
             lockPath,
             `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP },
           ),
         );
       }, queueTimeoutMs);
@@ -470,6 +474,14 @@ export async function withFileLock<T>(
 function ignore(): void {
   /* the queue only orders turns; results and failures belong to the caller */
 }
+
+/**
+ * The step for a `FileLockError` this process caused itself (the queue gave
+ * up): a lock taken in the wrong order is a bug here, not something the user
+ * did, and retrying is the only honest first move.
+ */
+const LOCK_ORDERING_NEXT_STEP =
+  'run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)';
 
 /**
  * Keep the held lock's mtime current while `fn` runs.
@@ -539,7 +551,10 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       await fs.mkdir(path.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === 'EEXIST' || errorCode(err) === 'ENOTDIR') {
-        throw new FileLockError(target, lockPath, `${await blockingFile(path.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(path.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`,
+        });
       }
       throw err;
     }
@@ -555,7 +570,12 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
     if (transient === undefined && (await breakIfStale(lockPath, staleMs))) continue;
     if (Date.now() >= deadline) {
       if (transient !== undefined) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep:
+          'run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, ' +
+          'that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry',
+      });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
     await sleep(wait / 2 + nodeCrypto().randomInt(wait));
