@@ -58830,7 +58830,6 @@ __export(commands_exports, {
   runNormalize: () => runNormalize,
   runPath: () => runPath,
   runRemove: () => runRemove,
-  safe: () => safe,
   settingsHasLexiconHook: () => settingsHasLexiconHook,
   withDoctorEnvelope: () => withDoctorEnvelope
 });

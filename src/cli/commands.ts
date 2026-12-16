@@ -152,8 +152,8 @@ import type { CommonOptions, IO } from './io.js';
  * The CLI's terminal surface lives in io.ts; re-exported here because
  * commands.js is the import path the other command modules and the tests use.
  */
-export { renderTable, safe } from './io.js';
-export type { CommonOptions, IO } from './io.js';
+export { renderTable } from './io.js';
+export type { IO } from './io.js';
 /**
  * `doctor`, `install claude` and the Claude-settings knowledge they share live
  * in their own modules; re-exported here because commands.js is the import
