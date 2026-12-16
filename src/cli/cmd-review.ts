@@ -174,7 +174,7 @@ export async function runHarvestInteractive(
     }
   }
 
-  line(io, `${bold(`${candidates.length} candidate${candidates.length === 1 ? '' : 's'}`)} ${dim(HARVEST_HELP)}`);
+  line(io, `${bold(plural(candidates.length, 'candidate'))} ${dim(HARVEST_HELP)}`);
   line(io);
 
   // Local, editable copies so "e" and "c" never mutate the caller's candidates.
@@ -364,7 +364,7 @@ const REVIEW_KEYS = ['k', 'd', 'e', 'p', 'n', 'q'] as const;
 const REVIEW_HELP = '[k]eep  [d]elete  [e]dit aliases  [p]honetic  [n]otes  [q]uit';
 
 function showTerm(io: IO, t: Term, index: number, total: number, hits: number): void {
-  const meta = [t.category ?? 'uncategorized', `${hits} hit${hits === 1 ? '' : 's'}`];
+  const meta = [t.category ?? 'uncategorized', plural(hits, 'hit')];
   if (t.source) meta.push(t.source);
   line(io, `${dim(`[${index + 1}/${total}]`)} ${bold(safe(t.canonical))}  ${dim(meta.join(', '))}`);
   line(io, `  aliases:  ${t.aliases.length > 0 ? safe(t.aliases.join(', ')) : dim('(none)')}`);

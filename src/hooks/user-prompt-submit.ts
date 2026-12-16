@@ -33,7 +33,8 @@ import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
 import { errorMessage } from '../util/errors.js';
-import { collapseWhitespace } from '../util/text.js';
+import { collapseWhitespace, plural } from '../util/text.js';
+import { LEXICON_PARSE_ERROR_RE, lexiconParseErrorFile, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 
 export interface HookOptions {
   /** Overrides the payload's `cwd` when resolving the project lexicon. */
@@ -419,7 +420,7 @@ export function capCorrectionList(summary: string, max: number = CORRECTION_LIST
   const counts = new Map<string, number>();
   for (const l of summary.split('\n')) counts.set(l, (counts.get(l) ?? 0) + 1);
   const more = (n: number): string =>
-    `... ${n} more correction${n === 1 ? '' : 's'} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+    `... ${plural(n, 'more correction')} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept: string[] = [];
   let used = 0;
   let left = 0;
@@ -730,7 +731,7 @@ export function formatCorrectionNotes(corrections: readonly Correction[]): strin
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? '' : 's'} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, 'more spelling correction')} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join('\n');
 }
@@ -924,7 +925,7 @@ export function dropDataBlockSpans(result: NormalizeResult): NormalizeResult {
 
 /** The line after the rows a capped SessionStart table kept. */
 function sessionMoreLine(n: number): string {
-  return `... ${n} more term${n === 1 ? '' : 's'}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
+  return `... ${plural(n, 'more term')}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 
 /**
@@ -1045,7 +1046,7 @@ async function loadOrExplain(cwd: string, staleGlobal = false): Promise<{ loaded
     const message = loadErrorForModel(raw);
     // Only a store parse/validation error is a file to fix with `lexicon edit`;
     // anything else (a file that cannot be read) used to be reported as one too.
-    if (!UNPARSEABLE_LEXICON_RE.test(raw)) {
+    if (!LEXICON_PARSE_ERROR_RE.test(raw)) {
       return {
         note:
           `Lexicon is installed but is correcting nothing, because its lexicon could not be read: ${message}\n` +
@@ -1076,24 +1077,20 @@ export const LOAD_ERROR_NOTE_MAX_CHARS = 1500;
  * reached the model whole.
  */
 function loadErrorForModel(message: string): string {
-  const shortened = message.replace(/^((?:Failed to parse lexicon YAML|Invalid lexicon) at )(.+?)(: )/, (_m, lead: string, file: string, sep: string) => `${lead}${pathForModel(file)}${sep}`);
+  const file = lexiconParseErrorFile(message);
+  const shortened = file === undefined ? message : message.replace(` at ${file}: `, ` at ${pathForModel(file)}: `);
   return sanitizeForDisplayMax(shortened, LOAD_ERROR_NOTE_MAX_CHARS);
 }
-
-/** The store's messages for a lexicon file that does not parse or validate (src/cli/io.ts unreadableLexiconEdit reads the same two). */
-const UNPARSEABLE_LEXICON_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
 
 /**
  * The `lexicon edit` arguments that open the file an unparseable-lexicon
  * `message` names: `edit --project` for a repo's `.lexicon.yaml`, else `edit`
- * (the global file), as src/cli/io.ts unreadableLexiconEdit does. A trusted
- * project file that stopped parsing was reported with plain `lexicon edit`,
- * which opens the global file and leaves the broken one as it was.
+ * (the global file), as cli/lexicon-edit-hint.ts reads it. A trusted project
+ * file that stopped parsing was reported with plain `lexicon edit`, which
+ * opens the global file and leaves the broken one as it was.
  */
 function unparseableEditCommand(message: string): string {
-  const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
-  const file = m?.[1] ?? '';
-  return /(?:^|[\\/])\.lexicon\.yaml$/.test(file) ? 'edit --project' : 'edit';
+  return unreadableLexiconEdit(message)?.replace(/^lexicon /, '') ?? 'edit';
 }
 
 /**

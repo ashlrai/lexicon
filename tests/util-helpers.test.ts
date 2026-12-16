@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, escapeRegExp, stripBom } from '../src/util/text.js';
+import { collapseWhitespace, escapeRegExp, plural, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -104,5 +104,14 @@ describe('collapseWhitespace', () => {
     expect(collapseWhitespace('  Ash \t Lur\n\nAI  ')).toBe('Ash Lur AI');
     expect(collapseWhitespace('')).toBe('');
     expect(collapseWhitespace(' \n ')).toBe('');
+  });
+});
+
+describe('plural', () => {
+  it('appends s unless the count is exactly 1', () => {
+    expect(plural(1, 'term')).toBe('1 term');
+    expect(plural(0, 'term')).toBe('0 terms');
+    expect(plural(2, 'term')).toBe('2 terms');
+    expect(plural(-1, 'line')).toBe('-1 lines');
   });
 });

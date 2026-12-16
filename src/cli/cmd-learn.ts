@@ -6,7 +6,7 @@ import { dryRunPlan } from './dry-run-plan.js';
  */
 import { CORRECTION_EXAMPLES, compareText, computeStats, conflictNote, emptyStatsNote, learnCorrection, learnUnchangedNote, loadLexicon, parseCorrection } from '../core/index.js';
 import type { Correction, LexiconStats, TermScope } from '../core/index.js';
-import { conflictLine, fail, jsonOk, line, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
+import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
@@ -278,7 +278,7 @@ export function renderStats(stats: LexiconStats, note?: string): string {
 
   out.push('files');
   out.push(
-    renderTable(stats.files.map((f) => [f.scope, f.path, `${f.terms} term${f.terms === 1 ? '' : 's'}`]), undefined, { pathColumns: [1] }).trimEnd(),
+    renderTable(stats.files.map((f) => [f.scope, f.path, plural(f.terms, 'term')]), undefined, { pathColumns: [1] }).trimEnd(),
   );
   return `${out.join('\n')}\n`;
 }

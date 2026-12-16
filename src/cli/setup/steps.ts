@@ -46,7 +46,6 @@ import type { InstallOutcome } from '../commands.js';
 import { HARVEST_LIMIT, HARVEST_MIN_COUNT, SEEDED_TERMS, SETUP_CLIENTS } from './types.js';
 import type { Ctx, SetupApp, SetupClient } from './types.js';
 import {
-  captureIO,
   detectClients,
   isSetupApp,
   lastLine,
@@ -59,6 +58,7 @@ import {
   tryExec,
   unknownSetupApp,
 } from './detect.js';
+import { captureIO } from '../capture-io.js';
 
 const APP_LABELS: Record<Exclude<SetupApp, 'none'>, { label: string; where: string }> = {
   wispr: { label: 'Wispr Flow', where: 'Wispr Flow > Dictionary > Import' },
@@ -467,7 +467,7 @@ export async function stepHarvest(ctx: Ctx): Promise<void> {
   if (ctx.plan) {
     ctx.plan.wouldHarvest = candidates.map((c) => c.canonical);
     const file = safePath(path.join(tildify(root, ctx.home), '.lexicon.yaml'));
-    const found = `${candidates.length} name${candidates.length === 1 ? '' : 's'} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(', '))}`;
+    const found = `${plural(candidates.length, 'name')} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(', '))}`;
     if (ctx.opts.harvest === true) {
       ctx.say(`   would add to ${file}: ${found}`);
     } else if (ctx.plan.interactive) {
@@ -520,10 +520,10 @@ export async function stepHarvest(ctx: Ctx): Promise<void> {
   }
   if (leaveUntrusted && file !== undefined) {
     ctx.summary.untrustedProject = file;
-    ctx.say(`   added ${created} new term${created === 1 ? '' : 's'}, merged ${merged} in ${safePath(tildify(file, ctx.home))} (not trusted: review it and run lexicon trust)`);
+    ctx.say(`   added ${plural(created, 'new term')}, merged ${merged} in ${safePath(tildify(file, ctx.home))} (not trusted: review it and run lexicon trust)`);
     return;
   }
-  ctx.say(`   added ${created} new term${created === 1 ? '' : 's'}, merged ${merged} in ${safePath(tildify(file ?? root, ctx.home))} (trusted)`);
+  ctx.say(`   added ${plural(created, 'new term')}, merged ${merged} in ${safePath(tildify(file ?? root, ctx.home))} (trusted)`);
 }
 
 /** Step d: detect and install the agent clients. */

@@ -25,3 +25,8 @@ export function escapeRegExp(value: string): string {
 export function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
+
+/** `2 terms` / `1 term`. */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}

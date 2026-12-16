@@ -177,6 +177,7 @@ import { PromptClosedError, createPrompter, isInteractive, splitList } from './p
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { canonicalPathDeep } from '../util/repo-path.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 
 // ---------------------------------------------------------------------------
@@ -1185,8 +1186,8 @@ export async function runHarvest(
     }
     const where = filePath ? ` in ${safe(filePath)}` : '';
     const summary = opts.dryRun
-      ? `would add ${created} new term${created === 1 ? '' : 's'}, merge ${merged}${where}; nothing was written`
-      : `added ${created} new term${created === 1 ? '' : 's'}, merged ${merged}${where}`;
+      ? `would add ${plural(created, 'new term')}, merge ${merged}${where}; nothing was written`
+      : `added ${plural(created, 'new term')}, merged ${merged}${where}`;
     if (json) io.stderr(`${summary}\n`);
     else line(io, opts.dryRun ? summary : green(summary));
     // addTerm(scope: 'project') registers the file as trusted at its new content.
@@ -1365,24 +1366,10 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
 
 /** `p` resolved through links when it exists, case-folded where the filesystem usually ignores case. */
 async function samePathKey(p: string): Promise<string> {
-  const resolved = path.resolve(p);
-  // Not there yet: resolve the nearest ancestor that exists and keep the rest
-  // as given, so an --out reaching a lexicon path that does not exist yet
-  // through a symlinked directory (`link/lexicon.yaml`, `link` -> its
-  // directory) still compares equal. The path as given missed it.
-  let real = resolved;
-  const rest: string[] = [];
-  for (let dir = resolved; ; ) {
-    try {
-      real = path.join(await fs.realpath(dir), ...rest);
-      break;
-    } catch {
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      rest.unshift(path.basename(dir));
-      dir = parent;
-    }
-  }
+  // The deep walk, not plain canonicalPath: an --out reaching a lexicon path
+  // that does not exist yet through a symlinked directory (`link/lexicon.yaml`,
+  // `link` -> its directory) still compares equal. The path as given missed it.
+  const real = await canonicalPathDeep(p);
   return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase().normalize('NFC') : real;
 }
 

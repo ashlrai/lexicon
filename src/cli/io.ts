@@ -192,10 +192,11 @@ export async function readStdin(): Promise<string> {
 // Formatting
 // ---------------------------------------------------------------------------
 
-/** `2 terms` / `1 term`. */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+// The string helper lives in util/text.ts so the core, hooks and importers can
+// use it without this file's core import. Re-exported so existing
+// `from './io.js'` imports stay.
+import { plural } from '../util/text.js';
+export { plural };
 
 export function indent(s: string, prefix: string): string {
   return s

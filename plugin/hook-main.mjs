@@ -6551,6 +6551,24 @@ var init_record = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+var init_text = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/schema.ts
 function findUnencodableChar(s) {
   const m = UNENCODABLE_RE.exec(s);
@@ -6737,7 +6755,7 @@ function parseLexicon(raw) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? "" : "s"} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:
 ${lines.join("\n")}`);
   }
@@ -6754,6 +6772,7 @@ var init_schema = __esm({
     init_caps();
     init_types();
     init_record();
+    init_text();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
     CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
     CONTROL_RE_G = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
@@ -14123,6 +14142,20 @@ async function canonicalPath(filePath) {
     return resolved;
   }
 }
+async function canonicalPathDeep(filePath) {
+  const abs = import_node_path.default.resolve(filePath);
+  const suffix = [];
+  for (let dir = abs; ; ) {
+    try {
+      return import_node_path.default.join(await import_node_fs.promises.realpath(dir), ...suffix);
+    } catch {
+      const parent = import_node_path.default.dirname(dir);
+      if (parent === dir) return abs;
+      suffix.unshift(import_node_path.default.basename(dir));
+      dir = parent;
+    }
+  }
+}
 var import_node_fs, import_node_path;
 var init_repo_path = __esm({
   "src/util/repo-path.ts"() {
@@ -18613,7 +18646,7 @@ function similarity(a, b) {
   return 1 - d / max;
 }
 var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text = __esm({
+var init_text2 = __esm({
   "src/core/matcher/text.ts"() {
     init_double_metaphone();
     import_fastest_levenshtein = __toESM(require_mod());
@@ -18639,21 +18672,6 @@ var init_text = __esm({
     NON_ASCII_RE = /[^\x00-\x7f]/;
     OSA_MAX_LENGTH = 40;
     OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function collapseWhitespace(value) {
-  return value.replace(/\s+/g, " ").trim();
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
   }
 });
 
@@ -18887,7 +18905,7 @@ function tokenize(text, skipCode) {
 var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
-    init_text();
+    init_text2();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -19081,8 +19099,8 @@ var init_build = __esm({
   "src/core/matcher/build.ts"() {
     init_double_metaphone();
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
   }
@@ -19370,7 +19388,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
-    init_text2();
+    init_text();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -20125,13 +20143,13 @@ var init_matcher = __esm({
     init_double_metaphone();
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     init_stoplist();
     init_tokenize();
     init_build();
     init_enumeration();
-    init_text();
+    init_text2();
     init_build();
     init_stoplist();
     REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
@@ -20377,21 +20395,6 @@ var init_builtins = __esm({
 });
 
 // src/util/atomic.ts
-async function resolveLockTarget(target) {
-  const abs = import_node_path2.default.resolve(target);
-  let candidate = abs;
-  const suffix = [];
-  for (; ; ) {
-    try {
-      return import_node_path2.default.join(await import_node_fs2.promises.realpath(candidate), ...suffix);
-    } catch {
-      const parent = import_node_path2.default.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(import_node_path2.default.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
 async function resolveMode(target, opts) {
   if (opts.mode !== void 0) return opts.mode;
   try {
@@ -20469,7 +20472,7 @@ async function isYoungerThan(file, ms) {
   }
 }
 async function withFileLock(target, fn, opts = {}) {
-  const lockPath = `${await resolveLockTarget(target)}${LOCK_SUFFIX}`;
+  const lockPath = `${await canonicalPathDeep(target)}${LOCK_SUFFIX}`;
   const held = heldLocks.getStore();
   if (held?.get(lockPath)?.live === true) return fn();
   const timeoutMs = opts.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
@@ -20898,7 +20901,7 @@ var init_trust = __esm({
     init_hash();
     init_errors3();
     init_record();
-    init_text2();
+    init_text();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
@@ -21606,7 +21609,7 @@ var init_store = __esm({
     init_repo_path();
     init_spellings();
     init_types();
-    init_text2();
+    init_text();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -21822,8 +21825,11 @@ function sortByCategory(terms) {
     (a, b) => categoryRank(a.category) - categoryRank(b.category) || compareText(a.canonical, b.canonical)
   );
 }
+function listItem(value) {
+  return value.includes(",") || value.trim().startsWith('"') ? `"${value.replace(/"/g, '""')}"` : value;
+}
 function joinAliasList(aliases) {
-  return aliases.map((a) => a.includes(",") || a.trim().startsWith('"') ? `"${a.replace(/"/g, '""')}"` : a).join(", ");
+  return aliases.map(listItem).join(", ");
 }
 function mdCell(value) {
   return value.replace(/\|/g, (_pipe, at) => at > 0 && value[at - 1] === "\\" ? "\u200B\\|" : "\\|").replace(/\r\n|[\n\r\u0085\u2028\u2029]/g, " ");
@@ -21892,7 +21898,7 @@ init_suggest();
 init_caps();
 init_matcher();
 init_spellings();
-init_text2();
+init_text();
 var MAX_BARE_WORDS = 4;
 var BARE_WORD = `(?!not\\b)(?:[^\\s"\u201C\u201D\`,;:!?.]|\\.(?=\\S))+`;
 var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
@@ -22065,7 +22071,7 @@ init_store();
 init_errors3();
 init_hash();
 init_record();
-init_text2();
+init_text();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -22221,7 +22227,21 @@ function isMainModule(moduleUrl) {
 
 // src/hooks/user-prompt-submit.ts
 init_errors3();
-init_text2();
+init_text();
+
+// src/cli/lexicon-edit-hint.ts
+var LEXICON_PARSE_ERROR_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
+var LEXICON_PARSE_ERROR_FILE_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /;
+function lexiconParseErrorFile(message) {
+  return LEXICON_PARSE_ERROR_FILE_RE.exec(message)?.[1];
+}
+function unreadableLexiconEdit(message) {
+  const file = lexiconParseErrorFile(message);
+  if (file === void 0) return void 0;
+  return file.split(/[/\\]/).pop() === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
+}
+
+// src/hooks/user-prompt-submit.ts
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
@@ -22354,7 +22374,7 @@ function capCorrectionList(summary, max = CORRECTION_LIST_MAX_CHARS) {
   if (summary.length <= max) return summary;
   const counts = /* @__PURE__ */ new Map();
   for (const l of summary.split("\n")) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const more = (n) => `... ${n} more correction${n === 1 ? "" : "s"} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+  const more = (n) => `... ${plural(n, "more correction")} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept = [];
   let used = 0;
   let left = 0;
@@ -22504,7 +22524,7 @@ function formatCorrectionNotes(corrections) {
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? "" : "s"} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, "more spelling correction")} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join("\n");
 }
@@ -22631,7 +22651,7 @@ function dropDataBlockSpans(result) {
   return dropReplacements(result, (r) => overlapsAny(r, spans));
 }
 function sessionMoreLine(n) {
-  return `... ${n} more term${n === 1 ? "" : "s"}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
+  return `... ${plural(n, "more term")}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 async function queueForReview(corrections, loaded) {
   if (process.env.LEXICON_QUEUE_CORRECTIONS === "0") return;
@@ -22699,7 +22719,7 @@ async function loadOrExplain(cwd, staleGlobal = false) {
   } catch (err) {
     const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
-    if (!UNPARSEABLE_LEXICON_RE.test(raw)) {
+    if (!LEXICON_PARSE_ERROR_RE.test(raw)) {
       return {
         note: `Lexicon is installed but is correcting nothing, because its lexicon could not be read: ${message}
 Call the lexicon_doctor tool, or tell the user to run ` + cliCommand("doctor") + ", which names the file and what is wrong with it."
@@ -22713,14 +22733,12 @@ Tell the user to run ` + cliCommand(unparseableEditCommand(raw)) + " and fix the
 }
 var LOAD_ERROR_NOTE_MAX_CHARS = 1500;
 function loadErrorForModel(message) {
-  const shortened = message.replace(/^((?:Failed to parse lexicon YAML|Invalid lexicon) at )(.+?)(: )/, (_m, lead, file, sep) => `${lead}${pathForModel(file)}${sep}`);
+  const file = lexiconParseErrorFile(message);
+  const shortened = file === void 0 ? message : message.replace(` at ${file}: `, ` at ${pathForModel(file)}: `);
   return sanitizeForDisplayMax(shortened, LOAD_ERROR_NOTE_MAX_CHARS);
 }
-var UNPARSEABLE_LEXICON_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
 function unparseableEditCommand(message) {
-  const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
-  const file = m?.[1] ?? "";
-  return /(?:^|[\\/])\.lexicon\.yaml$/.test(file) ? "edit --project" : "edit";
+  return unreadableLexiconEdit(message)?.replace(/^lexicon /, "") ?? "edit";
 }
 function payloadCwd(payload) {
   const cwd = payload.cwd;
