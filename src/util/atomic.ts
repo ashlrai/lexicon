@@ -32,6 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
 import { sleep } from './sleep.js';
+import { canonicalPath } from './repo-path.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -118,29 +119,6 @@ export const DEFAULT_LOCK_STALE_MS = 30_000;
 export const DEFAULT_LOCK_QUEUE_TIMEOUT_MS = 300_000;
 
 /**
- * The real file `target` names.
- *
- * A lexicon path is often a symlink: a dotfiles repository or a cloud-synced
- * folder is the documented way to carry one between machines. Writing a temp
- * file beside the *link* and renaming it over the link replaces the link with
- * a regular file, so the real file never sees the term again. Reads kept
- * working, which is why nothing looked broken. Resolving first puts the temp
- * beside the real file and renames over that, leaving the link alone.
- *
- * Only a link whose target exists is followed. A dangling one (a cloud folder
- * that is not mounted yet) is left exactly as it is rather than having its
- * destination invented here.
- */
-async function resolveWriteTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  try {
-    return await fs.realpath(abs);
-  } catch {
-    return abs;
-  }
-}
-
-/**
  * One physical lock identity for the path the atomic writer will replace.
  * Native realpath also expands directory aliases and Windows short names.
  * For a target whose parents do not exist yet, resolve the nearest existing
@@ -180,7 +158,10 @@ async function resolveMode(target: string, opts: AtomicWriteOptions): Promise<nu
 /** `mkdir -p` the parent directory, then write `data` to `target` atomically. */
 export async function writeFileAtomic(target: string, data: string, opts: AtomicWriteOptions = {}): Promise<void> {
   await fs.mkdir(path.dirname(path.resolve(target)), { recursive: true });
-  const real = await resolveWriteTarget(target);
+  // Write beside the real file, not the link: a lexicon path is often a symlink
+  // (dotfiles repo, cloud folder), and renaming a temp over the link would
+  // replace it with a regular file. A dangling link is left exactly as it is.
+  const real = await canonicalPath(target);
   // The temp name always carries this process's pid. A shared `<target>.tmp`
   // means two writers that are in the critical section together (a lock that
   // was broken, or a file that had none) overwrite each other's half-written
