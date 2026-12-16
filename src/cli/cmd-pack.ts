@@ -787,5 +787,3 @@ export async function runPackValidate(file: string, opts: PackCliOptions, io: IO
     return fail(io, err, opts.json);
   }
 }
-
-export { registerPackCommands } from './program.js';

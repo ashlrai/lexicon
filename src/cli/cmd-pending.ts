@@ -165,5 +165,3 @@ export async function runPendingReject(ids: readonly string[], opts: PendingOpti
   for (const id of res.unknown) io.stderr(`lexicon: ${unknownPendingLine(id)}\n`);
   return code;
 }
-
-export { registerPendingCommands } from './program.js';

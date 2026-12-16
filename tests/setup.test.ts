@@ -14,11 +14,11 @@ import {
   SETUP_CLIENTS,
   detectClients,
   parseClientList,
-  registerSetupCommands,
   runSetup,
   setupApplyCommand,
   suggestCompany,
 } from '../src/cli/cmd-setup.js';
+import { registerSetupCommands } from '../src/cli/program.js';
 import type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from '../src/cli/cmd-setup.js';
 import type { InstallOptions } from '../src/cli/cmd-install.js';
 import { runServeInstall } from '../src/cli/cmd-serve.js';

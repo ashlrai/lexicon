@@ -344,5 +344,3 @@ async function runTrustList(cwd: string, opts: TrustOptions, io: IO): Promise<nu
   io.stdout(renderTable(rows, ['path', 'status', 'trusted at'], { pathColumns: [0] }));
   return 0;
 }
-
-export { registerTrustCommands } from './program.js';

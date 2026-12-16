@@ -22400,12 +22400,6 @@ async function sessionStart(payload, opts) {
   if (trailer) parts.push(trailer);
   return emit("SessionStart", parts);
 }
-async function runUserPromptSubmitHook(input, opts = {}) {
-  return userPromptSubmit(parseInput(input), opts);
-}
-async function runSessionStartHook(input, opts = {}) {
-  return sessionStart(parseInput(input), opts);
-}
 async function runHook(input, opts = {}) {
   const payload = parseInput(input);
   const event = payload.hook_event_name;
@@ -22574,8 +22568,6 @@ export {
   readStdin,
   refreshHookCaches,
   runHook,
-  runSessionStartHook,
-  runUserPromptSubmitHook,
   shouldEmitOnboardNote,
   spawnCacheRefresh,
   truncateSessionContext,

@@ -71,7 +71,7 @@ than assume the two interfaces have identical defaults.
 
 1. The `lexicon` package bin points to `dist/cli/index.js`, built from `src/cli/index.ts`. Except for its early version and fast-read paths, it loads `src/cli/run.ts`.
 2. `run.ts` calls `buildProgram(io)` in `src/cli/program.ts`, installs the global `--cwd` validation hook, and parses argv with Commander. `buildProgram` calls `registerSetupCommands(program, io)`.
-3. `registerSetupCommands`, defined in `src/cli/program.ts` and re-exported by `src/cli/cmd-setup.ts`, registers `setup`, its options and an action. Registration does not execute setup. The action dynamically imports `runSetupCli` only when invoked.
+3. `registerSetupCommands`, defined in `src/cli/program.ts`, registers `setup`, its options and an action. Registration does not execute setup. The action dynamically imports `runSetupCli` only when invoked.
 4. `runSetupCli` in `src/cli/cmd-setup.ts` forwards the global `cwd` and options to `runSetup`, converts thrown errors into a JSON error when requested, and sets the process exit code on failure. The general CLI dispatcher handles other thrown errors.
 
 The registered setup options are:

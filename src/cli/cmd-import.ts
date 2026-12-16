@@ -337,5 +337,3 @@ export async function runImportCli(
   const code = await runImport(file, merged, io);
   if (code !== 0) process.exitCode = code;
 }
-
-export { registerImportCommands } from './program.js';

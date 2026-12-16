@@ -10,13 +10,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	type CompanionRunner,
-	LOCUS_DOCTOR_FIX_STEP,
-	MDOPENER_DOCTOR_FIX_STEP,
 	companionCheckMessage,
 	companionEnv,
 	defaultCompanionRunner,
 	detectCompanions,
+	doctorFixStep,
 } from "../src/cli/companions.js";
+
+const LOCUS_DOCTOR_FIX_STEP = doctorFixStep("locus");
+const MDOPENER_DOCTOR_FIX_STEP = doctorFixStep("mdopener-mcp");
 
 const hs = (version: string, caps: string[], health = "ok"): string =>
 	JSON.stringify({

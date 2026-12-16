@@ -506,5 +506,3 @@ async function applyAllJson(
   line(io, JSON.stringify({ ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped }, null, 2));
   return 0;
 }
-
-export { registerSuggestCommands } from './program.js';

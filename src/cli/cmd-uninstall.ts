@@ -483,5 +483,3 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   }
   return ok ? 0 : 1;
 }
-
-export { registerUninstallCommands } from './program.js';

@@ -22,7 +22,8 @@ import {
   withLexiconLock,
 } from '../src/core/index.js';
 import { Command } from 'commander';
-import { registerPendingCommands, runPendingAccept, runPendingList, runPendingReject } from '../src/cli/cmd-pending.js';
+import { runPendingAccept, runPendingList, runPendingReject } from '../src/cli/cmd-pending.js';
+import { registerPendingCommands } from '../src/cli/program.js';
 import { makeIO } from './helpers.js';
 
 let dir: string;

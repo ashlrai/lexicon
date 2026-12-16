@@ -1310,24 +1310,6 @@ async function sessionStart(payload: HookInput, opts: HookOptions): Promise<stri
 }
 
 /**
- * Returns the JSON string to print for the given raw stdin payload, or '' when
- * the prompt needs no corrections (printing nothing lets the prompt through untouched).
- * Kept for callers that only handle UserPromptSubmit; `runHook` dispatches on the event.
- */
-export async function runUserPromptSubmitHook(input: string, opts: HookOptions = {}): Promise<string> {
-  return userPromptSubmit(parseInput(input), opts);
-}
-
-/**
- * Returns the JSON string to print for a SessionStart payload: the lexicon
- * table, or the onboarding note when the lexicon is empty (at most once per
- * 24 h), or '' otherwise.
- */
-export async function runSessionStartHook(input: string, opts: HookOptions = {}): Promise<string> {
-  return sessionStart(parseInput(input), opts);
-}
-
-/**
  * Dispatches on `hook_event_name`. A missing event is handled as
  * UserPromptSubmit (callers that predate the field). An unknown one
  * (registered for an event this hook does not handle, or a misspelling) gets
