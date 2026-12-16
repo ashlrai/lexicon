@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, linksIn, targets } from './check-links.mjs';
+import { check, targets } from './check-links.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 

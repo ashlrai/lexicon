@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedLexicon, Lexicon } from '../../src/core/types.js';
-import { runDaemonCommand, main as daemonMain } from '../../src/daemon/clipboard.js';
+import { runDaemonCommand } from '../../src/daemon/clipboard.js';
 import { createExpanderSession, defaultExpanderSocketPath, prepareSocketPath, runExpanderServer } from '../../src/daemon/expander-server.js';
 import type { ExpanderServerOptions } from '../../src/daemon/expander-server.js';
 
@@ -314,13 +314,8 @@ describe('daemon --expander flag', () => {
   it('is refused with the clipboard-only flags and --socket alone', async () => {
     await expect(runDaemonCommand({ expander: true, once: true })).rejects.toThrow('--once cannot be combined with --expander');
     await expect(runDaemonCommand({ expander: true, paste: true })).rejects.toThrow('--paste cannot be combined with --expander');
+    await expect(runDaemonCommand({ expander: true, which: true })).rejects.toThrow('--which cannot be combined with --expander');
     await expect(runDaemonCommand({ socketPath: '/tmp/x.sock' })).rejects.toThrow('--socket works only with --expander');
-  });
-
-  it('parses --expander and --socket in the standalone entry', async () => {
-    await expect(daemonMain(['--socket'])).rejects.toThrow('--socket expects a path');
-    await expect(daemonMain(['--socket', '--once'])).rejects.toThrow('--socket expects a path');
-    await expect(daemonMain(['--expander', '--which'])).rejects.toThrow('--which cannot be combined with --expander');
   });
 
   it.skipIf(!posix)('runs the server and exits 0 when aborted', async () => {

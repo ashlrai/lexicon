@@ -36,7 +36,7 @@ vi.mock('../src/core/index.js', async () => {
 const watched = vi.hoisted(() => ({ global: '/nonexistent/lexicon.yaml', trust: '/nonexistent/trust.json' }));
 
 import * as core from '../src/core/index.js';
-import { main as daemonMain, runClipboardDaemon, runClipboardOnce, runDaemonCommand } from '../src/daemon/clipboard.js';
+import { runClipboardDaemon, runClipboardOnce, runDaemonCommand } from '../src/daemon/clipboard.js';
 import {
   ExecError,
   createClipboardBackend,
@@ -1081,21 +1081,6 @@ describe('a clipboard too large to correct', () => {
     expect(sendPaste).not.toHaveBeenCalled();
     expect(res.pasted).toBe(false);
     expect(errs.join('')).toBe('--paste skipped: clipboard too large, so it was left as it was and nothing was pasted\n');
-  });
-});
-
-// Catches: the standalone entry took `--cwd` with no value (cwd undefined) or
-// the next flag as the directory (`--cwd --once` set cwd to "--once").
-describe('standalone main --cwd', () => {
-  it('refuses --cwd with no value, an empty value or a flag in its place', async () => {
-    await expect(daemonMain(['--backend'])).rejects.toThrow(
-      '--backend expects a name; expected one of: pbcopy, wl, xclip, xsel, powershell',
-    );
-    await expect(daemonMain(['--once', '--nope'])).rejects.toThrow('unknown argument: --nope; rerun with --help');
-    await expect(daemonMain(['--cwd'])).rejects.toThrow('--cwd expects a directory (got nothing); run: lexicon daemon --cwd <dir>');
-    await expect(daemonMain(['--cwd', '--once'])).rejects.toThrow('--cwd expects a directory (got "--once")');
-    await expect(daemonMain(['--cwd='])).rejects.toThrow('--cwd expects a directory (got "")');
-    await expect(daemonMain(['--cwd', '  '])).rejects.toThrow('--cwd expects a directory');
   });
 });
 

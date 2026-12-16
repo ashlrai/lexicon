@@ -69821,7 +69821,6 @@ __export(cmd_serve_exports, {
   schtasksTaskState: () => schtasksTaskState,
   serveEnvFile: () => serveEnvFile,
   serveInstallBlocker: () => serveInstallBlocker,
-  serveLabel: () => serveLabel,
   stableNodePath: () => stableNodePath,
   systemdUnit: () => systemdUnit,
   systemdUnitPath: () => systemdUnitPath,
@@ -71422,20 +71421,13 @@ var init_steps = __esm({
 // src/cli/cmd-setup.ts
 var cmd_setup_exports = {};
 __export(cmd_setup_exports, {
-  HARVEST_LIMIT: () => HARVEST_LIMIT2,
-  HARVEST_MIN_COUNT: () => HARVEST_MIN_COUNT2,
-  SEEDED_TERMS: () => SEEDED_TERMS,
-  SETUP_APPS: () => SETUP_APPS,
   SETUP_CLIENTS: () => SETUP_CLIENTS,
   detectClients: () => detectClients,
   parseClientList: () => parseClientList,
-  parsePackList: () => parsePackList,
   registerSetupCommands: () => registerSetupCommands,
   runSetup: () => runSetup,
   runSetupCli: () => runSetupCli,
   setupApplyCommand: () => setupApplyCommand,
-  setupHintProblem: () => setupHintProblem,
-  setupNameProblem: () => setupNameProblem,
   suggestCompany: () => suggestCompany
 });
 function printPlan(ctx, p) {

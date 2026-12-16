@@ -66,26 +66,9 @@ import {
  * ./setup/; re-exported here because cmd-setup.js is the import path the MCP
  * `setup_lexicon` tool, index.ts and the tests already use.
  */
-export {
-  HARVEST_LIMIT,
-  HARVEST_MIN_COUNT,
-  SEEDED_TERMS,
-  SETUP_APPS,
-  SETUP_CLIENTS,
-} from './setup/types.js';
-export type {
-  DetectedClient,
-  SetupApp,
-  SetupClient,
-  SetupClientResult,
-  SetupDeps,
-  SetupExec,
-  SetupOptions,
-  SetupPackResult,
-  SetupPlan,
-  SetupSummary,
-} from './setup/types.js';
-export { detectClients, parseClientList, parsePackList, setupHintProblem, setupNameProblem, suggestCompany } from './setup/detect.js';
+export { SETUP_CLIENTS } from './setup/types.js';
+export type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
+export { detectClients, parseClientList, suggestCompany } from './setup/detect.js';
 
 /**
  * Step h (dry run): the plan card.

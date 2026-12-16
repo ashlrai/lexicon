@@ -19,8 +19,6 @@ import {
   createClipboardBackend,
   defaultClipboardExec,
   detectClipboardBackend,
-  parseBackendName,
-  CLIPBOARD_BACKEND_NAMES,
   isClipboardTooLarge,
   powershellShell,
 } from './clipboard-backends.js';
@@ -602,9 +600,6 @@ export interface DaemonCommandOptions extends ClipboardDaemonOptions, ClipboardO
   socketPath?: string;
 }
 
-/** Parse and validate a `--backend` value. */
-export { parseBackendName };
-
 /** Dispatch for the `daemon` command. Returns the process exit code. */
 export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise<number> {
   const out = opts.out ?? ((s: string) => void process.stdout.write(s));
@@ -664,59 +659,4 @@ export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise
   }
 
   return daemonStopExitCode(await runClipboardDaemon(opts));
-}
-
-const USAGE = 'usage: lexicon daemon [--once [--paste]] [--interval <ms>] [--dry-run] [--quiet] [--backend <name>] [--cwd <dir>] [--which] [--expander [--socket <path>]]\n';
-
-/** Minimal standalone entry: `node dist/daemon/clipboard.js [--once] [--paste] [--interval ms] [--dry-run] [--quiet] [--backend name] [--cwd dir] [--which] [--expander [--socket path]]`. */
-export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const opts: DaemonCommandOptions = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--dry-run') opts.dryRun = true;
-    else if (arg === '--quiet' || arg === '-q') opts.quiet = true;
-    else if (arg === '--once') opts.once = true;
-    else if (arg === '--paste') opts.paste = true;
-    else if (arg === '--which') opts.which = true;
-    else if (arg === '--expander') opts.expander = true;
-    else if (arg === '--socket' || arg.startsWith('--socket=')) {
-      const value = arg === '--socket' ? argv[++i] : arg.slice('--socket='.length);
-      if (value === undefined || value.trim() === '' || (arg === '--socket' && value.startsWith('-'))) {
-        throw new Error('--socket expects a path; run: lexicon daemon --expander --socket <path>');
-      }
-      opts.socketPath = value;
-    }
-    else if (arg === '--backend') {
-      const value = argv[++i];
-      if (value === undefined) {
-        throw new Error(`--backend expects a name; expected one of: ${CLIPBOARD_BACKEND_NAMES.join(', ')}`);
-      }
-      opts.backend = parseBackendName(value);
-    } else if (arg.startsWith('--backend=')) {
-      opts.backend = parseBackendName(arg.slice('--backend='.length));
-    } else if (arg === '--interval' || arg === '-i') {
-      const n = Number(argv[++i]);
-      if (!Number.isFinite(n) || n <= 0) throw new Error('--interval expects a positive number of milliseconds');
-      opts.intervalMs = n;
-    } else if (arg.startsWith('--interval=')) {
-      const n = Number(arg.slice('--interval='.length));
-      if (!Number.isFinite(n) || n <= 0) throw new Error('--interval expects a positive number of milliseconds');
-      opts.intervalMs = n;
-    } else if (arg === '--cwd' || arg.startsWith('--cwd=')) {
-      // `--cwd` with nothing after it (or followed by the next flag) left cwd
-      // undefined or set to "--once", so the watcher ran from the wrong place.
-      const value = arg === '--cwd' ? argv[++i] : arg.slice('--cwd='.length);
-      if (value === undefined || value.trim() === '' || (arg === '--cwd' && value.startsWith('-'))) {
-        throw new Error(`--cwd expects a directory (got ${value === undefined ? 'nothing' : `"${value}"`}); run: lexicon daemon --cwd <dir>`);
-      }
-      opts.cwd = value;
-    } else if (arg === '--help' || arg === '-h') {
-      process.stdout.write(USAGE);
-      return;
-    } else {
-      throw new Error(`unknown argument: ${arg}; rerun with --help to see the options`);
-    }
-  }
-  const code = await runDaemonCommand(opts);
-  if (code !== 0) process.exitCode = code;
 }
