@@ -15,6 +15,7 @@ src/
     atomic.ts               write a temp sibling, then rename over the target
     package.ts              findPackageRoot(), readPackageVersion()
     xdg.ts                  XDG Base Directory resolution, in one place
+    compile-cache.ts        enableCompileCache(): Node's compile cache beside the global lexicon, for the CLI and the hook stub
     cli-hint.ts             cliCommand(): a `lexicon` command named with its `npx @ashlr/lexicon` form, for text an agent relays
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
@@ -79,7 +80,7 @@ src/
     history.ts              voice/history.jsonl (newest 1000 lines)
     voice.ts                runVoice, runVoiceToggle, runVoiceStatus, runVoiceListDevices; exit codes 0/1/2/3
   cli/
-    index.ts                bin: lexicon; answers lone version flags, tries the daemon fast read, otherwise loads run.ts
+    index.ts                bin: lexicon; answers lone version flags, enables the compile cache, tries the daemon fast read, otherwise loads run.ts
     run.ts                  CLI dispatch, handshake, cwd validation and error handling
     program.ts              lightweight commander wiring; handlers loaded on command execution
     args.ts                 IO interface, argument parsing and usage-error helpers
