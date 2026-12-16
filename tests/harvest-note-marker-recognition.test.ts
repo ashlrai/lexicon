@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 
 // Focused recognition checks for the `NOTE` marker in a source comment, per
-// docs/harvest-marker-examples.md: the comment is scanned like any other
+// docs/harvest-markers.md ("One line per marker"): the comment is scanned like any other
 // text, so the name beside the marker is harvested and the marker itself is
 // never a candidate in any casing. These pin the edges the dedicated NOTE
 // suites do not already cover: the single documented line on its own, a
@@ -29,7 +29,7 @@ async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
 describe('harvest NOTE marker recognition in a source comment', () => {
   it('harvests the documented example: CometWidget once, the marker never', async () => {
     await withRepo(async (repo) => {
-      // The `// NOTE: CometWidget` row of docs/harvest-marker-examples.md.
+      // The `// NOTE: CometWidget` line of the "One line per marker" example in docs/harvest-markers.md.
       await fs.writeFile(path.join(repo, 'markers.ts'), '// NOTE: CometWidget\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
       expect(candidates).toHaveLength(1);

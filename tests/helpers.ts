@@ -80,6 +80,17 @@ export function quotedForShell(s: string): string {
   return process.platform === 'win32' ? `'${s.replace(/'/g, "''")}'` : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * The body of the `## <heading>` section of a Markdown doc, up to the next
+ * `## ` heading. Throws when the heading is missing, so a renamed section
+ * fails the test that reads it instead of silently matching nothing.
+ */
+export function markdownSection(doc: string, heading: string): string {
+  const section = doc.split(/^## /m).find((part) => part.startsWith(`${heading}\n`));
+  if (section === undefined) throw new Error(`no "## ${heading}" section`);
+  return section;
+}
+
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 /**

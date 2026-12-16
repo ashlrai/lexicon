@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestRepo } from '../src/core/harvest.js';
+import { markdownSection } from './helpers.js';
 
 describe('harvest marker documentation', () => {
   it('produces the documented candidates from the source example', async () => {
-    const doc = await fs.readFile(path.resolve('docs/harvest-marker-examples.md'), 'utf8');
+    const doc = markdownSection(await fs.readFile(path.resolve('docs/harvest-markers.md'), 'utf8'), 'One line per marker');
     const source = /```ts\n([\s\S]*?)\n```/.exec(doc)?.[1];
     expect(source).toBeDefined();
 
