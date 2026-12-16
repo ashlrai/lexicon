@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootContent, frameScope, scopeActive } from '../extension/src/content-boot.js';
 import type { BootHandle, FrameWindow } from '../extension/src/content-boot.js';
 import { createEmbedded } from '../extension/src/embedded.js';
@@ -20,8 +20,6 @@ function fakeSend(req: Request): Promise<NormalizeReply> {
   const r = engine.normalize(req.text, req.dryRun);
   return Promise.resolve({ ok: true, input: r.input, output: r.output, changed: r.changed, replacements: r.replacements, mode: 'embedded' });
 }
-
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** A frame whose top window belongs to another origin: reading its location throws, as in a browser. */
 function crossOriginFrame(href: string, ancestors: string[] = []): FrameWindow {
@@ -44,6 +42,7 @@ let booted: BootHandle | undefined;
 afterEach(() => {
   booted?.stop();
   booted = undefined;
+  vi.useRealTimers();
   document.body.innerHTML = '';
 });
 
@@ -138,14 +137,15 @@ describe('extension: the guard follows single-page navigation', () => {
   }
 
   it('turns off when x.com leaves /i/grok and back on when it returns (poll)', async () => {
+    vi.useFakeTimers();
     const page = pageAt('https://x.com/i/grok');
     booted = await bootContent({ win: window, doc: document, frame: page.frame, loadSettings: () => Promise.resolve({}), onSettings: () => undefined, send: fakeSend, pollMs: 10 });
     expect(booted?.content.settings.enabled).toBe(true);
     page.go('https://x.com/home');
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(10);
     expect(booted?.content.settings.enabled).toBe(false);
     page.go('https://x.com/i/grok?conversation=1');
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(10);
     expect(booted?.content.settings.enabled).toBe(true);
   });
 

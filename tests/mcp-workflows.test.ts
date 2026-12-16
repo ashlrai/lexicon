@@ -1392,7 +1392,8 @@ describe('a lexicon file that does not parse', () => {
         expect(message).not.toContain('lexicon edit');
       }
     } finally {
-      process.env.LEXICON_PATH = saved;
+      if (saved === undefined) delete process.env.LEXICON_PATH;
+      else process.env.LEXICON_PATH = saved;
       await client.close();
       await server.close();
     }

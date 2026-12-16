@@ -3,11 +3,11 @@
  * load the lexicon core. No timings: a slow machine must not flake this.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FROM_DIST = process.env.LEXICON_E2E_DIST === '1';
@@ -72,8 +72,15 @@ function run(script: string, args: readonly string[], traceFile?: string, stdin?
   return { code: r.status, stdout: r.stdout ?? '', stderr, urls };
 }
 
+const traceDirs: string[] = [];
+afterAll(() => {
+  for (const dir of traceDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 function traceFile(): string {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), 'lexicon-trace-')), 'urls.txt');
+  const dir = mkdtempSync(path.join(tmpdir(), 'lexicon-trace-'));
+  traceDirs.push(dir);
+  const file = path.join(dir, 'urls.txt');
   writeFileSync(file, '');
   return file;
 }

@@ -26,8 +26,6 @@ function fakeSend(req: Request): Promise<NormalizeReply> {
   return Promise.resolve({ ok: true, input: r.input, output: r.output, changed: r.changed, replacements: r.replacements, mode: 'embedded' });
 }
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
 let handle: ContentHandle | null = null;
 
 /** Counts assignments through the textarea `value` setter (what drops the native undo history). */
@@ -54,6 +52,7 @@ afterEach(() => {
   handle?.destroy();
   handle = null;
   document.getElementById(TOAST_ID)?.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete (document as { execCommand?: unknown }).execCommand;
 });
@@ -193,6 +192,7 @@ describe('content: a known site\'s Enter is never swallowed when it cannot be re
   });
 
   it('learns from a press the page took, and corrects the next send through the replayed Enter', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<div id="prompt-textarea" contenteditable="true" class="ProseMirror"><p>ping ashler</p></div>';
     const composer = document.getElementById('prompt-textarea')!;
     const sent: string[] = [];
@@ -205,7 +205,7 @@ describe('content: a known site\'s Enter is never swallowed when it cannot be re
     composer.dispatchEvent(enter());
     await handle.idle();
     expect(sent).toEqual(['ping ashler']);
-    await wait(5);
+    await vi.advanceTimersByTimeAsync(5);
     composer.innerHTML = '<p>and ashler again</p>';
     composer.dispatchEvent(enter());
     await handle.idle();
@@ -240,6 +240,7 @@ describe('content: the first send on a known site whose send button selector is 
   // site was sent uncorrected even though the precheck already held its
   // corrections.
   it('a textarea is corrected in place before the press goes on, when the precheck has the corrections', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<textarea id="userInput"></textarea>';
     const t = document.getElementById('userInput') as HTMLTextAreaElement;
     const sent: string[] = [];
@@ -252,19 +253,20 @@ describe('content: the first send on a known site whose send button selector is 
     handle = installContent({ doc: document, hostname: 'copilot.microsoft.com', send, settings: { enabled: true, live: false }, precheckDebounceMs: 1, toastMs: 60_000 });
     t.value = 'ping ashler';
     t.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(20);
+    await vi.advanceTimersByTimeAsync(1);
     const ev = enter();
     t.dispatchEvent(ev);
     // The page's own handler took the press (not the extension) and read the corrected text.
     expect(sent).toEqual(['ping Ashlr.AI']);
     await handle.idle();
-    await wait(5);
+    await vi.advanceTimersByTimeAsync(1);
     // A non-dry run records the hit; the extension never held the press.
     expect(send.mock.calls.some(([req]) => req.type === 'normalize' && req.dryRun === false && req.text === 'ping ashler')).toBe(true);
     expect(document.getElementById(TOAST_ID)?.shadowRoot?.textContent).toContain('Ashlr.AI');
   });
 
   it('without a ready precheck, or in a rich text box, the press still goes on as typed', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<textarea id="userInput"></textarea>';
     const t = document.getElementById('userInput') as HTMLTextAreaElement;
     handle = installContent({ doc: document, hostname: 'copilot.microsoft.com', send: vi.fn(fakeSend), settings: { enabled: true, live: false }, precheckDebounceMs: 60_000 });
@@ -280,7 +282,7 @@ describe('content: the first send on a known site whose send button selector is 
     const composer = document.getElementById('prompt-textarea')!;
     handle = installContent({ doc: document, hostname: 'chatgpt.com', send: vi.fn(fakeSend), settings: { enabled: true, live: false }, precheckDebounceMs: 1 });
     composer.dispatchEvent(new Event('input', { bubbles: true }));
-    await wait(20);
+    await vi.advanceTimersByTimeAsync(1);
     const rich = enter();
     composer.dispatchEvent(rich);
     expect(rich.defaultPrevented).toBe(false);
@@ -309,13 +311,14 @@ describe('content: long composers', () => {
   });
 
   it('a composer over the cap is never sent for a check, on input or on Enter, and Enter goes on as typed', async () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const t = document.getElementById('t') as HTMLTextAreaElement;
     const send = vi.fn(fakeSend);
     handle = installContent({ doc: document, hostname: 'example.org', send, settings: { enabled: true, live: true }, precheckDebounceMs: 1, liveDebounceMs: 1, toastMs: 60_000 });
     t.value = `ping ashler ${'x'.repeat(MAX_COMPOSER_CHARS)}`;
     t.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    await wait(20);
+    await vi.advanceTimersByTimeAsync(1);
     const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     t.dispatchEvent(ev);
     await handle.idle();

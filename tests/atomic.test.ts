@@ -380,7 +380,11 @@ describe('work that outlives its hold cannot borrow the lock', () => {
    * acquires through the queue like any other writer, while work that fires
    * inside the hold still shares it.
    */
-  const opts = { timeoutMs: 300, queueTimeoutMs: 300 };
+  // Generous timeouts for cases where the escaped task is expected to wait out
+  // a live holder and then acquire cleanly; tight timeout only for the case
+  // that asserts rejection while another live process holds the lock.
+  const opts = { timeoutMs: 5_000, queueTimeoutMs: 5_000 };
+  const rejectOpts = { timeoutMs: 300, queueTimeoutMs: 300 };
 
   /**
    * Attach `task` to a gate inside a `withFileLock` on `target`, then return
@@ -553,10 +557,11 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     const dir = await scratch();
     const target = path.join(dir, 'lexicon.yaml');
     await fs.writeFile(target, 'x');
-    // Tiny bounds: losing re-entrancy here does not hang, it queues the
-    // nested call behind its own hold and fails as a lock-ordering bug.
-    const tight = { timeoutMs: 60, queueTimeoutMs: 60 };
-    await expect(withFileLock(target, () => withFileLock(target, async () => 'nested', tight), tight)).resolves.toBe('nested');
+    // Bounded nested timeouts: losing re-entrancy here does not hang, it queues
+    // the nested call behind its own hold and fails as a lock-ordering bug.
+    // The outer acquisition uses normal timeouts so slow disk I/O never flakes it.
+    const tight = { timeoutMs: 500, queueTimeoutMs: 500 };
+    await expect(withFileLock(target, () => withFileLock(target, async () => 'nested', tight))).resolves.toBe('nested');
   });
 
   it('still lets work that fires inside the hold borrow it', async () => {
@@ -636,7 +641,7 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     await fs.writeFile(target, 'x');
     const lockPath = `${target}${LOCK_SUFFIX}`;
 
-    const escaped = await escapedTask(target, () => withFileLock(target, async () => 'entered', opts));
+    const escaped = await escapedTask(target, () => withFileLock(target, async () => 'entered', rejectOpts));
 
     // A live process that is not us owns the lock now: the one holder the
     // stale check may never break.

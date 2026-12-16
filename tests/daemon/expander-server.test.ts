@@ -20,20 +20,27 @@ const loaded = (lex: Lexicon = lexicon): LoadedLexicon => ({
 let dir: string;
 let home: string;
 let savedHome: string | undefined;
+let savedLexiconPath: string | undefined;
+let cleanups: Array<() => Promise<unknown> | void> = [];
 
 beforeEach(() => {
   // Short: a Unix socket path is limited to 103 bytes on macOS.
   dir = mkdtempSync(path.join(os.tmpdir(), 'lxe-'));
   home = mkdtempSync(path.join(os.tmpdir(), 'lxh-'));
   savedHome = process.env.HOME;
+  savedLexiconPath = process.env.LEXICON_PATH;
+  cleanups = [];
   // lexiconFilesStamp resolves the real global path: keep it in a temp home.
   process.env.HOME = home;
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
 });
 
-afterEach(() => {
-  process.env.HOME = savedHome;
-  delete process.env.LEXICON_PATH;
+afterEach(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+  if (savedHome === undefined) delete process.env.HOME;
+  else process.env.HOME = savedHome;
+  if (savedLexiconPath === undefined) delete process.env.LEXICON_PATH;
+  else process.env.LEXICON_PATH = savedLexiconPath;
   rmSync(dir, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
 });
@@ -62,21 +69,24 @@ async function start(extra: Partial<ExpanderServerOptions> = {}): Promise<Runnin
     onListening: () => listening(),
     ...extra,
   });
-  await Promise.race([ready, done]);
-  return {
-    socketPath,
-    out,
-    err,
-    stop: async () => {
-      controller.abort();
-      return done;
-    },
+  let stopped = false;
+  const stop = async (): Promise<unknown> => {
+    if (stopped) return done;
+    stopped = true;
+    controller.abort();
+    return done;
   };
+  cleanups.push(() => stop().catch(() => undefined));
+  await Promise.race([ready, done]);
+  return { socketPath, out, err, stop };
 }
 
 /** A client that sends JSON lines and collects the JSON line answers. */
 async function connect(socketPath: string): Promise<{ ask: (req: unknown) => Promise<Record<string, unknown>>; raw: (s: string) => Promise<Record<string, unknown>>; close: () => void }> {
   const socket = net.connect(socketPath);
+  cleanups.push(() => {
+    if (!socket.destroyed) socket.destroy();
+  });
   await new Promise<void>((resolve, reject) => {
     socket.once('connect', () => resolve());
     socket.once('error', reject);

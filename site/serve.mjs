@@ -11,7 +11,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   // install.sh is copied into dist; text/plain so a browser shows it and curl | sh reads it.
   '.sh': 'text/plain; charset=utf-8' };
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   let decoded;
   try {
     decoded = decodeURIComponent((req.url ?? '/').split('?')[0]);
@@ -32,4 +32,9 @@ createServer((req, res) => {
   }
   res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
   createReadStream(file).pipe(res);
-}).listen(port, () => process.stdout.write(`serving ${dist} at http://localhost:${port}\n`));
+});
+server.listen(port, () => {
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr !== null ? addr.port : port;
+  process.stdout.write(`serving ${dist} at http://localhost:${actualPort}\n`);
+});

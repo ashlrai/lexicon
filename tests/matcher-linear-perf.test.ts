@@ -1,13 +1,18 @@
-// Wall-clock bounds on normalizing pathological input. They live in their own
+// CPU-time bounds on normalizing pathological input. They live in their own
 // file so vitest.config.ts runs them in the `perf` project, after every other
-// file and in one forked worker. Inside tests/matcher.test.ts the many-blocks
-// case read 2925 and 3236 ms against its 2500 ms bound on a busy ubuntu node 20
-// runner (main, d0a1e95 and 946f82b) while it takes about 750 ms alone, with
-// no change to the matcher. The bounds are unchanged; each case takes the best
-// of up to three runs so a one-off stall does not fail it.
+// file and in one forked worker. Measuring process.cpuUsage() rather than wall
+// clock ignores OS scheduler preemption on busy shared CI runners while still
+// catching quadratic regressions on the first run without retries.
 import { describe, expect, it } from 'vitest';
 import { buildIndex } from '../src/core/matcher.js';
 import { normalizeWithIndex } from '../src/core/normalize.js';
+
+function cpuMs(fn: () => void): number {
+  const before = process.cpuUsage();
+  fn();
+  const diff = process.cpuUsage(before);
+  return (diff.user + diff.system) / 1000;
+}
 
 // The time budget (shouldStop) is polled between tokens only, so the work
 // before the first token (protected ranges, token trimming) and after the
@@ -29,16 +34,7 @@ describe('pathological input stays linear outside the shouldStop scan', () => {
   for (const [name, text] of cases) {
     it(name, () => {
       // No budget: the whole scan has to fit too, and none of these is long in tokens.
-      // Best of three: a quadratic regression is slow on every run, while a
-      // busy shared runner only stalls some of them (2667 ms on one run against
-      // the 2500 ms bound, about 750 ms alone).
-      let best = Infinity;
-      for (let run = 0; run < 3 && best >= 2_500; run++) {
-        const started = performance.now();
-        normalizeWithIndex(text, index);
-        best = Math.min(best, performance.now() - started);
-      }
-      expect(best).toBeLessThan(2_500);
+      expect(cpuMs(() => normalizeWithIndex(text, index))).toBeLessThan(2_500);
     });
   }
 

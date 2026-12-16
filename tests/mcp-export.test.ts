@@ -110,7 +110,8 @@ describe('export_lexicon notes', () => {
       expect(none.blocks[0]).toBe('canonical,alias,category,phonetic\n');
       expect(none.blocks[1]).toMatch(/^Note \(not part of the export\): No exported term has an alias, and csv writes one row per alias/);
     } finally {
-      process.env.LEXICON_PATH = saved;
+      if (saved === undefined) delete process.env.LEXICON_PATH;
+      else process.env.LEXICON_PATH = saved;
     }
   });
 

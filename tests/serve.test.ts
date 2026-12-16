@@ -154,6 +154,58 @@ async function api(method: string, route: string, body?: unknown, extra: Record<
   });
 }
 
+async function unusedPort(): Promise<number> {
+  return await new Promise<number>((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const port = (probe.address() as net.AddressInfo).port;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+interface TempServerCtx {
+  dir: string;
+  cwd: string;
+  globalPath: string;
+  srv: LexiconHttpServer;
+  info: ServeStartInfo;
+  api: (method: string, route: string, body?: unknown, extra?: Record<string, string>) => Promise<Response>;
+}
+
+async function withTempServer(
+  fn: (ctx: TempServerCtx) => Promise<void>,
+  opts: {
+    terms?: Array<Parameters<typeof addTerm>[0]>;
+    server?: Partial<Parameters<typeof createServer>[0]>;
+  } = {},
+): Promise<void> {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-serve-iso-')));
+  const globalPath = path.join(dir, '.config', 'lexicon', 'lexicon.yaml');
+  const cwd = path.join(dir, 'work');
+  await fs.mkdir(cwd, { recursive: true });
+  const terms = opts.terms ?? [{ canonical: 'Ashlr.AI', aliases: ['Ashler', 'Ashlar'], category: 'brand' as const }];
+  for (const term of terms) await addTerm(term, { globalPath });
+  const localSrv = createServer({ port: 0, cwd, globalPath, quiet: true, version: '9.9.9', ...opts.server });
+  const localInfo = await localSrv.start();
+  const localApi = (method: string, route: string, body?: unknown, extra: Record<string, string> = {}): Promise<Response> => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${localInfo.token}`, ...extra };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(`${localInfo.url}${route}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+    });
+  };
+  try {
+    await fn({ dir, cwd, globalPath, srv: localSrv, info: localInfo, api: localApi });
+  } finally {
+    await localSrv.stop();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+}
+
 beforeAll(async () => {
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-serve-')));
   const configHome = path.join(home, '.config');
@@ -227,18 +279,20 @@ describe('bind selection', () => {
 
 describe('serve.json', () => {
   it('is created next to the global lexicon with mode 0600 and a 32-hex token', async () => {
-    const servePath = getServePath({ globalPath: env.globalPath });
-    expect(servePath).toBe(path.join(path.dirname(env.globalPath), 'serve.json'));
-    expect(info.configPath).toBe(servePath);
-    const stat = await fs.stat(servePath);
-    if (process.platform !== 'win32') expect(stat.mode & 0o777).toBe(0o600);
-    const config = await readServeConfig({ globalPath: env.globalPath });
-    expect(config?.token).toMatch(/^[0-9a-f]{32}$/);
-    expect(config?.token).toBe(info.token);
-    expect(config?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    // The live port is recorded so --show/--status find a --port 0 server.
-    expect(config?.port).toBe(info.port);
-    expect(info.port).toBeGreaterThan(0);
+    await withTempServer(async ({ globalPath, info: localInfo }) => {
+      const servePath = getServePath({ globalPath });
+      expect(servePath).toBe(path.join(path.dirname(globalPath), 'serve.json'));
+      expect(localInfo.configPath).toBe(servePath);
+      const stat = await fs.stat(servePath);
+      if (process.platform !== 'win32') expect(stat.mode & 0o777).toBe(0o600);
+      const config = await readServeConfig({ globalPath });
+      expect(config?.token).toMatch(/^[0-9a-f]{32}$/);
+      expect(config?.token).toBe(localInfo.token);
+      expect(config?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      // The live port is recorded so --show/--status find a --port 0 server.
+      expect(config?.port).toBe(localInfo.port);
+      expect(localInfo.port).toBeGreaterThan(0);
+    });
   });
 
   // Catches: an existing serve.json was reused with whatever mode it had
@@ -455,13 +509,15 @@ describe('serve.json', () => {
   });
 
   it('is reused on a second start', async () => {
-    const again = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const second = await again.start();
-    try {
-      expect(second.token).toBe(info.token);
-    } finally {
-      await again.stop();
-    }
+    await withTempServer(async ({ cwd, globalPath, info: first }) => {
+      const again = createServer({ port: 0, cwd, globalPath, quiet: true });
+      const second = await again.start();
+      try {
+        expect(second.token).toBe(first.token);
+      } finally {
+        await again.stop();
+      }
+    });
   });
 
   it('isOriginAllowed accepts extensions and listed origins only, never *', () => {
@@ -721,14 +777,16 @@ describe('Host guard (DNS rebinding)', () => {
 
 describe('POST /normalize', () => {
   it('passes local context to the matcher and rejects unknown context fields', async () => {
-    const add = await api('POST', '/add', { canonical: 'Zorvex', aliases: ['Zorviks'], context: ['project-zorvex'] });
-    expect(add.status).toBe(200);
-    const without = await api('POST', '/normalize', { text: 'Zorviks', dryRun: true });
-    expect(((await without.json()) as NormalizeResult).replacements).toHaveLength(0);
-    const withContext = await api('POST', '/normalize', { text: 'Zorviks', context: { recentText: 'project-zorvex' }, dryRun: true });
-    expect(((await withContext.json()) as NormalizeResult).replacements[0]?.canonical).toBe('Zorvex');
-    const invalid = await api('POST', '/normalize', { text: 'Zorviks', context: { unknown: 'value' } });
-    expect(invalid.status).toBe(400);
+    await withTempServer(async ({ api: call }) => {
+      const add = await call('POST', '/add', { canonical: 'Zorvex', aliases: ['Zorviks'], context: ['project-zorvex'] });
+      expect(add.status).toBe(200);
+      const without = await call('POST', '/normalize', { text: 'Zorviks', dryRun: true });
+      expect(((await without.json()) as NormalizeResult).replacements).toHaveLength(0);
+      const withContext = await call('POST', '/normalize', { text: 'Zorviks', context: { recentText: 'project-zorvex' }, dryRun: true });
+      expect(((await withContext.json()) as NormalizeResult).replacements[0]?.canonical).toBe('Zorvex');
+      const invalid = await call('POST', '/normalize', { text: 'Zorviks', context: { unknown: 'value' } });
+      expect(invalid.status).toBe(400);
+    });
   });
   it('corrects "ping ashler" and returns a summary', async () => {
     const res = await api('POST', '/normalize', { text: 'ping ashler' });
@@ -743,22 +801,24 @@ describe('POST /normalize', () => {
   });
 
   it('dryRun does not bump hits; a real run does', async () => {
-    const hitsOf = async (): Promise<number> => {
-      // Counts live in the hits.json sidecar; the merged view adds them up.
-      const loaded = await loadLexicon({ globalPath: env.globalPath });
-      return loaded.merged.terms.find((t) => t.canonical === 'Ashlr.AI')?.hits ?? 0;
-    };
-    const before = await hitsOf();
-    const dry = await api('POST', '/normalize', { text: 'ping ashlar', dryRun: true });
-    const dryBody = (await dry.json()) as NormalizeResult;
-    expect(dryBody.changed).toBe(false);
-    expect(dryBody.output).toBe('ping ashlar');
-    expect(dryBody.replacements).toHaveLength(1);
-    expect(await hitsOf()).toBe(before);
+    await withTempServer(async ({ globalPath, api: call }) => {
+      const hitsOf = async (): Promise<number> => {
+        // Counts live in the hits.json sidecar; the merged view adds them up.
+        const loaded = await loadLexicon({ globalPath });
+        return loaded.merged.terms.find((t) => t.canonical === 'Ashlr.AI')?.hits ?? 0;
+      };
+      const before = await hitsOf();
+      const dry = await call('POST', '/normalize', { text: 'ping ashlar', dryRun: true });
+      const dryBody = (await dry.json()) as NormalizeResult;
+      expect(dryBody.changed).toBe(false);
+      expect(dryBody.output).toBe('ping ashlar');
+      expect(dryBody.replacements).toHaveLength(1);
+      expect(await hitsOf()).toBe(before);
 
-    const real = await api('POST', '/normalize', { text: 'ping ashlar' });
-    expect(((await real.json()) as NormalizeResult).output).toBe('ping Ashlr.AI');
-    expect(await hitsOf()).toBe(before + 1);
+      const real = await call('POST', '/normalize', { text: 'ping ashlar' });
+      expect(((await real.json()) as NormalizeResult).output).toBe('ping Ashlr.AI');
+      expect(await hitsOf()).toBe(before + 1);
+    });
   });
 
   it('stops matching once its time budget is spent, so one huge paste cannot stall the server', async () => {
@@ -802,44 +862,48 @@ describe('POST /normalize', () => {
 
 describe('POST /learn and POST /add', () => {
   it('learn adds an alias to the existing term and the server sees it at once', async () => {
-    const res = await api('POST', '/learn', { heard: 'Ashlur', meant: 'Ashlr.AI' });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { term: { canonical: string; aliases: string[] }; created: boolean; aliasAdded: boolean; path: string };
-    expect(body.created).toBe(false);
-    expect(body.aliasAdded).toBe(true);
-    expect(body.term.aliases).toContain('Ashlur');
-    expect(body.path).toBe(env.globalPath);
-    const check = await api('POST', '/normalize', { text: 'Ashlur rocks', dryRun: true });
-    expect(((await check.json()) as NormalizeResult).replacements[0]?.reason).toBe('alias');
+    await withTempServer(async ({ globalPath, api: call }) => {
+      const res = await call('POST', '/learn', { heard: 'Ashlur', meant: 'Ashlr.AI' });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { term: { canonical: string; aliases: string[] }; created: boolean; aliasAdded: boolean; path: string };
+      expect(body.created).toBe(false);
+      expect(body.aliasAdded).toBe(true);
+      expect(body.term.aliases).toContain('Ashlur');
+      expect(body.path).toBe(globalPath);
+      const check = await call('POST', '/normalize', { text: 'Ashlur rocks', dryRun: true });
+      expect(((await check.json()) as NormalizeResult).replacements[0]?.reason).toBe('alias');
+    });
   });
 
   // Catches: POST /learn of a spelling the term already held answered only
   // created: false and aliasAdded: false, with no word that nothing was
   // written, while POST /add and MCP learn_correction say so.
   it('learn of a spelling the term already has says nothing was added', async () => {
-    const first = await api('POST', '/learn', { heard: 'Ashlurr', meant: 'Ashlr.AI' });
-    const firstBody = (await first.json()) as Record<string, unknown>;
-    expect(firstBody).toMatchObject({ aliasAdded: true });
-    expect(firstBody).not.toHaveProperty('unchanged');
-    expect(firstBody).not.toHaveProperty('note');
-    const before = await fs.readFile(env.globalPath, 'utf8');
-    const again = await api('POST', '/learn', { heard: 'Ashlurr', meant: 'Ashlr.AI' });
-    expect(again.status).toBe(200);
-    expect(await again.json()).toMatchObject({
-      created: false,
-      aliasAdded: false,
-      unchanged: true,
-      note: 'Nothing was added: "Ashlurr" was already an alias of "Ashlr.AI".',
+    await withTempServer(async ({ globalPath, api: call }) => {
+      const first = await call('POST', '/learn', { heard: 'Ashlurr', meant: 'Ashlr.AI' });
+      const firstBody = (await first.json()) as Record<string, unknown>;
+      expect(firstBody).toMatchObject({ aliasAdded: true });
+      expect(firstBody).not.toHaveProperty('unchanged');
+      expect(firstBody).not.toHaveProperty('note');
+      const before = await fs.readFile(globalPath, 'utf8');
+      const again = await call('POST', '/learn', { heard: 'Ashlurr', meant: 'Ashlr.AI' });
+      expect(again.status).toBe(200);
+      expect(await again.json()).toMatchObject({
+        created: false,
+        aliasAdded: false,
+        unchanged: true,
+        note: 'Nothing was added: "Ashlurr" was already an alias of "Ashlr.AI".',
+      });
+      // The canonical itself in another case: also nothing to write.
+      const casing = await call('POST', '/learn', { heard: 'ashlr.ai', meant: 'Ashlr.AI' });
+      expect(await casing.json()).toMatchObject({
+        created: false,
+        aliasAdded: false,
+        unchanged: true,
+        note: 'Nothing was added: "Ashlr.AI" is already the canonical spelling; "ashlr.ai" is corrected to it.',
+      });
+      expect(await fs.readFile(globalPath, 'utf8')).toBe(before);
     });
-    // The canonical itself in another case: also nothing to write.
-    const casing = await api('POST', '/learn', { heard: 'ashlr.ai', meant: 'Ashlr.AI' });
-    expect(await casing.json()).toMatchObject({
-      created: false,
-      aliasAdded: false,
-      unchanged: true,
-      note: 'Nothing was added: "Ashlr.AI" is already the canonical spelling; "ashlr.ai" is corrected to it.',
-    });
-    expect(await fs.readFile(env.globalPath, 'utf8')).toBe(before);
   });
 
   // Catches: `never: [" "]` answered 200 and wrote a blank never word.
@@ -908,10 +972,12 @@ describe('POST /learn and POST /add', () => {
   });
 
   it('add accepts notes of exactly the documented 200 characters and keeps them whole', async () => {
-    const notes = 'n'.repeat(200);
-    const res = await api('POST', '/add', { canonical: 'Ashlr.AI', notes });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { term: { notes?: string } }).term.notes).toBe(notes);
+    await withTempServer(async ({ api: call }) => {
+      const notes = 'n'.repeat(200);
+      const res = await call('POST', '/add', { canonical: 'Ashlr.AI', notes });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { term: { notes?: string } }).term.notes).toBe(notes);
+    });
   });
 
   it('add refuses notes of 201 characters with a 400 diagnostic and writes nothing', async () => {
@@ -925,10 +991,12 @@ describe('POST /learn and POST /add', () => {
   });
 
   it('add accepts a phonetic hint of exactly the documented 200 characters and keeps it whole', async () => {
-    const phonetic = 'p'.repeat(200);
-    const res = await api('POST', '/add', { canonical: 'Ashlr.AI', phonetic });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { term: { phonetic?: string } }).term.phonetic).toBe(phonetic);
+    await withTempServer(async ({ api: call }) => {
+      const phonetic = 'p'.repeat(200);
+      const res = await call('POST', '/add', { canonical: 'Ashlr.AI', phonetic });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { term: { phonetic?: string } }).term.phonetic).toBe(phonetic);
+    });
   });
 
   it('add refuses a phonetic hint of 201 characters with a 400 diagnostic and writes nothing', async () => {
@@ -958,28 +1026,32 @@ describe('POST /learn and POST /add', () => {
   });
 
   it('add creates a term with the MCP add_term shape', async () => {
-    const res = await api('POST', '/add', { canonical: 'Entire.io', aliases: ['entire io'], category: 'product' });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { term: { canonical: string; aliases: string[]; category?: string }; path: string; created: boolean };
-    expect(body).toEqual({
-      term: expect.objectContaining({ canonical: 'Entire.io', aliases: ['entire io'], category: 'product' }),
-      path: env.globalPath,
-      created: true,
+    await withTempServer(async ({ globalPath, info: localInfo, api: call }) => {
+      const res = await call('POST', '/add', { canonical: 'Entire.io', aliases: ['entire io'], category: 'product' });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { term: { canonical: string; aliases: string[]; category?: string }; path: string; created: boolean };
+      expect(body).toEqual({
+        term: expect.objectContaining({ canonical: 'Entire.io', aliases: ['entire io'], category: 'product' }),
+        path: globalPath,
+        created: true,
+      });
+      const health = (await (await fetch(`${localInfo.url}/health`)).json()) as { terms: number };
+      expect(health.terms).toBe(2);
     });
-    const health = (await (await fetch(`${info.url}/health`)).json()) as { terms: number };
-    expect(health.terms).toBe(3);
   });
 
   it('add with only never on an existing term appends no generated aliases', async () => {
-    const before = (await (await api('GET', '/lexicon')).json()) as { lexicon: { terms: { canonical: string; aliases: string[] }[] } };
-    const existing = before.lexicon.terms.find((t) => t.canonical === 'Ashlr.AI');
-    expect(existing).toBeDefined();
-    const res = await api('POST', '/add', { canonical: 'Ashlr.AI', never: ['ashes'] });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { term: { aliases: string[]; never?: string[] }; created: boolean };
-    expect(body.created).toBe(false);
-    expect(body.term.aliases).toEqual(existing?.aliases);
-    expect(body.term.never).toContain('ashes');
+    await withTempServer(async ({ api: call }) => {
+      const before = (await (await call('GET', '/lexicon')).json()) as { lexicon: { terms: { canonical: string; aliases: string[] }[] } };
+      const existing = before.lexicon.terms.find((t) => t.canonical === 'Ashlr.AI');
+      expect(existing).toBeDefined();
+      const res = await call('POST', '/add', { canonical: 'Ashlr.AI', never: ['ashes'] });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { term: { aliases: string[]; never?: string[] }; created: boolean };
+      expect(body.created).toBe(false);
+      expect(body.term.aliases).toEqual(existing?.aliases);
+      expect(body.term.never).toContain('ashes');
+    });
   });
 
   // Catches: POST /add answered a bare success for an alias another term
@@ -1068,7 +1140,7 @@ describe('GET /lexicon, /export/:format, /stats', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { lexicon: { version: number; terms: unknown[] }; paths: { global: string; project?: string }; projectTrust?: string; skippedProject?: string };
     expect(body.lexicon.version).toBe(1);
-    expect(body.lexicon.terms.length).toBe(3);
+    expect(body.lexicon.terms.length).toBe(1);
     expect(body.paths.global).toBe(env.globalPath);
     expect(body.paths.project).toBeUndefined();
     expect(body.skippedProject).toBeUndefined();
@@ -1132,36 +1204,46 @@ describe('GET /lexicon, /export/:format, /stats', () => {
   // GET route dropped an unknown query parameter, so a typo such as ?cdw=
   // answered for the server's own directory as if nothing were wrong.
   it('/export/<format> applies ?category= and ?limit=, and refuses bad values', async () => {
-    const lines = async (route: string): Promise<string[]> => {
-      const res = await api('GET', route);
-      expect(res.status).toBe(200);
-      return (await res.text()).split('\n').filter((l) => l !== '');
-    };
-    // The lexicon holds Ashlr.AI (brand), Entire.io (product, added by the /add test above), and Zorvex (added by the context test).
-    const canonicals = async (route: string): Promise<string[]> => (await lines(route)).map((l) => l.split(':')[0]);
-    expect(await canonicals('/export/text')).toEqual(['Ashlr.AI', 'Entire.io', 'Zorvex']);
-    expect(await canonicals('/export/text?category=brand')).toEqual(['Ashlr.AI']);
-    expect(await canonicals('/export/text?category=Product')).toEqual(['Entire.io']);
-    expect(await canonicals('/export/text?category=brand,product')).toEqual(['Ashlr.AI', 'Entire.io']);
-    expect(await canonicals('/export/text?category=brand&category=product')).toEqual(['Ashlr.AI', 'Entire.io']);
-    expect(await canonicals('/export/text?category=person')).toEqual([]);
-    expect(await lines('/export/text?limit=1')).toHaveLength(1);
+    await withTempServer(
+      async ({ api: call }) => {
+        const lines = async (route: string): Promise<string[]> => {
+          const res = await call('GET', route);
+          expect(res.status).toBe(200);
+          return (await res.text()).split('\n').filter((l) => l !== '');
+        };
+        const canonicals = async (route: string): Promise<string[]> => (await lines(route)).map((l) => l.split(':')[0]);
+        expect(await canonicals('/export/text')).toEqual(['Ashlr.AI', 'Entire.io', 'Zorvex']);
+        expect(await canonicals('/export/text?category=brand')).toEqual(['Ashlr.AI']);
+        expect(await canonicals('/export/text?category=Product')).toEqual(['Entire.io']);
+        expect(await canonicals('/export/text?category=brand,product')).toEqual(['Ashlr.AI', 'Entire.io']);
+        expect(await canonicals('/export/text?category=brand&category=product')).toEqual(['Ashlr.AI', 'Entire.io']);
+        expect(await canonicals('/export/text?category=person')).toEqual([]);
+        expect(await lines('/export/text?limit=1')).toHaveLength(1);
 
-    const badCategory = await api('GET', '/export/text?category=nope');
-    expect(badCategory.status).toBe(400);
-    expect(((await badCategory.json()) as { error: string }).error).toBe(
-      'unknown category "nope" (one of: brand, person, product, acronym, identifier, place, other)',
+        const badCategory = await call('GET', '/export/text?category=nope');
+        expect(badCategory.status).toBe(400);
+        expect(((await badCategory.json()) as { error: string }).error).toBe(
+          'unknown category "nope" (one of: brand, person, product, acronym, identifier, place, other)',
+        );
+        for (const limit of ['0', '-1', 'abc', '1.5']) {
+          const res = await call('GET', `/export/text?limit=${limit}`);
+          expect(res.status).toBe(400);
+          expect(((await res.json()) as { error: string }).error).toBe(`limit must be a positive integer, got "${limit}"`);
+        }
+        // Catches: no upper bound, unlike `lexicon export --limit` and MCP export_lexicon.
+        const over = await call('GET', '/export/text?limit=10001');
+        expect(over.status).toBe(400);
+        expect(((await over.json()) as { error: string }).error).toBe('limit must be at most 10000, got 10001');
+        expect((await call('GET', '/export/text?limit=10000')).status).toBe(200);
+      },
+      {
+        terms: [
+          { canonical: 'Ashlr.AI', aliases: ['Ashler', 'Ashlar'], category: 'brand' },
+          { canonical: 'Entire.io', aliases: ['entire io'], category: 'product' },
+          { canonical: 'Zorvex', aliases: ['Zorviks'], context: ['project-zorvex'] },
+        ],
+      },
     );
-    for (const limit of ['0', '-1', 'abc', '1.5']) {
-      const res = await api('GET', `/export/text?limit=${limit}`);
-      expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: string }).error).toBe(`limit must be a positive integer, got "${limit}"`);
-    }
-    // Catches: no upper bound, unlike `lexicon export --limit` and MCP export_lexicon.
-    const over = await api('GET', '/export/text?limit=10001');
-    expect(over.status).toBe(400);
-    expect(((await over.json()) as { error: string }).error).toBe('limit must be at most 10000, got 10001');
-    expect((await api('GET', '/export/text?limit=10000')).status).toBe(200);
   });
 
   // Catches: the X-Lexicon-Note header (ASCII only) said a format left
@@ -1264,14 +1346,26 @@ describe('GET /lexicon, /export/:format, /stats', () => {
   });
 
   it('/stats returns LexiconStats', async () => {
-    const res = await api('GET', '/stats');
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as LexiconStats;
-    expect(body.termCount).toBe(3);
-    expect(body.totalHits).toBeGreaterThanOrEqual(1);
-    expect(Array.isArray(body.topTerms)).toBe(true);
-    expect(body.files[0]?.scope).toBe('global');
-    expect(body).not.toHaveProperty('skippedProject');
+    await withTempServer(
+      async ({ api: call }) => {
+        expect((await call('POST', '/normalize', { text: 'ping ashler' })).status).toBe(200);
+        const res = await call('GET', '/stats');
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as LexiconStats;
+        expect(body.termCount).toBe(3);
+        expect(body.totalHits).toBeGreaterThanOrEqual(1);
+        expect(Array.isArray(body.topTerms)).toBe(true);
+        expect(body.files[0]?.scope).toBe('global');
+        expect(body).not.toHaveProperty('skippedProject');
+      },
+      {
+        terms: [
+          { canonical: 'Ashlr.AI', aliases: ['Ashler', 'Ashlar'], category: 'brand' },
+          { canonical: 'Entire.io', aliases: ['entire io'], category: 'product' },
+          { canonical: 'Zorvex', aliases: ['Zorviks'] },
+        ],
+      },
+    );
   });
 
   // Catches: /stats counted without a skipped (untrusted) project file and
@@ -1674,30 +1768,30 @@ describe('request log', () => {
   // Catches: a client that hung up before the response finished left no log line at all.
   it('logs one line for a finished request and one for a request the client aborted', async () => {
     const lines: string[] = [];
-    const logged = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, log: (l) => lines.push(l) });
-    const t = await logged.start();
-    try {
-      await (await fetch(`${t.url}/health`)).text();
-      await waitFor(() => lines.some((l) => l.startsWith('[serve] GET /health 200 ')));
+    await withTempServer(
+      async ({ srv: logged, info: t }) => {
+        await (await fetch(`${t.url}/health`)).text();
+        await waitFor(() => lines.some((l) => l.startsWith('[serve] GET /health 200 ')));
 
-      const socket = net.connect(t.port, '127.0.0.1');
-      await new Promise<void>((resolve, reject) => {
-        socket.once('connect', resolve);
-        socket.once('error', reject);
-      });
-      socket.write(
-        `POST /normalize HTTP/1.1\r\nHost: 127.0.0.1:${t.port}\r\nAuthorization: Bearer ${t.token}\r\n` +
-          'Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{"text":',
-      );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      socket.destroy();
-      await waitFor(() => lines.some((l) => l.includes('aborted')));
-      const aborted = lines.filter((l) => l.startsWith('[serve] POST /normalize'));
-      expect(aborted).toHaveLength(1);
-      expect(aborted[0]).toMatch(/^\[serve\] POST \/normalize aborted by the client before a response was sent \d+ms$/);
-    } finally {
-      await logged.stop();
-    }
+        const socket = net.connect(t.port, '127.0.0.1');
+        await new Promise<void>((resolve, reject) => {
+          socket.once('connect', resolve);
+          socket.once('error', reject);
+        });
+        // Destroy the socket right after the server enters its request handler
+        // so the abort never races header arrival under load.
+        logged.server.once('request', () => socket.destroy());
+        socket.write(
+          `POST /normalize HTTP/1.1\r\nHost: 127.0.0.1:${t.port}\r\nAuthorization: Bearer ${t.token}\r\n` +
+            'Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{"text":',
+        );
+        await waitFor(() => lines.some((l) => l.includes('aborted')));
+        const aborted = lines.filter((l) => l.startsWith('[serve] POST /normalize'));
+        expect(aborted).toHaveLength(1);
+        expect(aborted[0]).toMatch(/^\[serve\] POST \/normalize aborted by the client before a response was sent \d+ms$/);
+      },
+      { server: { quiet: false, log: (l) => lines.push(l) } },
+    );
   });
 });
 
@@ -2098,14 +2192,12 @@ describe('lexicon serve (CLI)', () => {
   it('--status reports up against the running server and down otherwise', async () => {
     const up = memIO();
     expect(await runServe({ status: true, port: info.port, globalPath: env.globalPath }, up)).toBe(0);
-    expect(up.out.join('')).toContain(`lexicon serve is up at http://127.0.0.1:${info.port} (version 9.9.9, 3 terms)`);
+    expect(up.out.join('')).toContain(`lexicon serve is up at http://127.0.0.1:${info.port} (version 9.9.9, 1 term)`);
 
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, port: c.port, globalPath: env.globalPath }, down)).toBe(1);
-    expect(down.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${c.port}`);
+    expect(await runServe({ status: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
+    expect(down.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
   });
 
   // Catches: --status created serve.json (and minted a token) when it was missing; a status query must write nothing.
@@ -2113,25 +2205,23 @@ describe('lexicon serve (CLI)', () => {
     const dir = await fs.mkdtemp(path.join(env.home, 'status-unconfigured-'));
     const globalPath = path.join(dir, 'lexicon.yaml');
     const servePath = getServePath({ globalPath });
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
 
     const text = memIO();
-    expect(await runServe({ status: true, port: c.port, globalPath }, text, { home: env.home })).toBe(1);
+    expect(await runServe({ status: true, port: downPort, globalPath }, text, { home: env.home })).toBe(1);
     expect(text.out.join('')).toContain('serve is not configured:');
     expect(text.out.join('')).toContain('does not exist; lexicon serve creates it');
-    expect(text.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${c.port}`);
+    expect(text.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
 
     const json = memIO();
-    expect(await runServe({ status: true, json: true, port: c.port, globalPath }, json)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: downPort, globalPath }, json)).toBe(1);
     expect(JSON.parse(json.out.join(''))).toMatchObject({ up: false, configured: false, configPath: servePath, note: expect.stringContaining('not configured') });
     await expect(fs.stat(servePath)).rejects.toThrow();
     expect(await fs.readdir(dir)).toEqual([]);
 
     // A configured one carries no configured/note keys.
     const configured = memIO();
-    await runServe({ status: true, json: true, port: c.port, globalPath: env.globalPath }, configured);
+    await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, configured);
     expect(JSON.parse(configured.out.join(''))).not.toHaveProperty('configured');
   });
 
@@ -2224,11 +2314,9 @@ describe('lexicon serve (CLI)', () => {
       await new Promise<void>((resolve) => other.close(() => resolve()));
     }
 
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: c.port, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
     const d = JSON.parse(down.out.join('')) as Record<string, unknown>;
     expect(d).toMatchObject({ up: false, hint: expect.stringContaining('lexicon serve') });
     expect(d.error).toBe(d.reason);
@@ -2251,11 +2339,9 @@ describe('lexicon serve (CLI)', () => {
     expect(first(io.out.join(''))).toEqual(['ok', true]);
     expect(JSON.parse(io.out.join(''))).toMatchObject({ ok: true, up: true });
 
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: c.port, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
     expect(first(down.out.join(''))).toEqual(['ok', false]);
     expect(JSON.parse(down.out.join(''))).toMatchObject({ ok: false, up: false, error: expect.any(String), hint: expect.any(String) });
   });
@@ -2263,11 +2349,9 @@ describe('lexicon serve (CLI)', () => {
   // Catches: a failing --status --json had `hint` but no `nextStep`, the key
   // every other failing --json document of the CLI uses for what to do next.
   it('--status --json carries nextStep, equal to hint, whenever the server is not up', async () => {
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: c.port, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
     const d = JSON.parse(down.out.join('')) as Record<string, unknown>;
     expect(d).toMatchObject({ ok: false, error: expect.any(String), nextStep: 'Start it with `lexicon serve`, or `lexicon serve --install` to keep it running at login.' });
     expect(d.nextStep).toBe(d.hint);
@@ -2369,18 +2453,16 @@ describe('lexicon serve (CLI)', () => {
   });
 
   it('--pair exits 1 with a start hint when the server is down, and when no browser opens', async () => {
-    const closed = createServer({ port: 0, cwd: env.cwd, globalPath: env.globalPath, quiet: true });
-    const c = await closed.start();
-    await closed.stop();
+    const downPort = await unusedPort();
     const calls: string[][] = [];
     const down = memIO();
-    expect(await runServe({ pair: true, port: c.port, globalPath: env.globalPath }, down, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
+    expect(await runServe({ pair: true, port: downPort, globalPath: env.globalPath }, down, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
     expect(calls).toEqual([]);
-    expect(down.err.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${c.port}`);
+    expect(down.err.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
     expect(down.err.join('')).toContain('lexicon serve --install');
     const downJson = memIO();
-    expect(await runServe({ pair: true, json: true, port: c.port, globalPath: env.globalPath }, downJson, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
-    expect(JSON.parse(downJson.out.join(''))).toMatchObject({ ok: false, error: expect.stringContaining('lexicon serve is down'), nextStep: expect.stringContaining('lexicon serve'), up: false, url: `http://127.0.0.1:${c.port}/pair` });
+    expect(await runServe({ pair: true, json: true, port: downPort, globalPath: env.globalPath }, downJson, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
+    expect(JSON.parse(downJson.out.join(''))).toMatchObject({ ok: false, error: expect.stringContaining('lexicon serve is down'), nextStep: expect.stringContaining('lexicon serve'), up: false, url: `http://127.0.0.1:${downPort}/pair` });
 
     const failed = memIO();
     expect(await runServe({ pair: true, port: info.port, globalPath: env.globalPath }, failed, { platform: 'darwin', exec: fakeExec([], 1) })).toBe(1);
@@ -2392,25 +2474,35 @@ describe('lexicon serve (CLI)', () => {
   });
 
   it('runs in the foreground until the signal fires and prints the listening line', async () => {
-    const io = memIO();
-    const controller = new AbortController();
-    let seen: { port: number; url: string; token: string } | undefined;
-    const run = runServe({ port: 0, quiet: true, cwd: env.cwd, globalPath: env.globalPath }, io, {
-      home: env.home,
-      signal: controller.signal,
-      onListening: (i) => {
-        seen = i;
-      },
-    });
-    // Wait for the listening callback, then confirm the server answers, then stop it.
-    for (let i = 0; i < 200 && !seen; i += 1) await new Promise((r) => setTimeout(r, 10));
-    expect(seen).toBeDefined();
-    const health = await fetch(`${seen!.url}/health`);
-    expect(health.status).toBe(200);
-    controller.abort();
-    expect(await run).toBe(0);
-    expect(io.out.join('')).toContain(`lexicon serve listening on ${seen!.url} (token in ~/.config/lexicon/serve.json)`);
-    expect(io.err.join('')).not.toContain('warning');
+    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-serve-fg-')));
+    try {
+      const globalPath = path.join(home, '.config', 'lexicon', 'lexicon.yaml');
+      const io = memIO();
+      const controller = new AbortController();
+      let resolveListening!: (i: { port: number; url: string; token: string }) => void;
+      const listening = new Promise<{ port: number; url: string; token: string }>((r) => {
+        resolveListening = r;
+      });
+      const run = runServe({ port: 0, quiet: true, cwd: env.cwd, globalPath }, io, {
+        home,
+        signal: controller.signal,
+        onListening: resolveListening,
+      });
+      const seen = await Promise.race([
+        listening,
+        run.then((code) => {
+          throw new Error(`runServe exited early with code ${code}: ${io.err.join('')}`);
+        }),
+      ]);
+      const health = await fetch(`${seen.url}/health`);
+      expect(health.status).toBe(200);
+      controller.abort();
+      expect(await run).toBe(0);
+      expect(io.out.join('')).toContain(`lexicon serve listening on ${seen.url} (token in ~/.config/lexicon/serve.json)`);
+      expect(io.err.join('')).not.toContain('warning');
+    } finally {
+      await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 
   // Catches: the LaunchAgent sent stdout and stderr to serve.log and ran
@@ -2468,22 +2560,34 @@ describe('lexicon serve (CLI)', () => {
 
   // Catches: the --json listening line had no `ok`, though a failed start prints `{ ok: false, error }`.
   it('--json prints one listening document that leads with ok: true', async () => {
-    const io = memIO();
-    const controller = new AbortController();
-    let seen: { port: number; url: string; token: string } | undefined;
-    const run = runServe({ port: 0, quiet: true, json: true, cwd: env.cwd, globalPath: env.globalPath }, io, {
-      home: env.home,
-      signal: controller.signal,
-      onListening: (i) => {
-        seen = i;
-      },
-    });
-    for (let i = 0; i < 200 && !seen; i += 1) await new Promise((r) => setTimeout(r, 10));
-    controller.abort();
-    expect(await run).toBe(0);
-    const doc = JSON.parse(io.out.join('')) as Record<string, unknown>;
-    expect(Object.keys(doc)[0]).toBe('ok');
-    expect(doc).toMatchObject({ ok: true, url: seen!.url, port: seen!.port, token: seen!.token });
+    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-serve-json-')));
+    try {
+      const globalPath = path.join(home, '.config', 'lexicon', 'lexicon.yaml');
+      const io = memIO();
+      const controller = new AbortController();
+      let resolveListening!: (i: { port: number; url: string; token: string }) => void;
+      const listening = new Promise<{ port: number; url: string; token: string }>((r) => {
+        resolveListening = r;
+      });
+      const run = runServe({ port: 0, quiet: true, json: true, cwd: env.cwd, globalPath }, io, {
+        home,
+        signal: controller.signal,
+        onListening: resolveListening,
+      });
+      const seen = await Promise.race([
+        listening,
+        run.then((code) => {
+          throw new Error(`runServe exited early with code ${code}: ${io.err.join('')}`);
+        }),
+      ]);
+      controller.abort();
+      expect(await run).toBe(0);
+      const doc = JSON.parse(io.out.join('')) as Record<string, unknown>;
+      expect(Object.keys(doc)[0]).toBe('ok');
+      expect(doc).toMatchObject({ ok: true, url: seen.url, port: seen.port, token: seen.token });
+    } finally {
+      await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 
   // Catches: any host starting with "127." counted as loopback, so
@@ -2956,12 +3060,18 @@ describe('lexicon serve (CLI)', () => {
     // `%`, a quote and a space exercise each format's escaping.
     // XDG_CONFIG_HOME is absolute and writable: the Linux install writes its
     // unit under it, so it must not point at a root-only path.
-    const xdg = path.join(os.tmpdir(), `lexicon-xdg-${process.pid} my cfg`);
-    const shellEnv = { LEXICON_PATH: "lex & <co>/100%/o'brien.yaml", XDG_CONFIG_HOME: xdg, PATH: '/bin' };
+    let xdgRoot: string;
+    let xdg: string;
+    let shellEnv: { LEXICON_PATH: string; XDG_CONFIG_HOME: string; PATH: string };
     const cwd = path.resolve('/work dir');
     const lexPath = path.resolve(cwd, "lex & <co>/100%/o'brien.yaml");
+    beforeAll(async () => {
+      xdgRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-xdg-'));
+      xdg = path.join(xdgRoot, 'my cfg');
+      shellEnv = { LEXICON_PATH: "lex & <co>/100%/o'brien.yaml", XDG_CONFIG_HOME: xdg, PATH: '/bin' };
+    });
     afterAll(async () => {
-      await fs.rm(xdg, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      await fs.rm(xdgRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     });
 
     it('macOS: an EnvironmentVariables dict in the plist', async () => {

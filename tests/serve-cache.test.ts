@@ -127,46 +127,77 @@ describe('requestUrl', () => {
   });
 });
 
+async function withCacheServer(
+  run: (ctx: {
+    home: string;
+    api: (method: string, route: string, body?: unknown) => Promise<Response>;
+  }) => Promise<void>,
+): Promise<void> {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-serve-cache-case-')));
+  const gp = path.join(dir, '.config', 'lexicon', 'lexicon.yaml');
+  const cwd = path.join(dir, 'work');
+  await fs.mkdir(cwd, { recursive: true });
+  await addTerm({ canonical: 'Ashlr.AI', aliases: ['Ashler'], category: 'brand' }, { globalPath: gp });
+  const server = createServer({ port: 0, cwd, globalPath: gp, quiet: true, version: '9.9.9', reloadMs: 60_000 });
+  const started = await server.start();
+  const call = (method: string, route: string, body?: unknown): Promise<Response> =>
+    fetch(`${started.url}${route}`, {
+      method,
+      headers: { Authorization: `Bearer ${started.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  try {
+    await run({ home: dir, api: call });
+  } finally {
+    await server.stop();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+}
+
 describe('lexicon cache', () => {
   it('reuses the cached lexicon for repeated reads of unchanged data', async () => {
-    const cwd = path.join(home, 'unchanged');
-    await fs.mkdir(cwd, { recursive: true });
-    const health = `/health?cwd=${encodeURIComponent(cwd)}`;
-    const loadsOfCwd = (): number => gate.loads.filter((loadedCwd) => loadedCwd === cwd).length;
+    await withCacheServer(async ({ home: dir, api: call }) => {
+      const cwd = path.join(dir, 'unchanged');
+      await fs.mkdir(cwd, { recursive: true });
+      const health = `/health?cwd=${encodeURIComponent(cwd)}`;
+      const loadsOfCwd = (): number => gate.loads.filter((loadedCwd) => loadedCwd === cwd).length;
 
-    const first = await api('GET', health);
-    expect(first.status).toBe(200);
-    const firstBody = await first.json();
-    expect(firstBody).toMatchObject({ terms: 1 });
-    expect(loadsOfCwd()).toBe(1);
+      const first = await call('GET', health);
+      expect(first.status).toBe(200);
+      const firstBody = await first.json();
+      expect(firstBody).toMatchObject({ terms: 1 });
+      expect(loadsOfCwd()).toBe(1);
 
-    const second = await api('GET', health);
-    expect(second.status).toBe(first.status);
-    expect(await second.json()).toEqual(firstBody);
-    expect(loadsOfCwd()).toBe(1);
+      const second = await call('GET', health);
+      expect(second.status).toBe(first.status);
+      expect(await second.json()).toEqual(firstBody);
+      expect(loadsOfCwd()).toBe(1);
+    });
   });
 
   it('does not cache a load that started before a write and finished after its invalidation', async () => {
-    // A cwd nothing has loaded yet, so the first request misses the cache.
-    const cwd = path.join(home, 'race');
-    await fs.mkdir(cwd, { recursive: true });
-    const health = `/health?cwd=${encodeURIComponent(cwd)}`;
-    let release!: () => void;
-    gate.hold = new Promise<void>((r) => (release = r));
-    const started = new Promise<void>((r) => (gate.loaded = r));
-    // A load reads the one-term lexicon, then is held.
-    const stale = api('GET', health);
-    await started;
-    gate.loaded = undefined;
-    // The write lands and clears the cache while that load is in flight.
-    const add = await api('POST', '/add', { canonical: 'Vercel', aliases: ['versel'], cwd });
-    expect(add.status).toBe(200);
-    release();
-    const staleBody = (await (await stale).json()) as { terms: number };
-    expect(staleBody.terms).toBe(1);
-    // The next request sees the write, not the old lexicon the held load read.
-    const fresh = (await (await api('GET', health)).json()) as { terms: number };
-    expect(fresh.terms).toBe(2);
+    await withCacheServer(async ({ home: dir, api: call }) => {
+      // A cwd nothing has loaded yet, so the first request misses the cache.
+      const cwd = path.join(dir, 'race');
+      await fs.mkdir(cwd, { recursive: true });
+      const health = `/health?cwd=${encodeURIComponent(cwd)}`;
+      let release!: () => void;
+      gate.hold = new Promise<void>((r) => (release = r));
+      const started = new Promise<void>((r) => (gate.loaded = r));
+      // A load reads the one-term lexicon, then is held.
+      const stale = call('GET', health);
+      await started;
+      gate.loaded = undefined;
+      // The write lands and clears the cache while that load is in flight.
+      const add = await call('POST', '/add', { canonical: 'Vercel', aliases: ['versel'], cwd });
+      expect(add.status).toBe(200);
+      release();
+      const staleBody = (await (await stale).json()) as { terms: number };
+      expect(staleBody.terms).toBe(1);
+      // The next request sees the write, not the old lexicon the held load read.
+      const fresh = (await (await call('GET', health)).json()) as { terms: number };
+      expect(fresh.terms).toBe(2);
+    });
   });
 });
 
@@ -175,31 +206,32 @@ describe('lexicon cache eviction', () => {
   // recently used, so the server's busiest directory was reloaded every time
   // 32 other directories had been asked for once.
   it('evicts the least recently used cwd, not the first one loaded', async () => {
-    const dirs: string[] = [];
-    for (let i = 0; i < 33; i++) {
-      const dir = path.join(home, 'lru', `d${i}`);
-      await fs.mkdir(dir, { recursive: true });
-      dirs.push(dir);
-    }
-    const hot = path.join(home, 'lru', 'hot');
-    await fs.mkdir(hot, { recursive: true });
-    const health = (dir: string): Promise<Response> => api('GET', `/health?cwd=${encodeURIComponent(dir)}`);
-    const loadsOf = (dir: string): number => gate.loads.filter((c) => c === dir).length;
-    // Fresh: a write by the earlier suite cleared what it cached, so the cache starts empty.
-    expect((await health(hot)).status).toBe(200);
-    // 31 others fill the cache to its 32 entries; the hot cwd is used between each.
-    for (const dir of dirs.slice(0, 31)) {
-      expect((await health(dir)).status).toBe(200);
+    await withCacheServer(async ({ home: dir, api: call }) => {
+      const dirs: string[] = [];
+      for (let i = 0; i < 33; i++) {
+        const d = path.join(dir, 'lru', `d${i}`);
+        await fs.mkdir(d, { recursive: true });
+        dirs.push(d);
+      }
+      const hot = path.join(dir, 'lru', 'hot');
+      await fs.mkdir(hot, { recursive: true });
+      const health = (d: string): Promise<Response> => call('GET', `/health?cwd=${encodeURIComponent(d)}`);
+      const loadsOf = (d: string): number => gate.loads.filter((c) => c === d).length;
       expect((await health(hot)).status).toBe(200);
-    }
-    expect(loadsOf(hot)).toBe(1);
-    // A 33rd cwd evicts one entry: the least recently used is dirs[0].
-    expect((await health(dirs[31])).status).toBe(200);
-    expect((await health(hot)).status).toBe(200);
-    expect(loadsOf(hot)).toBe(1);
-    const before = loadsOf(dirs[0]);
-    expect((await health(dirs[0])).status).toBe(200);
-    expect(loadsOf(dirs[0])).toBe(before + 1);
+      // 31 others fill the cache to its 32 entries; the hot cwd is used between each.
+      for (const d of dirs.slice(0, 31)) {
+        expect((await health(d)).status).toBe(200);
+        expect((await health(hot)).status).toBe(200);
+      }
+      expect(loadsOf(hot)).toBe(1);
+      // A 33rd cwd evicts one entry: the least recently used is dirs[0].
+      expect((await health(dirs[31])).status).toBe(200);
+      expect((await health(hot)).status).toBe(200);
+      expect(loadsOf(hot)).toBe(1);
+      const before = loadsOf(dirs[0]);
+      expect((await health(dirs[0])).status).toBe(200);
+      expect(loadsOf(dirs[0])).toBe(before + 1);
+    });
   });
 });
 

@@ -1686,7 +1686,6 @@ describe('project parse cache', () => {
     const visit = async (i: number) => {
       const loaded = await loadLexicon({ cwd: repos[i].root, globalPath });
       expect(loaded.projectTrust).toBe('trusted');
-      await new Promise((r) => setTimeout(r, 25));
       return loaded;
     };
 
@@ -1704,6 +1703,10 @@ describe('project parse cache', () => {
     // ...and it is the main entry again, with b's moved aside.
     expect((await readEntry()).path).toBe(repos[0].projectPath);
     expect(await spills()).toEqual([path.basename(spillOf(repos[1].projectPath))]);
+    // Backdate b's spill explicitly so LRU eviction does not depend on filesystem
+    // mtime granularity or wall-clock sleeps.
+    const older = new Date(Date.now() - 10_000);
+    await fs.utimes(spillOf(repos[1].projectPath), older, older);
 
     // Five repos: the least recently used (b) is dropped.
     for (const i of [2, 3, 4]) await visit(i);
@@ -2160,7 +2163,8 @@ describe('XDG base directories', () => {
       }
       expect(claudeConfigDir({}, '/abs/home')).toBe(path.join('/abs/home', '.claude'));
     } finally {
-      process.env.HOME = saved;
+      if (saved === undefined) delete process.env.HOME;
+      else process.env.HOME = saved;
     }
   });
 

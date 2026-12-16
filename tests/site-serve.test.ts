@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -7,39 +6,38 @@ import { afterEach, describe, expect, it } from 'vitest';
 const serveScript = fileURLToPath(new URL('../site/serve.mjs', import.meta.url));
 let child: ChildProcess | undefined;
 
-afterEach(() => {
-  child?.kill();
+afterEach(async () => {
+  const proc = child;
   child = undefined;
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  await new Promise<void>((resolve) => {
+    proc.once('exit', () => resolve());
+    proc.kill();
+  });
 });
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address();
-      const port = typeof address === 'object' && address !== null ? address.port : 0;
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
 async function startServer(): Promise<number> {
-  const port = await freePort();
+  // Ask the OS for an ephemeral port inside the server itself (PORT=0) rather
+  // than probing and releasing a port first, which races parallel test runs.
   const proc = spawn(process.execPath, [serveScript], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child = proc;
-  await new Promise<void>((resolve, reject) => {
+  return await new Promise<number>((resolve, reject) => {
     let out = '';
+    let err = '';
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      err += chunk.toString();
+    });
     proc.stdout?.on('data', (chunk: Buffer) => {
       out += chunk.toString();
-      if (out.includes('serving ')) resolve();
+      const match = /serving .* at http:\/\/localhost:(\d+)/.exec(out);
+      if (match) resolve(Number(match[1]));
     });
-    proc.once('exit', (code) => reject(new Error(`site/serve.mjs exited ${code} before listening`)));
+    proc.once('error', reject);
+    proc.once('exit', (code) => reject(new Error(`site/serve.mjs exited ${code} before listening: ${err}`)));
   });
-  return port;
 }
 
 describe('site dev server', () => {
