@@ -9,6 +9,7 @@ import { parse as parseYaml } from 'yaml';
 import { guardYamlImport } from './yaml-guard.js';
 import type { Term, TermSource } from '../types.js';
 import { REPLACEMENT_CHAR } from './encoding.js';
+import { spellingKey } from '../spellings.js';
 import { parseCsvImport, isLexiconCsvHeader } from './csv.js';
 import { parseCsv } from './csv-parse.js';
 import { looksLikeEspanso, parseEspansoImport } from './espanso.js';
@@ -215,46 +216,50 @@ function assertNoLostCharacters(terms: readonly Term[], filename?: string): void
 }
 
 /**
- * Collapse rows into one Term per canonical (case-insensitive; the first
- * spelling seen wins). Aliases are unioned, deduped case-insensitively, and
- * an alias equal to the canonical is dropped. Optional fields keep the first
- * non-empty value.
+ * Collapse rows into one Term per canonical, compared as the store compares
+ * spellings (`spellingKey`: trimmed, any case, NFC; the first spelling seen
+ * wins). Aliases, never-words and context words are unioned and deduped the
+ * same way, and an alias equal to the canonical is dropped. Optional fields
+ * keep the first non-empty value. It compared with toLowerCase alone, so
+ * `Café` precomposed and `Cafe` plus U+0301 (one canonical to the store) came
+ * out of an import preview as two new terms.
  */
 export function mergeRows(rows: readonly ImportRow[], source?: TermSource): { terms: Term[]; skipped: ImportSkip[] } {
-  const byKey = new Map<string, Term>();
+  // Per canonical: the merged term and the spellingKeys each of its lists
+  // already holds, so a file with many rows for one canonical stays linear.
+  const byKey = new Map<string, { term: Term; aliases: Set<string>; never: Set<string>; context: Set<string> }>();
   const skipped: ImportSkip[] = [];
+  /** Append each of `values` (trimmed, blanks dropped) whose spellingKey `seen` does not hold yet. */
+  const union = (into: string[], seen: Set<string>, values: readonly string[]): void => {
+    for (const raw of values) {
+      const value = raw.trim();
+      const k = spellingKey(value);
+      if (!value || seen.has(k)) continue;
+      seen.add(k);
+      into.push(value);
+    }
+  };
   for (const { line, term } of rows) {
     const canonical = term.canonical.trim();
     if (!canonical) {
       skipped.push({ line, reason: 'empty canonical' });
       continue;
     }
-    const key = canonical.toLowerCase();
-    let target = byKey.get(key);
-    if (!target) {
-      target = { canonical, aliases: [], source: source ?? term.source ?? 'import' };
-      byKey.set(key, target);
+    const key = spellingKey(canonical);
+    let entry = byKey.get(key);
+    if (!entry) {
+      // The canonical's own key starts the alias set, so an alias that only re-spells it is dropped.
+      entry = { term: { canonical, aliases: [], source: source ?? term.source ?? 'import' }, aliases: new Set([key]), never: new Set(), context: new Set() };
+      byKey.set(key, entry);
     }
-    const seen = new Set(target.aliases.map((a) => a.toLowerCase()));
-    for (const alias of term.aliases) {
-      const a = alias.trim();
-      const k = a.toLowerCase();
-      if (!a || k === key || seen.has(k)) continue;
-      seen.add(k);
-      target.aliases.push(a);
-    }
+    const target = entry.term;
+    union(target.aliases, entry.aliases, term.aliases);
     if (term.phonetic && !target.phonetic) target.phonetic = term.phonetic;
     if (term.category && !target.category) target.category = term.category;
     if (term.notes && !target.notes) target.notes = term.notes;
     if (term.caseSensitive !== undefined && target.caseSensitive === undefined) target.caseSensitive = term.caseSensitive;
-    if (term.never?.length) {
-      const have = new Set((target.never ?? []).map((n) => n.toLowerCase()));
-      target.never = [...(target.never ?? []), ...term.never.filter((n) => !have.has(n.toLowerCase()))];
-    }
-    if (term.context?.length) {
-      const have = new Set((target.context ?? []).map((n) => n.toLowerCase()));
-      target.context = [...(target.context ?? []), ...term.context.filter((n) => !have.has(n.toLowerCase()))];
-    }
+    if (term.never?.length) union((target.never ??= []), entry.never, term.never);
+    if (term.context?.length) union((target.context ??= []), entry.context, term.context);
   }
-  return { terms: [...byKey.values()], skipped };
+  return { terms: [...byKey.values()].map((e) => e.term), skipped };
 }

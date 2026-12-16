@@ -48650,40 +48650,37 @@ function assertNoLostCharacters(terms, filename) {
 function mergeRows(rows, source) {
   const byKey = /* @__PURE__ */ new Map();
   const skipped = [];
+  const union2 = (into, seen, values) => {
+    for (const raw of values) {
+      const value = raw.trim();
+      const k = spellingKey(value);
+      if (!value || seen.has(k)) continue;
+      seen.add(k);
+      into.push(value);
+    }
+  };
   for (const { line: line2, term } of rows) {
     const canonical = term.canonical.trim();
     if (!canonical) {
       skipped.push({ line: line2, reason: "empty canonical" });
       continue;
     }
-    const key = canonical.toLowerCase();
-    let target = byKey.get(key);
-    if (!target) {
-      target = { canonical, aliases: [], source: source ?? term.source ?? "import" };
-      byKey.set(key, target);
+    const key = spellingKey(canonical);
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = { term: { canonical, aliases: [], source: source ?? term.source ?? "import" }, aliases: /* @__PURE__ */ new Set([key]), never: /* @__PURE__ */ new Set(), context: /* @__PURE__ */ new Set() };
+      byKey.set(key, entry);
     }
-    const seen = new Set(target.aliases.map((a) => a.toLowerCase()));
-    for (const alias of term.aliases) {
-      const a = alias.trim();
-      const k = a.toLowerCase();
-      if (!a || k === key || seen.has(k)) continue;
-      seen.add(k);
-      target.aliases.push(a);
-    }
+    const target = entry.term;
+    union2(target.aliases, entry.aliases, term.aliases);
     if (term.phonetic && !target.phonetic) target.phonetic = term.phonetic;
     if (term.category && !target.category) target.category = term.category;
     if (term.notes && !target.notes) target.notes = term.notes;
     if (term.caseSensitive !== void 0 && target.caseSensitive === void 0) target.caseSensitive = term.caseSensitive;
-    if (term.never?.length) {
-      const have = new Set((target.never ?? []).map((n) => n.toLowerCase()));
-      target.never = [...target.never ?? [], ...term.never.filter((n) => !have.has(n.toLowerCase()))];
-    }
-    if (term.context?.length) {
-      const have = new Set((target.context ?? []).map((n) => n.toLowerCase()));
-      target.context = [...target.context ?? [], ...term.context.filter((n) => !have.has(n.toLowerCase()))];
-    }
+    if (term.never?.length) union2(target.never ??= [], entry.never, term.never);
+    if (term.context?.length) union2(target.context ??= [], entry.context, term.context);
   }
-  return { terms: [...byKey.values()], skipped };
+  return { terms: [...byKey.values()].map((e) => e.term), skipped };
 }
 var import_yaml7, IMPORT_FORMAT_INFO, PARSERS;
 var init_importers = __esm({
@@ -48692,6 +48689,7 @@ var init_importers = __esm({
     import_yaml7 = __toESM(require_dist2());
     init_yaml_guard();
     init_encoding();
+    init_spellings();
     init_csv2();
     init_csv_parse();
     init_espanso2();
