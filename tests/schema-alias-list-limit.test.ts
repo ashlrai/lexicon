@@ -40,8 +40,11 @@ describe('alias list at the documented count limit', () => {
   });
 
   it('counts case variants toward the cap, so 65 with a pair of them is still too many', () => {
-    const list = [...ALIASES, 'caseword', 'CaseWord'];
-    const result = TermSchema.safeParse({ canonical: 'X', aliases: list });
+    const atLimit = [...ALIASES.slice(0, 63), 'CaseWord'];
+    const term = { canonical: 'X', aliases: atLimit };
+    expect(TermSchema.parse(term).aliases).toEqual(atLimit);
+
+    const result = TermSchema.safeParse({ ...term, aliases: [...atLimit, 'caseword'] });
     expect(result.success).toBe(false);
     if (result.success) throw new Error('Expected the over-cap list to be rejected');
     expect(result.error.issues).toMatchObject([
