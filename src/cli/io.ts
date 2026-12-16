@@ -15,7 +15,7 @@ import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../
 import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
-import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
+import { unreadableLexiconEdit } from '../util/cli-hint.js';
 
 // Help and usage-error helpers live in args.ts so --help does not load this
 // file's core import. Re-exported so existing `from './io.js'` imports stay.

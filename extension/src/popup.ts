@@ -76,7 +76,7 @@ async function refresh(): Promise<void> {
     if (status.ok) renderStatus(status);
     else renderStatusFailure(status.error);
   } catch (err) {
-    renderStatusFailure(err instanceof Error ? err.message : String(err));
+    renderStatusFailure(errorMessage(err));
   }
 }
 
@@ -135,7 +135,7 @@ ui.learn.addEventListener('submit', (ev) => {
       }
     })
     .catch((err: unknown) => {
-      setMessage(ui.learnMsg, err instanceof Error ? err.message : String(err));
+      setMessage(ui.learnMsg, errorMessage(err));
     });
 });
 

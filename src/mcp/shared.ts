@@ -11,10 +11,9 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
 import type { IO } from '../cli/commands.js';
-import { unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
-import { cliCommand } from '../util/cli-hint.js';
+import { cliCommand, unreadableLexiconEdit } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
 
 /**

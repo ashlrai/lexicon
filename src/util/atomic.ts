@@ -252,9 +252,14 @@ export function isTransientWindowsError(err: unknown, platform: NodeJS.Platform 
 /**
  * `rename(from, to)`, retrying for up to `WINDOWS_RENAME_RETRY_MS` while
  * Windows refuses to replace `to` because someone else has it open. Anything
- * else, and anything on another platform, fails at once.
+ * else, and anything on another platform (unless `opts.platform` is `'win32'`),
+ * fails at once.
  */
-async function renameReplacing(from: string, to: string): Promise<void> {
+export async function renameReplacing(
+  from: string,
+  to: string,
+  opts: { platform?: NodeJS.Platform } = {},
+): Promise<void> {
   const deadline = Date.now() + WINDOWS_RENAME_RETRY_MS;
   let wait = 5;
   for (;;) {
@@ -262,7 +267,7 @@ async function renameReplacing(from: string, to: string): Promise<void> {
       await fs.rename(from, to);
       return;
     } catch (err) {
-      if (!isTransientWindowsError(err) || Date.now() >= deadline) throw err;
+      if (!isTransientWindowsError(err, opts.platform) || Date.now() >= deadline) throw err;
     }
     await sleep(wait);
     wait = Math.min(wait * 2, 100);
@@ -511,20 +516,28 @@ function startHeartbeat(lockPath: string, token: string, staleMs: number): () =>
   return () => clearInterval(timer);
 }
 
-/** The nearest existing ancestor of `dir` (or `dir` itself) that is not a directory, for the error that names it. */
+/**
+ * The nearest existing ancestor of `dir` (or `dir` itself) when it is not a
+ * directory, else undefined: a missing path under a missing directory has
+ * nothing in the way.
+ */
+export async function findBlockingFile(dir: string): Promise<string | undefined> {
+  for (let p = dir; ; p = path.dirname(p)) {
+    try {
+      return (await fs.stat(p)).isDirectory() ? undefined : p;
+    } catch {
+      // missing (or unreadable): look further up
+    }
+    if (path.dirname(p) === p) return undefined;
+  }
+}
+
 /**
  * The nearest ancestor of `dir` (or `dir` itself) that exists but is not a
  * directory: the file an ENOTDIR under `dir` is about. `dir` when none is found.
  */
 export async function blockingFile(dir: string): Promise<string> {
-  for (let p = dir; ; p = path.dirname(p)) {
-    try {
-      if (!(await fs.stat(p)).isDirectory()) return p;
-    } catch {
-      // missing (or unreadable): look further up
-    }
-    if (path.dirname(p) === p) return dir;
-  }
+  return (await findBlockingFile(dir)) ?? dir;
 }
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {

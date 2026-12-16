@@ -15,7 +15,7 @@ src/
     atomic.ts               write a temp sibling, then rename over the target
     package.ts              findPackageRoot(), readPackageVersion()
     xdg.ts                  XDG Base Directory resolution, in one place
-    cli-hint.ts             cliCommand(): a `lexicon` command named with its `npx @ashlr/lexicon` form, for text an agent relays
+    cli-hint.ts             cliCommand() and unreadableLexiconEdit(): `lexicon` commands for agent-relayed hints and parse-error fixes
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
@@ -99,7 +99,6 @@ src/
     dry-run-plan.ts         marks successful --dry-run previews with plan: true
     client-names.ts         client and dictation-app names for --help, without loading the installers
     import-limit.ts         the largest input lexicon import reads, without loading the importers
-    lexicon-edit-hint.ts    the `lexicon edit` command a parse error names
     handshake.ts            lexicon --ashlr-handshake: the Ashlr companion handshake v1
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json

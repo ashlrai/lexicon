@@ -14,7 +14,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
 import { actionableError, errorCode, errorMessage } from '../util/errors.js';
-import { sleep } from '../util/sleep.js';
+import { renameReplacing } from '../util/atomic.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -399,27 +399,6 @@ export function claimedSha256(headers: Headers): string | undefined {
   return undefined;
 }
 
-/**
- * `rename` that waits out Windows: replacing a file another process is
- * renaming into place, reading or scanning (an antivirus) fails there with
- * EPERM, EACCES or EBUSY for a moment, so two `lexicon voice` runs fetching
- * the same model at once failed one download that had finished and checked
- * out. Retried a few times over about a second; any other error, or the same
- * one past that, is thrown as before.
- */
-async function renameOver(from: string, to: string): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await fs.rename(from, to);
-      return;
-    } catch (e) {
-      const code = errorCode(e);
-      if (attempt >= 10 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
-      await sleep(20 * (attempt + 1));
-    }
-  }
-}
-
 export async function defaultDownloader(url: string, dest: string, onProgress: (p: DownloadProgress) => void, signal?: AbortSignal): Promise<void> {
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await sweepStaleParts(dest);
@@ -456,7 +435,7 @@ export async function defaultDownloader(url: string, dest: string, onProgress: (
       throw new Error(`the file downloaded does not match the sha256 the server gave for it (${claimed}; the download's is ${sha256}) (${url})`);
     }
     const { ino } = await fs.stat(tmp);
-    await renameOver(tmp, dest);
+    await renameReplacing(tmp, dest, { platform: 'win32' });
     writeModelHashRecord(dest, sha256, ino);
   } catch (e) {
     await fs.rm(tmp, { force: true });
@@ -523,7 +502,7 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
           `pass one that exists with --model, such as ${KNOWN_MODELS.join(', ')}, or a ggml file you have`,
       );
     }
-    const code = (e as NodeJS.ErrnoException | null)?.code;
+    const code = errorCode(e);
     if (code === 'ENOSPC' || code === 'EDQUOT') {
       throw new Error(
         `could not download whisper model ${resolved.name}: there is no space left for it in ${path.dirname(resolved.path)}` +

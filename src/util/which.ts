@@ -25,9 +25,17 @@ export interface FindOnPathOptions {
   exists?: (candidate: string) => Promise<boolean>;
 }
 
-/** The PATH entries, in order. Windows spells the variable inconsistently, so all three casings are tried. */
+/** Case-insensitive env lookup (Windows spells PATH as `Path`, PATHEXT as `PathExt`). */
+export function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  if (env[name] !== undefined) return env[name];
+  const upper = name.toUpperCase();
+  const key = Object.keys(env).find((k) => k.toUpperCase() === upper);
+  return key === undefined ? undefined : env[key];
+}
+
+/** The PATH entries, in order. Windows spells the variable inconsistently, so lookup ignores case. */
 function pathDirs(env: NodeJS.ProcessEnv, win: boolean): string[] {
-  const pathVar = env.PATH ?? env.Path ?? env.path ?? '';
+  const pathVar = envValue(env, 'PATH') ?? '';
   return pathVar.split(win ? ';' : ':').filter(Boolean);
 }
 
@@ -40,7 +48,7 @@ function candidateNames(bin: string, env: NodeJS.ProcessEnv, win: boolean): stri
   if (!win) return [bin];
   const p = path.win32;
   if (p.extname(bin) !== '') return [bin];
-  const exts = (env.PATHEXT ?? DEFAULT_PATHEXT).split(';').filter(Boolean);
+  const exts = (envValue(env, 'PATHEXT') ?? DEFAULT_PATHEXT).split(';').filter(Boolean);
   return [...new Set([...exts.map((ext) => bin + ext), ...exts.map((ext) => bin + ext.toLowerCase()), bin])];
 }
 

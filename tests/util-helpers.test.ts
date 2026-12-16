@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
+import { unreadableLexiconEdit } from '../src/util/cli-hint.js';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, escapeRegExp, stripBom } from '../src/util/text.js';
+import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -104,5 +105,24 @@ describe('collapseWhitespace', () => {
     expect(collapseWhitespace('  Ash \t Lur\n\nAI  ')).toBe('Ash Lur AI');
     expect(collapseWhitespace('')).toBe('');
     expect(collapseWhitespace(' \n ')).toBe('');
+  });
+});
+
+describe('cutAtWordBoundary', () => {
+  it('cuts after the last whitespace inside lookback without splitting a surrogate pair', () => {
+    expect(cutAtWordBoundary('hello world', 20, 10)).toBe(11);
+    expect(cutAtWordBoundary('alpha beta gamma', 12, 8)).toBe(11);
+    expect(cutAtWordBoundary('abcdefghijkl', 6, 4)).toBe(6);
+    expect(cutAtWordBoundary('ab😀cd', 3, 0)).toBe(2);
+    expect(cutAtWordBoundary('hello', 0, 10)).toBe(0);
+  });
+});
+
+describe('unreadableLexiconEdit', () => {
+  it('picks project edit for .lexicon.yaml on POSIX and Windows paths, global edit otherwise, and undefined for non-parse errors', () => {
+    expect(unreadableLexiconEdit('Failed to parse lexicon YAML at /repo/.lexicon.yaml: bad')).toBe('lexicon edit --project');
+    expect(unreadableLexiconEdit('Invalid lexicon at C:\\Users\\me\\repo\\.lexicon.yaml: bad')).toBe('lexicon edit --project');
+    expect(unreadableLexiconEdit('Invalid lexicon at /home/me/.config/lexicon/lexicon.yaml: bad')).toBe('lexicon edit');
+    expect(unreadableLexiconEdit('Cannot read lexicon at /repo/.lexicon.yaml: permission denied')).toBeUndefined();
   });
 });
