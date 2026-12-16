@@ -4,11 +4,13 @@
  * syntax. No Swift toolchain runs here, so this pins the sources, and checks
  * the commands against the CLI's own `--help`.
  */
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import os from 'node:os';
+import { CommanderError } from 'commander';
+import type { Command } from 'commander';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { buildProgram } from '../src/cli/program.js';
+import { makeIO } from './helpers.js';
 
 const SOURCES = path.join(process.cwd(), 'apps/macos/LexiconBar/Sources');
 
@@ -136,21 +138,30 @@ describe('LexiconBar strings use no en or em dashes', () => {
 });
 
 describe('the lexicon commands LexiconBar names exist', () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), 'lexicon-macos-msg-'));
-  afterAll(() => rmSync(home, { recursive: true, force: true }));
   const helpCache = new Map<string, string>();
   const help = (words: string[]): string => {
     const key = words.join(' ');
     const cached = helpCache.get(key);
     if (cached !== undefined) return cached;
-    const run = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts', ...words, '--help'], {
-      cwd: process.cwd(),
-      encoding: 'utf8',
-      env: { ...process.env, HOME: home, LEXICON_PATH: path.join(home, 'lexicon.yaml'), NO_COLOR: '1' },
-    });
-    const out = run.status === 0 ? run.stdout : '';
-    helpCache.set(key, out);
-    return out;
+    let out = '';
+    const program = buildProgram(makeIO());
+    program.commands.find((command) => command.name() === 'doctor')?.alias('status');
+    const capture = (cmd: Command): void => {
+      cmd.exitOverride();
+      cmd.configureOutput({ writeOut: (s) => { out += s; }, writeErr: () => undefined });
+      for (const sub of cmd.commands) capture(sub);
+    };
+    capture(program);
+    let ok = false;
+    try {
+      program.parse(['node', 'lexicon', ...words, '--help']);
+      ok = true;
+    } catch (err) {
+      ok = err instanceof CommanderError && err.code === 'commander.helpDisplayed';
+    }
+    const result = ok ? out : '';
+    helpCache.set(key, result);
+    return result;
   };
 
   const spans = swiftFiles(SOURCES).flatMap((file) =>

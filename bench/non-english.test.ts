@@ -1,22 +1,25 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildIndex } from '../src/core/matcher.js';
 import { normalizeWithIndex } from '../src/core/normalize.js';
 import { loadCorpus, loadLexicon, type BenchReport } from './lib.js';
+
+const execFileAsync = promisify(execFile);
 const root = new URL('../', import.meta.url);
 const runner = fileURLToPath(new URL('scripts/bench-non-english.mjs', root));
 const args = ['--import', import.meta.resolve('tsx'), runner];
-const run = (...flags: string[]) => execFileSync(process.execPath, [...args, ...flags], { cwd: tmpdir(), encoding: 'utf8', timeout: 30_000 });
+const run = async (...flags: string[]) => (await execFileAsync(process.execPath, [...args, ...flags], { cwd: tmpdir(), encoding: 'utf8', timeout: 30_000 })).stdout;
 const names = parse(readFileSync(new URL('bench/non-english.yaml', root), 'utf8')) as {
   lang: string; canonical: string; heard: string[];
 }[];
 const lexicon = loadLexicon();
 const index = buildIndex(lexicon);
-describe('focused non-English benchmark', () => {
+describe.concurrent('focused non-English benchmark', () => {
   it('covers unique names in five languages, aliases and aliasless terms, and several errors per name', () => {
     expect(names.length).toBeGreaterThanOrEqual(30);
     expect(new Set(names.map((n) => n.canonical)).size).toBe(names.length);
@@ -28,8 +31,8 @@ describe('focused non-English benchmark', () => {
     for (const name of names) expect(new Set(name.heard).size).toBeGreaterThanOrEqual(3);
   });
 
-  it('scores every variant, retains misses, and recomputes the existing baseline', () => {
-    const data = JSON.parse(run('--json')) as { baseline: BenchReport; report: BenchReport; aliases: BenchReport };
+  it('scores every variant, retains misses, and recomputes the existing baseline', async () => {
+    const data = JSON.parse(await run('--json')) as { baseline: BenchReport; report: BenchReport; aliases: BenchReport };
     const expected = loadCorpus().filter((c) => c.lang === undefined).map((c) => [c.id, normalizeWithIndex(c.heard, index).output]);
     expect(data.baseline.results.map((r) => [r.id, r.output])).toEqual(expected);
     expect(data.baseline.terms.recall).toEqual({ hit: 303, total: 313, rate: 303 / 313 });
@@ -45,12 +48,17 @@ describe('focused non-English benchmark', () => {
     expect(data.report.results.some((r) => r.missed.includes('Grzegorz Brzęczyszczykiewicz'))).toBe(true);
     expect(data.report.terms.recall.hit).toBeGreaterThan(data.aliases.terms.recall.hit);
   });
-  it('reproduces the committed report from outside the checkout', () => {
-    expect(run()).toBe(readFileSync(new URL('docs/BENCH-NON-ENGLISH.md', root), 'utf8'));
+  it('reproduces the committed report from outside the checkout', async () => {
+    expect(await run()).toBe(readFileSync(new URL('docs/BENCH-NON-ENGLISH.md', root), 'utf8'));
   });
 
-  it('rejects unsupported flags instead of silently scoring the wrong configuration', () => {
-    const result = spawnSync(process.execPath, [...args, '--min-confidence', '0.9'], { encoding: 'utf8', timeout: 30_000 });
+  it('rejects unsupported flags instead of silently scoring the wrong configuration', async () => {
+    const result = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+      execFile(process.execPath, [...args, '--min-confidence', '0.9'], { encoding: 'utf8', timeout: 30_000 }, (err, stdout, stderr) => {
+        const code = err && typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : (err ? 1 : 0);
+        resolve({ status: code, stdout: stdout ?? '', stderr: stderr ?? '' });
+      });
+    });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Usage:');
     expect(result.stdout).toBe('');

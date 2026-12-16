@@ -3,10 +3,20 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/mcp/server.js';
+import { execCli, prepareCliEntry } from './helpers.js';
+
+let cliEntry: string;
+let cleanupCli: () => void;
+beforeAll(async () => {
+  const prepared = await prepareCliEntry();
+  cliEntry = prepared.entry;
+  cleanupCli = prepared.cleanup;
+});
+afterAll(() => cleanupCli?.());
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (file: string): string => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -21,7 +31,7 @@ const guides = [
 ];
 
 describe('source-backed documentation freshness', () => {
-  it('runs the versioned JSON guide examples as one document each without writing a lexicon', () => {
+  it('runs the versioned JSON guide examples as one document each without writing a lexicon', async () => {
     const home = mkdtempSync(join(tmpdir(), 'lexicon-docs-json-'));
     const lexiconPath = join(home, 'lexicon.yaml');
     // Stop project discovery at the disposable directory.
@@ -33,13 +43,15 @@ describe('source-backed documentation freshness', () => {
       const blocks = [...read('docs/CLI-JSON.md').matchAll(/```sh\n([\s\S]*?)```/g)];
       const examples = blocks.flatMap((block) => block[1].trim().split('\n'));
       expect(examples.length).toBeGreaterThanOrEqual(3);
-      for (const example of examples) {
+      const runs = await Promise.all(examples.map(async (example) => {
         // These examples use double-quoted strings and simple bare arguments.
         const args = example.match(/"[^"]*"|\S+/g)!.map((word) => word.replace(/^"|"$/g, ''));
         expect(args.shift()).toBe('lexicon');
-        const stdout = execFileSync(process.execPath,
-          ['--import', 'tsx', 'src/cli/index.ts', '--cwd', home, ...args],
-          { cwd: root, env, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] });
+        const res = await execCli(cliEntry, ['--cwd', home, ...args], { cwd: root, env, timeout: 30_000 });
+        expect(res.status, res.stderr).toBe(0);
+        return { example, args, stdout: res.stdout };
+      }));
+      for (const { example, args, stdout } of runs) {
         const doc = JSON.parse(stdout);
         expect(Object.keys(doc).sort(), example).toEqual(['data', 'ok', 'schemaVersion']);
         expect(doc, example).toMatchObject({ schemaVersion: 1, ok: true });

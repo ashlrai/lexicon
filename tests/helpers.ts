@@ -3,6 +3,9 @@
  * copies, which is how two of them quietly drifted apart; keep new ones here
  * rather than next to the first test that needs them.
  */
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IO } from '../src/cli/io.js';
@@ -113,4 +116,67 @@ export async function bundleChildEntry(source: string, outFile: string): Promise
     logLevel: 'silent',
   });
   return outFile;
+}
+
+/**
+ * Bounded per-file subprocess concurrency: Vitest already runs files in
+ * parallel across workers, so capping inner concurrency prevents process
+ * oversubscription on multi-core hosts while staying serial on Windows.
+ */
+export const SUBPROCESS_CONCURRENCY = process.platform === 'win32' ? 1 : Math.min(6, Math.max(1, os.availableParallelism() - 1));
+
+export interface CliExecResult {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+  error?: Error;
+}
+
+/**
+ * Returns a plain-JS CLI entry point for subprocess tests. In CI (where
+ * `LEXICON_E2E_DIST=1` is set after `npm run build`), reuses `dist/cli/index.js`
+ * with zero bundling cost. Locally, bundles `src/cli/index.ts` once under
+ * `node_modules/` so `findPackageRoot()` still resolves `package.json` and `packs/`.
+ */
+export async function prepareCliEntry(): Promise<{ entry: string; cleanup: () => void }> {
+  const distCli = path.join(REPO_ROOT, 'dist', 'cli', 'index.js');
+  if (process.env.LEXICON_E2E_DIST === '1' && existsSync(distCli)) {
+    return { entry: distCli, cleanup: () => undefined };
+  }
+  const dir = mkdtempSync(path.join(REPO_ROOT, 'node_modules', '.lexicon-test-cli-'));
+  const entry = await bundleChildEntry("import './src/cli/index.js';", path.join(dir, 'cli.mjs'));
+  return {
+    entry,
+    cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+  };
+}
+
+/** Runs `node <entry> ...args` asynchronously without throwing on non-zero exit codes. */
+export function execCli(
+  entry: string,
+  args: readonly string[],
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number; input?: string } = {},
+): Promise<CliExecResult> {
+  return new Promise((resolve) => {
+    const child = execFile(
+      process.execPath,
+      [entry, ...args],
+      {
+        cwd: opts.cwd ?? REPO_ROOT,
+        env: opts.env ?? process.env,
+        encoding: 'utf8',
+        timeout: opts.timeout ?? 30_000,
+      },
+      (err, stdout, stderr) => {
+        const execErr = err as (Error & { code?: number | string; signal?: NodeJS.Signals | null }) | null;
+        const status = execErr ? (typeof execErr.code === 'number' ? execErr.code : null) : 0;
+        const signal = execErr?.signal ?? null;
+        const error = execErr && typeof execErr.code !== 'number' && !signal ? execErr : undefined;
+        resolve({ status, signal, stdout: stdout ?? '', stderr: stderr ?? '', error });
+      },
+    );
+    if (opts.input !== undefined) child.stdin?.end(opts.input, 'utf8');
+    else child.stdin?.end();
+  });
 }

@@ -45,11 +45,12 @@ defaults:
 jobs:
   test-portable:
     name: Core tests + cross-build (Linux)
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -59,7 +60,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('apps/windows/**/*.csproj') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('apps/windows/**/*.csproj', 'apps/windows/Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Unit tests
@@ -72,11 +73,12 @@ jobs:
 
   build-windows:
     name: Publish LexiconBar.exe
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -86,14 +88,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('apps/windows/**/*.csproj') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('apps/windows/**/*.csproj', 'apps/windows/Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Build (release)
         run: dotnet build LexiconBar.sln -c Release --nologo
 
       - name: Unit tests
-        run: dotnet test LexiconBar.sln -c Release --nologo
+        run: dotnet test LexiconBar.sln -c Release --no-build --nologo
 
       - name: Publish self-contained single file
         run: >-

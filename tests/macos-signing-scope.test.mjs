@@ -24,17 +24,39 @@ test('macOS signing scripts use only the specified keychain', () => {
     }
     writeFileSync(join(repo, 'package.json'), '{\n  "version": "1.0.0"\n}\n');
     writeFileSync(join(repo, 'apps/macos/LexiconBar/Packaging/Info.plist.in'), 'test');
-    const stub = `#!${process.execPath}
-const fs = require('node:fs');
-const path = require('node:path');
-const name = path.basename(process.argv[1]);
-const args = process.argv.slice(2);
-if (name === 'security' || name === 'codesign') fs.appendFileSync(process.env.CALL_LOG, JSON.stringify([name, ...args]) + '\\n');
-if (name === 'security' && args[0] === 'find-identity' && fs.existsSync(process.env.IDENTITY_READY)) console.log('  1) ABCDEF "LexiconBar Local Signing"');
-if (name === 'security' && args[0] === 'import') fs.writeFileSync(process.env.IDENTITY_READY, 'yes');
-if (name === 'mktemp') console.log(fs.mkdtempSync(path.join(process.env.TMPDIR, 'work-')));
-if (name === 'openssl' && args[0] === 'rand') console.log('stub-password');
-if (name === 'swift' && args.includes('--show-bin-path')) console.log(process.env.FAKE_BIN);
+    const stub = `#!/bin/sh
+name="$(basename "$0")"
+if [ "$name" = security ] || [ "$name" = codesign ]; then
+  {
+    printf '%s' "$name"
+    for arg in "$@"; do
+      printf '\\037%s' "$arg"
+    done
+    printf '\\n'
+  } >> "$CALL_LOG"
+fi
+if [ "$name" = security ] && [ "\${1:-}" = find-identity ] && [ -f "$IDENTITY_READY" ]; then
+  printf '  1) ABCDEF "LexiconBar Local Signing"\\n'
+fi
+if [ "$name" = security ] && [ "\${1:-}" = import ]; then
+  printf 'yes' > "$IDENTITY_READY"
+fi
+if [ "$name" = mktemp ]; then
+  d="$TMPDIR/work-$$"
+  mkdir -p "$d"
+  printf '%s\\n' "$d"
+fi
+if [ "$name" = openssl ] && [ "\${1:-}" = rand ]; then
+  printf 'stub-password\\n'
+fi
+if [ "$name" = swift ]; then
+  for arg in "$@"; do
+    if [ "$arg" = --show-bin-path ]; then
+      printf '%s\\n' "$FAKE_BIN"
+      break
+    fi
+  done
+fi
 `;
     for (const name of ['security', 'codesign', 'openssl', 'swift', 'plutil', 'ditto', 'mktemp']) {
       writeFileSync(join(bin, name), stub, { mode: 0o755 });
@@ -49,7 +71,7 @@ if (name === 'swift' && args.includes('--show-bin-path')) console.log(process.en
       const result = spawnSync('bash', [join(repo, 'scripts', script)], { env, encoding: 'utf8' });
       assert.equal(result.status, 0, `${script}: ${result.stderr}`);
     }
-    const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => line.split('\x1f'));
     const probes = calls.filter(c => c[0] === 'security' && c[1] === 'find-identity');
     assert.ok(probes.length >= 2);
     for (const probe of probes) assert.deepEqual(probe, ['security', 'find-identity', '-p', 'codesigning', keychain]);

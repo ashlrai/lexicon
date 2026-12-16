@@ -9,24 +9,33 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execCli, prepareCliEntry } from './helpers.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let home: string;
+let cliEntry: string;
+let cleanupCli: () => void;
 
-beforeAll(() => {
+beforeAll(async () => {
   home = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'lexicon-no-args-')));
+  const prepared = await prepareCliEntry();
+  cliEntry = prepared.entry;
+  cleanupCli = prepared.cleanup;
 });
-afterAll(() => rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+afterAll(() => {
+  cleanupCli?.();
+  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+});
 
-function bareLexicon(): { status: number | null; signal: NodeJS.Signals | null; output: string } {
+async function bareLexicon(): Promise<{ status: number | null; signal: NodeJS.Signals | null; output: string }> {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config') };
   delete env.LEXICON_PATH;
   delete env.LEXICON_TRUST_ALL;
-  const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts'], { cwd: repoRoot, env, encoding: 'utf8', timeout: 30_000 });
+  const r = await execCli(cliEntry, [], { cwd: repoRoot, env, timeout: 30_000 });
   return { status: r.status, signal: r.signal, output: `${r.stdout}${r.stderr}` };
 }
 
-describe('lexicon with no arguments', () => {
+describe.concurrent('lexicon with no arguments', () => {
   it('ignores a literal top-level home directory and tracks no files in it', () => {
     const ignored = spawnSync('git', ['check-ignore', '--no-index', '-q', '~/.npm/_update-notifier-last-checked'], { cwd: repoRoot });
     const tracked = spawnSync('git', ['ls-files', '--', '~'], { cwd: repoRoot, encoding: 'utf8' });
@@ -36,8 +45,8 @@ describe('lexicon with no arguments', () => {
   });
   // Catches: a bare `lexicon` that crashed with an unhandled error (a stack
   // trace on stderr) instead of showing the usage a new user needs.
-  it('prints the usage text and exits on its own, without a stack trace', () => {
-    const run = bareLexicon();
+  it('prints the usage text and exits on its own, without a stack trace', async () => {
+    const run = await bareLexicon();
     expect(run.signal).toBeNull();
     expect(run.status).not.toBeNull();
     expect(run.output).toContain('Usage: lexicon [options] [command]');
@@ -49,7 +58,7 @@ describe('lexicon with no arguments', () => {
 
   // Catches: the bare run exiting 0, which scripts read as success for a
   // command that was never given. Commander's "no command" exit is 1.
-  it('exits 1, the code for a run with no command', () => {
-    expect(bareLexicon().status).toBe(1);
+  it('exits 1, the code for a run with no command', async () => {
+    expect((await bareLexicon()).status).toBe(1);
   }, 30_000);
 });

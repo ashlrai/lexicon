@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npm run typecheck
       - run: npm run build
       # Tier-1 security checks stay pre-merge on every PR and queue run.
@@ -59,6 +59,8 @@ jobs:
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # Reuse the dist/ built above instead of spawning tsx in CLI/e2e subprocess tests.
+          LEXICON_E2E_DIST: '1'
         run: node scripts/ci-affected-tests.mjs
 
   # The full suite runs on schedule and manual dispatch. Windows and macOS
@@ -99,7 +101,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -110,13 +112,14 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: node --test scripts/release-contract.test.mjs scripts/release-recovery.test.mjs
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-fund --no-audit
 
       - run: npm run typecheck
 
       - run: npm run build
 
       - name: Plugin bundle is up to date
+        if: matrix.node == 22
         # Git Bash rather than pwsh, so the one conditional reads the same as
         # it does locally. `timeout`/`/dev/null` are what Git Bash cannot be
         # trusted with; `git ls-files` and `[ -n ]` are fine.
@@ -130,13 +133,10 @@ jobs:
       - name: Full test suite
         env:
           # Exercise the compiled CLI, hook and MCP server in subprocess tests.
+          # vitest.config.ts includes bench/**/*.test.ts, so the synthetic
+          # benchmark regression gate runs here too.
           LEXICON_E2E_DIST: '1'
         run: npm test
-
-      # The synthetic corpus guards against matcher regressions.
-      - name: Benchmark regression gate (synthetic corpus)
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
-        run: npx vitest run bench/bench.test.ts
 
       - name: Smoke test the built CLI, the plugin hook and the MCP server
         run: npm run smoke
@@ -147,7 +147,15 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: node scripts/pack-smoke.mjs
 
+      - name: Install smoke (this commit and published release)
+        if: matrix.node == 22
+        shell: bash
+        run: |
+          node scripts/ci-install-smoke.mjs commit
+          node scripts/ci-install-smoke.mjs release
+
       - name: Build the browser extension
+        if: matrix.node == 22
         run: npm run build:extension
 
       - name: Upload the browser extension
@@ -573,207 +581,69 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Per-OS gates. They are not inputs of CI Gate. Windows and macOS checks use
-  # the same 20 minute budget as the scheduled test job (windows p95 380s).
-  # Smokes and the classifier use the 10 and 5 minute budgets already on the
-  # fast job and the secret scan. Native app builds stay in macos-app.yml and
-  # windows-app.yml.
+  # Per-OS gates. They are not inputs of CI Gate. Windows and macOS legs never
+  # run on pull_request or merge_group: a queued runner there holds the merge
+  # queue. On schedule and workflow_dispatch the test matrix runs all three OSes
+  # (including the checksum-verified commit and release install smokes on Node
+  # 22), so these gates reuse test and fast without extra runners or checkouts.
+  # Native app builds stay in macos-app.yml and windows-app.yml.
   # ---------------------------------------------------------------------------
-  classify:
-    name: Classify OS paths
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      os: ${{ steps.paths.outputs.os }}
-    steps:
-      # Windows and macOS legs never run on pull_request or merge_group: a
-      # queued runner there holds the merge queue. Schedule and dispatch run
-      # them, and the daily test matrix covers both OSes.
-      - id: paths
-        shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "os=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "os=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  install-smoke-linux:
-    name: install smoke (linux)
-    needs: classify
-    if: needs.classify.outputs.os == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-      - name: npm cache directory
-        id: npm-cache
-        shell: bash
-        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: npm-restore
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci --ignore-scripts
-        shell: bash
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.npm-restore.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Build this commit
-        shell: bash
-        run: npm run build
-      - name: This commit
-        shell: bash
-        run: node scripts/ci-install-smoke.mjs commit
-      - name: Published release
-        shell: bash
-        run: node scripts/ci-install-smoke.mjs release
-
-  install-smoke-windows:
-    name: install smoke (windows)
-    needs: classify
-    if: needs.classify.outputs.os == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - name: Keep LF endings on Windows
-        shell: bash
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.eol lf
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-      - name: npm cache directory
-        id: npm-cache
-        shell: bash
-        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: npm-restore
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci --ignore-scripts
-        shell: bash
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.npm-restore.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Build this commit
-        shell: bash
-        run: npm run build
-      - name: This commit
-        shell: bash
-        run: node scripts/ci-install-smoke.mjs commit
-      - name: Published release
-        shell: bash
-        run: node scripts/ci-install-smoke.mjs release
-
-  install-smoke-macos:
-    name: install smoke (macos)
-    needs: classify
-    if: needs.classify.outputs.os == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-      - name: npm cache directory
-        id: npm-cache
-        shell: bash
-        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: npm-restore
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci --ignore-scripts
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.npm-restore.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Build this commit
-        run: npm run build
-      - name: This commit
-        run: node scripts/ci-install-smoke.mjs commit
-      - name: Published release
-        run: node scripts/ci-install-smoke.mjs release
-
   gate-linux:
     name: Gate (linux)
     if: always()
-    needs: [classify, fast, install-smoke-linux]
+    needs: [fast, test]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: scripts/ci-os-gate.mjs
+          sparse-checkout-cone-mode: false
       - name: Require this OS
         env:
-          CLASSIFY: ${{ needs.classify.result }}
-          FLAG: ${{ needs.classify.outputs.os }}
+          CLASSIFY: success
+          FLAG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
           EVENT: ${{ github.event_name }}
-          JOBS: ${{ format('{{"fast":"{0}","smoke":"{1}"}}', needs.fast.result, needs['install-smoke-linux'].result) }}
+          JOBS: ${{ format('{{"fast":"{0}","test":"{1}"}}', needs.fast.result, needs.test.result) }}
         run: node scripts/ci-os-gate.mjs
 
   gate-windows:
     name: Gate (windows)
     if: always()
-    needs: [classify, install-smoke-windows]
+    needs: [test]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: scripts/ci-os-gate.mjs
+          sparse-checkout-cone-mode: false
       - name: Require this OS
         env:
-          CLASSIFY: ${{ needs.classify.result }}
-          FLAG: ${{ needs.classify.outputs.os }}
+          CLASSIFY: success
+          FLAG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
           EVENT: ${{ github.event_name }}
-          JOBS: ${{ format('{{"smoke":"{0}"}}', needs['install-smoke-windows'].result) }}
+          JOBS: ${{ format('{{"test":"{0}"}}', needs.test.result) }}
         run: node scripts/ci-os-gate.mjs
 
   gate-macos:
     name: Gate (macos)
     if: always()
-    needs: [classify, install-smoke-macos]
+    needs: [test]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: scripts/ci-os-gate.mjs
+          sparse-checkout-cone-mode: false
       - name: Require this OS
         env:
-          CLASSIFY: ${{ needs.classify.result }}
-          FLAG: ${{ needs.classify.outputs.os }}
+          CLASSIFY: success
+          FLAG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
           EVENT: ${{ github.event_name }}
-          JOBS: ${{ format('{{"smoke":"{0}"}}', needs['install-smoke-macos'].result) }}
+          JOBS: ${{ format('{{"test":"{0}"}}', needs.test.result) }}
         run: node scripts/ci-os-gate.mjs
