@@ -36,6 +36,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Browser extension: the background worker checks the shape of each runtime message before routing it, and the content script, popup, options and pairing pages check each reply against the request that produced it. A correction whose `reason` is not `alias`, `phonetic` or `fuzzy` is rejected, and an unreadable reply fails with `unexpected reply from background`. (#1292)
 - `packaging/homebrew/lexicon.rb` points at the v0.5.14 tag archive. (#1278)
 
+### Fixed
+
+- Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
+
 ### Internal
 
 - Windows and macOS jobs no longer run on pull requests or in the merge queue, where a waiting runner could hold the queue. The `Checks (windows)` and `Checks (macos)` jobs and `scripts/ci-os-paths.mjs` are removed; the Windows and macOS install smokes run on the daily schedule and on manual dispatch, and `Gate (windows)` and `Gate (macos)` still report. `CI Gate` is unchanged. (#1279)
@@ -44,6 +48,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Add regression tests for harvest marker boundaries and punctuation, schema error strings holding U+FFFF or a lone surrogate, `lexicon serve` and setup, and let each linear matcher performance case take the best of up to three runs, with the same 2.5 s bound. (#1281 to #1287)
 - Clarify the CLI quickstart and contributor dev loop, keep test caches out of Git, and simplify the daily CI matrix.
 - Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
+- Add contract tests for the readline prompter, the `lexicon pending` output and failures, and the `lexicon doctor --fix` output, exit codes, backup names and manual items.
 
 ## 0.5.14 (2026-12-14)
 
