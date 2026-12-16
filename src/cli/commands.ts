@@ -431,7 +431,7 @@ export async function runAdd(
 
   const term: Term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, 'lexicon add <canonical> <alias>');
   if (p) {
     try {
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
@@ -753,7 +753,7 @@ export async function runList(opts: ListOptions, io: IO): Promise<number> {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon list');
   // A term without a category is an `other` one, as for export --category.
   if (category) terms = terms.filter((t) => (t.category ?? 'other') === category);
   // Trimmed, as MCP list_terms trims it: a pasted " Ashler" matched nothing
@@ -1292,7 +1292,7 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
     for (const value of opts.category) {
       const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece);
+        const category = parseCategory(piece, 'lexicon export <format>');
         if (category && !categories.includes(category)) categories.push(category);
       }
     }

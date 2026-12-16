@@ -55598,7 +55598,7 @@ function debugStack(io, err) {
 `);
 }
 function fail(io, err, json2, code = EXIT_FAILURE) {
-  const message = errorMessage(err);
+  const message = systemErrorMessage(err) ?? errorMessage(err);
   const hint = errorNextStep(err);
   if (json2) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}
@@ -55608,9 +55608,25 @@ function fail(io, err, json2, code = EXIT_FAILURE) {
   debugStack(io, err);
   return code;
 }
+function systemErrorMessage(err) {
+  const code = errorCode(err);
+  if (code === void 0) return void 0;
+  const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
+  if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return void 0;
+  const [, , reason, syscall, from, to] = match;
+  return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === void 0 ? "" : ` to ${to}`}: ${reason} (${code})`;
+}
 function debugRequested(argv = process.argv, env = process.env) {
   const end = argv.indexOf("--", 2);
   return env.LEXICON_DEBUG === "1" || argv.slice(2, end === -1 ? void 0 : end).includes("--debug");
+}
+function pathExists(file2) {
+  try {
+    (0, import_node_fs17.statSync)(file2);
+    return true;
+  } catch (err) {
+    return errorCode(err) !== "ENOENT";
+  }
 }
 function systemErrorHint(err) {
   const code = errorCode(err);
@@ -55622,7 +55638,8 @@ function systemErrorHint(err) {
   }
   if (code === void 0 || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return void 0;
   const { path: file2, port } = err;
-  return SYSTEM_ERROR_HINTS[code].replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+  const template = (code === "EACCES" || code === "EPERM") && typeof file2 === "string" && file2 && !pathExists(file2) ? CREATE_REFUSED_HINT : SYSTEM_ERROR_HINTS[code];
+  return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
     if (placeholder === "<port>") return typeof port === "number" ? String(port) : placeholder;
     if (typeof file2 !== "string" || !file2) return placeholder;
     const target = placeholder === "<dir>" ? import_node_path18.default.dirname(file2) : file2;
@@ -55643,13 +55660,13 @@ function emptyCanonical(command) {
 function jsonOk(doc) {
   return { ok: true, ...doc };
 }
-function parseCategory(value) {
+function parseCategory(value, usage) {
   if (value === void 0) return void 0;
   const lower2 = value.trim().toLowerCase();
   if (!TERM_CATEGORIES.includes(lower2)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(", ")})`,
-      "use one of the listed categories, for example: lexicon list --category brand"
+      `use one of the listed categories, for example: ${usage} --category brand`
     );
   }
   return lower2;
@@ -55698,7 +55715,7 @@ function untrustedAliasLine(canonical, alias, holder) {
 function conflictLine(c) {
   return c.as === "alias" ? `warn: ${safe(c.spelling)} is also an alias of ${safe(c.canonical)} (${c.scope}), so it may still be corrected to that; to drop it: ${shownCommand(["lexicon", "remove", c.canonical, "--alias", c.spelling, `--${c.scope}`])}` : `warn: ${safe(c.spelling)} is its own term (${c.scope}), so it may still be kept as written; to drop that term: ${shownCommand(["lexicon", "remove", c.canonical, `--${c.scope}`])}`;
 }
-var import_node_fs17, import_node_path18, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, SYSTEM_ERROR_HINTS, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
+var import_node_fs17, import_node_path18, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, SYSCALL_ACTIONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
 var init_io = __esm({
   "src/cli/io.ts"() {
     import_node_fs17 = __toESM(require_node_fs());
@@ -55714,6 +55731,25 @@ var init_io = __esm({
     safe = sanitizeForDisplay;
     ERROR_LINE_MAX_CHARS = 4096;
     ERROR_MAX_LINES = 12;
+    SYSCALL_ACTIONS = {
+      open: "open",
+      read: "read",
+      write: "write",
+      mkdir: "create folder",
+      rmdir: "remove folder",
+      scandir: "list folder",
+      opendir: "list folder",
+      stat: "read",
+      lstat: "read",
+      access: "read",
+      rename: "move",
+      unlink: "remove",
+      copyfile: "copy",
+      chmod: "change permissions of",
+      symlink: "link",
+      realpath: "resolve",
+      utime: "touch"
+    };
     SYSTEM_ERROR_HINTS = {
       EACCES: "permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
       EPERM: "the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
@@ -55732,6 +55768,7 @@ var init_io = __esm({
       ENOTFOUND: "the host name did not resolve: check your network connection and the address, then run the command again",
       ETIMEDOUT: "the connection timed out: check your network connection, then run the command again"
     };
+    CREATE_REFUSED_HINT = "permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor";
     PACK_NOT_FOUND_NEXT_STEP = "run lexicon pack list to see the starter packs; a community pack is <author>/<name> with --registry <index> (lexicon pack search finds one)";
     PROJECT_TRUST_NEXT_STEP = "run lexicon trust to review the project lexicon (it lists the terms before asking), then run the command again; or run the command without --project to write to the global lexicon";
   }
@@ -58916,7 +58953,7 @@ async function runAdd(canonical, aliasArgs, opts, io, prompter) {
   }
   const term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, "lexicon add <canonical> <alias>");
   if (p) {
     try {
       const phonetic = (await p.ask("phonetic hint (e.g. ASH-ler, Enter for none)", { default: opts.phonetic ?? "" })).trim();
@@ -59120,7 +59157,7 @@ async function runList(opts, io) {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, "lexicon list");
   if (category) terms = terms.filter((t) => (t.category ?? "other") === category);
   const query = opts.query?.trim();
   if (query) {
@@ -59459,7 +59496,7 @@ async function runExport(requested, opts, io) {
     for (const value of opts.category) {
       const pieces = value.includes(",") ? value.split(",").filter((v) => v.trim() !== "") : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece);
+        const category = parseCategory(piece, "lexicon export <format>");
         if (category && !categories.includes(category)) categories.push(category);
       }
     }
@@ -63256,7 +63293,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
     return 1;
   }
   const source = parseSource(opts.source);
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, "lexicon import <file>");
   const cwd = import_node_path34.default.resolve(opts.cwd ?? process.cwd());
   const scope = opts.project ? "project" : "global";
   const dryRun = opts.dryRun ?? false;
