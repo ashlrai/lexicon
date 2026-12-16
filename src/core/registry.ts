@@ -41,7 +41,7 @@ import { writeFileAtomic } from '../util/atomic.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -304,7 +304,12 @@ export async function loadRegistryIndex(source: string, deps: RegistryDeps = {})
   try {
     text = (await readLocalRegistryFile(abs, 'index')).toString('utf8');
   } catch (err) {
-    if (isEnoent(err)) throw new Error(`registry index not found: ${abs}`);
+    if (isEnoent(err)) {
+      throw actionableError(
+        `registry index not found: ${abs}`,
+        'check the --registry path (a relative one resolves against the current directory); it takes a registry index file (a local path or file:// URL) or an https:// URL',
+      );
+    }
     throw err;
   }
   return { index: parseIndexYaml(text, abs), base: path.dirname(abs) + path.sep };
@@ -376,7 +381,10 @@ export function findRegistryEntry(index: RegistryIndex, ref: string): RegistryIn
   const entry = index.packs.find((p) => p.ref === ref);
   if (!entry) {
     const known = index.packs.map((p) => p.ref);
-    throw new Error(`unknown pack "${ref}" in this registry (known: ${known.length > 0 ? known.join(', ') : 'none'})`);
+    throw actionableError(
+      `unknown pack "${ref}" in this registry (known: ${known.length > 0 ? known.join(', ') : 'none'})`,
+      'check the spelling against that list (lexicon pack search <query> --registry <index> searches it), or pass the --registry index that lists this pack',
+    );
   }
   return entry;
 }
@@ -928,7 +936,12 @@ export async function uninstallRegistryPack(
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(scoped);
     const pinned = state.packs[parsed.ref];
-    if (!pinned) throw new Error(`${parsed.ref} is not installed in the requested scope`);
+    if (!pinned) {
+      throw actionableError(
+        `${parsed.ref} is not installed in the requested scope`,
+        'nothing was removed; run lexicon pack list (--project for this repo) to see what is installed, and pass or drop --project to match',
+      );
+    }
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {

@@ -42,7 +42,7 @@ import {
 } from '../core/index.js';
 import { findRegistryRecordMismatch, loadLexicon, registryRecordMismatch } from '../core/index.js';
 import type { InstallPackResult, RegistryDeps, RegistryRecordMismatch, RegistryIndexEntry, Term, TermScope, UninstallPackResult } from '../core/index.js';
-import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, dim, fail, jsonError, jsonOk, line, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, unreadableLexiconHint, warnSkippedProject } from './io.js';
+import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, dim, fail, jsonError, jsonOk, line, ownNextStep, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, unreadableLexiconHint, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
@@ -439,7 +439,10 @@ async function runPackAddRegistry(
   const { index, base } = await loadRegistryIndex(opts.registry as string, deps.registry);
   const entry = findRegistryEntry(index, parsed.ref);
   if (parsed.version !== undefined && parsed.version !== entry.version) {
-    throw new Error(`pack ${parsed.ref} is at version "${entry.version}" in this registry (you asked for @${parsed.version})`);
+    throw new CliRefusal(
+      `pack ${parsed.ref} is at version "${entry.version}" in this registry (you asked for @${parsed.version}); nothing was installed`,
+      `install the version the registry has: lexicon pack add ${shownWord(`${parsed.ref}@${entry.version}`)} --registry <index> (or leave the @version off)`,
+    );
   }
   const bytes = await downloadPack(entry, base, deps.registry);
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
@@ -641,9 +644,7 @@ function failPackAdd(
   // The refusal's own next step (a community ref without --registry), or the
   // pack list for a name that is no pack at all: `fail` gives every other
   // command both, and without them `pack add` left a typo with no way on.
-  const hint =
-    unreadableLexiconHint(message) ??
-    (err instanceof CliRefusal ? err.nextStep : err instanceof Error && err.name === 'PackNotFoundError' ? PACK_NOT_FOUND_NEXT_STEP : undefined);
+  const hint = unreadableLexiconHint(message) ?? ownNextStep(err);
   if (opts.json) {
     const { ok, ...detail } = jsonError(message, hint);
     const entry: PackAddFailureJson = { ref, ok, ...detail };

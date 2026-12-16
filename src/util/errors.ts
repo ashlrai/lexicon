@@ -41,3 +41,19 @@ export class InputError extends Error {
 export function isInputError(err: unknown): boolean {
   return err instanceof Error && err.name === 'InputError';
 }
+
+/**
+ * An Error that carries what to do about it. The CLI prints `nextStep` on a
+ * second `lexicon:` line and as the `nextStep` of its `--json` failure
+ * document; every other surface shows the message alone, as before. For core
+ * errors, which cannot import the CLI's `CliRefusal`.
+ */
+export function actionableError(message: string, nextStep: string): Error & { nextStep: string } {
+  return Object.assign(new Error(message), { nextStep });
+}
+
+/** The `nextStep` a thrown value carries, if any. Duck-typed, so it holds across a mocked core. */
+export function nextStepOf(err: unknown): string | undefined {
+  const step = err instanceof Error ? (err as { nextStep?: unknown }).nextStep : undefined;
+  return typeof step === 'string' && step !== '' ? step : undefined;
+}

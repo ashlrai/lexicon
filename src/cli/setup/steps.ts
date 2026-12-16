@@ -42,7 +42,7 @@ import { runServeInstall, serveInstallBlocker } from '../cmd-serve.js';
 import type { ServeDeps } from '../cmd-serve.js';
 import { runInit } from '../commands.js';
 import type { InstallOutcome } from '../commands.js';
-import { HARVEST_LIMIT, HARVEST_MIN_COUNT, SEEDED_TERMS, SETUP_APPS, SETUP_CLIENTS } from './types.js';
+import { HARVEST_LIMIT, HARVEST_MIN_COUNT, SEEDED_TERMS, SETUP_CLIENTS } from './types.js';
 import type { Ctx, SetupApp, SetupClient } from './types.js';
 import {
   captureIO,
@@ -57,6 +57,7 @@ import {
   setupNameProblem,
   suggestCompany,
   tryExec,
+  unknownSetupApp,
 } from './detect.js';
 
 const APP_LABELS: Record<Exclude<SetupApp, 'none'>, { label: string; where: string }> = {
@@ -723,7 +724,7 @@ export async function stepExport(ctx: Ctx): Promise<void> {
   let app: SetupApp | undefined;
   if (ctx.opts.app !== undefined) {
     const value = ctx.opts.app.trim().toLowerCase();
-    if (!isSetupApp(value)) throw new Error(`unknown app "${ctx.opts.app}" (expected one of: ${SETUP_APPS.join(', ')})`);
+    if (!isSetupApp(value)) throw unknownSetupApp(ctx.opts.app);
     app = value;
   } else if (ctx.prompter) {
     [app] = await ctx.prompter.choose('   which dictation app do you use?', appChoices());

@@ -267,7 +267,10 @@ describe('lexicon install <json client> --apply', () => {
     const file = path.join(home, '.cursor', 'mcp.json');
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, '{ not json');
-    await expect(run('cursor', { apply: true })).rejects.toThrow(/not valid JSON/);
+    await expect(run('cursor', { apply: true })).rejects.toMatchObject({
+      message: expect.stringMatching(/mcp\.json is not valid JSON \(.+\); it was left as it is$/),
+      nextStep: expect.stringContaining('run the same lexicon install command again'),
+    });
     expect(await fs.readFile(file, 'utf8')).toBe('{ not json');
   });
 
@@ -288,8 +291,14 @@ describe('lexicon install <json client> --apply', () => {
   });
 
   it('rejects --project for clients without a project-level config', async () => {
-    await expect(run('windsurf', { project: true })).rejects.toThrow(/no project-level/);
-    await expect(run('claude-desktop', { project: true })).rejects.toThrow(/no project-level/);
+    await expect(run('windsurf', { project: true })).rejects.toMatchObject({
+      message: 'windsurf has no project-level MCP config; nothing was changed',
+      nextStep: 'drop --project to use its user-level config: lexicon install windsurf --apply',
+    });
+    await expect(run('claude-desktop', { project: true })).rejects.toMatchObject({
+      message: expect.stringMatching(/^claude-desktop has no project-level/),
+      nextStep: expect.stringContaining('lexicon install claude-desktop --apply'),
+    });
   });
 });
 
@@ -596,7 +605,7 @@ describe('generic, claude and the commander wiring', () => {
       expect(doc.ok).toBe(false);
       expect(doc.error).toMatch(/unknown client "emacs"/);
       expect(doc.nextStep).toContain('cursor');
-      expect(doc.nextStep).toContain('lexicon install cursor --json');
+      expect(doc.nextStep).toContain('lexicon install cursor;');
       // Catches: the refusal reached stdout only, where every other --json refusal is on stderr too.
       expect(unknown.io.err).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
 
@@ -605,7 +614,7 @@ describe('generic, claude and the commander wiring', () => {
       expect(JSON.parse(scope.io.out)).toEqual({
         ok: false,
         error: '--scope must be "user" or "project" (got "team")',
-        nextStep: 'pass --scope user or --scope project',
+        nextStep: 'pass --scope user for your own config, or --scope project for the repo-level file',
       });
     });
 

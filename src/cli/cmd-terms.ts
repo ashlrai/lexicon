@@ -9,7 +9,7 @@
 import { addTerm, unchangedTermNote } from '../core/index.js';
 import type { Term, TermScope } from '../core/index.js';
 import { dryRunPlan } from './dry-run-plan.js';
-import { bold, dim, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage } from './io.js';
+import { bold, dim, emptyCanonical, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 export interface TermsAddOptions extends CommonOptions {
@@ -26,7 +26,7 @@ export interface TermsAddOptions extends CommonOptions {
 
 export async function runTermsAdd(canonical: string, opts: TermsAddOptions, io: IO): Promise<number> {
   const trimmed = canonical.trim();
-  if (!trimmed) throw new Error('canonical must not be empty');
+  if (!trimmed) throw emptyCanonical('terms add');
   const heard = opts.heard ?? [];
   if (heard.length === 0) {
     return refuse(

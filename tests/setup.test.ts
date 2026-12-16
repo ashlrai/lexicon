@@ -1402,7 +1402,9 @@ describe('helpers', () => {
   it('parseClientList validates and dedupes', () => {
     expect(parseClientList('claude, cursor,claude')).toEqual(['claude', 'cursor']);
     expect(parseClientList('none')).toEqual([]);
-    expect(() => parseClientList('claude,emacs')).toThrow(/unknown client "emacs"/);
+    expect(() => parseClientList('claude,emacs')).toThrow(
+      expect.objectContaining({ message: expect.stringMatching(/unknown client "emacs"/), nextStep: expect.stringContaining('e.g. --clients claude,codex; leave --clients out to detect') }),
+    );
   });
 
   it('registerSetupCommands wires `setup` with its flags', async () => {
@@ -1465,8 +1467,10 @@ describe('helpers', () => {
     const saved = process.exitCode;
     try {
       await program.parseAsync(['setup', '--yes', '--json', '--app', 'nope', '--clients', 'none', '--cwd', cwd], { from: 'user' });
-      expect(JSON.parse(io.out)).toEqual({ ok: false, error: expect.stringContaining('unknown app "nope"'), nextStep: expect.stringContaining('lexicon setup --json again') });
-      expect(io.err).toContain('lexicon: unknown app "nope"');
+      // Catches: stdout carried the generic next step while stderr named the fix.
+      const doc = JSON.parse(io.out) as { ok: boolean; error: string; nextStep: string };
+      expect(doc).toEqual({ ok: false, error: expect.stringContaining('unknown app "nope"'), nextStep: expect.stringContaining('--app none to skip the dictation export') });
+      expect(io.err).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
       expect(process.exitCode).toBe(1);
       expect(existsSync(globalPath)).toBe(false);
 

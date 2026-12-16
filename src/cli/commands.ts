@@ -119,8 +119,10 @@ import type {
 } from '../core/index.js';
 import {
   bold,
+  CliRefusal,
   conflictLine,
   dim,
+  emptyCanonical,
   ensureNewline,
   green,
   jsonError,
@@ -136,6 +138,7 @@ import {
   safeLines,
   safeMessage,
   shownCommand,
+  shownWord,
   skippedProjectJson,
   wholeNumber,
   stillInLine,
@@ -188,8 +191,8 @@ import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 function parseIntOption(value: string | number | undefined, flag: string, max?: number): number | undefined {
   if (value === undefined) return undefined;
   const n = typeof value === 'number' ? value : wholeNumber(value);
-  if (n === undefined || !Number.isSafeInteger(n) || n <= 0) throw new Error(`${flag} must be a positive integer`);
-  if (max !== undefined && n > max) throw new Error(`${flag} must be at most ${max}`);
+  if (n === undefined || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
+  if (max !== undefined && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
   return n;
 }
 
@@ -197,7 +200,7 @@ function parseIntOption(value: string | number | undefined, flag: string, max?: 
 function parseOffsetOption(value: string | number | undefined, flag: string): number | undefined {
   if (value === undefined) return undefined;
   const n = typeof value === 'number' ? value : wholeNumber(value);
-  if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new Error(`${flag} must be a whole number (0 or more)`);
+  if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
 }
 
@@ -380,13 +383,21 @@ export async function runAdd(
   prompter?: Prompter,
 ): Promise<number> {
   const trimmed = canonical.trim();
-  if (!trimmed) throw new Error('canonical must not be empty');
+  if (!trimmed) throw emptyCanonical('add');
   const cwd = resolveCwd(opts);
   const scope: TermScope = opts.project ? 'project' : 'global';
   if (opts.interactive && !prompter && !isInteractive()) {
-    throw new Error('add --interactive needs a terminal (stdin and stdout must be a TTY); pass aliases as arguments instead');
+    throw new CliRefusal(
+      'add --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added',
+      `pass the aliases as arguments instead: lexicon add ${shownWord(trimmed)} <alias...>`,
+    );
   }
-  if (opts.interactive && opts.json) throw new Error('add: --interactive and --json cannot be combined');
+  if (opts.interactive && opts.json) {
+    throw new CliRefusal(
+      'add: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added',
+      `drop one of them: lexicon add ${shownWord(trimmed)} --interactive on a terminal, or lexicon add ${shownWord(trimmed)} <alias...> --json in a script`,
+    );
+  }
   const ownPrompter = opts.interactive && !prompter;
   const p: Prompter | undefined = opts.interactive
     ? (prompter ?? createPrompter({ input: process.stdin, output: process.stdout }))
@@ -1048,11 +1059,17 @@ export async function runHarvest(
 
   const tty = (deps.isInteractive ?? isInteractive)();
   if (opts.interactive && !tty) {
-    throw new Error(
-      'harvest --interactive needs a terminal (stdin and stdout must be a TTY); use --add --yes to add every candidate without prompts',
+    throw new CliRefusal(
+      'harvest --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added',
+      'run lexicon harvest to list the candidates, or lexicon harvest --add --yes to add every one without prompts',
     );
   }
-  if (opts.interactive && json) throw new Error('harvest: --interactive and --json cannot be combined');
+  if (opts.interactive && json) {
+    throw new CliRefusal(
+      'harvest: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added',
+      'drop one of them: lexicon harvest --interactive on a terminal, or lexicon harvest --json (add --add --yes to write) in a script',
+    );
+  }
   const interactive = opts.interactive === true || (opts.add === true && !opts.yes && !json && tty);
 
   // The flags first: a bad --limit or --min-count is the error to report,

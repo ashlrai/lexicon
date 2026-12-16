@@ -820,9 +820,10 @@ describe('review', () => {
     expect(await runReview({ globalPath }, io, scripted([]))).toBe(0);
     expect(io.out).toContain(`no global lexicon at ${globalPath}`);
     await expect(runReview({ globalPath, category: 'nope' }, makeIO(), scripted([]))).rejects.toThrow(/unknown category/);
-    await expect(runReview({ globalPath, project: true, global: true }, makeIO(), scripted([]))).rejects.toThrow(
-      /mutually exclusive/,
-    );
+    await expect(runReview({ globalPath, project: true, global: true }, makeIO(), scripted([]))).rejects.toMatchObject({
+      message: '--project and --global are mutually exclusive; nothing was changed',
+      nextStep: expect.stringContaining('leave both out to review the merged view'),
+    });
     await expect(runReview({ globalPath }, makeIO())).rejects.toThrow(/needs a terminal/);
   });
 

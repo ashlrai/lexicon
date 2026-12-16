@@ -11,6 +11,7 @@ import { homeDir } from '../../util/xdg.js';
 import path from 'node:path';
 import { LIMITS, UNENCODABLE_NOTE, findUnencodableChar, hasControlChars, stripInvisible } from '../../core/index.js';
 import { findOnPath, findRunnableSync } from '../../util/which.js';
+import { CliRefusal } from '../args.js';
 import type { IO } from '../io.js';
 import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
@@ -84,6 +85,14 @@ export function isSetupApp(value: string): value is SetupApp {
   return (SETUP_APPS as readonly string[]).includes(value);
 }
 
+/** The refusal for a `--app` that is not a dictation app setup exports for. */
+export function unknownSetupApp(app: string): CliRefusal {
+  return new CliRefusal(
+    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(', ')})`,
+    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`,
+  );
+}
+
 /** `a,b, c` or `none` -> validated client list. Throws on an unknown name. */
 export function parseClientList(value: string): SetupClient[] {
   const out: SetupClient[] = [];
@@ -91,7 +100,10 @@ export function parseClientList(value: string): SetupClient[] {
     const name = raw.trim().toLowerCase();
     if (!name || name === 'none') continue;
     if (!isSetupClient(name)) {
-      throw new Error(`unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(', ')}, none)`);
+      throw new CliRefusal(
+        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(', ')}, none)`,
+        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(',')}; leave --clients out to detect the installed ones`,
+      );
     }
     if (!out.includes(name)) out.push(name);
   }
@@ -105,7 +117,10 @@ export function parsePackList(value: string, available: readonly string[]): stri
     const name = raw.trim().toLowerCase();
     if (!name || name === 'none') continue;
     if (!available.includes(name)) {
-      throw new Error(`unknown pack "${raw.trim()}" (expected one of: ${available.join(', ')}, none)`);
+      throw new CliRefusal(
+        `unknown pack "${raw.trim()}" (expected one of: ${available.join(', ')}, none)`,
+        'pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them',
+      );
     }
     if (!out.includes(name)) out.push(name);
   }
