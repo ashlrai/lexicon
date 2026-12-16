@@ -22061,6 +22061,7 @@ init_store();
 init_errors3();
 init_hash();
 init_record();
+init_text2();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -22075,7 +22076,7 @@ function pendingPath(opts = {}) {
   return pendingPathFor(resolvePaths(opts).global);
 }
 function norm(s) {
-  return s.trim().replace(/\s+/g, " ");
+  return collapseWhitespace(s);
 }
 function pendingId(heard, meant) {
   const key = `${norm(heard).toLowerCase()}\0${norm(meant).toLowerCase()}`;

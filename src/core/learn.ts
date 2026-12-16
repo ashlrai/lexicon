@@ -451,8 +451,8 @@ export async function learnCorrection(
     leaveUntrusted?: boolean;
   } = {},
 ): Promise<LearnResult> {
-  const heard = c.heard.trim().replace(/\s+/g, ' ');
-  const meant = c.meant.trim().replace(/\s+/g, ' ');
+  const heard = collapseWhitespace(c.heard);
+  const meant = collapseWhitespace(c.meant);
   if (!meant) throw new InputError('the intended spelling (meant) must not be empty');
   if (!heard) {
     throw new InputError(

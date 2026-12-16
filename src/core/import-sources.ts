@@ -30,6 +30,7 @@ import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { HarvestCandidate, Term, TermCategory, TermScope, TermSource } from './types.js';
+import { collapseWhitespace } from '../util/text.js';
 
 export const IMPORT_SOURCE_IDS = ['contacts', 'calendar', 'github', 'email', 'slack'] as const;
 export type ImportSourceId = (typeof IMPORT_SOURCE_IDS)[number];
@@ -142,7 +143,7 @@ function personCandidate(
   evidence: string,
   count = 1,
 ): HarvestCandidate | undefined {
-  const canonical = name.trim().replace(/\s+/g, ' ');
+  const canonical = collapseWhitespace(name);
   if (canonical.length < 2 || canonical.length > 80) return undefined;
   // Email-shaped, bot-shaped or bot-named strings are not people.
   if (/@/.test(canonical) || /\[bot\]$/i.test(canonical) || /\bbot\b/i.test(canonical)) return undefined;

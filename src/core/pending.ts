@@ -23,6 +23,7 @@ import type { Lexicon } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
 import { isRecord } from '../util/record.js';
+import { collapseWhitespace } from '../util/text.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
 /** Most entries kept; past this the least recently seen are dropped. */
@@ -71,7 +72,7 @@ export function pendingPath(opts: StoreOptions = {}): string {
 }
 
 function norm(s: string): string {
-  return s.trim().replace(/\s+/g, ' ');
+  return collapseWhitespace(s);
 }
 
 export function pendingId(heard: string, meant: string): string {

@@ -59,6 +59,7 @@ import {
 } from './serve-paths.js';
 import { dim, green, line, plural, red, resolveCwd, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { collapseWhitespace } from '../util/text.js';
 
 /** Obvious English words that make terrible aliases (they'd fire constantly). */
 const COMMON_WORDS: ReadonlySet<string> = new Set([
@@ -913,7 +914,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   // any failing check whose text held "conflict", such as a term of that name
   // defined twice or a parse error quoting the word.
   let aliasCanonicalConflicts = 0;
-  const fold = (w: string): string => w.trim().replace(/\s+/g, ' ').toLowerCase();
+  const fold = (w: string): string => collapseWhitespace(w).toLowerCase();
   for (const { term } of allTerms) {
     // The matcher compares never-words case-insensitively, so an alias that is
     // also one of them is dead weight that looks like it works.
