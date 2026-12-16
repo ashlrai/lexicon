@@ -229,10 +229,6 @@ async function defaultFetchText(url: string): Promise<string> {
   return (await boundedFetch(url)).toString('utf8');
 }
 
-async function defaultFetchBytes(url: string): Promise<Buffer> {
-  return boundedFetch(url);
-}
-
 /** A local index or pack file: a regular file of at most MAX_REGISTRY_FILE_BYTES (never a device or FIFO). */
 async function readLocalRegistryFile(file: string, what: string): Promise<Buffer> {
   try {
@@ -257,7 +253,7 @@ function resolvedDeps(deps: RegistryDeps): Required<RegistryDeps> {
     },
     fetchBytes: async (url) => {
       assertSecureRegistryUrl(url);
-      const bytes = await (deps.fetchBytes ?? defaultFetchBytes)(url);
+      const bytes = await (deps.fetchBytes ?? boundedFetch)(url);
       if (bytes.length > MAX_REGISTRY_FILE_BYTES) throw tooLargeError(`GET ${safeUrlLabel(url)}`);
       return bytes;
     },
