@@ -18,7 +18,7 @@ Every file under `src/` (tests aside) is listed once below. Each layer imports f
 
 ```text
 src/util/          errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint,
-                   entry, repo-path, sleep, xml   <- nothing (the bottom layer)
+                   entry, repo-path, sleep, xml, builtins, compile-cache, hash   <- nothing (the bottom layer)
 src/core/          types, caps, schema, store, edit-check, trust, parsed-hash, spellings,
                    matcher (facade over matcher/{build,text,tokenize,tuning,enumeration} + stoplist; matcher/serialize is store's),
                    normalize, collate, conflict-note, notes, suggest, learn, pending, stats, suggestTerms, harvest, packs, registry, demo,
@@ -98,7 +98,7 @@ see [bench/README.md](../bench/README.md); measured results, if needed, live in
 fixture, not recognition quality or real-world performance across speakers and languages.
 
 
-## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint)
+## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint, entry, repo-path, sleep, xml, builtins, compile-cache, hash)
 
 The bottom layer: no imports from `src/core`, `src/cli` or anything else in the tree. Every other layer imports these directly by path rather than through `core/index.js`, which is the one documented exception to the sibling rule. These exist because seven waves of agents each wrote their own copy; if you find yourself writing an eightieth `String(err)` or `PATH.split(':')`, it belongs here.
 
@@ -167,6 +167,27 @@ Reads of files someone else may have put there (a project `.lexicon.yaml` comes 
 
 ### src/util/entry.ts
 - `isMainModule(importMetaUrl: string): boolean`: true when the module's `import.meta.url` resolves (symlinks included) to `process.argv[1]`; the `lexicon mcp` server and the `UserPromptSubmit` hook gate their entry blocks on it so importing them in tests does not run a server.
+
+### src/util/repo-path.ts
+- `joinGitPath(root, gitRel, platform?): string`: joins a path git printed (`src/foo.ts`, always `/`, a `\` accepted too) onto `root` for `platform`, `path.win32` on Windows and `path.posix` elsewhere; the harvest's `git ls-files` output goes through it.
+- `canonicalPath(filePath): Promise<string>`: the resolved absolute path with symlinks resolved when the file exists (macOS `/var` vs `/private/var`); the plain resolved path when it does not, a dangling link's missing destination included. The trust registry and the atomic writer key files on it, so one file under two spellings is one entry and one lock.
+
+### src/util/sleep.ts
+- `sleep(ms): Promise<void>`: `setTimeout` as a promise; the wait behind the service writer's and recorder's polls and the lock retry in `atomic.ts`.
+
+### src/util/xml.ts
+- `xmlEscape(value): string`: the five predefined entities, ampersand first; safe in element text and in either attribute quote.
+- `xmlUnescape(value): string`: the full decoder. The escaping pair writes the macOS plist export and the `lexicon serve` service files; the decoder reads the macOS Text Replacement plist and `schtasks /Query /XML` output, which Windows writes, so a decode-only pair would leave it half-parsed.
+
+### src/util/builtins.ts
+- `nodeCrypto()` and `nodeChildProcess()`: `node:crypto` and `node:child_process` loaded synchronously on first use, through a `createRequire` over `import.meta.url` (a default `node:module` import rather than a named one, which a bundle banner's own `createRequire` would collide with). The prompt hook imports the core API on every prompt, so a static `import ... from 'node:crypto'` anywhere in that graph would cost every prompt the module's load even though an ordinary prompt never hashes, locks or runs git.
+
+### src/util/compile-cache.ts
+- `COMPILE_CACHE_DIR_NAME = 'node-compile-cache'`: the compile cache's directory, beside the global lexicon (never Node's default under the shared temp directory).
+- `enableCompileCache(opts?: { onlyBesideExistingLexiconDir?: boolean })`: calls `module.enableCompileCache(<dirname(globalLexiconPath())>/node-compile-cache)` when Node has it (>= 22.1); on older Node, or on any failure, it returns and the run is simply uncached. `onlyBesideExistingLexiconDir` leaves a missing lexicon directory missing, so `lexicon path` or `--help` on a fresh machine creates nothing. `src/cli/index.ts` and `src/hooks/plugin-entry.ts` call it first, then import the rest dynamically; `NODE_DISABLE_COMPILE_CACHE=1` is Node's own off switch.
+
+### src/util/hash.ts
+- `sha256Hex(data: Uint8Array | string): string`: lowercase hex sha256, a string hashed as UTF-8, `node:crypto` loaded on the first hash through `builtins.ts`. The one hash pack checksums, pending-alias ids, import-preview approval digests, the MCP pack-install preview digest, the trust check and `lexicon review`'s change detection all share.
 
 ## src/core/types.ts
 Dependency-free shared types.
