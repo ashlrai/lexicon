@@ -60,6 +60,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Clarify the CLI quickstart and contributor dev loop, keep test caches out of Git, and simplify the daily CI matrix.
 - Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
 - Add contract tests for the readline prompter, the `lexicon pending` output and failures, and the `lexicon doctor --fix` output, exit codes, backup names and manual items.
+- Verify that harvest excludes `FIXME` markers from the count and evidence for a package named `fixme`.
 
 ## 0.5.14 (2026-12-14)
 
