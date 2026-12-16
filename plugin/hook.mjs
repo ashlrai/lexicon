@@ -109,7 +109,9 @@ var target = new URL("./hook-main.mjs", import.meta.url).href;
 var BUNDLE_NEXT_STEP = "update the plugin with `claude plugin update lexicon@ashlrai` (restart Claude Code after), or for an npm install run `npm install -g @ashlr/lexicon` then `lexicon install claude --apply`";
 var hook;
 try {
-  hook = await import(target);
+  const loaded = await import(target);
+  if (typeof loaded.main !== "function") throw new Error(`${target} has no main export`);
+  hook = loaded;
 } catch (err) {
   process.stderr.write(`lexicon hook: ${errorMessage(err)}
   ${BUNDLE_NEXT_STEP}
