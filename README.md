@@ -41,7 +41,7 @@ Agents should preview guided setup, show the plan, and wait for approval before 
 lexicon setup --dry-run --json
 ```
 
-Run `lexicon setup` in a terminal to choose your clients and optional packs. With `--json` or without a terminal, setup takes the defaults and registers every detected client. Packs, harvesting, and the local service are opt-in. See [guided setup](docs/QUICKSTART.md).
+Run `lexicon setup` in a terminal to choose your clients and optional packs. With `--json` or without a terminal, setup takes the defaults and tries each detected client, reporting any failures in `ok` and `clients`. Packs, harvesting, and the local service are opt-in. See [guided setup](docs/QUICKSTART.md).
 
 ![Speech-to-text wrote ashler, kuber netties and post gressql. Lexicon rewrites them to Ashlr.AI, Kubernetes and PostgreSQL. The rest of the sentence stays put.](docs/assets/hero.svg)
 
@@ -211,7 +211,7 @@ The name is out of vocabulary. The recognizer picks the nearest common-sounding 
 
 ### How does an agent install it?
 
-`curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, or `npx @ashlr/lexicon@latest setup`. Preview with `lexicon setup --dry-run --json`. The script runs setup only in a terminal. Under `sudo`, without a terminal, or with `LEXICON_NO_SETUP=1`, it prints `run: lexicon setup`. Off a terminal, or with `--json`, `lexicon setup` asks nothing and installs into every detected client, so preview first.
+`curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, or `npx @ashlr/lexicon@latest setup`. Preview with `lexicon setup --dry-run --json`. The script runs setup only in a terminal. Under `sudo`, without a terminal, or with `LEXICON_NO_SETUP=1`, it prints `run: lexicon setup`. Off a terminal, or with `--json`, `lexicon setup` asks nothing and tries each detected client, so preview first and read the JSON result's `ok` and `clients`.
 
 ### Does this replace Wispr Flow or Superwhisper?
 

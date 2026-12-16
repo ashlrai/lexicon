@@ -42,8 +42,8 @@ export const PRIMARY_COMMAND = 'curl -fsSL https://ashlrai.github.io/lexicon/ins
 /** What happens after you run it, in one line. */
 export const PRIMARY_RESULT =
   'Takes about a minute: it writes ~/.config/lexicon/lexicon.yaml, asks how your ' +
-  'company and your own name should be spelled, and registers the MCP server with ' +
-  'every agent client it finds on the machine.';
+  'company and your own name should be spelled, and tries each detected agent ' +
+  'client, reporting any failure in the setup summary.';
 
 export const INSTALL_COMMANDS = {
   script: PRIMARY_COMMAND,
@@ -129,7 +129,7 @@ export const FAQ: Faq[] = [
   {
     q: 'How do I install Lexicon?',
     a:
-      'One command: `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`. It checks for Node 20 or newer, installs the `@ashlr/lexicon` CLI and, when it runs in a terminal, starts `lexicon setup`, which writes `~/.config/lexicon/lexicon.yaml`, asks how your company and your own name should be spelled, and registers the MCP server with every agent client it finds. Without a terminal (CI, a Dockerfile, an editor\'s task runner), under `sudo`, or with `LEXICON_NO_SETUP=1`, it installs only and ends with a line that says why, then `run: lexicon setup`; run it yourself, as your own user. `brew install ashlrai/tap/lexicon` and `npm i -g @ashlr/lexicon` install the same CLI, and `npx @ashlr/lexicon@latest setup` runs the wizard with no global install at all.',
+      'One command: `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`. It checks for Node 20 or newer, installs the `@ashlr/lexicon` CLI and, when it runs in a terminal, starts `lexicon setup`, which writes `~/.config/lexicon/lexicon.yaml`, asks how your company and your own name should be spelled, and tries each detected agent client, reporting any failure in `ok` and `clients`. Without a terminal (CI, a Dockerfile, an editor\'s task runner), under `sudo`, or with `LEXICON_NO_SETUP=1`, it installs only and ends with a line that says why, then `run: lexicon setup`; run it yourself, as your own user. `brew install ashlrai/tap/lexicon` and `npm i -g @ashlr/lexicon` install the same CLI, and `npx @ashlr/lexicon@latest setup` runs the wizard with no global install at all.',
   },
   {
     q: 'How do I fix a brand name in ChatGPT, Claude, Claude Code, Codex or Cursor?',

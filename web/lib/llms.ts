@@ -171,17 +171,18 @@ What \`lexicon setup\` does, in order: creates ~/.config/lexicon/lexicon.yaml;
 asks how the user's own name and their company or product should be spelled, and
 generates the aliases speech-to-text is likely to produce for each; offers the
 nine starter packs (272 curated terms); offers to harvest proper nouns from the
-repository the user is standing in; registers the MCP server (and, for Claude
-Code, the hooks) in every agent client it detects; optionally installs the
+repository the user is standing in; tries each detected agent client (and, for Claude
+Code, the hooks where that install applies); optionally installs the
 loopback API as a login service; optionally exports into the user's dictation
 app. Every step is safe to rerun and nothing is duplicated.
 
-Non-interactive: \`lexicon setup --yes\` creates the lexicon and installs into
-every detected client. Plain \`lexicon setup\` does the same, without asking,
+Non-interactive: \`lexicon setup --yes\` creates the lexicon and tries each
+detected client. Plain \`lexicon setup\` does the same, without asking,
 when it has no terminal or \`--json\` is set, so preview it first. The three steps that write a lot or install a
 service stay opt-in: add \`--packs developer,ai,voice-tools\`, \`--harvest\` and
 \`--serve\`. \`--dry-run\` prints the plan and writes nothing. \`--json\` prints a
-machine-readable summary. \`--clients none\` installs into nothing.
+machine-readable summary; read \`ok\` and \`clients\`, because one client can fail
+while the others install. \`--clients none\` installs into nothing.
 
 Every CLI command also takes \`--json=v1\`: one stdout document
 \`{ schemaVersion: 1, ok, data }\`, where \`data\` is the command's usual

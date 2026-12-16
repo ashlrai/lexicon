@@ -161,7 +161,8 @@ term is not in the lexicon yet, so go back to step 4.
 
 Finally, restart the user's MCP client and confirm the `lexicon` server connects and lists
 its tools. From the client, call `lexicon_doctor`, require `ready: true`, and read the `lexicon://me` resource; a
-successful read means the server is live and the vocabulary is visible to the model.
+successful read means the server is live and the vocabulary is visible to the model. Read `ready`,
+`summary` and `nextStep`; `ok` alone is not enough, because an empty lexicon can still report `ok: true`.
 
 ## After installing
 
