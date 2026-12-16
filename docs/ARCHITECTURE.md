@@ -23,6 +23,7 @@ src/
     entry.ts                isMainModule(): entry-point guard for directly run modules
     hash.ts                 synchronous sha256 helper for checksums, digests and ids
     builtins.ts             node:crypto and node:child_process loaded on first use, off the hook's and MCP server's startup
+    compile-cache.ts        enableCompileCache(): Node's on-disk compile cache beside the global lexicon, for the hook entry and the CLI
     repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
     sleep.ts                sleep(ms) timer helper
     text.ts                 browser-safe string helpers (stripBom)
@@ -87,7 +88,7 @@ src/
     history.ts              voice/history.jsonl (newest 1000 lines)
     voice.ts                runVoice, runVoiceToggle, runVoiceStatus, runVoiceListDevices; exit codes 0/1/2/3
   cli/
-    index.ts                bin: lexicon; answers lone version flags, tries the daemon fast read, otherwise loads run.ts
+    index.ts                bin: lexicon; answers lone version flags, enables the compile cache, tries the daemon fast read, otherwise loads run.ts
     run.ts                  CLI dispatch, handshake, cwd validation and error handling
     program.ts              lightweight commander wiring; handlers loaded on command execution
     args.ts                 IO interface, argument parsing and usage-error helpers
