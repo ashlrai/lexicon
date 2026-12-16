@@ -171,14 +171,17 @@ describe('failures every pending command shares', () => {
     for (const [verb, run] of [['accept', runPendingAccept], ['reject', runPendingReject]] as const) {
       const io = makeIO();
       expect(await run([], { ...o, json: true }, io)).toBe(1);
-      expect(JSON.parse(io.out)).toEqual({ ok: false, error: `nothing to ${verb}: name one or more ids, or pass --all`, nextStep: 'run: lexicon pending (to list ids)' });
-      expect(io.err).toBe(`lexicon: nothing to ${verb}: name one or more ids, or pass --all\n`);
+      const error = `nothing to ${verb}: no ids were given`;
+      const nextStep = 'run lexicon pending list, then pass the ids you want to select, or use --all to select the entire queue';
+      expect(JSON.parse(io.out)).toEqual({ ok: false, error, nextStep });
+      expect(io.err).toBe(`lexicon: ${error}\nlexicon: ${nextStep}\n`);
     }
   });
 
   it('a pending file that is not a queue is named, with what to do, and never overwritten', async () => {
     const file = pendingPathFor(globalPath);
     await fs.writeFile(file, 'pending: {not: [a list\n');
+    const nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
     const runs = [
       (extra: { json?: boolean }, io: ReturnType<typeof makeIO>) => runPendingList({ ...o, ...extra }, io),
       (extra: { json?: boolean }, io: ReturnType<typeof makeIO>) => runPendingAccept([], { ...o, all: true, ...extra }, io),
@@ -189,11 +192,11 @@ describe('failures every pending command shares', () => {
       expect(await run({}, text)).toBe(1);
       expect(text.out).toBe('');
       expect(text.err).toContain(file);
-      expect(text.err.endsWith('lexicon: fix or delete the pending file, then run the command again\n')).toBe(true);
+      expect(text.err.endsWith(`lexicon: ${nextStep}\n`)).toBe(true);
 
       const json = makeIO();
       expect(await run({ json: true }, json)).toBe(1);
-      expect(JSON.parse(json.out)).toEqual({ ok: false, error: expect.stringContaining(file), nextStep: 'fix or delete the pending file, then run the command again' });
+      expect(JSON.parse(json.out)).toEqual({ ok: false, error: expect.stringContaining(file), nextStep });
     }
     expect(await fs.readFile(file, 'utf8')).toBe('pending: {not: [a list\n');
   });

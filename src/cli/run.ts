@@ -7,6 +7,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { packageVersion } from '../util/package.js';
 import { buildHandshake, wantsHandshake } from './handshake.js';
 import { argvRequestsJson, CliRefusal, jsonError, jsonFlagsOf, line, optsRequestJson, processIO as terminalIO, usageErrorJson } from './args.js';
+import { EXIT_USAGE } from './exit-codes.js';
 import { buildProgram } from './program.js';
 import { jsonInvocation, versionedIO } from './json-output.js';
 
@@ -115,14 +116,10 @@ try {
       line(processIO, JSON.stringify(doc, null, 2));
     }
     process.exitCode = err.exitCode;
-  } else if (err instanceof CliRefusal) {
-    const { refuse } = await import('./io.js');
-    process.exitCode = refuse(processIO, versioned || optsRequestJson(active?.opts<{ json?: boolean; full?: boolean }>()), err.message, err.nextStep);
   } else {
-    // fail() is the same `lexicon: <message>` line plus, for a lexicon file
-    // that does not parse, the command that fixes it.
     // `--full` (list, harvest) implies --json, so its failure gets the document too.
     const { fail } = await import('./io.js');
-    process.exitCode = fail(processIO, err, versioned || optsRequestJson(active?.opts<{ json?: boolean; full?: boolean }>()));
+    const json = versioned || optsRequestJson(active?.opts<{ json?: boolean; full?: boolean }>());
+    process.exitCode = fail(processIO, err, json, err instanceof CliRefusal ? EXIT_USAGE : undefined);
   }
 }

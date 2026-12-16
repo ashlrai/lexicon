@@ -29,8 +29,10 @@ export function defaultExpanderSocketPath(
 
 /** Only commands without stdin, interactive input or intentional writes. */
 export function isFastRead(argv: readonly string[]): boolean {
-  return ['list', 'ls', 'stats', 'path', 'export'].includes(argv[0]) &&
-    !argv.some((a) => ['--help', '-h', '--version', '-V', '--out'].includes(a) || a.startsWith('--out='));
+  // The direct CLI owns debug output, so neither process can inherit the
+  // other's stack trace settings.
+  return process.env.LEXICON_DEBUG !== '1' && ['list', 'ls', 'stats', 'path', 'export'].includes(argv[0]) &&
+    !argv.some((a) => ['--help', '-h', '--version', '-V', '--out', '--debug'].includes(a) || a.startsWith('--out='));
 }
 
 /** Compare only configuration that affects these handlers; never change daemon env. */

@@ -250,7 +250,8 @@ export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_F
 
 /** True under the global `--debug` flag or `LEXICON_DEBUG=1`. */
 export function debugRequested(argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): boolean {
-  return argv.slice(2).includes('--debug') || env.LEXICON_DEBUG === '1';
+  const end = argv.indexOf('--', 2);
+  return env.LEXICON_DEBUG === '1' || argv.slice(2, end === -1 ? undefined : end).includes('--debug');
 }
 
 /**
@@ -337,7 +338,7 @@ export function parseCategory(value: string | undefined): TermCategory | undefin
   if (!(TERM_CATEGORIES as readonly string[]).includes(lower)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(', ')})`,
-      `pass one of ${TERM_CATEGORIES.join(', ')} to --category, or leave --category out`,
+      'use one of the listed categories, for example: lexicon list --category brand',
     );
   }
   return lower as TermCategory;
@@ -359,8 +360,8 @@ export function cwdOptionProblem(cwd: string | undefined): CliRefusal | undefine
     // missing or unreadable: refused below
   }
   return new CliRefusal(
-    `--cwd "${sanitizeForDisplay(cwd)}" is not an existing directory`,
-    'pass a directory that exists, or leave --cwd out to use the current directory',
+    `--cwd "${safePath(cwd)}" is not an accessible directory`,
+    'pass an existing directory you can access. Check the current directory with: lexicon --cwd . path',
   );
 }
 

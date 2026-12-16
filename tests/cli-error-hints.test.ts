@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { debugRequested, fail, systemErrorHint } from '../src/cli/io.js';
 import type { IO } from '../src/cli/args.js';
+import { MAX_IMPORT_BYTES } from '../src/cli/import-limit.js';
+import { bundleChildEntry } from './helpers.js';
 
 function capture(): { io: IO; out: string[]; err: string[] } {
   const out: string[] = [];
@@ -47,6 +53,7 @@ describe('system error hints', () => {
   it('debugRequested reads --debug or LEXICON_DEBUG=1', () => {
     expect(debugRequested(['node', 'x', 'list'], {})).toBe(false);
     expect(debugRequested(['node', 'x', 'list', '--debug'], {})).toBe(true);
+    expect(debugRequested(['node', 'x', 'import', '--', '--debug'], {})).toBe(false);
     expect(debugRequested(['node', 'x'], { LEXICON_DEBUG: '1' })).toBe(true);
   });
 
@@ -61,5 +68,89 @@ describe('system error hints', () => {
       if (prev === undefined) delete process.env.LEXICON_DEBUG;
       else process.env.LEXICON_DEBUG = prev;
     }
+  });
+});
+
+describe('CLI recovery commands', () => {
+  let dir: string;
+  let cli: string;
+
+  beforeAll(async () => {
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon error hints ')));
+    await fs.mkdir(path.join(dir, '.git'));
+    await fs.writeFile(path.join(dir, 'terms.csv'), 'canonical,alias\n');
+    await fs.writeFile(path.join(dir, 'oversized.csv'), '');
+    await fs.truncate(path.join(dir, 'oversized.csv'), MAX_IMPORT_BYTES + 1);
+    await fs.writeFile(path.join(dir, 'pending-aliases.yaml'), 'pending: [\n');
+    cli = await bundleChildEntry("import './src/cli/index.js';", path.join(dir, 'lexicon.mjs'));
+  });
+
+  afterAll(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  function run(args: string[]) {
+    return spawnSync(process.execPath, [cli, '--cwd', dir, ...args], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        LEXICON_PATH: path.join(dir, 'lexicon.yaml'),
+        LEXICON_DEBUG: '',
+        XDG_CONFIG_HOME: dir,
+        XDG_STATE_HOME: dir,
+        XDG_RUNTIME_DIR: dir,
+      },
+      encoding: 'utf8',
+      timeout: 5_000,
+    });
+  }
+
+  it.each([
+    { args: ['list', '--cwd', 'missing directory'], reason: 'is not an accessible directory', command: 'lexicon --cwd . path' },
+    { args: ['list', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon list --category brand' },
+    { args: ['harvest', 'missing directory'], reason: 'path does not exist', command: 'lexicon harvest' },
+    { args: ['harvest', 'terms.csv'], reason: 'not a directory', command: 'lexicon harvest' },
+    { args: ['import'], reason: 'import needs an input file', command: 'lexicon import ./terms.csv --dry-run' },
+    { args: ['import', '--guided', 'terms.csv'], reason: 'because it gathers vocabulary from your sources', command: 'lexicon import --guided' },
+    { args: ['import', 'oversized.csv'], reason: '8 MB) import limit', command: 'lexicon import ./terms-part-1.csv --dry-run' },
+    { args: ['pending', 'accept'], reason: 'no ids were given', command: 'lexicon pending list' },
+    { args: ['pending', 'list'], reason: 'is not valid YAML', command: 'lexicon pending list' },
+    { args: ['daemon', '--socket', './my socket'], reason: 'clipboard modes open no socket', command: "lexicon daemon --expander --socket './my socket'" },
+    { args: ['daemon', '--expander', '--paste'], reason: 'starts a resident socket server', command: 'lexicon daemon --once --paste' },
+    { args: ['daemon', '--paste'], reason: 'clipboard watching does not automatically paste changes', command: 'lexicon daemon --once --paste' },
+    { args: ['daemon', '--once', '--paste', '--dry-run'], reason: 'previewing leaves the clipboard unchanged', command: 'lexicon daemon --once --dry-run' },
+  ])('$args reports the reason and recovery command on stderr and in JSON', ({ args, reason, command }) => {
+    const result = run([...args, '--json']);
+    expect(result.status).toBe(1);
+    const doc = JSON.parse(result.stdout);
+    expect(doc).toEqual({ ok: false, error: expect.stringContaining(reason), nextStep: expect.stringContaining(command) });
+    expect(result.stderr).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
+  });
+
+  it('opens no editor when the project lexicon is missing and gives the init command', () => {
+    const result = run(['edit', '--project']);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe(
+      `lexicon: no project lexicon found for ${dir}, so there is no file to open\n` +
+      `lexicon: create it with lexicon --cwd '${dir}' init --project, then rerun edit\n`,
+    );
+  });
+
+  it('prints a thrown refusal stack only when --debug is a flag', () => {
+    const args = ['import', '--category', 'typo', '--json=v1'];
+    const plain = run([...args, '--', '--debug']);
+    const debug = run([...args, '--debug', 'terms.csv']);
+    expect(plain.status).toBe(1);
+    expect(debug.status).toBe(1);
+    expect(JSON.parse(debug.stdout)).toEqual(JSON.parse(plain.stdout));
+    expect(JSON.parse(plain.stdout)).toMatchObject({
+      ok: false,
+      schemaVersion: 1,
+      data: { ok: false, nextStep: expect.stringContaining('lexicon list --category brand') },
+    });
+    expect(plain.stderr).not.toMatch(/\n\s+at /);
+    expect(debug.stderr.startsWith(plain.stderr)).toBe(true);
+    expect(debug.stderr).toMatch(/\n\s+at /);
   });
 });
