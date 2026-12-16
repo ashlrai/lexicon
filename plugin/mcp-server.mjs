@@ -73220,6 +73220,7 @@ init_caps();
 init_types();
 init_errors3();
 init_cli_hint();
+init_text();
 var addTerm2 = coreFn("addTerm");
 var computeStats2 = coreFn("computeStats");
 var diffSummary2 = coreFn("diffSummary");
@@ -73619,7 +73620,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard, meant, scope }) => guarded(async () => {
-      const tooLong = [...heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...meant.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
+      const tooLong = [...collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...collapseWhitespace(meant).length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
       if (tooLong.length > 0) {
         throw new Error(
           `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
@@ -73628,8 +73629,8 @@ var registerTermTools = (server, ctx) => {
       const writeOpts = await mcpWriteOpts(ctx);
       const learned = await learnCorrection2({ heard, meant }, { cwd: ctx.cwd, ...scope !== void 0 ? { scope } : {}, ...writeOpts });
       const untrusted = writeOpts.leaveUntrusted === true && learned.file.scope === "project";
-      const heardText = heard.trim().replace(/\s+/g, " ");
-      const meantText = meant.trim().replace(/\s+/g, " ");
+      const heardText = collapseWhitespace(heard);
+      const meantText = collapseWhitespace(meant);
       const caseOnly = heardText.toLowerCase() === meantText.toLowerCase();
       const term = untrusted && !learned.created ? { canonical: meantText, aliases: learned.aliasAdded && !caseOnly ? [heardText] : [] } : learned.term;
       const saved = learned.aliasAdded ? `"${heardText}" -> "${term.canonical}" saved` : learned.reversed && !untrusted ? reversedCorrectionNote2(heardText, meantText, term.canonical, learned.file.scope, "mcp").replace(/^Nothing was added: /, "").replace(/\.$/, "") : heardText.toLowerCase() === term.canonical.toLowerCase() ? `"${term.canonical}" is already the canonical spelling; "${heardText}" is corrected to it` : `"${heardText}" was already an alias of "${term.canonical}"`;
@@ -73664,7 +73665,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard }) => guarded(async () => {
-      if (heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH) {
+      if (collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH) {
         throw new Error(
           `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`
         );
