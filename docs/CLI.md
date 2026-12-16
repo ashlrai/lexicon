@@ -53,6 +53,7 @@ agent sees them.
 Options:
   -V, --version                           output the version number
   --cwd <dir>                             directory used to find the project .lexicon.yaml; must exist (default: current directory)
+  --debug                                 print the stack trace of a failed command (also LEXICON_DEBUG=1)
   -h, --help                              display help for command
 
 Commands:

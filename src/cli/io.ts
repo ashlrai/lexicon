@@ -12,7 +12,7 @@ import { statSync } from 'node:fs';
 import path from 'node:path';
 import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
 import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../core/index.js';
-import { errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
@@ -239,11 +239,49 @@ export function renderTable(
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err);
+  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
   if (json) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined));
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
+  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
   return code;
+}
+
+/** True under the global `--debug` flag or `LEXICON_DEBUG=1`. */
+export function debugRequested(argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): boolean {
+  return argv.slice(2).includes('--debug') || env.LEXICON_DEBUG === '1';
+}
+
+/**
+ * What to do about a bare Node system error (`EACCES: permission denied, open
+ * '<file>'`), keyed by its errno code: why it happened and the command that
+ * fixes it. Undefined for an error that carries no code in this table, so
+ * the message stands alone as before.
+ */
+const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
+  EACCES: 'permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
+  EPERM: 'the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
+  EROFS: 'that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable',
+  ENOSPC: 'the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written',
+  ENOENT: 'a file or directory in that path does not exist: check the spelling, or run lexicon init to create the lexicon',
+  ENOTDIR: 'part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory',
+  EISDIR: 'that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)',
+  EEXIST: 'that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it',
+  EBUSY: 'that file is in use by another program: close it (or wait for the other lexicon command to finish), then run the command again',
+  EMFILE: 'too many open files: close other programs or raise the limit (ulimit -n 4096), then run the command again',
+  ELOOP: 'that path is a symlink loop: remove the link (rm <link>) or point LEXICON_PATH at a real file',
+  ENAMETOOLONG: 'that path is too long: use a shorter path, or point LEXICON_PATH at a file with a shorter name',
+  EADDRINUSE: 'that port is already taken: stop the other process (lsof -i :<port> finds it), or pick another with --port',
+  ECONNREFUSED: 'nothing is listening there: start it first (for the local API: lexicon serve), or check the address and port',
+  ENOTFOUND: 'the host name did not resolve: check your network connection and the address, then run the command again',
+  ETIMEDOUT: 'the connection timed out: check your network connection, then run the command again',
+};
+
+/** The next step for a Node system error, from its errno `code`. */
+export function systemErrorHint(err: unknown): string | undefined {
+  const code = errorCode(err);
+  return code === undefined ? undefined : SYSTEM_ERROR_HINTS[code];
 }
 
 /** The `nextStep` of a pack name that is neither a starter pack nor a community ref. */

@@ -107,6 +107,7 @@ export function buildProgram(io: IO): Command {
     .description('Personal lexicon for voice-to-agents: fixes the words STT gets wrong before your agent sees them.')
     .version(packageVersion(import.meta.url))
     .option('--cwd <dir>', 'directory used to find the project .lexicon.yaml; must exist (default: current directory)')
+    .option('--debug', 'print the stack trace of a failed command (also LEXICON_DEBUG=1)')
     .exitOverride()
     .showHelpAfterError('(use --help for usage)')
     // No leading spaces: the e2e --help sweep reads indented lines as commands.
