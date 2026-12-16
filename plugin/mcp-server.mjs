@@ -43613,6 +43613,7 @@ async function dropGlobalHits(canonical, opts) {
   }
 }
 async function hydrateHits(merged, project, opts) {
+  if (opts.hydrateHits === false) return;
   let registry2;
   try {
     registry2 = await readHitsRegistry(opts);

@@ -115,7 +115,7 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
 export async function refreshHookCaches(cwd: string): Promise<void> {
   let globalPath: string | undefined;
   try {
-    const loaded = await loadLexicon({ cwd, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
   } catch {
@@ -191,8 +191,8 @@ interface HookLoad {
  * use it: SessionStart parsed inline after every hand edit (about 450 ms at
  * 5000 terms, past the hook's 200 ms budget).
  */
-async function loadForHook(cwd: string, opts: HookOptions): Promise<HookLoad> {
-  let attempt = await loadOrExplain(cwd, opts.startRefresh !== undefined);
+async function loadForHook(cwd: string, opts: HookOptions, hydrateHits = true): Promise<HookLoad> {
+  let attempt = await loadOrExplain(cwd, opts.startRefresh !== undefined, hydrateHits);
   if (!attempt.loaded?.globalStale || !opts.startRefresh) return { attempt, stale: false, problemNote: '' };
   const globalPath = attempt.loaded.global.path;
   let claim = await claimCacheRefresh(globalPath);
@@ -206,7 +206,7 @@ async function loadForHook(cwd: string, opts: HookOptions): Promise<HookLoad> {
     }
   }
   if (claim === 'unavailable') {
-    attempt = await loadOrExplain(cwd);
+    attempt = await loadOrExplain(cwd, false, hydrateHits);
     return { attempt, stale: false, problemNote: '' };
   }
   const problem = attempt.loaded.globalStaleProblem;
@@ -1038,12 +1038,13 @@ function shownValue(value: unknown): string {
  * hook still must not fail and must never touch the prompt, so the problem is
  * reported through the one channel the hook is already allowed to use.
  */
-async function loadOrExplain(cwd: string, staleGlobal = false): Promise<{ loaded?: Awaited<ReturnType<typeof loadLexicon>>; note?: string }> {
+async function loadOrExplain(cwd: string, staleGlobal = false, hydrateHits = true): Promise<{ loaded?: Awaited<ReturnType<typeof loadLexicon>>; note?: string }> {
   try {
     // parseSkipped: false checks trust before parsing the project file, so a
     // repo lexicon nobody trusted costs no YAML parse; the hook only ever
     // reports a skipped file by path.
-    return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
+    // A prompt only matches text, so it skips the hits.json read (counts order the SessionStart table and `stats`, never matches).
+    return { loaded: await loadLexicon({ cwd, parseSkipped: false, ...(staleGlobal ? { staleGlobal: true } : {}), ...(hydrateHits ? {} : { hydrateHits: false }) }) };
   } catch (err) {
     const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
@@ -1137,7 +1138,7 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // Default loadLexicon merges the project file only when trusted; an
   // untrusted one shows up as skippedProject and is mentioned by path only.
   // A global file changed since it was cached may be served stale (loadForHook).
-  const { attempt, stale, problemNote } = await loadForHook(cwd, opts);
+  const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   // A broken edit's note says the previous version is in use; the plain stale note would only repeat it.
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : '';
   if (!attempt.loaded) return emit('UserPromptSubmit', [attempt.note ?? '']);

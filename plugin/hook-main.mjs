@@ -21404,6 +21404,7 @@ function validCounts(counts) {
   return entry;
 }
 async function hydrateHits(merged, project, opts) {
+  if (opts.hydrateHits === false) return;
   let registry2;
   try {
     registry2 = await readHitsRegistry(opts);
@@ -22248,7 +22249,7 @@ async function releaseCacheRefresh(globalPath) {
 async function refreshHookCaches(cwd) {
   let globalPath;
   try {
-    const loaded = await loadLexicon({ cwd, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
   } catch {
@@ -22272,8 +22273,8 @@ var STALE_SESSION_NOTE = "Lexicon note: the lexicon file changed since it was la
 function formatStaleProblemNote(problem) {
   return `Lexicon note: the last edit to the lexicon file looks broken (${neutralizeForModel(problem)}), so the previous version is in use. Tell the user to run ${cliCommand("edit")} and fix it; the whole file is being checked in the background and the next prompt reports the result.`;
 }
-async function loadForHook(cwd, opts) {
-  let attempt = await loadOrExplain(cwd, opts.startRefresh !== void 0);
+async function loadForHook(cwd, opts, hydrateHits2 = true) {
+  let attempt = await loadOrExplain(cwd, opts.startRefresh !== void 0, hydrateHits2);
   if (!attempt.loaded?.globalStale || !opts.startRefresh) return { attempt, stale: false, problemNote: "" };
   const globalPath = attempt.loaded.global.path;
   let claim2 = await claimCacheRefresh(globalPath);
@@ -22288,7 +22289,7 @@ async function loadForHook(cwd, opts) {
     }
   }
   if (claim2 === "unavailable") {
-    attempt = await loadOrExplain(cwd);
+    attempt = await loadOrExplain(cwd, false, hydrateHits2);
     return { attempt, stale: false, problemNote: "" };
   }
   const problem = attempt.loaded.globalStaleProblem;
@@ -22693,9 +22694,9 @@ function shownValue(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   return JSON.stringify(sanitizeForDisplayMax(text, 60));
 }
-async function loadOrExplain(cwd, staleGlobal = false) {
+async function loadOrExplain(cwd, staleGlobal = false, hydrateHits2 = true) {
   try {
-    return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
+    return { loaded: await loadLexicon({ cwd, parseSkipped: false, ...staleGlobal ? { staleGlobal: true } : {}, ...hydrateHits2 ? {} : { hydrateHits: false } }) };
   } catch (err) {
     const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
@@ -22747,7 +22748,7 @@ async function userPromptSubmit(payload, opts) {
   }
   if (typeof prompt !== "string" || prompt.trim() === "") return "";
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
-  const { attempt, stale, problemNote } = await loadForHook(cwd, opts);
+  const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : "";
   if (!attempt.loaded) return emit("UserPromptSubmit", [attempt.note ?? ""]);
   const loaded = attempt.loaded;

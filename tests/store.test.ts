@@ -1102,6 +1102,14 @@ describe('recordHits', () => {
     expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, nfd)?.hits).toBe(4);
   });
 
+  // Catches: the prompt hook read hits.json and walked every term on each prompt, though a match never reads a count.
+  it('loadLexicon with hydrateHits: false leaves the sidecar counts out of merged', async () => {
+    await addTerm({ canonical: 'Ashlr.AI', aliases: [] }, { cwd: tmp, globalPath });
+    await recordHits(['Ashlr.AI'], { cwd: tmp, globalPath });
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'Ashlr.AI')?.hits).toBe(1);
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath, hydrateHits: false })).merged, 'Ashlr.AI')?.hits).toBeUndefined();
+  });
+
   /**
    * A repo with a trusted project lexicon holding `P`, and a global one
    * holding `G`. Returns the project path and its bytes before anything ran.
