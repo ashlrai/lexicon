@@ -89,11 +89,28 @@ const EDIT_TAKES_NO_TERM =
 // Customize semantic hints at the error boundary so Commander still handles
 // unknown commands, including its spelling suggestions and usage exit code.
 class LexiconCommand extends Command {
+  // Subcommands are built by createCommand: keep them in this class so their
+  // errors get the same hints as the top level's.
+  override createCommand(name?: string): Command {
+    return new LexiconCommand(name);
+  }
+
   override error(message: string, options?: ErrorOptions): never {
     if (options?.code === 'commander.unknownCommand') {
       const name = this.args[0] ?? '';
       const hint = unknownCommandHint(name);
       if (hint) message = `error: unknown command '${name}'\n(${hint})`;
+    }
+    if (options?.code === 'commander.excessArguments') {
+      // Bare "too many arguments for 'pack'" names no way out: say what the
+      // command takes instead, and the command that shows the rest.
+      const path: string[] = [];
+      for (let c: Command | null = this; c; c = c.parent) path.unshift(c.name());
+      const where = path.join(' ');
+      const subs = this.commands.map((c) => c.name());
+      const takes = subs.length > 0 ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"` : 'it takes no arguments, only options';
+      message = `${message}\n(${takes}; see: ${where} --help)`;
+      this.showHelpAfterError(false);
     }
     return super.error(message, options);
   }
