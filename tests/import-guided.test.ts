@@ -70,11 +70,21 @@ describe('runImportGuided', () => {
     expect(io.err).toContain('--yes needs --sources');
   });
 
+  // Catches: a plain --dry-run off a terminal was told "--yes needs --sources" though no --yes was passed.
+  it('names the real reason when --dry-run runs off a terminal without --sources', async () => {
+    const io = makeIO();
+    const code = await runImportGuided({ dryRun: true, globalPath }, io, fakeDeps());
+    expect(code).toBe(1);
+    expect(io.err).toContain('not a terminal, so this run needs --sources');
+    expect(io.err).not.toContain('--yes');
+    expect(io.err).toContain('choose from contacts, calendar, github');
+  });
+
   // Catches: --json refusals went to stderr only, leaving stdout empty for the script that asked for JSON.
   it('prints { ok: false, error } under --json when it refuses', async () => {
     const io = makeIO();
     expect(await runImportGuided({ json: true, globalPath }, io, fakeDeps())).toBe(1);
-    expect(JSON.parse(io.out)).toEqual({ ok: false, error: expect.stringContaining('--yes needs --sources'), nextStep: expect.any(String) });
+    expect(JSON.parse(io.out)).toEqual({ ok: false, error: expect.stringContaining('--json needs --sources'), nextStep: expect.stringContaining('--sources <list> --json') });
     const bad = makeIO();
     expect(await runImportGuided({ json: true, sources: 'carrier-pigeon', globalPath }, bad, fakeDeps())).toBe(1);
     expect(JSON.parse(bad.out)).toEqual({ ok: false, error: expect.stringContaining('unknown import source'), nextStep: expect.any(String) });

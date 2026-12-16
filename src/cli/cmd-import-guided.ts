@@ -151,7 +151,15 @@ export async function runImportGuided(
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
   // JSON and dry-run still read source data: neither authorizes default sources.
   if (!interactive && opts.sources === undefined) {
-    return refuse(io, opts.json, '--yes needs --sources <list>; all non-interactive previews and imports must name their sources.');
+    // Name what actually made this run non-interactive: a plain `--dry-run`
+    // off a terminal used to be told "--yes needs --sources" without --yes.
+    const why = opts.yes ? '--yes' : opts.json ? '--json' : 'not a terminal, so this run';
+    return refuse(
+      io,
+      opts.json,
+      `${why} needs --sources <list>; all non-interactive previews and imports must name their sources.`,
+      `choose from ${listImportSources().filter((s) => s.implemented).map((s) => s.id).join(', ')}, then preview: lexicon import --guided --sources <list> --json`,
+    );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === undefined || opts.accept === undefined)) {
     return refuse(io, opts.json, 'preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.');
