@@ -125,7 +125,35 @@ const OTHER_COMMAND_NAMES: Readonly<Record<string, string>> = {
   rewrite: 'Did you mean normalize? It rewrites text with your terms, e.g. lexicon normalize "ping ashler"',
   ls: 'Did you mean list? It prints the terms',
   rm: 'Did you mean remove? e.g. lexicon remove "Ashlr.AI"',
+  get: 'Did you mean list? lexicon list --query <text> finds a term by its canonical or an alias',
+  find: 'Did you mean list? lexicon list --query <text> finds a term by its canonical or an alias',
+  search: 'Did you mean list? lexicon list --query <text> finds a term; lexicon pack search <query> searches community packs',
+  test: 'Did you mean normalize? It shows what your terms rewrite, e.g. lexicon normalize "ping ashler" --diff',
+  new: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+  create: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+  update: 'Did you mean add? It merges aliases into an existing term, e.g. lexicon add "Ashlr.AI" Ashler; lexicon pack update refreshes community packs',
 };
+
+/**
+ * Verbs tried on `lexicon pack` that are another tool's word for one of its
+ * subcommands (`pack install developer`), mapped to the subcommand.
+ */
+const PACK_VERBS: Readonly<Record<string, string>> = {
+  install: 'add',
+  get: 'add',
+  uninstall: 'remove',
+  delete: 'remove',
+  info: 'show',
+  view: 'show',
+  ls: 'list',
+  find: 'search',
+};
+
+/** The hint for `lexicon pack <verb>` when `verb` is another word for a pack subcommand. */
+export function packVerbHint(verb: string): string | undefined {
+  const sub = Object.hasOwn(PACK_VERBS, verb) ? PACK_VERBS[verb] : undefined;
+  return sub === undefined ? undefined : `Did you mean lexicon pack ${sub}? e.g. lexicon pack ${sub}${sub === 'list' ? '' : sub === 'search' ? ' <query>' : ' developer'}`;
+}
 
 /**
  * The hint for an unknown command `name` that is another tool's name for a

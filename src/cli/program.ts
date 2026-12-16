@@ -13,7 +13,7 @@ import { parseBackendName } from '../daemon/clipboard-backends.js';
 import type { ClipboardBackendName } from '../daemon/clipboard-backends.js';
 import { INSTALL_CLIENTS, SETUP_APPS, SETUP_CLIENTS } from './client-names.js';
 import { DEFAULT_PORT } from '../serve/defaults.js';
-import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveIntOption, unknownCommandHint } from './args.js';
+import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, packVerbHint, positiveIntOption, unknownCommandHint } from './args.js';
 import type { IO } from './args.js';
 import type {
   AddOptions,
@@ -106,7 +106,11 @@ class LexiconCommand extends Command {
       // the command takes and the flags it has.
       const flags = this.options.filter((o) => !o.hidden && o.long).map((o) => o.long);
       const takes = [this.usage(), flags.length > 0 ? `options: ${flags.join(', ')}` : 'no options'].filter(Boolean).join('; ');
-      message = `${message}\n(${commandPath(this)} takes ${takes}; see: ${commandPath(this)} --help)`;
+      // `export --format wispr`: the name is one of the command's arguments, so say that.
+      const flag = /unknown option '--([^'=]+)/.exec(message)?.[1];
+      const positional = flag === undefined ? undefined : this.registeredArguments.find((a) => a.name() === flag);
+      const asArgument = positional ? `--${flag} is an argument, not an option: ${commandPath(this)} <${flag}> (e.g. ${commandPath(this)} wispr); ` : '';
+      message = `${message}\n(${asArgument}${commandPath(this)} takes ${takes}; see: ${commandPath(this)} --help)`;
       this.showHelpAfterError(false);
     }
     if (options?.code === 'commander.excessArguments') {
@@ -115,7 +119,13 @@ class LexiconCommand extends Command {
       const where = commandPath(this);
       const subs = this.commands.map((c) => c.name());
       const takes = subs.length > 0 ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"` : 'it takes no arguments, only options';
-      message = `${message}\n(${takes}; see: ${where} --help)`;
+      const verb = packVerbHint(this.args[0] ?? '');
+      message = `${message}\n(${verb && subs.length > 0 ? `${verb}; ` : ''}${takes}; see: ${where} --help)`;
+      this.showHelpAfterError(false);
+    }
+    if (options?.code === 'commander.optionMissingArgument') {
+      // Bare "option '--out <file>' argument missing" leaves the value to guess.
+      message = `${message}\n(put the value right after the flag, e.g. ${/'(--[^ ']+ <[^>]+>)'/.exec(message)?.[1] ?? 'the flag'}; see: ${commandPath(this)} --help)`;
       this.showHelpAfterError(false);
     }
     return super.error(message, options);
@@ -811,16 +821,19 @@ export function registerPackCommands(program: Command, io: IO, deps: PackDeps = 
     '(e.g. lexicon pack show developer; lexicon pack list shows the packs; use lexicon pack show --help for usage)',
   );
 
-  pack
-    .command('search')
-    .description('search community packs in a registry index by name, title, description or author')
-    .argument('<query>', 'what to look for, e.g. cardiology')
-    .option('--registry <index>', 'registry index to search (local path, file:// or https:// URL)')
-    .option('--json', 'print the matches as JSON')
-    .action(async (query: string, opts: PackRegistryCliOptions) => {
-      const { runPackSearch } = await import('./cmd-pack.js');
-      done(await runPackSearch(query, { ...opts, ...globals() }, io, deps));
-    });
+  exampleAfterMissingArgument(
+    pack
+      .command('search')
+      .description('search community packs in a registry index by name, title, description or author')
+      .argument('<query>', 'what to look for, e.g. cardiology')
+      .option('--registry <index>', 'registry index to search (local path, file:// or https:// URL)')
+      .option('--json', 'print the matches as JSON')
+      .action(async (query: string, opts: PackRegistryCliOptions) => {
+        const { runPackSearch } = await import('./cmd-pack.js');
+        done(await runPackSearch(query, { ...opts, ...globals() }, io, deps));
+      }),
+    '(e.g. lexicon pack search cardiology --registry <index>; use lexicon pack search --help for usage)',
+  );
 
   pack
     .command('update')
@@ -836,14 +849,17 @@ export function registerPackCommands(program: Command, io: IO, deps: PackDeps = 
       done(await runPackUpdate(refs, { ...opts, ...globals() }, io, deps));
     });
 
-  pack
-    .command('validate')
-    .description('check a pack file against the community publish bar (schema, author, the ordinary-word guard)')
-    .argument('<file>', 'pack YAML file to validate')
-    .option('--strict', 'treat warnings as errors (exit 1 when any are reported)')
-    .option('--json', 'print the errors and warnings as JSON')
-    .action(async (file: string, opts: PackCliOptions) => {
-      const { runPackValidate } = await import('./cmd-pack.js');
-      done(await runPackValidate(file, { ...opts, ...globals() }, io));
-    });
+  exampleAfterMissingArgument(
+    pack
+      .command('validate')
+      .description('check a pack file against the community publish bar (schema, author, the ordinary-word guard)')
+      .argument('<file>', 'pack YAML file to validate')
+      .option('--strict', 'treat warnings as errors (exit 1 when any are reported)')
+      .option('--json', 'print the errors and warnings as JSON')
+      .action(async (file: string, opts: PackCliOptions) => {
+        const { runPackValidate } = await import('./cmd-pack.js');
+        done(await runPackValidate(file, { ...opts, ...globals() }, io));
+      }),
+    '(e.g. lexicon pack validate ./my-pack.yaml; use lexicon pack validate --help for usage)',
+  );
 }

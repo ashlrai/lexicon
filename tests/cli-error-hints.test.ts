@@ -158,7 +158,9 @@ describe('CLI recovery commands', () => {
   });
 
   it.each([
-    { args: ['pack', 'install'], hint: 'it takes a subcommand (list, add, remove, show, search, update, validate), not "install"; see: lexicon pack --help' },
+    { args: ['pack', 'install'], hint: 'Did you mean lexicon pack add? e.g. lexicon pack add developer; it takes a subcommand (list, add, remove, show, search, update, validate), not "install"; see: lexicon pack --help' },
+    { args: ['pack', 'info', 'x'], hint: 'Did you mean lexicon pack show? e.g. lexicon pack show developer; it takes a subcommand (list, add, remove, show, search, update, validate), not "info"; see: lexicon pack --help' },
+    { args: ['pack', 'bogus'], hint: 'it takes a subcommand (list, add, remove, show, search, update, validate), not "bogus"; see: lexicon pack --help' },
     { args: ['pending', 'approve', 'x'], hint: 'it takes a subcommand (list, accept, reject), not "approve"; see: lexicon pending --help' },
     { args: ['suggest', 'foo'], hint: 'it takes no arguments, only options; see: lexicon suggest --help' },
   ])('$args: too many arguments says what the command takes', ({ args, hint }) => {
@@ -176,7 +178,7 @@ describe('CLI recovery commands', () => {
   ])('$args: an unknown option names what the command takes', ({ args, hint }) => {
     const result = run(args);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`(${hint}`);
+    expect(result.stderr).toContain(hint);
     expect(result.stderr).toContain(`see: lexicon ${args[0]} --help)`);
     expect(result.stderr).not.toContain('(use --help for usage)');
     expect(result.stderr).not.toMatch(/\n\s+at /);
@@ -190,6 +192,45 @@ describe('CLI recovery commands', () => {
     const result = run([name]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(hint);
+  });
+
+  it('names an argument passed as a flag, and a flag left without its value', () => {
+    const asFlag = run(['export', '--format', 'wispr']);
+    expect(asFlag.status).toBe(1);
+    expect(asFlag.stderr).toContain('--format is an argument, not an option: lexicon export <format> (e.g. lexicon export wispr)');
+    const noValue = run(['export', '--out']);
+    expect(noValue.status).toBe(1);
+    expect(noValue.stderr).toContain('(put the value right after the flag, e.g. --out <file>; see: lexicon export --help)');
+    expect(noValue.stderr).not.toContain('(use --help for usage)');
+  });
+
+  it.each([
+    ['get', 'lexicon list --query'],
+    ['test', 'lexicon normalize'],
+    ['new', 'lexicon add'],
+  ])('lexicon %s points at the command that does the job', (name, hint) => {
+    const result = run([name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(hint);
+  });
+
+  it.each([
+    [['pack', 'search'], 'lexicon pack search cardiology'],
+    [['pack', 'validate'], 'lexicon pack validate ./my-pack.yaml'],
+  ])('%s without its argument shows an example', (args, example) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(example);
+  });
+
+  it('test-select outside a git repository says why and how to continue', () => {
+    // dir holds a bare `.git` directory, which git does not accept as a repository.
+    const result = run(['test-select']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('lexicon: not inside a git repository');
+    expect(result.stderr).toContain('lexicon test-select <file...>');
+    expect(result.stderr).not.toContain('Command failed');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
   });
 
   it('prints a thrown refusal stack only when --debug is a flag', () => {
