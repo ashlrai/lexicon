@@ -397,6 +397,11 @@ describe('work that outlives its hold cannot borrow the lock', () => {
   const opts = { timeoutMs: 5_000, queueTimeoutMs: 5_000 };
   const rejectOpts = { timeoutMs: 300, queueTimeoutMs: 300 };
 
+  // Each acquisition writes a distinct record. A stale borrower either sees
+  // the intervening writer's record or finds the lock already gone, regardless
+  // of how long path resolution takes.
+  const readLock = (target: string) => fs.readFile(`${target}${LOCK_SUFFIX}`, 'utf8');
+
   /**
    * Attach `task` to a gate inside a `withFileLock` on `target`, then return
    * after the hold has been released. `fire` opens the gate later; the
@@ -418,30 +423,21 @@ describe('work that outlives its hold cannot borrow the lock', () => {
    * A writer that genuinely holds `target`'s lock, gated open so the test
    * controls when it leaves. `work` runs inside the hold after the gate.
    */
-  async function gatedHold(
-    target: string,
-    work?: () => Promise<void>,
-  ): Promise<{ done: Promise<void>; entered: Promise<void>; release: () => void; holds: () => boolean }> {
-    let active = false;
+  function gatedHold(target: string, work?: () => Promise<void>) {
     let release!: () => void;
-    let signal!: () => void;
+    let done!: Promise<void>;
     const gate = new Promise<void>((r) => {
       release = r;
     });
-    const entered = new Promise<void>((r) => {
-      signal = r;
-    });
-    const done = withFileLock(target, async () => {
-      active = true;
-      try {
-        signal();
+    const entered = new Promise<string>((resolve, reject) => {
+      done = withFileLock(target, async () => {
+        resolve(await readLock(target));
         await gate;
         await work?.();
-      } finally {
-        active = false;
-      }
+      }, opts);
+      void done.catch(reject);
     });
-    return { done, entered, release, holds: () => active };
+    return { done, entered, release };
   }
 
   it('a continuation attached inside the hold queues behind the next writer instead of walking in', async () => {
@@ -449,30 +445,17 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     const target = path.join(dir, 'lexicon.yaml');
     await fs.writeFile(target, 'x');
 
-    let second!: Awaited<ReturnType<typeof gatedHold>>;
-    let sawOtherHolder: boolean | undefined;
     const escaped = await escapedTask(target, () =>
-      withFileLock(
-        target,
-        async () => {
-          sawOtherHolder = second.holds();
-          return 'entered';
-        },
-        opts,
-      ),
+      withFileLock(target, () => readLock(target), opts),
     );
-    second = await gatedHold(target);
-    await second.entered;
+    const second = gatedHold(target);
+    const secondLock = await second.entered;
 
     escaped.fire();
-    // Under the defect the stale entry walks in at once, inside `second`'s
-    // hold; the dead entry sends it to the queue, where it waits its turn.
-    await new Promise((r) => setTimeout(r, 150));
     second.release();
-    await second.done;
 
-    await expect(escaped.result).resolves.toBe('entered');
-    expect(sawOtherHolder).toBe(false);
+    const [escapedLock] = await Promise.all([escaped.result, second.done]);
+    expect(escapedLock === secondLock, 'escaped task must acquire its own lock').toBe(false);
   });
 
   it('the real-file repro: a delayed read-modify-write cannot overwrite the writer that followed its hold', async () => {
@@ -480,40 +463,35 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     const target = path.join(dir, 'counter.txt');
     await fs.writeFile(target, '0');
 
-    // The delayed task's read and write are separated by a gate, so under
-    // the defect the lost increment is a certainty rather than a scheduling
-    // hope: it reads '0' inside the next writer's hold, parks, and writes
-    // last.
-    let releaseDelayed!: () => void;
-    const delayedGate = new Promise<void>((r) => {
-      releaseDelayed = r;
-    });
+    // The escaped task writes last even if it reads while the writer is
+    // still inside its hold. Check the lock as well as the final count so
+    // a favorable read order cannot hide a stale borrow.
+    let writer!: ReturnType<typeof gatedHold>;
     const escaped = await escapedTask(target, () =>
       withFileLock(
         target,
         async () => {
+          const lock = await readLock(target);
           const n = Number(await fs.readFile(target, 'utf8'));
-          await delayedGate;
+          await writer.done;
           await writeFileAtomic(target, String(n + 1));
+          return lock;
         },
         opts,
       ),
     );
 
     // The next writer takes the lock for real and increments inside it.
-    const writer = await gatedHold(target, async () => {
+    writer = gatedHold(target, async () => {
       const n = Number(await fs.readFile(target, 'utf8'));
       await writeFileAtomic(target, String(n + 1));
     });
-    await writer.entered;
+    const writerLock = await writer.entered;
     escaped.fire();
-    // Room for the stale entry to take its read inside the writer's hold.
-    await new Promise((r) => setTimeout(r, 150));
     writer.release();
-    await writer.done;
-    releaseDelayed();
-    await escaped.result;
+    const [escapedLock] = await Promise.all([escaped.result, writer.done]);
 
+    expect(escapedLock === writerLock, 'escaped writer must acquire its own lock').toBe(false);
     expect(await fs.readFile(target, 'utf8')).toBe('2');
   });
 
@@ -522,8 +500,6 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     const target = path.join(dir, 'lexicon.yaml');
     await fs.writeFile(target, 'x');
 
-    let second!: Awaited<ReturnType<typeof gatedHold>>;
-    let sawOtherHolder: boolean | undefined;
     let timerFired!: () => void;
     const fired = new Promise<void>((r) => {
       timerFired = r;
@@ -532,36 +508,25 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     const attemptable = new Promise<void>((r) => {
       mayAttempt = r;
     });
-    let task!: Promise<void>;
+    let task!: Promise<string>;
     await withFileLock(target, async () => {
       setTimeout(() => {
         timerFired();
         // Wait for the next writer to be inside before attempting entry, so
         // the attempt lands during its hold even if the timer won the race
         // to fire.
-        task = attemptable.then(() =>
-          withFileLock(
-            target,
-            async () => {
-              sawOtherHolder = second.holds();
-            },
-            opts,
-          ),
-        );
-      }, 20);
+        task = attemptable.then(() => withFileLock(target, () => readLock(target), opts));
+      }, 0);
     });
 
-    second = await gatedHold(target);
-    await second.entered;
+    const second = gatedHold(target);
+    const secondLock = await second.entered;
     await fired;
     mayAttempt();
-    // Under the defect the task walks straight in during `second`'s hold.
-    await new Promise((r) => setTimeout(r, 150));
     second.release();
-    await second.done;
-    await task;
 
-    expect(sawOtherHolder).toBe(false);
+    const [timerLock] = await Promise.all([task, second.done]);
+    expect(timerLock === secondLock, 'timer task must acquire its own lock').toBe(false);
   });
 
   it('still shares the hold with calls nested inside it', async () => {
@@ -622,17 +587,17 @@ describe('work that outlives its hold cannot borrow the lock', () => {
       withFileLock(
         target,
         async () => {
+          const lock = await readLock(target);
           const n = Number(await fs.readFile(target, 'utf8'));
-          // The read-modify-write gap the lock exists to close.
-          await new Promise((r) => setTimeout(r, 10));
           await writeFileAtomic(target, String(n + 1));
+          return lock;
         },
         opts,
       );
 
     let fire!: () => void;
-    let first!: Promise<void>;
-    let second!: Promise<void>;
+    let first!: Promise<string>;
+    let second!: Promise<string>;
     await withFileLock(target, async () => {
       const gate = new Promise<void>((r) => {
         fire = r;
@@ -642,7 +607,8 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     });
 
     fire();
-    await Promise.all([first, second]);
+    const [firstLock, secondLock] = await Promise.all([first, second]);
+    expect(firstLock === secondLock, 'each escaped writer must acquire its own lock').toBe(false);
     expect(await fs.readFile(target, 'utf8')).toBe('2');
   });
 
