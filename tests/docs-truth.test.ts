@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -64,6 +64,15 @@ describe('docs truth: runnable quickstart and documented commands', () => {
       expect(mcpHelp.status).toBe(0);
       expect(mcpHelp.stdout).toContain('Usage: lexicon-mcp');
 
+      // README: a fresh machine with no MCP registration exits 1 and names the
+      // fix in nextStep. The lexicon does not exist yet, which is itself a fail.
+      const freshDoctor = cli(['doctor', '--json']);
+      expect(freshDoctor.status).toBe(1);
+      const freshDoctorDoc = JSON.parse(freshDoctor.stdout) as Record<string, unknown>;
+      expect(freshDoctorDoc.ok).toBe(false);
+      expect(freshDoctorDoc.ready).toBe(false);
+      expect(String(freshDoctorDoc.nextStep)).toContain('lexicon setup');
+
       // Safe dry-run / preview commands must leave the fresh HOME with no lexicon written.
       const setupPlan = cli(['setup', '--dry-run', '--json']);
       expect(setupPlan.status).toBe(0);
@@ -102,6 +111,60 @@ describe('docs truth: runnable quickstart and documented commands', () => {
         });
       }
 
+      // docs/AGENTS.md: `lexicon install generic` prints the block to paste.
+      const generic = cli(['install', 'generic', '--json']);
+      expect(generic.status).toBe(0);
+      const genericDoc = JSON.parse(generic.stdout) as Record<string, unknown>;
+      expect(genericDoc).toMatchObject({ ok: true, client: 'generic', applied: false });
+      expect(String(genericDoc.output)).toContain('"mcpServers"');
+      expect(String(genericDoc.output)).toContain('lexicon');
+
+      // COPY-PASTE.md and llms-full.txt: `terms add` with no --heard exits 1
+      // with ok:false, error and nextStep, and writes nothing.
+      const termsNoHeard = cli(['terms', 'add', 'Ashlr.AI', '--json']);
+      expect(termsNoHeard.status).toBe(1);
+      const termsNoHeardDoc = JSON.parse(termsNoHeard.stdout) as Record<string, unknown>;
+      expect(termsNoHeardDoc.ok).toBe(false);
+      expect(String(termsNoHeardDoc.error)).toContain('--heard');
+      expect(termsNoHeardDoc.nextStep).toBeTruthy();
+
+      // README: `--json=v1` wraps the usual --json payload in the versioned
+      // envelope { schemaVersion: 1, ok, data }.
+      const v1 = cli(['normalize', 'ask ashler to deploy kuber netties with post gressql', '--json=v1']);
+      expect(v1.status).toBe(0);
+      const v1doc = JSON.parse(v1.stdout) as { schemaVersion: number; ok: boolean; data: { changed: boolean; output: string } };
+      expect(v1doc.schemaVersion).toBe(1);
+      expect(v1doc.ok).toBe(true);
+      expect(v1doc.data.changed).toBe(true);
+      expect(v1doc.data.output).toBe('ask Ashlr.AI to deploy Kubernetes with PostgreSQL');
+
+      // README: `lexicon export` with no format lists the formats.
+      const exportList = cli(['export']);
+      expect(exportList.status).toBe(0);
+      expect(exportList.stdout).toContain('available formats');
+      expect(exportList.stdout).toContain('wispr');
+      expect(exportList.stdout).toContain('superwhisper');
+
+      // README: the nine starter packs.
+      const packs = cli(['pack', 'list', '--json']);
+      expect(packs.status).toBe(0);
+      const packDoc = JSON.parse(packs.stdout) as { ok: boolean; packs: { name: string }[] };
+      expect(packDoc.ok).toBe(true);
+      expect(packDoc.packs).toHaveLength(9);
+      expect(packDoc.packs.map((p) => p.name)).toEqual(
+        expect.arrayContaining(['developer', 'ai', 'voice-tools']),
+      );
+
+      // README review queue: `lexicon pending` lists the queued corrections.
+      const pending = cli(['pending', '--json']);
+      expect(pending.status).toBe(0);
+      expect(JSON.parse(pending.stdout)).toMatchObject({ ok: true, pending: [] });
+
+      // QUICKSTART: `lexicon stats` shows term counts and hits.
+      const stats = cli(['stats', '--json']);
+      expect(stats.status).toBe(0);
+      expect(JSON.parse(stats.stdout)).toMatchObject({ ok: true, termCount: 0, aliasCount: 0 });
+
       expect(existsSync(lexiconPath)).toBe(false);
 
       // README Start here + scripted add flow inside the disposable HOME.
@@ -124,6 +187,37 @@ describe('docs truth: runnable quickstart and documented commands', () => {
       const termsRepeat = cli(['terms', 'add', 'Ashlr.AI', '--heard', 'Ashler', 'Ashlar', '--json']);
       expect(termsRepeat.status).toBe(0);
       expect(JSON.parse(termsRepeat.stdout)).toMatchObject({ ok: true, created: false, unchanged: true });
+
+      // TRUST.md / README: a project .lexicon.yaml is skipped until reviewed,
+      // `lexicon trust` asks on a terminal and is refused without one, and a
+      // trusted file merges into normalize.
+      const projectFile = path.join(repoDir, '.lexicon.yaml');
+      writeFileSync(projectFile, 'version: 1\nterms:\n  - canonical: TestCo\n    aliases: [testco]\n');
+
+      const untrusted = cli(['normalize', 'call testco now', '--json']);
+      expect(untrusted.status).toBe(0);
+      const untrustedDoc = JSON.parse(untrusted.stdout) as Record<string, unknown>;
+      expect(untrustedDoc.output).toBe('call testco now');
+      expect(untrustedDoc.projectTrust).toBe('untrusted');
+      expect(String(untrustedDoc.skippedProject)).toContain('.lexicon.yaml');
+
+      const trustRefused = cli(['trust', '--json']);
+      expect(trustRefused.status).toBe(1);
+      const trustRefusedDoc = JSON.parse(trustRefused.stdout) as Record<string, unknown>;
+      expect(trustRefusedDoc.ok).toBe(false);
+      expect(String(trustRefusedDoc.nextStep)).toContain('--yes');
+
+      const trusted = cli(['trust', '--yes', '--json']);
+      expect(trusted.status).toBe(0);
+      expect(JSON.parse(trusted.stdout)).toMatchObject({ ok: true, result: 'trusted' });
+
+      const mergedNorm = cli(['normalize', 'call testco now', '--json']);
+      expect(mergedNorm.status).toBe(0);
+      expect(JSON.parse(mergedNorm.stdout)).toMatchObject({ ok: true, output: 'call TestCo now' });
+
+      const untrustedAgain = cli(['untrust', '--json']);
+      expect(untrustedAgain.status).toBe(0);
+      expect(JSON.parse(untrustedAgain.stdout)).toMatchObject({ ok: true, removed: true });
 
       // doctor --json always prints valid JSON with ready, summary and nextStep regardless of exit code.
       const doctor = cli(['doctor', '--json']);
