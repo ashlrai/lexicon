@@ -22333,7 +22333,7 @@ async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
     const parsed = JSON.parse(raw);
     const last = typeof parsed === "object" && parsed !== null ? parsed.lastNotedAt : void 0;
     const lastMs = typeof last === "string" ? Date.parse(last) : Number.NaN;
-    if (Number.isFinite(lastMs) && now - lastMs < ONBOARD_NOTE_INTERVAL_MS) return false;
+    if (Number.isFinite(lastMs) && Math.abs(now - lastMs) < ONBOARD_NOTE_INTERVAL_MS) return false;
   } catch {
   }
   const state = { lastNotedAt: new Date(now).toISOString() };

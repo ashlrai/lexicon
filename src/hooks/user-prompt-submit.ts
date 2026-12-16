@@ -370,7 +370,8 @@ interface OnboardNoteState {
 
 /**
  * True when the onboarding note should be emitted now: no state file, an
- * unreadable one, or a `lastNotedAt` older than the interval. The timestamp
+ * unreadable one, or a `lastNotedAt` a full interval or more from now (older,
+ * or further in the future, which only a wrong clock writes). The timestamp
  * is written first (mkdir -p), so a burst of sessions still produces one
  * note. When it cannot be written (a read-only config directory) the answer
  * is false: true put the note into every session, since nothing recorded
@@ -384,7 +385,10 @@ export async function shouldEmitOnboardNote(globalPath: string, now: number = Da
     const parsed: unknown = JSON.parse(raw);
     const last = typeof parsed === 'object' && parsed !== null ? (parsed as Partial<OnboardNoteState>).lastNotedAt : undefined;
     const lastMs = typeof last === 'string' ? Date.parse(last) : Number.NaN;
-    if (Number.isFinite(lastMs) && now - lastMs < ONBOARD_NOTE_INTERVAL_MS) return false;
+    // Within a day either side of now. A time further ahead is a clock that
+    // was wrong (or a config directory synced from a machine that is): read
+    // as "noted recently" it silenced the note until that time came.
+    if (Number.isFinite(lastMs) && Math.abs(now - lastMs) < ONBOARD_NOTE_INTERVAL_MS) return false;
   } catch {
     // missing or unreadable: treat as never noted
   }
