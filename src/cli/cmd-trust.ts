@@ -34,7 +34,7 @@ import {
   trustRegistryProblem,
 } from '../core/index.js';
 import type { LexiconFile, Term } from '../core/index.js';
-import { jsonError, jsonOk, line, renderTable, resolveCwd, safeMessage, safePath, unreadableLexiconHint } from './io.js';
+import { jsonError, jsonOk, line, printJson, renderTable, resolveCwd, safeMessage, safePath, unreadableLexiconHint } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
@@ -88,10 +88,6 @@ function renderPreview(file: LexiconFile, write: (s: string) => void): void {
   const rows = terms.slice(0, PREVIEW_ROWS).map((t) => [t.canonical, previewAliases(t), t.notes ? 'has notes' : '']);
   write(renderTable(rows, ['canonical', 'first alias', '']));
   if (terms.length > PREVIEW_ROWS) write(`... and ${terms.length - PREVIEW_ROWS} more\n`);
-}
-
-function printJson(io: IO, payload: unknown): void {
-  line(io, JSON.stringify(payload, null, 2));
 }
 
 /**

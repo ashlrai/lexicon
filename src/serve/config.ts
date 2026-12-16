@@ -16,10 +16,9 @@ import { resolvePaths } from '../core/index.js';
 import { redactSecrets } from '../core/redact.js';
 import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
-import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
-import { stripBom } from '../util/text.js';
+import { formatJson, stripBom } from '../util/text.js';
 
 /** serve.json holds the API token, so it is owner-only. */
 const SERVE_FILE_MODE = 0o600;

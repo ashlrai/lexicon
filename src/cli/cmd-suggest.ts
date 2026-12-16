@@ -23,7 +23,7 @@ import {
 import type { LoadedLexicon, PendingAlias, SuggestInput, Term, TermScope, TermSuggestion } from '../core/index.js';
 import { askKey, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { bold, dim, fail, line, plural, refuse, renderTable, safe, safeLines, stillInLine, warnSkippedProject } from './io.js';
+import { bold, dim, fail, line, plural, printJson, refuse, renderTable, safe, safeLines, stillInLine, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage } from '../util/errors.js';
 
@@ -335,7 +335,7 @@ export async function runSuggest(opts: SuggestCliOptions, io: IO, deps: SuggestD
 
   if (opts.json && opts.yes) return applyAllJson(suggestions, loaded, opts, store, writers, io);
   if (opts.json) {
-    line(io, JSON.stringify(suggestions, null, 2));
+    printJson(io, suggestions);
     return 0;
   }
   if (suggestions.length === 0) {
@@ -501,9 +501,9 @@ async function applyAllJson(
         ? 'review the project lexicon and run lexicon trust, or drop --project to write new terms to the global lexicon, then run lexicon suggest --yes --json again'
         : 'fix the problem in error, then run lexicon suggest --yes --json again';
     io.stderr(`lexicon: ${safeLines(error)}\n`);
-    line(io, JSON.stringify({ ok: false, error, nextStep, applied }, null, 2));
+    printJson(io, { ok: false, error, nextStep, applied });
     return 1;
   }
-  line(io, JSON.stringify({ ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped }, null, 2));
+  printJson(io, { ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped });
   return 0;
 }

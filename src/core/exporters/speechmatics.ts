@@ -13,6 +13,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 export const SPEECHMATICS_VOCAB_MAX = 1000;
 
@@ -43,5 +44,5 @@ export function exportSpeechmatics(lexicon: Lexicon, _opts: ExportOptions = {}, 
       `left out ${overCap.length} term${overCap.length === 1 ? '' : 's'} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`,
     );
   }
-  return JSON.stringify({ additional_vocab }, null, 2) + '\n';
+  return formatJson({ additional_vocab });
 }

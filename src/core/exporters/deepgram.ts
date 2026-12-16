@@ -22,6 +22,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 export const DEEPGRAM_KEYTERM_MAX = 100;
 
@@ -74,5 +75,5 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
   if (collided.length > 0) {
     sink?.notes.push(`left out ${collided.length} name${collided.length === 1 ? '' : 's'} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
   }
-  return JSON.stringify({ keyterm, keywords }, null, 2) + '\n';
+  return formatJson({ keyterm, keywords });
 }

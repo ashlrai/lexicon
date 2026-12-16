@@ -28,6 +28,7 @@ import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
+import { formatJson } from '../util/text.js';
 
 export interface ServerOptions {
   /**
@@ -172,7 +173,7 @@ function jsonOmittedNote(omitted: number, total: number): string {
  */
 function lexiconJsonWithin(merged: LoadedLexicon['merged'], extra: { note?: string; [key: string]: unknown }): string {
   const render = (terms: LoadedLexicon['merged']['terms'], more: Record<string, unknown>): string =>
-    `${JSON.stringify({ ...merged, terms, ...extra, ...more }, null, 2)}\n`;
+    formatJson({ ...merged, terms, ...extra, ...more });
   const full = render(merged.terms, {});
   if (full.length <= LEXICON_JSON_MAX_CHARS) return full;
   const total = merged.terms.length;

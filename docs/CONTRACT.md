@@ -112,9 +112,10 @@ The bottom layer: no imports from `src/core`, `src/cli` or anything else in the 
 
 ### src/util/text.ts
 - `stripBom(text: string): string` `text` without one leading byte order mark (Notepad, PowerShell's Set-Content); every reader of a user's JSON, YAML, CSV or text file calls it instead of its own `replace(/^\uFEFF/, '')`.
+- `formatJson(value: unknown): string` the one JSON encoding (2-space indent, one trailing newline) for every document Lexicon writes: config and state files, the JSON-shaped exporters, and every `--json` stdout document through the CLI's `printJson(io, value)` (`src/cli/args.ts`). Use it instead of `JSON.stringify(value, null, 2) + '\n'`.
+- `stripSgr(s: string): string` `s` without ANSI color/style (SGR) escapes; the install, uninstall and serve `--json` wrappers strip captured human output with it.
 
 ### src/util/json.ts
-- `formatJson(value: unknown): string` the canonical 2-space encoding written to config files.
 - `JsonFileRead { exists; value?; error?; text? }`, `readJsonFile(file): Promise<JsonFileRead>` and `writeJsonFile(file, value, original?): Promise<void>`: read-modify-write of another tool's config (`~/.claude/settings.json`, `~/.cursor/mcp.json`, ...) without losing what was already there. `readJsonFile` parses with `parseJsonc` (comments and trailing commas accepted; a BOM is still an error) and returns the text read as `text`; `writeJsonFile` with that text as `original` writes `editJsonText(original, value)`, so only what changed is rewritten, and `formatJson(value)` without it, through `writeFileAtomic` (a link followed, the mode kept), so a write that fails partway leaves the old file.
 
 ### src/util/jsonc.ts

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { Command, CommanderError, Option } from 'commander';
 import { packageVersion } from '../util/package.js';
 import { buildHandshake, wantsHandshake } from './handshake.js';
-import { argvRequestsJson, CliRefusal, jsonError, jsonFlagsOf, line, optsRequestJson, processIO as terminalIO, usageErrorJson } from './args.js';
+import { argvRequestsJson, CliRefusal, jsonError, jsonFlagsOf, line, optsRequestJson, printJson, processIO as terminalIO, usageErrorJson } from './args.js';
 import { buildProgram } from './program.js';
 import { jsonInvocation, versionedIO } from './json-output.js';
 
@@ -112,7 +112,7 @@ try {
       // `voice --json` promises `code` (the exit code) on every failure, its
       // own refusals and commander's alike.
       const doc = where === 'lexicon voice' ? { ...usageErrorJson(err.message, where), code: err.exitCode } : usageErrorJson(err.message, where);
-      line(processIO, JSON.stringify(doc, null, 2));
+      printJson(processIO, doc);
     }
     process.exitCode = err.exitCode;
   } else if (err instanceof CliRefusal) {

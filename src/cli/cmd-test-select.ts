@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { line, type IO } from './args.js';
+import { line, printJson, type IO } from './args.js';
 
 type Runner = 'vitest' | 'node';
 type Test = { runner: Runner; path: string };
@@ -48,7 +48,7 @@ export function changedFiles(cwd: string): { root: string; files: string[] } {
 export function runTestSelect(paths: string[], opts: { json?: boolean; cwd?: string }, io: IO): void {
   const { root, files } = paths.length ? { root: opts.cwd ?? process.cwd(), files: paths } : changedFiles(opts.cwd ?? process.cwd());
   const result = selectTests(files, root);
-  if (opts.json) line(io, JSON.stringify(result, null, 2));
+  if (opts.json) printJson(io, result);
   else {
     line(io, result.full ? 'Run the full suite:' : 'Run the selected tests:');
     for (const command of result.commands) line(io, command.join(' '));

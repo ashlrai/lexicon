@@ -24,10 +24,9 @@ import type { LexiconFile } from './types.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
-import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
 import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
-import { stripBom } from '../util/text.js';
+import { formatJson, stripBom } from '../util/text.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 

@@ -42071,6 +42071,263 @@ var init_parsed_hash = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function formatJson(value) {
+  return `${JSON.stringify(value, null, 2)}
+`;
+}
+function stripSgr(s) {
+  return s.replace(/\x1b\[[0-9;]*m/g, "");
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
+// src/core/trust.ts
+function getTrustPath(opts = {}) {
+  return import_node_path4.default.join(import_node_path4.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
+}
+async function canonicalPath(filePath) {
+  const resolved = import_node_path4.default.resolve(filePath);
+  try {
+    return await import_node_fs4.promises.realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+async function hashFile(filePath) {
+  try {
+    const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
+    const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
+    return createHash8("sha256").update(bytes).digest("hex");
+  } catch {
+    return void 0;
+  }
+}
+function trustAllEnabled(env = process.env) {
+  const value = env[TRUST_ALL_ENV]?.trim().toLowerCase();
+  return value === "1" || value === "true";
+}
+function emptyRegistry() {
+  return { version: 1, trusted: {} };
+}
+function isTrustEntry(value) {
+  return typeof value === "object" && value !== null && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
+}
+function isTrustRegistryUnreadableError(err) {
+  return err instanceof Error && err.name === "TrustRegistryUnreadableError";
+}
+async function loadTrustRegistry(opts) {
+  let text;
+  try {
+    text = await import_node_fs4.promises.readFile(getTrustPath(opts), "utf8");
+  } catch (err) {
+    if (isEnoent(err)) return { registry: emptyRegistry() };
+    const code = errorCode(err);
+    return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ""}` };
+  }
+  text = stripBom(text);
+  if (text.trim() === "") return { registry: emptyRegistry() };
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { registry: emptyRegistry(), problem: "is not a JSON object" };
+  }
+  const trustedRaw = raw.trusted;
+  if (typeof trustedRaw !== "object" || trustedRaw === null || Array.isArray(trustedRaw)) {
+    return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
+  }
+  const trusted = {};
+  for (const [key, value] of Object.entries(trustedRaw)) {
+    if (isTrustEntry(value)) trusted[key] = { sha256: value.sha256, trustedAt: value.trustedAt };
+  }
+  return { registry: { version: 1, trusted } };
+}
+async function readTrustRegistry(opts = {}) {
+  return (await loadTrustRegistry(opts)).registry;
+}
+async function trustRegistryProblem(opts = {}) {
+  return (await loadTrustRegistry(opts)).problem;
+}
+async function readTrustRegistryForUpdate(opts) {
+  const { registry: registry2, problem } = await loadTrustRegistry(opts);
+  if (problem !== void 0) throw new TrustRegistryUnreadableError(getTrustPath(opts), problem);
+  return registry2;
+}
+function withTrustLock(fn, opts = {}) {
+  return withFileLock(getTrustPath(opts), fn);
+}
+async function writeTrustRegistry(registry2, opts = {}) {
+  await withTrustLock(() => writeFileAtomic(getTrustPath(opts), formatJson(registry2)), opts);
+}
+async function isInsideGlobalConfig(filePath, opts) {
+  const globalPath = await canonicalPath(resolvePaths(opts).global);
+  const target = await canonicalPath(filePath);
+  if (target === globalPath) return true;
+  return import_node_path4.default.dirname(target) === import_node_path4.default.dirname(globalPath);
+}
+async function isTrusted(projectFile, opts = {}) {
+  if (trustAllEnabled()) return "trusted";
+  if (!projectFile.exists) return "trusted";
+  if (await isInsideGlobalConfig(projectFile.path, opts)) return "trusted";
+  const key = await canonicalPath(projectFile.path);
+  const registry2 = await readTrustRegistry(opts);
+  const entry = registry2.trusted[key];
+  if (!entry) return "untrusted";
+  const sha = await recalledParsedHash(projectFile) ?? await hashFile(key);
+  if (sha === void 0) return "untrusted";
+  return sha === entry.sha256 ? "trusted" : "changed";
+}
+async function untrustedByPath(filePath, opts = {}) {
+  if (trustAllEnabled()) return false;
+  if (await isInsideGlobalConfig(filePath, opts)) return false;
+  const registry2 = await readTrustRegistry(opts);
+  return !registry2.trusted[await canonicalPath(filePath)];
+}
+function parsedContentHash(file2) {
+  return recalledParsedHash(file2);
+}
+function isTrustContentChangedError(err) {
+  return err instanceof Error && err.name === "TrustContentChangedError";
+}
+async function trustProject(projectPath, opts = {}) {
+  const key = await canonicalPath(projectPath);
+  const sha256 = await hashFile(key);
+  if (sha256 === void 0) throw new Error(`cannot read the project lexicon at ${projectPath}`);
+  if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
+  return withTrustLock(async () => {
+    const registry2 = await readTrustRegistryForUpdate(opts);
+    const existing = registry2.trusted[key];
+    if (existing?.sha256 === sha256) return { ...existing, alreadyPinned: true };
+    const entry = { sha256, trustedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    registry2.trusted[key] = entry;
+    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
+    return { ...entry, alreadyPinned: false };
+  }, opts);
+}
+async function refreshTrust(projectPath, opts = {}) {
+  const key = await canonicalPath(projectPath);
+  return withTrustLock(async () => {
+    const registry2 = await readTrustRegistryForUpdate(opts);
+    const existing = registry2.trusted[key];
+    if (!existing) return false;
+    const sha256 = await hashFile(key);
+    if (sha256 === void 0 || sha256 === existing.sha256) return false;
+    if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) return false;
+    registry2.trusted[key] = { sha256, trustedAt: existing.trustedAt };
+    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
+    return true;
+  }, opts);
+}
+async function trustEntryOf(projectPath, opts = {}) {
+  const key = await canonicalPath(projectPath);
+  const entry = (await readTrustRegistry(opts)).trusted[key];
+  return entry ? { ...entry } : void 0;
+}
+async function restoreTrustEntry(projectPath, entry, opts = {}) {
+  const key = await canonicalPath(projectPath);
+  await withTrustLock(async () => {
+    const registry2 = await readTrustRegistry(opts);
+    if (entry) registry2.trusted[key] = { ...entry };
+    else if (key in registry2.trusted) delete registry2.trusted[key];
+    else return;
+    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
+  }, opts);
+}
+async function untrustProject(projectPath, opts = {}) {
+  const key = await canonicalPath(projectPath);
+  const apply = async () => {
+    const registry2 = await readTrustRegistryForUpdate(opts);
+    if (!(key in registry2.trusted)) return false;
+    delete registry2.trusted[key];
+    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
+    return true;
+  };
+  return opts.dryRun ? apply() : withTrustLock(apply, opts);
+}
+async function listTrusted(opts = {}) {
+  const registry2 = await readTrustRegistry(opts);
+  const out = [];
+  for (const [filePath, entry] of Object.entries(registry2.trusted)) {
+    const sha = await hashFile(filePath);
+    const status = sha === void 0 ? "missing" : sha === entry.sha256 ? "trusted" : "changed";
+    out.push({ path: filePath, ...entry, status });
+  }
+  return out.sort((a, b) => compareText(a.path, b.path));
+}
+function trustPreview(file2) {
+  const terms = file2.lexicon.terms;
+  const preview = terms.slice(0, TRUST_PREVIEW_ROWS).map((t) => ({
+    canonical: sanitizeForDisplay(t.canonical),
+    ...t.aliases.length > 0 ? { firstAlias: sanitizeForDisplay(t.aliases[0]) } : {},
+    aliasCount: t.aliases.length,
+    hasNotes: typeof t.notes === "string" && t.notes.trim() !== ""
+  }));
+  return { termCount: terms.length, preview, more: Math.max(0, terms.length - TRUST_PREVIEW_ROWS) };
+}
+function trustSummaryForModel(file2) {
+  const terms = file2.lexicon.terms;
+  const sample = terms.slice(0, TRUST_MODEL_SAMPLE_ROWS).map((t) => neutralizeMarkup(sanitizeForDisplayMax(t.canonical, TRUST_MODEL_SAMPLE_MAX_CHARS)));
+  return {
+    termCount: terms.length,
+    aliasCount: terms.reduce((n, t) => n + t.aliases.length, 0),
+    termsWithNotes: terms.filter((t) => typeof t.notes === "string" && t.notes.trim() !== "").length,
+    sample,
+    more: Math.max(0, terms.length - sample.length),
+    fullPreview: TRUST_FULL_PREVIEW_NOTE
+  };
+}
+var import_node_fs4, import_node_path4, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
+var init_trust = __esm({
+  "src/core/trust.ts"() {
+    import_node_fs4 = __toESM(require_node_fs());
+    import_node_path4 = __toESM(require_node_path());
+    init_collate();
+    init_store();
+    init_atomic();
+    init_bounded_read();
+    init_parsed_hash();
+    init_schema();
+    init_errors3();
+    init_text2();
+    TRUST_FILE_NAME = "trust.json";
+    TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
+    TrustRegistryUnreadableError = class extends Error {
+      path;
+      /** Why it could not be used: `is not valid JSON (...)`, `has no "trusted" object`, `cannot be read (EACCES)`. */
+      problem;
+      constructor(registryPath, problem) {
+        super(
+          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside (then run \`lexicon trust\` again in each project), and retry.`
+        );
+        this.name = "TrustRegistryUnreadableError";
+        this.path = registryPath;
+        this.problem = problem;
+      }
+    };
+    TrustContentChangedError = class extends Error {
+      path;
+      constructor(projectPath) {
+        super(`${projectPath} changed since it was read; nothing was trusted`);
+        this.name = "TrustContentChangedError";
+        this.path = projectPath;
+      }
+    };
+    TRUST_PREVIEW_ROWS = 25;
+    TRUST_MODEL_SAMPLE_ROWS = 3;
+    TRUST_MODEL_SAMPLE_MAX_CHARS = 40;
+    TRUST_FULL_PREVIEW_NOTE = "This is a summary. The full preview (every canonical and its first alias) is for the user, not for you: ask them to run `lexicon trust` in a terminal in that repo, which shows it and asks before trusting.";
+  }
+});
+
 // src/util/jsonc.ts
 function parseTree(text) {
   const s = new Scanner(text);
@@ -42287,8 +42544,7 @@ function diff(text, node2, next, unit, edits) {
   edits.push({ start: node2.start, end: node2.end, text: render(next, unit, indent2) });
 }
 function editJsonText(text, next) {
-  const plain = `${JSON.stringify(next, null, 2)}
-`;
+  const plain = formatJson(next);
   if (text.trim() === "") return plain;
   let tree;
   try {
@@ -42310,6 +42566,7 @@ var Scanner, same;
 var init_jsonc = __esm({
   "src/util/jsonc.ts"() {
     init_record();
+    init_text2();
     Scanner = class {
       constructor(text) {
         this.text = text;
@@ -42402,14 +42659,10 @@ var init_jsonc = __esm({
 });
 
 // src/util/json.ts
-function formatJson(value) {
-  return `${JSON.stringify(value, null, 2)}
-`;
-}
 async function readJsonFile(file2) {
   let raw;
   try {
-    raw = await import_node_fs4.promises.readFile(file2, "utf8");
+    raw = await import_node_fs5.promises.readFile(file2, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { exists: false };
     return { exists: true, error: errorMessage(err) };
@@ -42423,265 +42676,15 @@ async function readJsonFile(file2) {
 async function writeJsonFile(file2, value, original) {
   await writeFileAtomic(file2, original === void 0 ? formatJson(value) : editJsonText(original, value));
 }
-var import_node_fs4;
+var import_node_fs5;
 var init_json = __esm({
   "src/util/json.ts"() {
-    import_node_fs4 = __toESM(require_node_fs());
+    import_node_fs5 = __toESM(require_node_fs());
     init_atomic();
     init_errors3();
     init_jsonc();
-    init_record();
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
-  }
-});
-
-// src/core/trust.ts
-function getTrustPath(opts = {}) {
-  return import_node_path4.default.join(import_node_path4.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
-}
-async function canonicalPath(filePath) {
-  const resolved = import_node_path4.default.resolve(filePath);
-  try {
-    return await import_node_fs5.promises.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-async function hashFile(filePath) {
-  try {
-    const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-    return createHash8("sha256").update(bytes).digest("hex");
-  } catch {
-    return void 0;
-  }
-}
-function trustAllEnabled(env = process.env) {
-  const value = env[TRUST_ALL_ENV]?.trim().toLowerCase();
-  return value === "1" || value === "true";
-}
-function emptyRegistry() {
-  return { version: 1, trusted: {} };
-}
-function isTrustEntry(value) {
-  return typeof value === "object" && value !== null && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
-}
-function isTrustRegistryUnreadableError(err) {
-  return err instanceof Error && err.name === "TrustRegistryUnreadableError";
-}
-async function loadTrustRegistry(opts) {
-  let text;
-  try {
-    text = await import_node_fs5.promises.readFile(getTrustPath(opts), "utf8");
-  } catch (err) {
-    if (isEnoent(err)) return { registry: emptyRegistry() };
-    const code = errorCode(err);
-    return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ""}` };
-  }
-  text = stripBom(text);
-  if (text.trim() === "") return { registry: emptyRegistry() };
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { registry: emptyRegistry(), problem: "is not a JSON object" };
-  }
-  const trustedRaw = raw.trusted;
-  if (typeof trustedRaw !== "object" || trustedRaw === null || Array.isArray(trustedRaw)) {
-    return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
-  }
-  const trusted = {};
-  for (const [key, value] of Object.entries(trustedRaw)) {
-    if (isTrustEntry(value)) trusted[key] = { sha256: value.sha256, trustedAt: value.trustedAt };
-  }
-  return { registry: { version: 1, trusted } };
-}
-async function readTrustRegistry(opts = {}) {
-  return (await loadTrustRegistry(opts)).registry;
-}
-async function trustRegistryProblem(opts = {}) {
-  return (await loadTrustRegistry(opts)).problem;
-}
-async function readTrustRegistryForUpdate(opts) {
-  const { registry: registry2, problem } = await loadTrustRegistry(opts);
-  if (problem !== void 0) throw new TrustRegistryUnreadableError(getTrustPath(opts), problem);
-  return registry2;
-}
-function withTrustLock(fn, opts = {}) {
-  return withFileLock(getTrustPath(opts), fn);
-}
-async function writeTrustRegistry(registry2, opts = {}) {
-  await withTrustLock(() => writeFileAtomic(getTrustPath(opts), formatJson(registry2)), opts);
-}
-async function isInsideGlobalConfig(filePath, opts) {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
-  if (target === globalPath) return true;
-  return import_node_path4.default.dirname(target) === import_node_path4.default.dirname(globalPath);
-}
-async function isTrusted(projectFile, opts = {}) {
-  if (trustAllEnabled()) return "trusted";
-  if (!projectFile.exists) return "trusted";
-  if (await isInsideGlobalConfig(projectFile.path, opts)) return "trusted";
-  const key = await canonicalPath(projectFile.path);
-  const registry2 = await readTrustRegistry(opts);
-  const entry = registry2.trusted[key];
-  if (!entry) return "untrusted";
-  const sha = await recalledParsedHash(projectFile) ?? await hashFile(key);
-  if (sha === void 0) return "untrusted";
-  return sha === entry.sha256 ? "trusted" : "changed";
-}
-async function untrustedByPath(filePath, opts = {}) {
-  if (trustAllEnabled()) return false;
-  if (await isInsideGlobalConfig(filePath, opts)) return false;
-  const registry2 = await readTrustRegistry(opts);
-  return !registry2.trusted[await canonicalPath(filePath)];
-}
-function parsedContentHash(file2) {
-  return recalledParsedHash(file2);
-}
-function isTrustContentChangedError(err) {
-  return err instanceof Error && err.name === "TrustContentChangedError";
-}
-async function trustProject(projectPath, opts = {}) {
-  const key = await canonicalPath(projectPath);
-  const sha256 = await hashFile(key);
-  if (sha256 === void 0) throw new Error(`cannot read the project lexicon at ${projectPath}`);
-  if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
-  return withTrustLock(async () => {
-    const registry2 = await readTrustRegistryForUpdate(opts);
-    const existing = registry2.trusted[key];
-    if (existing?.sha256 === sha256) return { ...existing, alreadyPinned: true };
-    const entry = { sha256, trustedAt: (/* @__PURE__ */ new Date()).toISOString() };
-    registry2.trusted[key] = entry;
-    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
-    return { ...entry, alreadyPinned: false };
-  }, opts);
-}
-async function refreshTrust(projectPath, opts = {}) {
-  const key = await canonicalPath(projectPath);
-  return withTrustLock(async () => {
-    const registry2 = await readTrustRegistryForUpdate(opts);
-    const existing = registry2.trusted[key];
-    if (!existing) return false;
-    const sha256 = await hashFile(key);
-    if (sha256 === void 0 || sha256 === existing.sha256) return false;
-    if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) return false;
-    registry2.trusted[key] = { sha256, trustedAt: existing.trustedAt };
-    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
-    return true;
-  }, opts);
-}
-async function trustEntryOf(projectPath, opts = {}) {
-  const key = await canonicalPath(projectPath);
-  const entry = (await readTrustRegistry(opts)).trusted[key];
-  return entry ? { ...entry } : void 0;
-}
-async function restoreTrustEntry(projectPath, entry, opts = {}) {
-  const key = await canonicalPath(projectPath);
-  await withTrustLock(async () => {
-    const registry2 = await readTrustRegistry(opts);
-    if (entry) registry2.trusted[key] = { ...entry };
-    else if (key in registry2.trusted) delete registry2.trusted[key];
-    else return;
-    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
-  }, opts);
-}
-async function untrustProject(projectPath, opts = {}) {
-  const key = await canonicalPath(projectPath);
-  const apply = async () => {
-    const registry2 = await readTrustRegistryForUpdate(opts);
-    if (!(key in registry2.trusted)) return false;
-    delete registry2.trusted[key];
-    if (!opts.dryRun) await writeTrustRegistry(registry2, opts);
-    return true;
-  };
-  return opts.dryRun ? apply() : withTrustLock(apply, opts);
-}
-async function listTrusted(opts = {}) {
-  const registry2 = await readTrustRegistry(opts);
-  const out = [];
-  for (const [filePath, entry] of Object.entries(registry2.trusted)) {
-    const sha = await hashFile(filePath);
-    const status = sha === void 0 ? "missing" : sha === entry.sha256 ? "trusted" : "changed";
-    out.push({ path: filePath, ...entry, status });
-  }
-  return out.sort((a, b) => compareText(a.path, b.path));
-}
-function trustPreview(file2) {
-  const terms = file2.lexicon.terms;
-  const preview = terms.slice(0, TRUST_PREVIEW_ROWS).map((t) => ({
-    canonical: sanitizeForDisplay(t.canonical),
-    ...t.aliases.length > 0 ? { firstAlias: sanitizeForDisplay(t.aliases[0]) } : {},
-    aliasCount: t.aliases.length,
-    hasNotes: typeof t.notes === "string" && t.notes.trim() !== ""
-  }));
-  return { termCount: terms.length, preview, more: Math.max(0, terms.length - TRUST_PREVIEW_ROWS) };
-}
-function trustSummaryForModel(file2) {
-  const terms = file2.lexicon.terms;
-  const sample = terms.slice(0, TRUST_MODEL_SAMPLE_ROWS).map((t) => neutralizeMarkup(sanitizeForDisplayMax(t.canonical, TRUST_MODEL_SAMPLE_MAX_CHARS)));
-  return {
-    termCount: terms.length,
-    aliasCount: terms.reduce((n, t) => n + t.aliases.length, 0),
-    termsWithNotes: terms.filter((t) => typeof t.notes === "string" && t.notes.trim() !== "").length,
-    sample,
-    more: Math.max(0, terms.length - sample.length),
-    fullPreview: TRUST_FULL_PREVIEW_NOTE
-  };
-}
-var import_node_fs5, import_node_path4, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
-var init_trust = __esm({
-  "src/core/trust.ts"() {
-    import_node_fs5 = __toESM(require_node_fs());
-    import_node_path4 = __toESM(require_node_path());
-    init_collate();
-    init_store();
-    init_atomic();
-    init_bounded_read();
-    init_parsed_hash();
-    init_json();
-    init_schema();
-    init_errors3();
     init_text2();
-    TRUST_FILE_NAME = "trust.json";
-    TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
-    TrustRegistryUnreadableError = class extends Error {
-      path;
-      /** Why it could not be used: `is not valid JSON (...)`, `has no "trusted" object`, `cannot be read (EACCES)`. */
-      problem;
-      constructor(registryPath, problem) {
-        super(
-          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside (then run \`lexicon trust\` again in each project), and retry.`
-        );
-        this.name = "TrustRegistryUnreadableError";
-        this.path = registryPath;
-        this.problem = problem;
-      }
-    };
-    TrustContentChangedError = class extends Error {
-      path;
-      constructor(projectPath) {
-        super(`${projectPath} changed since it was read; nothing was trusted`);
-        this.name = "TrustContentChangedError";
-        this.path = projectPath;
-      }
-    };
-    TRUST_PREVIEW_ROWS = 25;
-    TRUST_MODEL_SAMPLE_ROWS = 3;
-    TRUST_MODEL_SAMPLE_MAX_CHARS = 40;
-    TRUST_FULL_PREVIEW_NOTE = "This is a summary. The full preview (every canonical and its first alias) is for the user, not for you: ask them to run `lexicon trust` in a terminal in that repo, which shows it and asks before trusting.";
+    init_record();
   }
 });
 
@@ -46959,12 +46962,13 @@ function exportAssemblyai(lexicon, _opts = {}, sink) {
   if (overCap.length > 0) {
     sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
   }
-  return JSON.stringify({ word_boost, boost_param: "high" }, null, 2) + "\n";
+  return formatJson({ word_boost, boost_param: "high" });
 }
 var ASSEMBLYAI_WORD_BOOST_MAX, ASSEMBLYAI_PHRASE_MAX_WORDS;
 var init_assemblyai = __esm({
   "src/core/exporters/assemblyai.ts"() {
     init_shared();
+    init_text2();
     ASSEMBLYAI_WORD_BOOST_MAX = 1e3;
     ASSEMBLYAI_PHRASE_MAX_WORDS = 6;
   }
@@ -46993,12 +46997,13 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
       `left out ${overCap.length} term${overCap.length === 1 ? "" : "s"} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`
     );
   }
-  return JSON.stringify({ additional_vocab }, null, 2) + "\n";
+  return formatJson({ additional_vocab });
 }
 var SPEECHMATICS_VOCAB_MAX;
 var init_speechmatics = __esm({
   "src/core/exporters/speechmatics.ts"() {
     init_shared();
+    init_text2();
     SPEECHMATICS_VOCAB_MAX = 1e3;
   }
 });
@@ -47011,12 +47016,13 @@ function exportAzure(lexicon, _opts = {}, sink) {
   if (dropped.length > 0) {
     sink?.notes.push(`left out ${dropped.length} phrase${dropped.length === 1 ? "" : "s"} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
   }
-  return JSON.stringify({ phraseList }, null, 2) + "\n";
+  return formatJson({ phraseList });
 }
 var AZURE_PHRASES_MAX;
 var init_azure = __esm({
   "src/core/exporters/azure.ts"() {
     init_shared();
+    init_text2();
     AZURE_PHRASES_MAX = 500;
   }
 });
@@ -47153,12 +47159,13 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
   if (collided.length > 0) {
     sink?.notes.push(`left out ${collided.length} name${collided.length === 1 ? "" : "s"} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
   }
-  return JSON.stringify({ keyterm, keywords }, null, 2) + "\n";
+  return formatJson({ keyterm, keywords });
 }
 var DEEPGRAM_KEYTERM_MAX;
 var init_deepgram = __esm({
   "src/core/exporters/deepgram.ts"() {
     init_shared();
+    init_text2();
     DEEPGRAM_KEYTERM_MAX = 100;
   }
 });
@@ -47230,12 +47237,13 @@ function exportGoogle(lexicon, _opts = {}, sink) {
   if (overCap.length > 0) {
     sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
   }
-  return JSON.stringify({ adaptation: { phraseSets: [{ phrases }] } }, null, 2) + "\n";
+  return formatJson({ adaptation: { phraseSets: [{ phrases }] } });
 }
 var GOOGLE_PHRASE_MAX_CHARS, GOOGLE_PHRASES_MAX;
 var init_google = __esm({
   "src/core/exporters/google.ts"() {
     init_shared();
+    init_text2();
     GOOGLE_PHRASE_MAX_CHARS = 100;
     GOOGLE_PHRASES_MAX = 1e3;
   }
@@ -47244,10 +47252,11 @@ var init_google = __esm({
 // src/core/exporters/json.ts
 function exportJson(lexicon, _opts = {}) {
   const terms = lexicon.terms.map(({ scope: _scope, hits: _hits, ...rest }) => rest);
-  return JSON.stringify({ ...lexicon, terms }, null, 2) + "\n";
+  return formatJson({ ...lexicon, terms });
 }
 var init_json2 = __esm({
   "src/core/exporters/json.ts"() {
+    init_text2();
   }
 });
 
@@ -47416,11 +47425,12 @@ function exportSuperwhisper(lexicon, _opts = {}, sink) {
     replacement: canonical
   }));
   if (sink) sink.rows = entries2.length;
-  return JSON.stringify(entries2, null, 2) + "\n";
+  return formatJson(entries2);
 }
 var init_superwhisper = __esm({
   "src/core/exporters/superwhisper.ts"() {
     init_shared();
+    init_text2();
   }
 });
 
@@ -50248,8 +50258,7 @@ async function readRegistryState(opts = {}) {
 }
 async function writeRegistryState(state, opts = {}) {
   await import_node_fs11.promises.mkdir(registryDir(opts), { recursive: true });
-  await writeFileAtomic(stateFile(opts), `${JSON.stringify({ ...state, scope: opts.scope ?? "global", target: registryIdentity(opts) }, null, 2)}
-`, { mode: 384 });
+  await writeFileAtomic(stateFile(opts), formatJson({ ...state, scope: opts.scope ?? "global", target: registryIdentity(opts) }), { mode: 384 });
 }
 async function installedRegistryPacks(opts = {}) {
   return Object.keys((await readRegistryState(opts)).packs).sort(compareText);
@@ -50606,6 +50615,7 @@ var init_registry = __esm({
     init_record();
     init_redact();
     init_bounded_read();
+    init_text2();
     REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
     RegistryIndexEntrySchema = object({
       author: string2().regex(/^[a-z0-9][a-z0-9-]{0,38}$/),
@@ -51662,7 +51672,6 @@ var init_config = __esm({
     init_core3();
     init_redact();
     init_atomic();
-    init_json();
     init_record();
     init_errors3();
     init_text2();
@@ -55155,12 +55164,14 @@ function line(io, s = "") {
   io.stdout(`${s}
 `);
 }
+function printJson(io, value) {
+  io.stdout(formatJson(value));
+}
 function jsonError(error62, nextStep) {
   return { ok: false, error: error62, nextStep: nextStep || DEFAULT_NEXT_STEP };
 }
 function printJsonError(io, error62, nextStep) {
-  io.stdout(`${JSON.stringify(jsonError(error62, nextStep), null, 2)}
-`);
+  printJson(io, jsonError(error62, nextStep));
 }
 function wholeNumber(value) {
   const text = value.trim();
@@ -55172,6 +55183,7 @@ var DEFAULT_NEXT_STEP, CliRefusal;
 var init_args = __esm({
   "src/cli/args.ts"() {
     init_esm();
+    init_text2();
     DEFAULT_NEXT_STEP = "fix what error names, then run the command again (its --help lists the flags)";
     CliRefusal = class extends Error {
       constructor(message, nextStep) {
@@ -56861,8 +56873,7 @@ async function runInstallJson(client, opts, io, deps) {
     written.push({ file: file2, outcome });
     deps.onWritten?.(file2, outcome);
   };
-  const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
-  const print = (doc) => line(io, JSON.stringify(doc, null, 2));
+  const plain = (s) => stripSgr(s).trimEnd();
   const name = (client ?? "generic").toLowerCase();
   let code;
   try {
@@ -56870,7 +56881,7 @@ async function runInstallJson(client, opts, io, deps) {
   } catch (e) {
     const message = errorMessage(e);
     const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
 `);
@@ -56878,7 +56889,7 @@ lexicon: ${safeMessage(nextStep)}
   }
   if (err) io.stderr(err);
   if (code !== 0) {
-    print({
+    printJson(io, {
       ...jsonError(`lexicon install ${name} did not complete; output says which step failed`, `fix that step, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`),
       output: plain(out)
     });
@@ -56886,7 +56897,7 @@ lexicon: ${safeMessage(nextStep)}
   }
   const scope = opts.scope ?? (opts.project ? "project" : "user");
   const result = { ok: true, client: name, scope, applied: opts.apply === true, written, output: plain(out) };
-  print(result);
+  printJson(io, result);
   return 0;
 }
 async function installText(client, opts, io, deps) {
@@ -57176,6 +57187,7 @@ var init_cmd_install = __esm({
     init_claude_settings();
     init_client_names();
     init_client_names();
+    init_text2();
     PASSTHROUGH_ENV = ["LEXICON_PATH", "LEXICON_CWD"];
     CODEX_TABLE = "mcp_servers.lexicon";
     CLAUDE_MD_SNIPPET = "Read the `lexicon://me` resource before interpreting dictated text.";
@@ -57227,7 +57239,7 @@ function captureIO() {
   return sink;
 }
 function lastLine(text) {
-  const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
+  const lines = text.split("\n").map((l) => stripSgr(l).trim()).filter(Boolean);
   return lines[lines.length - 1] ?? "";
 }
 function setupNameProblem(value) {
@@ -57387,6 +57399,7 @@ var init_detect = __esm({
     init_claude_settings();
     init_cmd_install();
     init_types2();
+    init_text2();
     defaultSetupExec = (file2, args) => {
       const runnable = findRunnableSync(file2) ?? file2;
       return (0, import_node_child_process7.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -57823,7 +57836,7 @@ function withDoctorEnvelope(report2) {
 async function runDoctor(opts, io, deps = {}) {
   const report2 = await runDoctorReport(opts, deps);
   if (opts.json) {
-    line(io, JSON.stringify(withDoctorEnvelope(report2), null, 2));
+    printJson(io, withDoctorEnvelope(report2));
     return report2.checks.some((c) => c.level === "fail") ? 1 : 0;
   }
   return renderDoctorReport(report2, io);
@@ -59647,8 +59660,7 @@ async function runUninstall(client, opts, io, deps = {}) {
   let err = "";
   const buffer = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
   const changes = [];
-  const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
-  const print = (doc) => line(io, JSON.stringify(doc, null, 2));
+  const plain = (s) => stripSgr(s).trimEnd();
   const name = (client ?? "").toLowerCase();
   let code;
   try {
@@ -59656,7 +59668,7 @@ async function runUninstall(client, opts, io, deps = {}) {
   } catch (e) {
     const message = errorMessage(e);
     const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
 `);
@@ -59665,11 +59677,11 @@ lexicon: ${safeMessage(nextStep)}
   if (err) io.stderr(err);
   const scope = opts.scope ?? (opts.project ? "project" : "user");
   if (code !== 0) {
-    print({ ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
+    printJson(io, { ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
     return code;
   }
   const result = { ok: true, client: name, scope, dryRun: opts.dryRun === true, changes, output: plain(out) };
-  print(result);
+  printJson(io, result);
   return 0;
 }
 async function uninstallText(client, opts, io, deps, changes) {
@@ -59741,6 +59753,7 @@ var init_cmd_uninstall = __esm({
     init_io();
     init_claude_settings();
     init_cmd_install();
+    init_text2();
     isLexiconTable = (l) => isTomlTableHeader(l, CODEX_TABLE);
     isLexiconAnyTable = (l) => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
     TABLE_RE = /^\s*\[/;
@@ -60838,7 +60851,7 @@ async function runServeShow(opts, io, deps = {}) {
   const url2 = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const configPath = getServePath(storeOpts2(opts));
   if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ url: url2, port, token: config2.token, configPath }), null, 2));
+    printJson(io, jsonOk({ url: url2, port, token: config2.token, configPath }));
     return 0;
   }
   line(io, `url:    ${url2}`);
@@ -60869,7 +60882,7 @@ async function runServeStatus(opts, io, deps = {}) {
     else if (foreign) rest = { reason: "unexpected /health response", error: FOREIGN_HEALTH_ERROR, hint: SERVE_STATUS_HINTS.foreign };
     else rest = { reason: downError, error: downError, hint: SERVE_STATUS_HINTS.down };
     if (typeof rest.hint === "string") rest.nextStep = rest.hint;
-    line(io, JSON.stringify({ ok: up, up, url: url2, ...rest, ...notConfigured }, null, 2));
+    printJson(io, { ok: up, up, url: url2, ...rest, ...notConfigured });
     return up ? 0 : 1;
   }
   if (!config2) line(io, `serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}`);
@@ -60911,7 +60924,7 @@ async function runServePair(opts, io, deps = {}) {
     const why = unusableServeConfigReason(configPath);
     const error62 = `serve is not configured: ${configPath} ${why}`;
     const nextStep = "run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again";
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error62, nextStep), up: false, configured: false, configPath }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error62, nextStep), up: false, configured: false, configPath });
     io.stderr(`lexicon: serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}
 `);
     io.stderr(`lexicon: ${nextStep}
@@ -60937,7 +60950,7 @@ async function runServePair(opts, io, deps = {}) {
   }
   if (foreign) {
     const error62 = `${FOREIGN_HEALTH_ERROR} (${healthUrl})`;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error62, SERVE_STATUS_HINTS.foreign), up: false, url: url2, reason: "unexpected /health response" }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error62, SERVE_STATUS_HINTS.foreign), up: false, url: url2, reason: "unexpected /health response" });
     io.stderr(`lexicon: ${safeMessage(error62)}
 `);
     io.stderr(`lexicon: ${SERVE_STATUS_HINTS.foreign}
@@ -60948,7 +60961,7 @@ async function runServePair(opts, io, deps = {}) {
     if (opts.json) {
       const error62 = `lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${reason})` : ""}`;
       const nextStep = "start it with `lexicon serve` or `lexicon serve --install` first, then run `lexicon serve --pair` again";
-      line(io, JSON.stringify({ ...jsonError(error62, nextStep), up: false, url: url2, reason }, null, 2));
+      printJson(io, { ...jsonError(error62, nextStep), up: false, url: url2, reason });
     } else {
       io.stderr(`lexicon: lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${safe(reason)})` : ""}
 `);
@@ -60968,7 +60981,7 @@ async function runServePair(opts, io, deps = {}) {
   }
   const note = port === DEFAULT_PORT ? void 0 : pairPortNote(port);
   if (opts.json) {
-    line(io, JSON.stringify({ ok: opened, up: true, url: url2, opened, ...opened ? {} : { error: openError }, ...note ? { note } : {} }, null, 2));
+    printJson(io, { ok: opened, up: true, url: url2, opened, ...opened ? {} : { error: openError }, ...note ? { note } : {} });
     return opened ? 0 : 1;
   }
   if (opened) {
@@ -61483,7 +61496,7 @@ async function runServeServiceJson(action, opts, io, deps) {
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
-  const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
+  const plain = (s) => stripSgr(s).trimEnd();
   const doc = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
     const errLines = plain(err).split("\n").filter((l) => l.trim() !== "");
@@ -61491,7 +61504,7 @@ async function runServeServiceJson(action, opts, io, deps) {
     doc.error = own2 !== void 0 ? own2.slice("lexicon: ".length) : errLines.at(-1)?.trim() ?? `serve --${action} failed`;
     doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
   }
-  line(io, JSON.stringify(doc, null, 2));
+  printJson(io, doc);
   return code;
 }
 async function runServe(opts, io, deps = {}) {
@@ -61531,6 +61544,7 @@ var init_cmd_serve = __esm({
     init_atomic();
     init_io();
     init_serve_paths();
+    init_text2();
     init_serve_paths();
     STATUS_TIMEOUT_MS = 1500;
     SERVICE_SERVE_ARGS = ["serve", "--quiet"];
@@ -62419,8 +62433,7 @@ async function runSetup(opts, io, deps = {}) {
     if (ownPrompter) prompter?.close();
   }
   const failed = ctx.summary.stoppedAt !== void 0 || ctx.summary.failedAt !== void 0 || ctx.summary.serve === "failed" || ctx.summary.clients.some((c) => c.status === "failed");
-  if (opts.json) io.stdout(`${JSON.stringify({ ok: !failed, ...ctx.plan ?? ctx.summary }, null, 2)}
-`);
+  if (opts.json) printJson(io, { ok: !failed, ...ctx.plan ?? ctx.summary });
   return { code: failed ? 1 : 0, summary: ctx.summary, ...ctx.plan ? { plan: ctx.plan } : {} };
 }
 async function runSetupCli(program2, io, opts) {
@@ -62431,8 +62444,7 @@ async function runSetupCli(program2, io, opts) {
     ({ code } = await runSetup(merged, io));
   } catch (err) {
     if (!opts.json) throw err;
-    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), ownNextStep(err) ?? "fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)"), null, 2)}
-`);
+    printJson(io, jsonError(errorMessage(err), ownNextStep(err) ?? "fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)"));
     code = fail(io, err);
   }
   if (code !== 0) process.exitCode = code;
@@ -62579,8 +62591,7 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   if (chosen.length === 0) {
     if (!opts.json) line(io, dim("no usable import source selected; nothing imported."));
-    else io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
-`);
+    else printJson(io, jsonOk(report2));
     return 0;
   }
   const scope = opts.project ? "project" : "global";
@@ -62604,15 +62615,13 @@ async function runImportGuided(opts, io, deps = {}) {
     return refuse(io, opts.json, "source contents or destination changed since preview; preview again before importing.");
   }
   if (candidates.length === 0) {
-    if (opts.json) io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
-`);
+    if (opts.json) printJson(io, jsonOk(report2));
     else line(io, dim("no candidates found in the chosen sources."));
     return 0;
   }
   if (dryRun) {
     if (opts.json) {
-      io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
-`);
+      printJson(io, jsonOk(report2));
     } else {
       line(io, bold(`dry run: ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} (nothing written)`));
       line(io, dim("Duplicate names are combined case-insensitively; counts, evidence and aliases are merged."));
@@ -62709,8 +62718,7 @@ async function runImportGuided(opts, io, deps = {}) {
     c.accepted = accepted.some((a) => a.canonical.toLowerCase() === c.canonical.toLowerCase());
   });
   if (opts.json) {
-    io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
-`);
+    printJson(io, jsonOk(report2));
   } else {
     line(io);
     line(io, `imported ${plural2(result.added + result.merged, "term")} (${result.added} new, ${result.merged} merged, ${report2.skipped} skipped)${result.path ? ` into ${safe(result.path)}` : ""}`);
@@ -62857,8 +62865,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
   report2.counts.created = report2.terms.filter((t) => t.created === true).length;
   report2.counts.merged = report2.terms.filter((t) => t.created === false).length;
   if (opts.json) {
-    io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
-`);
+    printJson(io, jsonOk(report2));
   } else {
     printReport(report2, io);
   }
@@ -74430,6 +74437,7 @@ function toolAnnotations(name) {
 
 // src/mcp/server.ts
 init_cli_hint();
+init_text2();
 function strictInput(config2) {
   if (typeof config2 !== "object" || config2 === null) return config2;
   const shape = config2.inputSchema;
@@ -74476,8 +74484,7 @@ function jsonOmittedNote(omitted, total) {
   return `${omitted} of ${total} term${total === 1 ? "" : "s"} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.`;
 }
 function lexiconJsonWithin(merged, extra) {
-  const render2 = (terms, more) => `${JSON.stringify({ ...merged, terms, ...extra, ...more }, null, 2)}
-`;
+  const render2 = (terms, more) => formatJson({ ...merged, terms, ...extra, ...more });
   const full = render2(merged.terms, {});
   if (full.length <= LEXICON_JSON_MAX_CHARS) return full;
   const total = merged.terms.length;

@@ -20403,22 +20403,13 @@ var init_parsed_hash = __esm({
   }
 });
 
-// src/util/json.ts
-function formatJson(value) {
-  return `${JSON.stringify(value, null, 2)}
-`;
-}
-var import_node_fs3;
-var init_json = __esm({
-  "src/util/json.ts"() {
-    import_node_fs3 = __toESM(require_node_fs());
-    init_record();
-  }
-});
-
 // src/util/text.ts
 function stripBom(text) {
   return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function formatJson(value) {
+  return `${JSON.stringify(value, null, 2)}
+`;
 }
 var init_text2 = __esm({
   "src/util/text.ts"() {
@@ -20432,7 +20423,7 @@ function getTrustPath(opts = {}) {
 async function canonicalPath(filePath) {
   const resolved = import_node_path2.default.resolve(filePath);
   try {
-    return await import_node_fs4.promises.realpath(resolved);
+    return await import_node_fs3.promises.realpath(resolved);
   } catch {
     return resolved;
   }
@@ -20459,7 +20450,7 @@ function isTrustEntry(value) {
 async function loadTrustRegistry(opts) {
   let text;
   try {
-    text = await import_node_fs4.promises.readFile(getTrustPath(opts), "utf8");
+    text = await import_node_fs3.promises.readFile(getTrustPath(opts), "utf8");
   } catch (err) {
     if (isEnoent(err)) return { registry: emptyRegistry() };
     const code = errorCode(err);
@@ -20513,10 +20504,10 @@ async function untrustedByPath(filePath, opts = {}) {
   const registry2 = await readTrustRegistry(opts);
   return !registry2.trusted[await canonicalPath(filePath)];
 }
-var import_node_fs4, import_node_path2, TRUST_FILE_NAME, TRUST_ALL_ENV;
+var import_node_fs3, import_node_path2, TRUST_FILE_NAME, TRUST_ALL_ENV;
 var init_trust = __esm({
   "src/core/trust.ts"() {
-    import_node_fs4 = __toESM(require_node_fs());
+    import_node_fs3 = __toESM(require_node_fs());
     import_node_path2 = __toESM(require_node_path());
     init_store();
     init_bounded_read();
@@ -20525,6 +20516,15 @@ var init_trust = __esm({
     init_text2();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
+  }
+});
+
+// src/util/json.ts
+var import_node_fs4;
+var init_json = __esm({
+  "src/util/json.ts"() {
+    import_node_fs4 = __toESM(require_node_fs());
+    init_record();
   }
 });
 

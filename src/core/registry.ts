@@ -45,6 +45,7 @@ import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
+import { formatJson } from '../util/text.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -483,7 +484,7 @@ export async function readRegistryState(opts: RegistryStoreOptions = {}): Promis
 
 export async function writeRegistryState(state: RegistryState, opts: RegistryStoreOptions = {}): Promise<void> {
   await fs.mkdir(registryDir(opts), { recursive: true });
-  await writeFileAtomic(stateFile(opts), `${JSON.stringify({ ...state, scope: opts.scope ?? 'global', target: registryIdentity(opts) }, null, 2)}\n`, { mode: 0o600 });
+  await writeFileAtomic(stateFile(opts), formatJson({ ...state, scope: opts.scope ?? 'global', target: registryIdentity(opts) }), { mode: 0o600 });
 }
 
 /** Refs currently recorded as installed from a registry. */

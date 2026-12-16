@@ -18,7 +18,7 @@ import { errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord, readJsonFile, writeJsonFile } from '../util/json.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, dim, green, jsonError, line, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, dim, green, jsonError, line, printJson, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -35,6 +35,7 @@ import {
 import type { ClaudeRegistrationFiles } from './claude-settings.js';
 import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
 import type { InstallClient, InstallTarget } from './cmd-install.js';
+import { stripSgr } from '../util/text.js';
 
 export interface UninstallOptions extends CommonOptions {
   /** Print what would be removed; write nothing. */
@@ -395,8 +396,7 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
   let err = '';
   const buffer: IO = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
   const changes: UninstallChange[] = [];
-  const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
-  const print = (doc: object): void => line(io, JSON.stringify(doc, null, 2));
+  const plain = (s: string): string => stripSgr(s).trimEnd();
   const name = (client ?? '').toLowerCase();
   let code: number;
   try {
@@ -404,18 +404,18 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
   } catch (e) {
     const message = errorMessage(e);
     const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
     return 1;
   }
   if (err) io.stderr(err);
   const scope = (opts.scope ?? (opts.project ? 'project' : 'user')) as 'user' | 'project';
   if (code !== 0) {
-    print({ ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
+    printJson(io, { ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
     return code;
   }
   const result: UninstallJsonResult = { ok: true, client: name, scope, dryRun: opts.dryRun === true, changes, output: plain(out) };
-  print(result);
+  printJson(io, result);
   return 0;
 }
 

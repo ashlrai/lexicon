@@ -25,6 +25,7 @@ export {
   jsonError,
   line,
   positiveIntOption,
+  printJson,
   printJsonError,
   processIO,
   wholeNumber,

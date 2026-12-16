@@ -17,6 +17,7 @@ import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
+import { stripSgr } from '../../util/text.js';
 /** An IO that collects everything, so an installer's multi-line report becomes one line here. */
 export function captureIO(): IO & { out: string; err: string } {
   const sink = {
@@ -35,7 +36,7 @@ export function captureIO(): IO & { out: string; err: string } {
 export function lastLine(text: string): string {
   const lines = text
     .split('\n')
-    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .map((l) => stripSgr(l).trim())
     .filter(Boolean);
   return lines[lines.length - 1] ?? '';
 }

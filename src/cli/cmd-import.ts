@@ -20,7 +20,7 @@ import {
 } from '../core/index.js';
 import type { ImportFormat, ImportResult, Term, TermScope, TermSource } from '../core/index.js';
 import { TERM_SOURCES } from '../core/index.js';
-import { CliRefusal, jsonOk, parseCategory, printJsonError, refuse, renderTable, safe } from './io.js';
+import { CliRefusal, jsonOk, parseCategory, printJson, printJsonError, refuse, renderTable, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
@@ -232,7 +232,7 @@ export async function runImport(
   report.counts.merged = report.terms.filter((t) => t.created === false).length;
 
   if (opts.json) {
-    io.stdout(`${JSON.stringify(jsonOk(report), null, 2)}\n`);
+    printJson(io, jsonOk(report));
   } else {
     printReport(report, io);
   }

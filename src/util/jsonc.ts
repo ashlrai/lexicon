@@ -8,6 +8,7 @@
  * expanded every inline array, and JSON.parse refused a file with a comment.
  */
 import { isRecord } from './record.js';
+import { formatJson } from './text.js';
 
 /** A parsed value with the span of text it came from. */
 type Node =
@@ -398,7 +399,7 @@ function diff(text: string, node: Node, next: unknown, unit: string, edits: Edit
  * not read back as `next`.
  */
 export function editJsonText(text: string, next: unknown): string {
-  const plain = `${JSON.stringify(next, null, 2)}\n`;
+  const plain = formatJson(next);
   if (text.trim() === '') return plain;
   let tree: Node;
   try {
