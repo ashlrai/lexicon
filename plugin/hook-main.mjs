@@ -6564,6 +6564,13 @@ function collapseWhitespace(value) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineStart(text, at) {
+  return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
+}
+function lineEnd(text, at) {
+  const i = text.indexOf("\n", at);
+  return i === -1 ? text.length : i;
+}
 var init_text = __esm({
   "src/util/text.ts"() {
   }
@@ -14187,9 +14194,6 @@ var init_spellings = __esm({
 });
 
 // src/core/edit-check.ts
-function lineStart(text, at) {
-  return text.lastIndexOf("\n", at - 1) + 1;
-}
 function lineNumber(text, at) {
   let n = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
@@ -14370,6 +14374,7 @@ var init_edit_check = __esm({
     init_spellings();
     init_errors3();
     init_record();
+    init_text();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -18676,6 +18681,10 @@ var init_text2 = __esm({
 });
 
 // src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
 function indentWidth(s) {
   let w = 0;
   for (const ch of s) {
@@ -18772,12 +18781,11 @@ function codeSpanRanges(text) {
   const out = [];
   let tick = text.indexOf("`");
   while (tick !== -1) {
-    let lineEnd2 = text.indexOf("\n", tick);
-    if (lineEnd2 === -1) lineEnd2 = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs = [];
-    while (tick !== -1 && tick < lineEnd2) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd2 && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf("`", end);
     }
@@ -18862,9 +18870,7 @@ function tokenize(text, skipCode) {
   const tokens = [];
   const draft = [];
   let rangeIdx = 0;
-  TOKEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);
@@ -18906,6 +18912,7 @@ var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, W
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
     init_text2();
+    init_text();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -19191,16 +19198,8 @@ function wordOccurrences(text, needle) {
   }
   return found;
 }
-function lineStart2(text, at) {
-  const i = text.lastIndexOf("\n", Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-function lineEnd(text, at) {
-  const i = text.indexOf("\n", at);
-  return i === -1 ? text.length : i;
-}
 function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart2(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
 }
 function isChainGap(gap, words) {
   if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
@@ -19227,7 +19226,7 @@ function linkBetween(text, a, b) {
   return "none";
 }
 function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart2(text, first.start));
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
   const leadWords = wordsOf(text.slice(leadFrom, first.start));
   if (!isSpellingPhrase(leadWords)) return false;
   if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
@@ -19748,15 +19747,15 @@ var init_enumeration = __esm({
     ParagraphIndex = class {
       constructor(text) {
         this.text = text;
-        let lineStart3 = 0;
+        let lineStart2 = 0;
         let prevNewline = -1;
         for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart3, i)) {
+          if (isBlankLine(text, lineStart2, i)) {
             if (i > 0) this.blankEnds.push(i);
             if (prevNewline >= 0) this.breaks.push(prevNewline);
           }
           prevNewline = i;
-          lineStart3 = i + 1;
+          lineStart2 = i + 1;
         }
       }
       text;

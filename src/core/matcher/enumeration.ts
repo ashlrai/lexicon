@@ -78,7 +78,7 @@
  * On a surface that writes the rewrite back unseen, its 41.5% is the number to
  * weigh, not the rules.
  */
-import { escapeRegExp } from '../../util/text.js';
+import { escapeRegExp, lineEnd, lineStart } from '../../util/text.js';
 
 export interface MentionSpan {
   start: number;
@@ -398,16 +398,6 @@ function wordOccurrences(text: string, needle: string): number[] {
     if (re.lastIndex <= start) re.lastIndex = start + 1;
   }
   return found;
-}
-
-function lineStart(text: string, at: number): number {
-  const i = text.lastIndexOf('\n', Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-
-function lineEnd(text: string, at: number): number {
-  const i = text.indexOf('\n', at);
-  return i === -1 ? text.length : i;
 }
 
 /** True when the mention is the only thing on its line, bullets aside: a list item. */

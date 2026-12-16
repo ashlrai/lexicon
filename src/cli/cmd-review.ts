@@ -10,7 +10,6 @@ import { existsSync, promises as fs, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   ProjectTrustError,
-  TERM_CATEGORIES,
   addTerm,
   addTerms,
   compareText,
@@ -28,26 +27,13 @@ import {
   spellingKey,
   writeLexiconFile,
 } from '../core/index.js';
-import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermCategory, TermScope } from '../core/index.js';
-import { PromptClosedError, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
+import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermScope } from '../core/index.js';
+import { PromptClosedError, askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
-import { CliRefusal, PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand } from './io.js';
+import { CliRefusal, PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-
-function isCategory(value: string): value is TermCategory {
-  return (TERM_CATEGORIES as readonly string[]).includes(value);
-}
-
-/** Ask for a category until a valid one (or the default) is given. */
-async function askCategory(prompter: Prompter, def: TermCategory): Promise<TermCategory> {
-  for (;;) {
-    const answer = (await prompter.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim().toLowerCase();
-    if (isCategory(answer)) return answer;
-    // Re-ask; the prompter shows the list in the question.
-  }
-}
 
 /**
  * What a walk prints for an answer that is not one of its keys: the key list
@@ -61,10 +47,6 @@ function keyHelp(io: IO, help: string, def: string): (answer: string) => void {
 export interface InteractiveOptions extends CommonOptions {
   /** Explicit global lexicon path; overrides $LEXICON_PATH (tests). */
   globalPath?: string;
-}
-
-function storeOpts(opts: InteractiveOptions, cwd: string): { cwd: string; globalPath?: string } {
-  return opts.globalPath ? { cwd, globalPath: opts.globalPath } : { cwd };
 }
 
 // ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -437,7 +437,7 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   const project = scope === 'project';
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const ctx: Ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
 

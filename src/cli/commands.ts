@@ -58,7 +58,6 @@ import {
   commandLine,
   EXPORT_ALIAS_ROW_FORMATS,
   EXPORT_FORMATS,
-  TERM_CATEGORIES,
   EXPORT_FORMAT_INFO,
   addTerm,
   addTerms,
@@ -131,6 +130,7 @@ import {
   jsonOk,
   line,
   parseCategory,
+  parseCategoryLoose,
   plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
@@ -145,6 +145,7 @@ import {
   skippedProjectJson,
   wholeNumber,
   stillInLine,
+  storeOpts,
   untrustedAliasLine,
   untrustedLine,
   warnSkippedProject,
@@ -173,7 +174,7 @@ export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js
 export { runInstallClaude } from './cmd-install.js';
 export type { InstallOutcome } from './cmd-install.js';
 import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
-import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
+import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
@@ -205,12 +206,6 @@ function parseOffsetOption(value: string | number | undefined, flag: string): nu
   const n = typeof value === 'number' ? value : wholeNumber(value);
   if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
-}
-
-/** Like parseCategory but returns undefined instead of throwing (interactive re-ask loops). */
-function parseCategoryLoose(value: string): TermCategory | undefined {
-  const lower = value.trim().toLowerCase();
-  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -437,15 +432,7 @@ export async function runAdd(
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      for (;;) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: category ?? 'other' })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"\n`);
-      }
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}"\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -460,9 +447,7 @@ export async function runAdd(
 
   const result = await addTerm(term, {
     scope,
-    cwd,
-    ...(opts.globalPath ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun ? { dryRun: true } : {}),
+    ...storeOpts(opts, cwd, opts.dryRun === true),
     ...(fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}),
   });
   // An alias another term already holds may keep being corrected to that
@@ -470,7 +455,7 @@ export async function runAdd(
   // effort: a lexicon that will not load just loses the report.
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
-  const conflicts = await loadLexicon({ cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), parseSkipped: false }).then(
+  const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false }).then(
     (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
@@ -1082,7 +1067,7 @@ export async function runHarvest(
   // `--add` writes to the project file, which refuses an untrusted one. Check
   // up front, as the interactive walk does: the table (or the --json array)
   // used to print first, so the output read as a success right before exit 1.
-  const store = { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}) };
+  const store = storeOpts(opts, target);
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
     if (projectPath && existsSync(projectPath)) {
@@ -1111,7 +1096,7 @@ export async function runHarvest(
       if (truncatedLine) line(io, safeMessage(truncatedLine));
       return await runHarvestInteractive(
         candidates,
-        { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), harvest: scan },
+        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
         io,
         prompter,
       );
