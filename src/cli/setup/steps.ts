@@ -78,7 +78,7 @@ function appChoices(): { label: string; value: SetupApp }[] {
   ];
 }
 
-export function stepHeading(ctx: Ctx, n: number, title: string): void {
+function stepHeading(ctx: Ctx, n: number, title: string): void {
   ctx.say(bold(`${n}. ${title}`));
 }
 

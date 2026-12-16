@@ -21649,13 +21649,50 @@ var require_node_child_process = __commonJS({
   }
 });
 
-// src/core/packs.ts
-var import_node_fs9, import_node_path8, import_node_url, import_yaml4, PACK_NAME_RE, PackFileSchema;
-var init_packs = __esm({
-  "src/core/packs.ts"() {
+// src/util/package.ts
+function findPackageRoot(from = import.meta.url) {
+  let dir = from.startsWith("file:") ? import_node_path8.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path8.default.resolve(from);
+  for (; ; ) {
+    if (readPackageJson(import_node_path8.default.join(dir, "package.json"))) return dir;
+    const parent = import_node_path8.default.dirname(dir);
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+}
+function packageVersion(moduleUrl) {
+  const root = findPackageRoot(moduleUrl);
+  const pkg = root ? readPackageJson(import_node_path8.default.join(root, "package.json")) : void 0;
+  return pkg?.version ?? UNKNOWN_VERSION;
+}
+function readPackageJson(file) {
+  try {
+    const parsed = JSON.parse((0, import_node_fs9.readFileSync)(file, "utf8"));
+    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
+      return { version: parsed.version };
+    }
+  } catch {
+  }
+  return void 0;
+}
+var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
+var init_package = __esm({
+  "src/util/package.ts"() {
     import_node_fs9 = __toESM(require_node_fs());
     import_node_path8 = __toESM(require_node_path());
     import_node_url = __toESM(require_node_url());
+    init_record();
+    PACKAGE_NAME = "@ashlr/lexicon";
+    UNKNOWN_VERSION = "0.0.0";
+  }
+});
+
+// src/core/packs.ts
+var import_node_fs10, import_node_path9, import_node_url2, import_yaml4, PACK_NAME_RE, PackFileSchema;
+var init_packs = __esm({
+  "src/core/packs.ts"() {
+    import_node_fs10 = __toESM(require_node_fs());
+    import_node_path9 = __toESM(require_node_path());
+    import_node_url2 = __toESM(require_node_url());
     import_yaml4 = __toESM(require_dist());
     init_zod();
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -21673,11 +21710,11 @@ var init_packs = __esm({
 });
 
 // src/core/registry.ts
-var import_node_fs10, import_node_path9, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
+var import_node_fs11, import_node_path10, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
 var init_registry = __esm({
   "src/core/registry.ts"() {
-    import_node_fs10 = __toESM(require_node_fs());
-    import_node_path9 = __toESM(require_node_path());
+    import_node_fs11 = __toESM(require_node_fs());
+    import_node_path10 = __toESM(require_node_path());
     import_yaml5 = __toESM(require_dist());
     init_zod();
     init_packs();
@@ -22155,37 +22192,8 @@ async function queueCorrections(corrections, opts = {}) {
 init_packs();
 init_registry();
 
-// src/util/package.ts
-var import_node_fs11 = __toESM(require_node_fs());
-var import_node_path10 = __toESM(require_node_path());
-var import_node_url2 = __toESM(require_node_url());
-init_record();
-var PACKAGE_NAME = "@ashlr/lexicon";
-var UNKNOWN_VERSION = "0.0.0";
-function findPackageRoot(from) {
-  let dir = from.startsWith("file:") ? import_node_path10.default.dirname((0, import_node_url2.fileURLToPath)(from)) : import_node_path10.default.resolve(from);
-  for (; ; ) {
-    if (readPackageJson(import_node_path10.default.join(dir, "package.json"))) return dir;
-    const parent = import_node_path10.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
-function packageVersion(moduleUrl) {
-  const root = findPackageRoot(moduleUrl);
-  const pkg = root ? readPackageJson(import_node_path10.default.join(root, "package.json")) : void 0;
-  return pkg?.version ?? UNKNOWN_VERSION;
-}
-function readPackageJson(file) {
-  try {
-    const parsed = JSON.parse((0, import_node_fs11.readFileSync)(file, "utf8"));
-    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
-      return { version: parsed.version };
-    }
-  } catch {
-  }
-  return void 0;
-}
+// src/hooks/user-prompt-submit.ts
+init_package();
 
 // src/util/cli-hint.ts
 function cliCommand(args) {

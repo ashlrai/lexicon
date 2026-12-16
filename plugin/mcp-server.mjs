@@ -27707,7 +27707,7 @@ var init_record = __esm({
 });
 
 // src/util/package.ts
-function findPackageRoot(from) {
+function findPackageRoot(from = import.meta.url) {
   let dir = from.startsWith("file:") ? import_node_path2.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path2.default.resolve(from);
   for (; ; ) {
     if (readPackageJson(import_node_path2.default.join(dir, "package.json"))) return dir;
@@ -50818,23 +50818,10 @@ function packAlreadyInstalledNote(name, result, show = (s) => s) {
   const { terms, aliases } = result.pack;
   return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? "" : "s"}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
 }
-function findPackageRoot2(from = import.meta.url) {
-  let dir = from.startsWith("file:") ? import_node_path14.default.dirname((0, import_node_url2.fileURLToPath)(from)) : import_node_path14.default.resolve(from);
-  for (; ; ) {
-    try {
-      const parsed = JSON.parse((0, import_node_fs13.readFileSync)(import_node_path14.default.join(dir, "package.json"), "utf8"));
-      if (isRecord(parsed) && parsed.name === PACKAGE_NAME2) return dir;
-    } catch {
-    }
-    const parent = import_node_path14.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
 function packsDir(opts = {}) {
   if (opts.dir) return import_node_path14.default.resolve(opts.dir);
-  const root = findPackageRoot2();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME2} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
+  const root = findPackageRoot();
+  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
   return import_node_path14.default.join(root, PACKS_DIR_NAME);
 }
 async function packNames(dir) {
@@ -51061,7 +51048,7 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PACKAGE_NAME2, PackFileSchema, SETTINGS_KEYS;
+var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, SETTINGS_KEYS;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs13 = __toESM(require_node_fs());
@@ -51074,7 +51061,7 @@ var init_packs = __esm({
     init_store();
     init_trust();
     init_errors3();
-    init_record();
+    init_package();
     PACKS_DIR_NAME = "packs";
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     DEFAULT_PACKS = ["developer", "ai", "voice-tools"];
@@ -51086,7 +51073,6 @@ var init_packs = __esm({
         this.pack = name;
       }
     };
-    PACKAGE_NAME2 = "@ashlr/lexicon";
     PackFileSchema = object({
       name: string2().regex(PACK_NAME_RE, "pack name must be lowercase letters, digits and dashes"),
       title: string2().trim().min(1).max(80),
@@ -51373,7 +51359,7 @@ __export(core_exports3, {
   exportText: () => exportText,
   exportWhisperPrompt: () => exportWhisperPrompt,
   exportWispr: () => exportWispr,
-  findPackageRoot: () => findPackageRoot2,
+  findPackageRoot: () => findPackageRoot,
   findRegistryEntry: () => findRegistryEntry,
   findRegistryRecordMismatch: () => findRegistryRecordMismatch,
   findReplacements: () => findReplacements,
