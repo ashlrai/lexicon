@@ -19,7 +19,7 @@
  */
 import { build } from 'esbuild';
 import { hookBundleFixes } from './hook-bundle-fixes.mjs';
-import { banner, builtinsViaRequire, sideEffectFreeSrc } from './bundle-shared.mjs';
+import { banner, builtinsViaRequire, lazyAjvProvider, sideEffectFreeSrc } from './bundle-shared.mjs';
 import { statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ const options = {
   minify: false,
   sourcemap: false,
   logLevel: 'warning',
-  plugins: [sideEffectFreeSrc, builtinsViaRequire],
+  plugins: [sideEffectFreeSrc, builtinsViaRequire, lazyAjvProvider],
 };
 
 const { 'hook-main': hookMain, ...otherEntries } = entryPoints;
