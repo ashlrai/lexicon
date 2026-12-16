@@ -103,6 +103,7 @@ import type { ServeConfig } from './config.js';
 import { isHeldLockError } from '../util/atomic.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
+import { stripBom } from '../util/text.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -750,7 +751,7 @@ function readBody(req: http.IncomingMessage, cap: number): Promise<string> {
 async function readJson(req: http.IncomingMessage, cap: number, route: BodyRoute, optional = false): Promise<unknown> {
   // A byte order mark (PowerShell 5.1 and .NET clients send one with a UTF-8
   // body) is not JSON, so JSON.parse answered "not valid JSON" to a valid body.
-  const text = (await readBody(req, cap)).replace(/^\uFEFF/, '');
+  const text = stripBom(await readBody(req, cap));
   const takes = BODY_SHAPES[route];
   // The body is read as UTF-8 text: a gzip or deflate body read as "not valid
   // JSON", which sent the client looking for a syntax error that was not there.

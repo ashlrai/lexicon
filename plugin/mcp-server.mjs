@@ -37865,8 +37865,12 @@ var init_lexicon_edit_hint = __esm({
 function errorMessage(err) {
   return err instanceof Error ? err.message : String(err);
 }
+function errorCode(err) {
+  const code = typeof err === "object" && err !== null ? err.code : void 0;
+  return typeof code === "string" ? code : void 0;
+}
 function isEnoent(err) {
-  return typeof err === "object" && err !== null && err.code === "ENOENT";
+  return errorCode(err) === "ENOENT";
 }
 function isInputError(err) {
   return err instanceof Error && err.name === "InputError";
@@ -37883,10 +37887,16 @@ var init_errors4 = __esm({
   }
 });
 
-// src/util/package.ts
+// src/util/record.ts
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+var init_record2 = __esm({
+  "src/util/record.ts"() {
+  }
+});
+
+// src/util/package.ts
 function findPackageRoot(from) {
   let dir = from.startsWith("file:") ? import_node_path2.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path2.default.resolve(from);
   for (; ; ) {
@@ -37917,6 +37927,7 @@ var init_package = __esm({
     import_node_fs = __toESM(require_node_fs());
     import_node_path2 = __toESM(require_node_path());
     import_node_url = __toESM(require_node_url());
+    init_record2();
     PACKAGE_NAME = "@ashlr/lexicon";
     UNKNOWN_VERSION = "0.0.0";
   }
@@ -38044,15 +38055,6 @@ var init_caps = __esm({
   }
 });
 
-// src/util/record.ts
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-var init_record2 = __esm({
-  "src/util/record.ts"() {
-  }
-});
-
 // src/core/schema.ts
 function findUnencodableChar(s) {
   const m = UNENCODABLE_RE.exec(s);
@@ -38162,7 +38164,7 @@ function refuseUnencodable(term, ctx) {
 }
 function nullKeysAsAbsent(keep) {
   return (raw) => {
-    if (!isRecord2(raw)) return raw;
+    if (!isRecord(raw)) return raw;
     let out;
     for (const [key, value] of Object.entries(raw)) {
       if (value !== null || keep.includes(key)) continue;
@@ -51873,7 +51875,7 @@ async function copyThroughTemp(from, to) {
 }
 function isTransientWindowsError(err, platform = process.platform) {
   if (platform !== "win32") return false;
-  const code = typeof err === "object" && err !== null ? err.code : void 0;
+  const code = errorCode(err);
   return code === "EPERM" || code === "EACCES" || code === "EBUSY";
 }
 async function renameReplacing(from, to) {
@@ -51999,7 +52001,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     try {
       await import_node_fs2.promises.mkdir(import_node_path3.default.dirname(lockPath), { recursive: true });
     } catch (err) {
-      if (isEexist(err) || err.code === "ENOTDIR") {
+      if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
         throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path3.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
       }
       throw err;
@@ -52010,7 +52012,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       return token;
     } catch (err) {
       if (isTransientWindowsError(err)) transient = err;
-      else if (!isEexist(err)) throw err;
+      else if (errorCode(err) !== "EEXIST") throw err;
     }
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
@@ -52091,11 +52093,8 @@ function pidAlive(pid) {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    return err.code === "EPERM";
+    return errorCode(err) === "EPERM";
   }
-}
-function isEexist(err) {
-  return typeof err === "object" && err !== null && err.code === "EEXIST";
 }
 function sleep(ms) {
   return new Promise((resolve5) => setTimeout(resolve5, ms));
@@ -52180,7 +52179,7 @@ async function readRegularFileTail(filePath, maxBytes) {
     if (!(await import_node_fs3.promises.stat(filePath)).isFile()) throw notRegular(filePath);
     handle = await import_node_fs3.promises.open(filePath, OPEN_FLAGS);
   } catch (e) {
-    if (e.code === "ENOENT") return void 0;
+    if (isEnoent(e)) return void 0;
     throw e;
   }
   try {
@@ -52214,6 +52213,7 @@ var import_node_fs3, BoundedReadError, OPEN_FLAGS;
 var init_bounded_read = __esm({
   "src/util/bounded-read.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
+    init_errors4();
     BoundedReadError = class extends Error {
       path;
       reason;
@@ -52627,6 +52627,15 @@ var init_json = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
   return import_node_path4.default.join(import_node_path4.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
@@ -52666,11 +52675,11 @@ async function loadTrustRegistry(opts) {
   try {
     text = await import_node_fs5.promises.readFile(getTrustPath(opts), "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return { registry: emptyRegistry() };
-    const code = err.code;
+    if (isEnoent(err)) return { registry: emptyRegistry() };
+    const code = errorCode(err);
     return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ""}` };
   }
-  text = text.replace(/^\uFEFF/, "");
+  text = stripBom(text);
   if (text.trim() === "") return { registry: emptyRegistry() };
   let raw;
   try {
@@ -52837,6 +52846,8 @@ var init_trust = __esm({
     init_parsed_hash();
     init_json();
     init_schema();
+    init_errors4();
+    init_text2();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
     TrustRegistryUnreadableError = class extends Error {
@@ -53025,9 +53036,9 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   let previousText = "";
   try {
     const cached2 = JSON.parse(await import_node_fs6.promises.readFile(cachePath, "utf8"));
-    if (isRecord2(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
+    if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord2(lexicon) && Array.isArray(lexicon.terms)) {
+      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
         const file3 = { path: filePath, scope: "global", lexicon, exists: true };
         if (cached2.text === read.text) return { file: file3 };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
@@ -53061,7 +53072,7 @@ async function readParseFailure(dir, key, text) {
   if (text.length < PARSE_CACHE_MIN_BYTES) return void 0;
   try {
     const cached2 = JSON.parse(await import_node_fs6.promises.readFile(import_node_path6.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
-    if (isRecord2(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
+    if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
       return { kind: cached2.kind, reason: cached2.reason };
     }
   } catch {
@@ -53150,11 +53161,11 @@ async function readProjectBytes(filePath, globalPath) {
 async function readProjectCacheEntry(cachePath, key, bytes, text) {
   try {
     const cached2 = JSON.parse(await import_node_fs6.promises.readFile(cachePath, "utf8"));
-    if (!isRecord2(cached2) || cached2.version !== PROJECT_PARSE_CACHE_VERSION || typeof cached2.path !== "string") return {};
+    if (!isRecord(cached2) || cached2.version !== PROJECT_PARSE_CACHE_VERSION || typeof cached2.path !== "string") return {};
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord2(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
+      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
     }
     return { id };
   } catch {
@@ -53247,7 +53258,7 @@ async function loadMatcherIndex(loaded, opts = {}) {
 function indexFromEntry(text, head, key, lexicon) {
   if (!text.startsWith(head)) return void 0;
   const cached2 = JSON.parse(text);
-  if (!isRecord2(cached2) || cached2.version !== INDEX_FORMAT_VERSION || cached2.key !== key) return void 0;
+  if (!isRecord(cached2) || cached2.version !== INDEX_FORMAT_VERSION || cached2.key !== key) return void 0;
   return deserializeIndex(cached2.index, lexicon) ?? void 0;
 }
 function indexCacheHead(key, project) {
@@ -53297,7 +53308,7 @@ async function indexCacheProblem(globalPath) {
     if (bytesRead === 0) return void 0;
     return /^\{"version":\d+,/.test(buf.toString("utf8", 0, bytesRead)) ? void 0 : "does not start the way an index cache does";
   } catch (e) {
-    const code = e.code;
+    const code = errorCode(e);
     if (code === "ENOENT") return void 0;
     return `cannot be read (${code ?? errorMessage(e)})`;
   } finally {
@@ -53513,12 +53524,12 @@ async function loadHitsRegistry(opts) {
     if (st.size > MAX_HITS_BYTES) return tooLarge2(st.size);
     text = await import_node_fs6.promises.readFile(hitsPath, "utf8");
   } catch (e) {
-    const code = e.code;
+    const code = errorCode(e);
     if (code === "ENOENT") return { registry: emptyHitsRegistry() };
     return { registry: emptyHitsRegistry(), problem: `cannot be read (${code ?? errorMessage(e)})` };
   }
   if (Buffer.byteLength(text, "utf8") > MAX_HITS_BYTES) return tooLarge2(Buffer.byteLength(text, "utf8"));
-  text = text.replace(/^\uFEFF/, "");
+  text = stripBom(text);
   if (text.trim() === "") return { registry: emptyHitsRegistry() };
   let raw;
   try {
@@ -53526,20 +53537,20 @@ async function loadHitsRegistry(opts) {
   } catch (e) {
     return { registry: emptyHitsRegistry(), problem: `is not valid JSON (${errorMessage(e)})` };
   }
-  if (!isRecord2(raw)) return { registry: emptyHitsRegistry(), problem: "is not a JSON object" };
-  if (raw.projects !== void 0 && !isRecord2(raw.projects)) {
+  if (!isRecord(raw)) return { registry: emptyHitsRegistry(), problem: "is not a JSON object" };
+  if (raw.projects !== void 0 && !isRecord(raw.projects)) {
     return { registry: emptyHitsRegistry(), problem: '"projects" is not an object' };
   }
-  if (raw.global !== void 0 && !isRecord2(raw.global)) {
+  if (raw.global !== void 0 && !isRecord(raw.global)) {
     return { registry: emptyHitsRegistry(), problem: '"global" is not an object' };
   }
   const out = emptyHitsRegistry();
-  if (isRecord2(raw.projects)) {
+  if (isRecord(raw.projects)) {
     for (const [file2, counts] of Object.entries(raw.projects)) {
-      if (isRecord2(counts)) out.projects[file2] = validCounts(counts);
+      if (isRecord(counts)) out.projects[file2] = validCounts(counts);
     }
   }
-  if (isRecord2(raw.global)) out.global = validCounts(raw.global);
+  if (isRecord(raw.global)) out.global = validCounts(raw.global);
   return { registry: out };
 }
 async function readHitsRegistry(opts, forWrite = false) {
@@ -54072,6 +54083,7 @@ var init_store = __esm({
     init_bounded_read();
     init_json();
     init_xdg();
+    init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -54625,7 +54637,7 @@ function harvestPackageJson(file2, rel, bump3) {
   } catch {
     return;
   }
-  if (!isRecord2(pkg)) return;
+  if (!isRecord(pkg)) return;
   if (typeof pkg.name === "string" && pkg.name.trim()) {
     const m = /^@([^/]+)\/(.+)$/.exec(pkg.name);
     const bare = m ? m[2] : pkg.name;
@@ -54637,7 +54649,7 @@ function harvestPackageJson(file2, rel, bump3) {
   }
   for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
     const deps = pkg[field];
-    if (!isRecord2(deps)) continue;
+    if (!isRecord(deps)) continue;
     for (const dep of Object.keys(deps)) harvestDependencyName(dep, `${rel}#${field}`, bump3);
   }
 }
@@ -56906,7 +56918,7 @@ var init_import_sources = __esm({
         const d = resolveImportSourceDeps(deps);
         const candidates = [];
         const user = ghJson(d, ["api", "user"]);
-        if (isRecord2(user)) {
+        if (isRecord(user)) {
           if (typeof user.name === "string" && user.name.trim()) {
             const c = personCandidate(user.name, "import:github", "GitHub profile name");
             if (c) candidates.push(c);
@@ -56917,11 +56929,11 @@ var init_import_sources = __esm({
           }
         }
         const orgs = ghJson(d, ["api", "user/orgs"]);
-        const orgLogins = Array.isArray(orgs) ? orgs.filter(isRecord2).map((o) => o.login).filter((l) => typeof l === "string") : [];
+        const orgLogins = Array.isArray(orgs) ? orgs.filter(isRecord).map((o) => o.login).filter((l) => typeof l === "string") : [];
         for (const org of orgLogins.slice(0, 20)) {
           const members2 = ghJson(d, ["api", `orgs/${org}/members`, "--paginate"]);
           if (Array.isArray(members2)) {
-            for (const m of members2.filter(isRecord2)) {
+            for (const m of members2.filter(isRecord)) {
               if (typeof m.login === "string") {
                 const c = loginCandidate(m.login, `GitHub org ${org} member`);
                 if (c) candidates.push(c);
@@ -56930,7 +56942,7 @@ var init_import_sources = __esm({
           }
           const orgRepos = ghJson(d, ["api", `orgs/${org}/repos`, "--paginate"]);
           if (Array.isArray(orgRepos)) {
-            for (const r of orgRepos.filter(isRecord2)) {
+            for (const r of orgRepos.filter(isRecord)) {
               if (typeof r.name === "string" && r.name.trim()) {
                 candidates.push({
                   canonical: r.name,
@@ -56946,9 +56958,9 @@ var init_import_sources = __esm({
         }
         const repos = ghJson(d, ["api", "user/repos", "--paginate"]);
         if (Array.isArray(repos)) {
-          for (const r of repos.filter(isRecord2).slice(0, 200)) {
+          for (const r of repos.filter(isRecord).slice(0, 200)) {
             if (typeof r.name === "string" && r.name.trim()) {
-              const owner = isRecord2(r.owner) && typeof r.owner.login === "string" ? r.owner.login : void 0;
+              const owner = isRecord(r.owner) && typeof r.owner.login === "string" ? r.owner.login : void 0;
               candidates.push({
                 canonical: r.name,
                 category: "product",
@@ -57631,7 +57643,7 @@ function exportText(lexicon, _opts = {}) {
   return lines.join("\n") + (lines.length > 0 ? "\n" : "");
 }
 var ESCAPABLE;
-var init_text2 = __esm({
+var init_text3 = __esm({
   "src/core/exporters/text.ts"() {
     init_shared();
     ESCAPABLE = "\\|,:=";
@@ -57754,7 +57766,7 @@ var init_exporters = __esm({
     init_openai();
     init_shared();
     init_superwhisper();
-    init_text2();
+    init_text3();
     init_whisperPrompt();
     init_wispr();
     EXPORT_FORMAT_INFO = {
@@ -57898,7 +57910,7 @@ function decodeImportBytes(bytes, source = {}) {
         throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
       }
       const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
-      return { text: le.toString("utf16le").replace(/^﻿/, ""), encoding };
+      return { text: stripBom(le.toString("utf16le")), encoding };
     }
     default:
       throw importEncodingError(source, encoding);
@@ -57907,15 +57919,13 @@ function decodeImportBytes(bytes, source = {}) {
 var REPLACEMENT_CHAR, SAMPLE_BYTES;
 var init_encoding = __esm({
   "src/core/importers/encoding.ts"() {
+    init_text2();
     REPLACEMENT_CHAR = "\uFFFD";
     SAMPLE_BYTES = 4096;
   }
 });
 
 // src/core/importers/csv-parse.ts
-function stripBom(content) {
-  return content.charCodeAt(0) === 65279 ? content.slice(1) : content;
-}
 function parseCsv(content) {
   const text = stripBom(content);
   const records = [];
@@ -57982,6 +57992,7 @@ function parseCsv(content) {
 }
 var init_csv_parse = __esm({
   "src/core/importers/csv-parse.ts"() {
+    init_text2();
   }
 });
 
@@ -58052,10 +58063,10 @@ var init_csv2 = __esm({
 
 // src/core/importers/espanso.ts
 function looksLikeEspanso(content) {
-  return /^matches\s*:/m.test(content.replace(/^﻿/, ""));
+  return /^matches\s*:/m.test(stripBom(content));
 }
 function parseEspansoImport(content) {
-  const text = content.replace(/^﻿/, "");
+  const text = stripBom(content);
   guardYamlImport(text);
   const lineCounter = new import_yaml5.LineCounter();
   const doc = (0, import_yaml5.parseDocument)(text, { lineCounter });
@@ -58072,7 +58083,7 @@ function parseEspansoImport(content) {
     const offset = (0, import_yaml5.isMap)(node2) && node2.range ? node2.range[0] : void 0;
     const line2 = offset === void 0 ? i + 1 : lineCounter.linePos(offset).line;
     const entry = (0, import_yaml5.isMap)(node2) ? node2.toJSON() : node2;
-    if (!isRecord2(entry)) {
+    if (!isRecord(entry)) {
       out.skipped.push({ line: line2, reason: "match is not a mapping" });
       return;
     }
@@ -58122,18 +58133,19 @@ var init_espanso2 = __esm({
     init_yaml_guard();
     import_yaml5 = __toESM(require_dist2());
     init_shared2();
+    init_text2();
   }
 });
 
 // src/core/importers/json.ts
 function looksLikeLexiconJson(value) {
-  return isRecord2(value) && (Array.isArray(value.terms) || "version" in value);
+  return isRecord(value) && (Array.isArray(value.terms) || "version" in value);
 }
 function parseJsonImport(content) {
   let raw;
   try {
     guardYamlImport(content);
-    raw = (0, import_yaml6.parse)(content.replace(/^﻿/, ""), { prettyErrors: false });
+    raw = (0, import_yaml6.parse)(stripBom(content), { prettyErrors: false });
   } catch (err) {
     throw new Error(`json: invalid JSON/YAML (${err instanceof Error ? err.message : String(err)})`);
   }
@@ -58152,6 +58164,7 @@ var init_json3 = __esm({
     init_yaml_guard();
     init_schema();
     init_shared2();
+    init_text2();
   }
 });
 
@@ -58168,7 +58181,7 @@ function xmlUnescape(value) {
   });
 }
 function looksLikePlist(content) {
-  const head = content.replace(/^﻿/, "").trimStart().slice(0, 400);
+  const head = stripBom(content).trimStart().slice(0, 400);
   return head.startsWith("<?xml") || head.startsWith("<!DOCTYPE plist") || head.startsWith("<plist");
 }
 function isSpace2(code) {
@@ -58220,7 +58233,7 @@ function scanPairs(body) {
   return values;
 }
 function parseMacosImport(content) {
-  const text = content.replace(/^﻿/, "");
+  const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
     throw new Error("macos: expected an Apple Text Replacement plist (XML)");
   }
@@ -58261,6 +58274,7 @@ var NAMED_ENTITIES;
 var init_macos2 = __esm({
   "src/core/importers/macos.ts"() {
     init_shared2();
+    init_text2();
     NAMED_ENTITIES = {
       amp: "&",
       lt: "<",
@@ -58371,7 +58385,7 @@ function isLexiconTableHeader(cells) {
   return !!cells && cells.length >= 2 && cells[0].toLowerCase() === "canonical";
 }
 function looksLikeMarkdown(content) {
-  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   const heading = CLAUDE_MD_HEADING.toLowerCase();
   if (lines.some((l) => l.trim().toLowerCase() === heading)) return true;
   if (lines.some((l) => isLexiconTableHeader(splitTableRow(l)))) return true;
@@ -58380,7 +58394,7 @@ function looksLikeMarkdown(content) {
 }
 function parseMarkdownImport(content) {
   const out = { rows: [], skipped: [] };
-  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   const { start, end } = sectionLines(lines);
   let inTable = false;
   for (let i = start; i < end; i++) {
@@ -58419,6 +58433,7 @@ var init_markdown2 = __esm({
   "src/core/importers/markdown.ts"() {
     init_claudeMd();
     init_shared2();
+    init_text2();
     BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
     SEPARATOR_CELL = /^:?-{3,}:?$/;
     HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -58427,24 +58442,24 @@ var init_markdown2 = __esm({
 
 // src/core/importers/superwhisper.ts
 function looksLikeSuperwhisper(value) {
-  const list = Array.isArray(value) ? value : isRecord2(value) ? value.replacements : void 0;
-  return Array.isArray(list) && (list.length === 0 || list.some((e) => isRecord2(e) && "original" in e && "replacement" in e));
+  const list = Array.isArray(value) ? value : isRecord(value) ? value.replacements : void 0;
+  return Array.isArray(list) && (list.length === 0 || list.some((e) => isRecord(e) && "original" in e && "replacement" in e));
 }
 function parseSuperwhisperImport(content) {
   let parsed;
   try {
-    parsed = JSON.parse(content.replace(/^﻿/, ""));
+    parsed = JSON.parse(stripBom(content));
   } catch (err) {
     throw new Error(`superwhisper: invalid JSON (${err instanceof Error ? err.message : String(err)})`);
   }
-  const list = Array.isArray(parsed) ? parsed : isRecord2(parsed) ? parsed.replacements : void 0;
+  const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.replacements : void 0;
   if (!Array.isArray(list)) {
     throw new Error("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })");
   }
   const out = { rows: [], skipped: [] };
   list.forEach((entry, i) => {
     const line2 = i + 1;
-    if (!isRecord2(entry)) {
+    if (!isRecord(entry)) {
       out.skipped.push({ line: line2, reason: "entry is not an object" });
       return;
     }
@@ -58466,6 +58481,7 @@ function parseSuperwhisperImport(content) {
 var init_superwhisper2 = __esm({
   "src/core/importers/superwhisper.ts"() {
     init_shared2();
+    init_text2();
   }
 });
 
@@ -58516,7 +58532,7 @@ function parseTextLine(raw) {
 }
 function parseTextImport(content) {
   const out = { rows: [], skipped: [] };
-  const lines = content.replace(/^﻿/, "").split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   lines.forEach((raw, i) => {
     const parsed = parseTextLine(raw);
     if (!parsed) return;
@@ -58527,9 +58543,10 @@ function parseTextImport(content) {
   return out;
 }
 var ESCAPED_HASH, TEXT_ESCAPABLE, isSpace3, isBare, joined;
-var init_text3 = __esm({
+var init_text4 = __esm({
   "src/core/importers/text.ts"() {
     init_shared2();
+    init_text2();
     ESCAPED_HASH = /^\\+#/;
     TEXT_ESCAPABLE = "\\|,:=";
     isSpace3 = (ch) => ch !== void 0 && !ch.escaped && /\s/.test(ch.c);
@@ -58567,7 +58584,7 @@ function isImportFormat(value) {
   return IMPORT_FORMATS.includes(value);
 }
 function detectImportFormat(content, filename) {
-  const text = content.replace(/^﻿/, "");
+  const text = stripBom(content);
   const trimmed = text.trimStart();
   if (looksLikePlist(trimmed)) return "macos";
   let jsonError2;
@@ -58689,8 +58706,9 @@ var init_importers = __esm({
     init_macos2();
     init_markdown2();
     init_superwhisper2();
-    init_text3();
+    init_text4();
     init_wispr2();
+    init_text2();
     init_encoding();
     IMPORT_FORMAT_INFO = {
       "auto": { description: "Detect the format from the content (default)" },
@@ -59133,7 +59151,7 @@ async function readPendingFile(file2) {
     if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file2} is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await import_node_fs10.promises.readFile(file2, "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return { entries: [], rejected: [] };
+    if (isEnoent(err)) return { entries: [], rejected: [] };
     throw err;
   }
   let doc;
@@ -59266,6 +59284,7 @@ var init_pending = __esm({
     init_atomic();
     init_learn();
     init_store();
+    init_errors4();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
@@ -60806,7 +60825,7 @@ function findPackageRoot2(from = import.meta.url) {
   for (; ; ) {
     try {
       const parsed = JSON.parse((0, import_node_fs12.readFileSync)(import_node_path14.default.join(dir, "package.json"), "utf8"));
-      if (isRecord2(parsed) && parsed.name === PACKAGE_NAME2) return dir;
+      if (isRecord(parsed) && parsed.name === PACKAGE_NAME2) return dir;
     } catch {
     }
     const parent = import_node_path14.default.dirname(dir);
@@ -62768,10 +62787,10 @@ function parseServeConfig(raw) {
   return config2;
 }
 function parseServeJson(text) {
-  return JSON.parse(text.replace(/^\uFEFF/, ""));
+  return JSON.parse(stripBom(text));
 }
 function readErrorResult(file2, err) {
-  const code = err.code;
+  const code = errorCode(err);
   if (code === "ENOENT") return { status: "missing", path: file2, reason: MISSING_REASON };
   return {
     status: "unusable",
@@ -62780,7 +62799,7 @@ function readErrorResult(file2, err) {
   };
 }
 function textResult2(file2, text) {
-  if (text.replace(/^\uFEFF/, "").trim() === "") return { status: "unusable", path: file2, reason: "is empty; lexicon serve replaces it" };
+  if (stripBom(text).trim() === "") return { status: "unusable", path: file2, reason: "is empty; lexicon serve replaces it" };
   let raw;
   try {
     raw = parseServeJson(text);
@@ -62830,10 +62849,10 @@ async function recordServePort(port, fallback, opts = {}) {
     try {
       text = await import_node_fs15.promises.readFile(file2, "utf8");
     } catch (err) {
-      if (err.code !== "ENOENT") throw err;
+      if (!isEnoent(err)) throw err;
     }
     let raw;
-    if (text !== void 0 && text.replace(/^\uFEFF/, "").trim() !== "") {
+    if (text !== void 0 && stripBom(text).trim() !== "") {
       try {
         raw = parseServeJson(text);
       } catch {
@@ -62886,9 +62905,9 @@ async function ensureServeConfig(opts = {}, hooks = {}) {
     try {
       text = await import_node_fs15.promises.readFile(file2, "utf8");
     } catch (err) {
-      if (err.code !== "ENOENT") throw err;
+      if (!isEnoent(err)) throw err;
     }
-    if (text !== void 0 && text.replace(/^\uFEFF/, "").trim() !== "") {
+    if (text !== void 0 && stripBom(text).trim() !== "") {
       try {
         raw = parseServeJson(text);
       } catch (err) {
@@ -62975,6 +62994,7 @@ var init_config = __esm({
     init_atomic();
     init_json();
     init_errors4();
+    init_text2();
     SERVE_FILE_MODE = 384;
     SERVE_FILE_NAME = "serve.json";
     EXTENSION_ORIGIN_PREFIXES = [
@@ -66718,22 +66738,22 @@ function claudeConfigDir(env = process.env, home) {
 }
 function findInstalledLexiconPlugin(settings, installedPlugins) {
   const isLexicon = (id) => /^lexicon@/i.test(id);
-  if (isRecord2(installedPlugins) && isRecord2(installedPlugins.plugins)) {
+  if (isRecord(installedPlugins) && isRecord(installedPlugins.plugins)) {
     const id = Object.keys(installedPlugins.plugins).find(isLexicon);
     if (id) return id;
   }
-  if (isRecord2(settings) && isRecord2(settings.enabledPlugins)) {
+  if (isRecord(settings) && isRecord(settings.enabledPlugins)) {
     const id = Object.entries(settings.enabledPlugins).find(([k, v]) => isLexicon(k) && v === true)?.[0];
     if (id) return id;
   }
   return void 0;
 }
 function settingsHasLexiconHook(settings, event) {
-  if (!isRecord2(settings) || !isRecord2(settings.hooks)) return false;
+  if (!isRecord(settings) || !isRecord(settings.hooks)) return false;
   const groups = settings.hooks[event];
   if (!Array.isArray(groups)) return false;
   return groups.some(
-    (g) => isRecord2(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isRecord2(h) && typeof h.command === "string" && LEXICON_HOOK_COMMAND.test(h.command))
+    (g) => isRecord(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isRecord(h) && typeof h.command === "string" && LEXICON_HOOK_COMMAND.test(h.command))
   );
 }
 function hookConfigFor(command, timeout = 5, events = ["UserPromptSubmit"]) {
@@ -66822,22 +66842,22 @@ async function readClaudeRegistrationAt(scope, files) {
   const read = await readJsonFile(claudeRegistrationFile(scope, files));
   if (!read.exists) return null;
   if (read.error !== void 0) return void 0;
-  const servers = isRecord2(read.value) ? read.value.mcpServers : void 0;
-  const entry = isRecord2(servers) ? servers.lexicon : void 0;
+  const servers = isRecord(read.value) ? read.value.mcpServers : void 0;
+  const entry = isRecord(servers) ? servers.lexicon : void 0;
   if (entry === void 0) return null;
   const result = { scope };
-  if (!isRecord2(entry)) return result;
+  if (!isRecord(entry)) return result;
   if (typeof entry.command === "string" && entry.command !== "") result.command = entry.command;
   if (Array.isArray(entry.args) && entry.args.every((a) => typeof a === "string")) result.args = entry.args.join(" ");
   else if (entry.args === void 0) result.args = "";
   return result;
 }
 function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPromptSubmit"]) {
-  const base = isRecord2(settings) ? structuredClone(settings) : {};
-  if (base.hooks !== void 0 && !isRecord2(base.hooks)) {
+  const base = isRecord(settings) ? structuredClone(settings) : {};
+  if (base.hooks !== void 0 && !isRecord(base.hooks)) {
     throw new Error("settings.hooks is not an object; refusing to overwrite it");
   }
-  const hooks = isRecord2(base.hooks) ? base.hooks : {};
+  const hooks = isRecord(base.hooks) ? base.hooks : {};
   let changed = false;
   for (const event of events) {
     const existing = hooks[event];
@@ -66845,8 +66865,8 @@ function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPr
       throw new Error(`settings.hooks.${event} is not an array; refusing to overwrite it`);
     }
     const groups = Array.isArray(existing) ? existing : [];
-    const ours = (h) => isRecord2(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
-    const found = groups.flatMap((g) => isRecord2(g) && Array.isArray(g.hooks) ? g.hooks.filter(ours) : []);
+    const ours = (h) => isRecord(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
+    const found = groups.flatMap((g) => isRecord(g) && Array.isArray(g.hooks) ? g.hooks.filter(ours) : []);
     if (found.length === 0) {
       groups.push({ hooks: [{ type: "command", command, timeout }] });
       hooks[event] = groups;
@@ -66862,7 +66882,7 @@ function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPr
     if (found.length > 1) {
       const next = [];
       for (const g of groups) {
-        if (!isRecord2(g) || !Array.isArray(g.hooks) || !g.hooks.some((h) => ours(h) && h !== keep)) {
+        if (!isRecord(g) || !Array.isArray(g.hooks) || !g.hooks.some((h) => ours(h) && h !== keep)) {
           next.push(g);
           continue;
         }
@@ -67265,7 +67285,7 @@ function powershellBackend(exec = defaultClipboardExec, shell = "powershell") {
     name: "powershell",
     description: `${shell} Get-Clipboard -Raw / Set-Clipboard (Windows)`,
     read: async () => {
-      const raw = (await readOrEmpty(run, shell, ["-NoProfile", "-NonInteractive", "-Command", readScript])).replace(/^\uFEFF/, "");
+      const raw = stripBom(await readOrEmpty(run, shell, ["-NoProfile", "-NonInteractive", "-Command", readScript]));
       crlf = raw.includes("\r\n") && !/(^|[^\r])\n/.test(raw);
       return crlf ? raw.replace(/\r\n/g, "\n") : raw;
     },
@@ -67313,6 +67333,7 @@ var init_clipboard_backends = __esm({
     import_node_child_process5 = __toESM(require_node_child_process());
     init_which();
     init_errors4();
+    init_text2();
     CLIPBOARD_BACKEND_NAMES = ["pbcopy", "wl", "xclip", "xsel", "powershell"];
     ExecError = class extends Error {
       constructor(cmd, exitCode, stderr) {
@@ -67632,7 +67653,7 @@ function probePhantomCli(exec) {
   try {
     out = exec("phantom", ["--version"]);
   } catch (err) {
-    return err.code === "ENOENT" ? { state: "absent" } : { state: "error" };
+    return isEnoent(err) ? { state: "absent" } : { state: "error" };
   }
   const version2 = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]{1,32})?/.exec(out)?.[0];
   return version2 ? { state: "present", version: version2 } : { state: "error" };
@@ -67650,6 +67671,7 @@ function checkPhantomPresence(probe) {
 }
 var init_phantom_presence = __esm({
   "src/cli/phantom-presence.ts"() {
+    init_errors4();
   }
 });
 
@@ -68179,7 +68201,7 @@ async function readInputBytes(file2, cwd) {
     if (stat.size > MAX_IMPORT_BYTES) throw tooLarge(resolved, stat.size);
     return { bytes: await import_node_fs23.promises.readFile(resolved), path: resolved };
   } catch (err) {
-    const code = err.code;
+    const code = errorCode(err);
     if (code === "ENOENT") throw new Error(`file not found: ${resolved}`);
     if (code === "EISDIR") throw new Error(`expected a file, got a directory: ${resolved}`);
     throw err;
@@ -68336,6 +68358,7 @@ var init_cmd_import = __esm({
     init_core3();
     init_io();
     init_cmd_import_guided();
+    init_errors4();
     init_program();
     SOURCES2 = TERM_SOURCES;
     CATEGORIES = ["brand", "person", "product", "acronym", "identifier", "place", "other"];
@@ -68367,12 +68390,12 @@ __export(cmd_uninstall_exports, {
   uninstallCommand: () => uninstallCommand
 });
 function isInstalledServerEntry(entry) {
-  if (!isRecord2(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) return false;
+  if (!isRecord(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) return false;
   if (!entry.args.every((a) => typeof a === "string")) return false;
   return isInstalledLexiconServer(entry.command, entry.args.join(" "));
 }
 function removeServerFromJson(current, key) {
-  if (!isRecord2(current) || !isRecord2(current[key]) || !Object.prototype.hasOwnProperty.call(current[key], "lexicon")) {
+  if (!isRecord(current) || !isRecord(current[key]) || !Object.prototype.hasOwnProperty.call(current[key], "lexicon")) {
     return { next: current, outcome: "absent" };
   }
   const servers = current[key];
@@ -68426,7 +68449,7 @@ function removeServerFromToml(text) {
   return { next, outcome: "removed" };
 }
 function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
-  if (!isRecord2(settings) || !isRecord2(settings.hooks)) return { settings, removed: 0 };
+  if (!isRecord(settings) || !isRecord(settings.hooks)) return { settings, removed: 0 };
   const next = structuredClone(settings);
   const hooks = next.hooks;
   let removed = 0;
@@ -68435,11 +68458,11 @@ function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
     if (!Array.isArray(groups)) continue;
     const kept = [];
     for (const g of groups) {
-      if (!isRecord2(g) || !Array.isArray(g.hooks)) {
+      if (!isRecord(g) || !Array.isArray(g.hooks)) {
         kept.push(g);
         continue;
       }
-      const left = g.hooks.filter((h) => !(isRecord2(h) && typeof h.command === "string" && isInstalledLexiconHook(h.command)));
+      const left = g.hooks.filter((h) => !(isRecord(h) && typeof h.command === "string" && isInstalledLexiconHook(h.command)));
       removed += g.hooks.length - left.length;
       if (left.length === g.hooks.length) kept.push(g);
       else if (left.length > 0) kept.push({ ...g, hooks: left });
@@ -68482,8 +68505,8 @@ async function uninstallJson(ctx, target) {
     );
   }
   const { next, outcome } = removeServerFromJson(read.value, target.key);
-  const current = isRecord2(read.value) && isRecord2(read.value[target.key]) ? read.value[target.key].lexicon : void 0;
-  const detail = isRecord2(current) ? `${String(current.command)} ${Array.isArray(current.args) ? current.args.join(" ") : ""}`.trim() : void 0;
+  const current = isRecord(read.value) && isRecord(read.value[target.key]) ? read.value[target.key].lexicon : void 0;
+  const detail = isRecord(current) ? `${String(current.command)} ${Array.isArray(current.args) ? current.args.join(" ") : ""}`.trim() : void 0;
   if (outcome === "removed" && !ctx.dryRun) await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
   report(ctx, { file: target.file, entry, outcome }, outcome === "kept" ? detail : void 0);
 }
@@ -68869,7 +68892,7 @@ function readBody(req, cap) {
   });
 }
 async function readJson(req, cap, route, optional2 = false) {
-  const text = (await readBody(req, cap)).replace(/^\uFEFF/, "");
+  const text = stripBom(await readBody(req, cap));
   const takes = BODY_SHAPES[route];
   const encoding = String(req.headers["content-encoding"] ?? "").trim().toLowerCase();
   if (encoding !== "" && encoding !== "identity") {
@@ -69602,6 +69625,7 @@ var init_server3 = __esm({
     init_atomic();
     init_errors4();
     init_package();
+    init_text2();
     MAX_BODY_BYTES = 1024 * 1024;
     MAX_SERVE_CONFIG_BYTES = 64 * 1024;
     MAX_CONCURRENT_REQUESTS = 64;
@@ -69858,7 +69882,7 @@ async function runServeStatus(opts, io, deps = {}) {
   });
   const why = unusableServeConfigReason(configPath);
   const notConfigured = config2 ? {} : { configured: false, configPath, note: `serve is not configured: ${configPath} ${why}` };
-  const health = probe.state === "up" && isRecord2(probe.body) ? probe.body : void 0;
+  const health = probe.state === "up" && isRecord(probe.body) ? probe.body : void 0;
   const up = probe.state === "up" && isLexiconHealth(probe.body);
   const foreign = probe.state === "up" && !up;
   const downError = probe.state === "down" ? probe.error : "";
@@ -71902,24 +71926,24 @@ function deepEqual(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 function mergeServerIntoJson(current, key, entry) {
-  if (!isRecord2(current)) {
+  if (!isRecord(current)) {
     throw new Error("client config is not an object; refusing to overwrite it");
   }
   const base = structuredClone(current);
   const existingMap = base[key];
-  if (existingMap !== void 0 && !isRecord2(existingMap)) {
+  if (existingMap !== void 0 && !isRecord(existingMap)) {
     throw new Error(`"${key}" is not an object; refusing to overwrite it`);
   }
-  const servers = isRecord2(existingMap) ? existingMap : {};
+  const servers = isRecord(existingMap) ? existingMap : {};
   const existingEntry = servers.lexicon;
-  if (existingEntry !== void 0 && !isRecord2(existingEntry)) {
+  if (existingEntry !== void 0 && !isRecord(existingEntry)) {
     throw new Error('"lexicon" is not an object; refusing to overwrite it');
   }
-  if (isRecord2(existingEntry) && (["url", "httpUrl", "serverUrl", "sseUrl"].some((key2) => key2 in existingEntry) || existingEntry.type !== void 0 && existingEntry.type !== "stdio")) {
+  if (isRecord(existingEntry) && (["url", "httpUrl", "serverUrl", "sseUrl"].some((key2) => key2 in existingEntry) || existingEntry.type !== void 0 && existingEntry.type !== "stdio")) {
     throw new Error('"lexicon" uses a different transport; resolve its remote fields before installing stdio');
   }
-  const mergedEntry = { ...isRecord2(existingEntry) ? existingEntry : {}, ...structuredClone(entry) };
-  if (entry.env && isRecord2(existingEntry) && isRecord2(existingEntry.env)) {
+  const mergedEntry = { ...isRecord(existingEntry) ? existingEntry : {}, ...structuredClone(entry) };
+  if (entry.env && isRecord(existingEntry) && isRecord(existingEntry.env)) {
     mergedEntry.env = { ...entry.env, ...existingEntry.env };
   }
   if (deepEqual(existingEntry, mergedEntry)) {
@@ -72086,7 +72110,7 @@ async function explainWrite(file2, write) {
   try {
     await write();
   } catch (err) {
-    const code = err.code;
+    const code = errorCode(err);
     if (code !== "EACCES" && code !== "EPERM" && code !== "EROFS") throw err;
     throw new CliRefusal(
       `could not write ${file2} (${code}): it is read-only or not yours; nothing was changed`,
@@ -72100,7 +72124,7 @@ async function applyJson(target) {
     throw new Error(`${target.file} is not valid JSON (${read.error}); fix or remove it first`);
   }
   const current = read.exists ? read.value : {};
-  const addedKey = !(isRecord2(current) && target.key in current);
+  const addedKey = !(isRecord(current) && target.key in current);
   const { next, changed } = mergeServerIntoJson(current, target.key, target.entry);
   if (!changed) return { outcome: "unchanged" };
   await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
@@ -72420,7 +72444,7 @@ async function readHookSettings(settingsPath) {
     throw new Error(`could not read ${settingsPath}: ${read.error}`);
   }
   if (!read.exists) return { exists: false };
-  if (!isRecord2(read.value)) {
+  if (!isRecord(read.value)) {
     const kind = read.value === null ? "null" : Array.isArray(read.value) ? "an array" : `a ${typeof read.value}`;
     throw new CliRefusal(
       `${settingsPath} holds ${kind}, not a JSON object, so the hooks cannot be added to it; nothing was changed`,
@@ -72512,7 +72536,7 @@ var init_cmd_install = __esm({
 
 // src/cli/cmd-doctor.ts
 function declaresTransport(entry) {
-  if (!isRecord2(entry) || entry.enabled === false || entry.disabled === true) return false;
+  if (!isRecord(entry) || entry.enabled === false || entry.disabled === true) return false;
   if (entry.enabled !== void 0 && typeof entry.enabled !== "boolean") return false;
   if (entry.disabled !== void 0 && typeof entry.disabled !== "boolean") return false;
   if (entry.command !== void 0) {
@@ -72539,7 +72563,7 @@ async function stateFileWarnings(globalPath, opts) {
   try {
     await readPending(pendingFile);
   } catch (err) {
-    const why = err instanceof PendingFileError ? errorMessage(err).replace(`${pendingFile} `, "") : `cannot be read (${err.code ?? errorMessage(err)})`;
+    const why = err instanceof PendingFileError ? errorMessage(err).replace(`${pendingFile} `, "") : `cannot be read (${errorCode(err) ?? errorMessage(err)})`;
     out.push(`pending corrections queue ${why}, so lexicon pending cannot list it and new corrections are not queued (fix it, or move it aside): ${pendingFile}`);
   }
   const cache = await indexCacheProblem(globalPath);
@@ -72622,9 +72646,9 @@ function registersLexicon(client, text) {
   if (client === "codex") return declaresTransport(codexDeclaration(text));
   try {
     const cfg = parseJsonc(text);
-    if (!isRecord2(cfg)) return false;
+    if (!isRecord(cfg)) return false;
     const servers = client === "vscode" ? cfg.servers : cfg.mcpServers;
-    return isRecord2(servers) && declaresTransport(servers.lexicon);
+    return isRecord(servers) && declaresTransport(servers.lexicon);
   } catch {
     return false;
   }
@@ -72696,7 +72720,7 @@ async function checkLoginService(probe) {
     program2 = platform === "darwin" ? programPathFromPlist(text) : programPathFromUnit(text);
   } catch (err) {
     fileExists = false;
-    const code = err.code;
+    const code = errorCode(err);
     if (code !== "ENOENT" && code !== "ENOTDIR") unreadable = code ?? errorMessage(err);
   }
   if (unreadable !== void 0) {
@@ -74382,7 +74406,7 @@ var init_setup = __esm({
           let doc;
           try {
             const parsed = JSON.parse(io.out());
-            doc = isRecord2(parsed) ? parsed : {};
+            doc = isRecord(parsed) ? parsed : {};
           } catch {
             doc = {};
           }
@@ -74407,7 +74431,7 @@ var init_setup = __esm({
               nextStep: `The ${applied ? "uninstall" : "dry run"} did not complete; output says which step failed and changes what was ${applied ? "removed" : "found"}. Tell the user what failed and do not call again with apply: true until it is fixed.`
             });
           }
-          const wouldRemove = changes.some((c) => isRecord2(c) && c.outcome === "removed");
+          const wouldRemove = changes.some((c) => isRecord(c) && c.outcome === "removed");
           return textResult({
             client,
             scope: scope ?? "user",
@@ -74512,7 +74536,7 @@ var init_setup = __esm({
           const { base, token, notConfigured } = await serveTarget();
           const url2 = `${base}/health`;
           const probe = await probeHealth2(base, token !== void 0 ? { token } : {});
-          if (probe.state === "up" && isLexiconHealth2(probe.body)) return textResult({ up: true, url: url2, ...isRecord2(probe.body) ? probe.body : {}, ...notConfigured });
+          if (probe.state === "up" && isLexiconHealth2(probe.body)) return textResult({ up: true, url: url2, ...isRecord(probe.body) ? probe.body : {}, ...notConfigured });
           if (probe.state === "up") return textResult({ up: false, url: url2, error: FOREIGN_HEALTH_ERROR2, hint: SERVE_STATUS_HINTS2.foreign, ...notConfigured });
           if (probe.state === "failing") {
             return textResult({
@@ -74855,13 +74879,13 @@ var init_packs2 = __esm({
             report2 = { output: out };
           }
           const stderr = io.err().trim();
-          if (isRecord2(report2) && report2.ok === true) delete report2.ok;
-          const target = isRecord2(report2) && typeof report2.path === "string" && writeOpts.leaveUntrusted === true ? report2.path : void 0;
+          if (isRecord(report2) && report2.ok === true) delete report2.ok;
+          const target = isRecord(report2) && typeof report2.path === "string" && writeOpts.leaveUntrusted === true ? report2.path : void 0;
           const pending = target === void 0 ? {} : dryRun !== true ? untrustedWriteFields(target, "The imported terms", true) : {
             trusted: false,
-            note: `A run without dryRun would write to ${target}, which is not trusted, so the terms would not apply until the user trusts it` + (isRecord2(report2) && report2.untrustedTarget === true ? "; its terms were not read, so no row says whether it is new or merged." : ".")
+            note: `A run without dryRun would write to ${target}, which is not trusted, so the terms would not apply until the user trusts it` + (isRecord(report2) && report2.untrustedTarget === true ? "; its terms were not read, so no row says whether it is new or merged." : ".")
           };
-          return textResult(isRecord2(report2) ? { ...report2, ...pending, ...stderr ? { stderr } : {} } : report2);
+          return textResult(isRecord(report2) ? { ...report2, ...pending, ...stderr ? { stderr } : {} } : report2);
         })
       );
     };

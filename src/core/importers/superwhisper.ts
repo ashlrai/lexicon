@@ -5,6 +5,7 @@
  */
 import { isRecord, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
+import { stripBom } from '../../util/text.js';
 
 export function looksLikeSuperwhisper(value: unknown): boolean {
   const list = Array.isArray(value) ? value : isRecord(value) ? value.replacements : undefined;
@@ -17,7 +18,7 @@ export function looksLikeSuperwhisper(value: unknown): boolean {
 export function parseSuperwhisperImport(content: string): RawImport {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(content.replace(/^﻿/, ''));
+    parsed = JSON.parse(stripBom(content));
   } catch (err) {
     throw new Error(`superwhisper: invalid JSON (${err instanceof Error ? err.message : String(err)})`);
   }

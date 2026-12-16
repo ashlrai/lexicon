@@ -23,6 +23,7 @@ import { CLAUDE_MD_HEADING } from '../exporters/claudeMd.js';
 import { parseCategoryCell, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
 import type { TermCategory } from '../types.js';
+import { stripBom } from '../../util/text.js';
 
 const BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
 const SEPARATOR_CELL = /^:?-{3,}:?$/;
@@ -149,7 +150,7 @@ function isLexiconTableHeader(cells: readonly string[] | undefined): boolean {
 }
 
 export function looksLikeMarkdown(content: string): boolean {
-  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   const heading = CLAUDE_MD_HEADING.toLowerCase();
   if (lines.some((l) => l.trim().toLowerCase() === heading)) return true;
   if (lines.some((l) => isLexiconTableHeader(splitTableRow(l)))) return true;
@@ -160,7 +161,7 @@ export function looksLikeMarkdown(content: string): boolean {
 
 export function parseMarkdownImport(content: string): RawImport {
   const out: RawImport = { rows: [], skipped: [] };
-  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = stripBom(content).split(/\r?\n/);
   const { start, end } = sectionLines(lines);
   let inTable = false;
 

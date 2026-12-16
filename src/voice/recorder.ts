@@ -21,6 +21,7 @@ import { listAudioDevices, pickDevice } from './devices.js';
 import type { AudioDevice } from './devices.js';
 import type { ChildHandle, ProcessDescribe, ProcessList, VoiceExec, VoiceSpawn } from './process.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { errorCode } from '../util/errors.js';
 
 /** A forgotten `--toggle` must not fill the disk: ffmpeg stops on its own after this. */
 export const MAX_TOGGLE_SECONDS = 600;
@@ -160,7 +161,7 @@ export async function claimState(globalPath: string, state: RecordingState): Pro
   try {
     await fs.writeFile(file, `${JSON.stringify(state)}\n`, { encoding: 'utf8', flag: 'wx', mode: VOICE_FILE_MODE });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    if (errorCode(err) === 'EEXIST') return false;
     throw err;
   }
   await fs.chmod(file, VOICE_FILE_MODE).catch(() => undefined);
@@ -234,7 +235,7 @@ async function takeClaimLock(lock: string): Promise<boolean> {
       await (await fs.open(lock, 'wx')).close();
       return true;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return false;
+      if (errorCode(err) !== 'EEXIST') return false;
       const age = await fs
         .stat(lock)
         .then((st) => Date.now() - st.mtimeMs)

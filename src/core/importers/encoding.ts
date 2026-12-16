@@ -19,6 +19,7 @@
  *
  * Pure: bytes in, string out. No IO, no env, no logging.
  */
+import { stripBom } from '../../util/text.js';
 
 /** Encodings `lexicon import` reads. A UTF-8 BOM decodes as UTF-8 and is left to the parsers, which already strip it. */
 export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
@@ -165,7 +166,7 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
           'Save or export a complete UTF-8 or UTF-16 copy before importing.');
       }
       const le = encoding === 'utf-16le' ? buf : Buffer.from(buf).swap16();
-      return { text: le.toString('utf16le').replace(/^﻿/, ''), encoding };
+      return { text: stripBom(le.toString('utf16le')), encoding };
     }
     default:
       throw importEncodingError(source, encoding);

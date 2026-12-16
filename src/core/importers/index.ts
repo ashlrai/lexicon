@@ -19,6 +19,7 @@ import type { ImportRow, ImportSkip, RawImport } from './shared.js';
 import { looksLikeSuperwhisper, parseSuperwhisperImport } from './superwhisper.js';
 import { parseTextImport } from './text.js';
 import { isWisprHeader, parseWisprImport } from './wispr.js';
+import { stripBom } from '../../util/text.js';
 
 export {
   parseCsvImport,
@@ -101,7 +102,7 @@ const PARSERS: Record<ConcreteImportFormat, (content: string) => RawImport> = {
  * unambiguous markers first, plain text last.
  */
 export function detectImportFormat(content: string, filename?: string): ConcreteImportFormat {
-  const text = content.replace(/^﻿/, '');
+  const text = stripBom(content);
   const trimmed = text.trimStart();
   if (looksLikePlist(trimmed)) return 'macos';
 

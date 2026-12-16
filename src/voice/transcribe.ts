@@ -12,6 +12,7 @@ import { ensureModel } from './models.js';
 import type { EnsureModelOptions, ResolvedModel } from './models.js';
 import { defaultExec, installHint } from './process.js';
 import type { VoiceExec } from './process.js';
+import { isEnoent } from '../util/errors.js';
 
 /**
  * Whisper output -> one line. Bracketed tags (`[BLANK_AUDIO]`, `[MUSIC]`,
@@ -270,7 +271,7 @@ export async function transcribeFile(wav: string, opts: TranscribeOptions): Prom
       r = await exec(opts.whisperCli, args, { timeoutMs, ...(signal ? { signal } : {}) });
     } catch (e) {
       // The hint was `brew install whisper-cpp` on every platform.
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new MissingToolError('whisper-cli', installHint(opts.platform ?? process.platform, { ffmpeg: false, whisper: true }));
+      if (isEnoent(e)) throw new MissingToolError('whisper-cli', installHint(opts.platform ?? process.platform, { ffmpeg: false, whisper: true }));
       throw e;
     }
     transcribeMs = Date.now() - t0;

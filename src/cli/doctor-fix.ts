@@ -36,7 +36,7 @@ import {
 	trustRegistryProblem,
 } from "../core/index.js";
 import { readServeConfigResult } from "../serve/config.js";
-import { errorMessage } from "../util/errors.js";
+import { errorCode, errorMessage } from "../util/errors.js";
 import { homeDir } from "../util/xdg.js";
 import { createLexiconFile } from "./commands.js";
 import type { CommonOptions, IO } from "./io.js";
@@ -108,7 +108,7 @@ async function notARegularFile(file: string): Promise<string | undefined> {
 		if (!st.isFile()) return "is not a file";
 		return undefined;
 	} catch (e) {
-		return `cannot be read (${(e as NodeJS.ErrnoException).code ?? errorMessage(e)})`;
+		return `cannot be read (${errorCode(e) ?? errorMessage(e)})`;
 	}
 }
 
@@ -235,7 +235,7 @@ async function backup(file: string, now: Date): Promise<string> {
 			await fs.chmod(target, 0o600);
 			return target;
 		} catch (e) {
-			if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+			if (errorCode(e) !== "EEXIST") throw e;
 		}
 	}
 	throw new Error(`no free backup name beside ${file}`);

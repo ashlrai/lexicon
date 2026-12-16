@@ -97,17 +97,21 @@ see [bench/README.md](../bench/README.md); measured results, if needed, live in
 fixture, not recognition quality or real-world performance across speakers and languages.
 
 
-## src/util/ (errors, record, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint)
+## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint)
 
 The bottom layer: no imports from `src/core`, `src/cli` or anything else in the tree. Every other layer imports these directly by path rather than through `core/index.js`, which is the one documented exception to the sibling rule. These exist because seven waves of agents each wrote their own copy; if you find yourself writing an eightieth `String(err)` or `PATH.split(':')`, it belongs here.
 
 ### src/util/errors.ts
 - `errorMessage(err: unknown): string` the message for anything thrown, without `any` and without `[object Object]`.
+- `errorCode(err: unknown): string | undefined` the Node system error code (`ENOENT`, `EEXIST`, `EPERM`) of anything thrown, undefined when it has none (null and undefined included); use it instead of casting to `NodeJS.ErrnoException`.
 - `isEnoent(err: unknown): boolean` true for a missing-file error.
 - `class InputError extends Error` (name `'InputError'`) and `isInputError(err: unknown): boolean` (by name): an error caused by the caller's input, thrown by `learnCorrection`'s checks, `addTerm`/`removeAlias` on an empty or unknown name, and a write whose YAML would not read back. The local API maps it to 400 and every other unexpected error to 500; the message is what the CLI and MCP server show, unchanged.
 
 ### src/util/record.ts
 - `isRecord(value: unknown): value is Record<string, unknown>` the type guard the codebase uses instead of `any` when walking parsed JSON; re-exported from `json.js`, where callers already import it.
+
+### src/util/text.ts
+- `stripBom(text: string): string` `text` without one leading byte order mark (Notepad, PowerShell's Set-Content); every reader of a user's JSON, YAML, CSV or text file calls it instead of its own `replace(/^\uFEFF/, '')`.
 
 ### src/util/json.ts
 - `formatJson(value: unknown): string` the canonical 2-space encoding written to config files.

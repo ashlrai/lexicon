@@ -21,6 +21,7 @@ import type { LearnResult } from './learn.js';
 import { resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { Lexicon } from './types.js';
+import { isEnoent } from '../util/errors.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
 /** Most entries kept; past this the least recently seen are dropped. */
@@ -129,7 +130,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
     if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await fs.readFile(file, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { entries: [], rejected: [] };
+    if (isEnoent(err)) return { entries: [], rejected: [] };
     throw err;
   }
   let doc: unknown;

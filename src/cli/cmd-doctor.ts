@@ -16,7 +16,7 @@ import { findOnPathSync, locateToolSync } from '../util/which.js';
 import { isRecord } from '../util/json.js';
 import { parseJsonc } from '../util/jsonc.js';
 import { readDoctorConfigJson, readDoctorConfigText } from './doctor-config-read.js';
-import { errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
 import { checkPhantomPresence } from './phantom-presence.js';
 import { packageVersion } from '../util/package.js';
 import {
@@ -119,7 +119,7 @@ async function stateFileWarnings(globalPath: string, opts: { cwd: string; env: N
     await readPending(pendingFile);
   } catch (err) {
     // PendingFileError names the file itself; a read error does not.
-    const why = err instanceof PendingFileError ? errorMessage(err).replace(`${pendingFile} `, '') : `cannot be read (${(err as { code?: unknown }).code ?? errorMessage(err)})`;
+    const why = err instanceof PendingFileError ? errorMessage(err).replace(`${pendingFile} `, '') : `cannot be read (${errorCode(err) ?? errorMessage(err)})`;
     out.push(`pending corrections queue ${why}, so lexicon pending cannot list it and new corrections are not queued (fix it, or move it aside): ${pendingFile}`);
   }
   const cache = await indexCacheProblem(globalPath);
@@ -395,7 +395,7 @@ export async function checkLoginService(probe: LoginServiceProbe): Promise<Docto
     program = platform === 'darwin' ? programPathFromPlist(text) : programPathFromUnit(text);
   } catch (err) {
     fileExists = false;
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errorCode(err);
     if (code !== 'ENOENT' && code !== 'ENOTDIR') unreadable = code ?? errorMessage(err);
   }
   if (unreadable !== undefined) {

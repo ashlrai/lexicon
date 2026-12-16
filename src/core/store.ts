@@ -31,7 +31,7 @@ import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from
 import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.js';
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
-import { InputError, errorMessage, isEnoent } from '../util/errors.js';
+import { errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
 import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -45,6 +45,7 @@ import type {
   Term,
   TermScope,
 } from './types.js';
+import { stripBom } from '../util/text.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -952,7 +953,7 @@ export async function indexCacheProblem(globalPath: string): Promise<string | un
     if (bytesRead === 0) return undefined;
     return /^\{"version":\d+,/.test(buf.toString('utf8', 0, bytesRead)) ? undefined : 'does not start the way an index cache does';
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
+    const code = errorCode(e);
     if (code === 'ENOENT') return undefined;
     return `cannot be read (${code ?? errorMessage(e)})`;
   } finally {
@@ -1398,12 +1399,12 @@ async function loadHitsRegistry(opts: StoreOptions): Promise<HitsRegistryRead> {
     if (st.size > MAX_HITS_BYTES) return tooLarge(st.size);
     text = await fs.readFile(hitsPath, 'utf8');
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
+    const code = errorCode(e);
     if (code === 'ENOENT') return { registry: emptyHitsRegistry() };
     return { registry: emptyHitsRegistry(), problem: `cannot be read (${code ?? errorMessage(e)})` };
   }
   if (Buffer.byteLength(text, 'utf8') > MAX_HITS_BYTES) return tooLarge(Buffer.byteLength(text, 'utf8'));
-  text = text.replace(/^\uFEFF/, '');
+  text = stripBom(text);
   // An empty file holds no counts, so there is nothing a write could lose.
   if (text.trim() === '') return { registry: emptyHitsRegistry() };
   let raw: unknown;

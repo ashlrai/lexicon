@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { locateTool } from '../util/which.js';
 import type { LocateOptions } from '../util/which.js';
+import { errorCode } from '../util/errors.js';
 
 export interface ExecResult {
   /** Exit code, or null when the process was killed by a signal. */
@@ -173,7 +174,7 @@ export function defaultIsAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(e) === 'EPERM';
   }
 }
 

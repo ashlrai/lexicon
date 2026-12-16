@@ -24,6 +24,7 @@ import { jsonOk, printJsonError, refuse, renderTable, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
+import { errorCode } from '../util/errors.js';
 
 export interface ImportCliOptions extends CommonOptions {
   /** Import format; `auto` (default) sniffs the content. */
@@ -136,7 +137,7 @@ async function readInputBytes(file: string, cwd: string): Promise<{ bytes: Buffe
     if (stat.size > MAX_IMPORT_BYTES) throw tooLarge(resolved, stat.size);
     return { bytes: await fs.readFile(resolved), path: resolved };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errorCode(err);
     if (code === 'ENOENT') throw new Error(`file not found: ${resolved}`);
     if (code === 'EISDIR') throw new Error(`expected a file, got a directory: ${resolved}`);
     throw err;

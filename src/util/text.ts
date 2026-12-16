@@ -1,0 +1,14 @@
+/**
+ * Plain string helpers. Dependency-free on purpose: `src/util/` is the bottom
+ * of the import graph, so anything may import from it and nothing here may
+ * import back. Browser-safe (the extension bundles the importers).
+ */
+
+/**
+ * `text` without a leading byte order mark. Notepad, PowerShell's
+ * Set-Content and some dictionary exports write one, and it is not part of
+ * the JSON, YAML, CSV or plain text that follows.
+ */
+export function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
