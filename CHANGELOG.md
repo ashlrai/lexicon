@@ -43,6 +43,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- The once-a-day onboarding note (`SessionStart` with an empty lexicon) is no longer silenced by a `lastNotedAt` in the future in `onboard-note.json`. A clock that was wrong when the note was recorded, or a config directory synced from a machine ahead of this one, kept the note away until that time came; a time a day or more ahead is now read as never noted and rewritten.
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
