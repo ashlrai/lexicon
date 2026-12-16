@@ -126,15 +126,6 @@ src/
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:
                             terms, harvest, packs, setup, trust
-  ambiguity/                the ambiguity engine ported from Pellucid; self-contained, not yet imported by any surface
-    terms.ts                the INCOSE-derived vague-term lexicon (data)
-    rules.ts                term-rule matching over that data
-    syntax.ts               passive-voice and dangling-pronoun detectors
-    resolve.ts              span resolution for model output (trust the text over the offsets)
-    parse.ts                raw model JSON to a DetectorReport
-    calibrate.ts            PAV isotonic confidence calibration
-    aggregate.ts            overlap clustering and ensemble confidence
-    types.ts, index.ts      the finding types and the barrel (design: docs/design/two-stage-correction.md)
 
 plugin/
   mcp-server.mjs            esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)

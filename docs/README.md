@@ -120,7 +120,7 @@ Design notes and live records. You do not need these to use Lexicon.
 | [daemon-design-questions.md](daemon-design-questions.md) | Open lifecycle, configuration, cross-surface and platform questions for the proposed resident expander |
 | [DESIGN-PACK-MARKETPLACE.md](../DESIGN-PACK-MARKETPLACE.md) | Design record for the community pack registry: the proposal, the trust problem, the MVP decisions and where the code differs |
 | [DESIGN-VOCABULARY-IMPORT.md](../DESIGN-VOCABULARY-IMPORT.md) | Design record for `lexicon import --guided`: sources, privacy posture, merge rules and where the code differs |
-| [design/two-stage-correction.md](design/two-stage-correction.md) | Design, partly implemented: the matcher as stage 1 and the `src/ambiguity/` engine as stage 2 |
+| [design/two-stage-correction.md](design/two-stage-correction.md) | Design: the matcher as stage 1 and an ambiguity-scoring stage 2 (not yet built; the earlier Pellucid port was removed unused) |
 
 ## Not built: commercial planning
 
