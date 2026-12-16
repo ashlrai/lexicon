@@ -27777,7 +27777,7 @@ var init_shell = __esm({
 
 // src/core/types.ts
 function isTermCategory(value) {
-  return typeof value === "string" && TERM_CATEGORIES.includes(value);
+  return typeof value === "string" && TERM_CATEGORIES.some((c) => c === value);
 }
 var TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES, EXPORT_FORMATS;
 var init_types = __esm({
@@ -28135,7 +28135,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    function isNode(node2) {
+    function isNode2(node2) {
       if (node2 && typeof node2 === "object")
         switch (node2[NODE_TYPE]) {
           case ALIAS:
@@ -28159,7 +28159,7 @@ var require_identity = __commonJS({
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
     exports.isMap = isMap3;
-    exports.isNode = isNode;
+    exports.isNode = isNode2;
     exports.isPair = isPair;
     exports.isScalar = isScalar2;
     exports.isSeq = isSeq3;
@@ -35516,11 +35516,9 @@ function check2(before, after) {
   try {
     raw = (0, import_yaml.parse)(header + region, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : header.length;
-    return `line ${at(offset)}: ${firstSentence(err)}`;
+    return `line ${at(yamlErrorOffset(err, header.length))}: ${firstSentence(err)}`;
   }
-  const terms = raw?.terms;
+  const terms = isRecord(raw) ? raw.terms : void 0;
   if (!Array.isArray(terms)) return void 0;
   const itemLines = [];
   const localRe = new RegExp(`^${indent2}- `, "gm");
@@ -35558,14 +35556,16 @@ function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
 }
+function yamlErrorOffset(err, fallback) {
+  const pos = isRecord(err) ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
 function checkText(text, lineOf) {
   let raw;
   try {
     raw = (0, import_yaml.parse)(text, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : 0;
-    return `line ${lineOf(offset)}: ${firstSentence(err)}`;
+    return `line ${lineOf(yamlErrorOffset(err, 0))}: ${firstSentence(err)}`;
   }
   if (raw === null || raw === void 0) return void 0;
   let parsed;
@@ -35644,6 +35644,7 @@ var init_edit_check = __esm({
     init_schema();
     init_spellings();
     init_errors3();
+    init_record();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -40069,6 +40070,10 @@ function codeSpanRanges(text) {
     while (i < runs.length) {
       const r = runs[i];
       const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
       let k = cursor.get(r.len) ?? 0;
       while (k < list.length && list[k] <= i) k++;
       cursor.set(r.len, k);
@@ -40559,13 +40564,14 @@ function foldSpellingRange(text, from, to) {
   let out = "";
   for (let i = from; i < to; i++) {
     const cp = text.codePointAt(i);
+    if (cp === void 0) break;
     out += cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
     if (cp > 65535) i++;
   }
   return out;
 }
 function declineCollapsedMentions(text, spans) {
-  if (spans.length === 0) return spans;
+  if (spans.length === 0) return [];
   const declined = /* @__PURE__ */ new Set();
   const occurrences = /* @__PURE__ */ new Map();
   const foldedResults = /* @__PURE__ */ new Map();
@@ -40665,7 +40671,7 @@ function declineCollapsedMentions(text, spans) {
       }
     }
   }
-  if (declined.size === 0) return spans;
+  if (declined.size === 0) return [...spans];
   return spans.filter((_, i) => !declined.has(i));
 }
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
@@ -41097,6 +41103,7 @@ var init_enumeration = __esm({
         let i = from;
         while (i < to) {
           const cp = this.text.codePointAt(i);
+          if (cp === void 0) break;
           const width = cp > 65535 ? 2 : 1;
           const piece = cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
           before[i - from] = length;
@@ -41488,22 +41495,27 @@ function serializeIndex(index) {
   };
 }
 function deserializeIndex(data, lexicon) {
-  if (typeof data !== "object" || data === null) return void 0;
-  const d = data;
-  if (d.v !== INDEX_FORMAT_VERSION) return void 0;
-  if (!isNum(d.minConfidence) || !isBool(d.phonetic) || !isBool(d.fuzzy) || !isBool(d.skipCode)) return void 0;
-  if (!isInt(d.maxWindow) || !isInt(d.maxFuzzyWindow) || !isNum(d.phoneticMinLen) || !isNum(d.phoneticMaxLen)) return void 0;
-  if (!isArr(d.protectedWords) || !d.protectedWords.every(isStr)) return void 0;
-  if (!isArr(d.aliases) || !isArr(d.phonetics) || !isArr(d.never) || !isArr(d.hasExplicitAliases)) return void 0;
+  if (!isRecord(data)) return void 0;
+  if (data.v !== INDEX_FORMAT_VERSION) return void 0;
+  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return void 0;
+  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return void 0;
+  if (!isArr(data.protectedWords)) return void 0;
+  const protectedWords = /* @__PURE__ */ new Set();
+  for (let i = 0; i < data.protectedWords.length; i++) {
+    const word = data.protectedWords[i];
+    if (!isStr(word)) return void 0;
+    protectedWords.add(word);
+  }
+  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return void 0;
   const terms = lexicon.terms;
   const n = terms.length;
-  if (d.never.length !== n || d.hasExplicitAliases.length !== n) return void 0;
+  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return void 0;
   const aliasEntries = [];
   const phoneticEntries = [];
   const exact = /* @__PURE__ */ new Map();
   const collapsed = /* @__PURE__ */ new Map();
   const fuzzyBuckets = /* @__PURE__ */ new Map();
-  const aliases = d.aliases;
+  const aliases = data.aliases;
   for (let i = 0; i < aliases.length; i++) {
     const t = aliases[i];
     if (!isArr(t) || t.length !== 9) return void 0;
@@ -41520,7 +41532,12 @@ function deserializeIndex(data, lexicon) {
     if (!(normRaw === 0 || typeof normRaw === "string") || !(normLowerRaw === 0 || typeof normLowerRaw === "string")) return void 0;
     if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === "string") || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === "string")) return void 0;
     if (!isArr(seps) || explicit !== 0 && explicit !== 1 || !isInt(tokenCount) || tokenCount < 1) return void 0;
-    for (let k = 0; k < seps.length; k++) if (!isInt(seps[k])) return void 0;
+    const separators = /* @__PURE__ */ new Set();
+    for (let k = 0; k < seps.length; k++) {
+      const sep2 = seps[k];
+      if (!isInt(sep2)) return void 0;
+      separators.add(sep2);
+    }
     const norm2 = normRaw === 0 ? alias : normRaw;
     const normLower = normLowerRaw === 0 ? norm2 : normLowerRaw;
     const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
@@ -41533,7 +41550,7 @@ function deserializeIndex(data, lexicon) {
       collapsedRaw: collapsedRawRaw === 0 ? norm2 : collapsedRawRaw,
       collapsed: collapsedLower,
       tokenCount,
-      separators: new Set(seps),
+      separators,
       explicit: explicit === 1
     };
     aliasEntries.push(entry);
@@ -41543,7 +41560,7 @@ function deserializeIndex(data, lexicon) {
   }
   sortFuzzyBuckets(fuzzyBuckets);
   const phoneticKeys = /* @__PURE__ */ new Map();
-  const phonetics = d.phonetics;
+  const phonetics = data.phonetics;
   for (let i = 0; i < phonetics.length; i++) {
     const t = phonetics[i];
     if (!isArr(t) || t.length !== 5) return void 0;
@@ -41568,27 +41585,35 @@ function deserializeIndex(data, lexicon) {
     push(phoneticKeys, key, entry);
   }
   const never2 = [];
-  for (const words of d.never) {
-    if (!isArr(words) || !words.every(isStr)) return void 0;
-    never2.push(new Set(words));
+  for (let i = 0; i < data.never.length; i++) {
+    const words = data.never[i];
+    if (!isArr(words)) return void 0;
+    const set2 = /* @__PURE__ */ new Set();
+    for (let k = 0; k < words.length; k++) {
+      const word = words[k];
+      if (!isStr(word)) return void 0;
+      set2.add(word);
+    }
+    never2.push(set2);
   }
   const hasExplicitAliases = [];
-  for (const b of d.hasExplicitAliases) {
+  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
+    const b = data.hasExplicitAliases[i];
     if (b !== 0 && b !== 1) return void 0;
     hasExplicitAliases.push(b === 1);
   }
   return {
     lexicon,
     hasExplicitAliases,
-    minConfidence: d.minConfidence,
-    phonetic: d.phonetic,
-    fuzzy: d.fuzzy,
-    skipCode: d.skipCode,
-    protectedWords: new Set(d.protectedWords),
-    maxWindow: d.maxWindow,
-    maxFuzzyWindow: d.maxFuzzyWindow,
-    phoneticMinLen: d.phoneticMinLen,
-    phoneticMaxLen: d.phoneticMaxLen,
+    minConfidence: data.minConfidence,
+    phonetic: data.phonetic,
+    fuzzy: data.fuzzy,
+    skipCode: data.skipCode,
+    protectedWords,
+    maxWindow: data.maxWindow,
+    maxFuzzyWindow: data.maxFuzzyWindow,
+    phoneticMinLen: data.phoneticMinLen,
+    phoneticMaxLen: data.phoneticMaxLen,
     exact,
     collapsed,
     phoneticKeys,
@@ -41601,13 +41626,14 @@ function deserializeIndex(data, lexicon) {
 var INDEX_FORMAT_VERSION, isStr, isInt, isNum, isBool, isArr;
 var init_serialize = __esm({
   "src/core/matcher/serialize.ts"() {
+    init_record();
     init_build();
     INDEX_FORMAT_VERSION = 1;
     isStr = (v) => typeof v === "string";
     isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
     isNum = (v) => typeof v === "number" && Number.isFinite(v);
     isBool = (v) => typeof v === "boolean";
-    isArr = Array.isArray;
+    isArr = (v) => Array.isArray(v);
   }
 });
 
@@ -42506,7 +42532,7 @@ function emptyRegistry() {
   return { version: 1, trusted: {} };
 }
 function isTrustEntry(value) {
-  return typeof value === "object" && value !== null && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
+  return isRecord(value) && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
 }
 function isTrustRegistryUnreadableError(err) {
   return err instanceof Error && err.name === "TrustRegistryUnreadableError";
@@ -42528,11 +42554,11 @@ async function loadTrustRegistry(opts) {
   } catch (err) {
     return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { registry: emptyRegistry(), problem: "is not a JSON object" };
   }
   const trustedRaw = raw.trusted;
-  if (typeof trustedRaw !== "object" || trustedRaw === null || Array.isArray(trustedRaw)) {
+  if (!isRecord(trustedRaw)) {
     return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
   }
   const trusted = {};
@@ -42693,6 +42719,7 @@ var init_trust = __esm({
     init_json();
     init_schema();
     init_errors3();
+    init_record();
     init_text2();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
@@ -42827,8 +42854,8 @@ async function readLexiconText(filePath) {
   }
 }
 async function unreadableLexiconError(filePath, err) {
-  const code = err?.code;
-  if (typeof code !== "string") return err instanceof Error ? err : new Error(errorMessage(err));
+  const code = errorCode(err);
+  if (code === void 0) return err instanceof Error ? err : new Error(errorMessage(err));
   const detail = code === "ENOTDIR" ? `${await blockingFile(import_node_path7.default.dirname(filePath))} is not a directory, so no lexicon file can be there` : code === "EACCES" || code === "EPERM" ? `permission denied (${code})` : errorMessage(err);
   return Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${detail}`, { cause: err }), { code });
 }
@@ -42873,6 +42900,42 @@ function cacheChecksum(text) {
   }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+function isStringArray(value) {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== "string") return false;
+  return true;
+}
+function isCachedTerm(value) {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical !== "string" || value.canonical.length === 0 || !isStringArray(value.aliases)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "string") return false;
+  if (value.category !== void 0 && (typeof value.category !== "string" || !TERM_CATEGORY_SET.has(value.category))) return false;
+  if (value.caseSensitive !== void 0 && typeof value.caseSensitive !== "boolean") return false;
+  if (value.scope !== void 0 && (typeof value.scope !== "string" || !TERM_SCOPE_SET.has(value.scope))) return false;
+  if (value.source !== void 0 && (typeof value.source !== "string" || !TERM_SOURCE_SET.has(value.source))) return false;
+  if (value.notes !== void 0 && typeof value.notes !== "string") return false;
+  if (value.createdAt !== void 0 && typeof value.createdAt !== "string") return false;
+  if (value.hits !== void 0 && (typeof value.hits !== "number" || !Number.isInteger(value.hits) || value.hits < 0)) return false;
+  if (value.never !== void 0 && !isStringArray(value.never)) return false;
+  if (value.context !== void 0 && !isStringArray(value.context)) return false;
+  return true;
+}
+function isCachedSettings(value) {
+  if (!isRecord(value)) return false;
+  if (value.minConfidence !== void 0 && (typeof value.minConfidence !== "number" || !Number.isFinite(value.minConfidence) || value.minConfidence < 0 || value.minConfidence > 1)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "boolean") return false;
+  if (value.fuzzy !== void 0 && typeof value.fuzzy !== "boolean") return false;
+  if (value.protectedWords !== void 0 && !isStringArray(value.protectedWords)) return false;
+  if (value.skipCode !== void 0 && typeof value.skipCode !== "boolean") return false;
+  if (value.packs !== void 0 && !isStringArray(value.packs)) return false;
+  return true;
+}
+function isCachedLexicon(value) {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.terms)) return false;
+  if (value.settings !== void 0 && !isCachedSettings(value.settings)) return false;
+  for (let i = 0; i < value.terms.length; i++) if (!isCachedTerm(value.terms[i])) return false;
+  return true;
+}
 function readLexiconFileForWrite(filePath, scope) {
   return scope === "global" ? readGlobalLexiconCached(filePath, { writeBack: false }) : readLexiconFile(filePath, scope);
 }
@@ -42891,7 +42954,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     const cached2 = JSON.parse(await import_node_fs7.promises.readFile(cachePath, "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
+      if (isCachedLexicon(lexicon)) {
         const file3 = { path: filePath, scope: "global", lexicon, exists: true };
         if (cached2.text === read.text) return { file: file3 };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
@@ -43018,7 +43081,7 @@ async function readProjectCacheEntry(cachePath, key, bytes, text) {
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
+      if (isCachedLexicon(lexicon)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
     }
     return { id };
   } catch {
@@ -43275,11 +43338,11 @@ function updateMap(doc, node2, value, keep) {
   for (const [key, next] of Object.entries(value)) {
     const current = node2.get(key, true);
     if (current === void 0 && Array.isArray(next) && next.length === 0) continue;
-    if ((0, import_yaml2.isMap)(current) && next !== null && typeof next === "object" && !Array.isArray(next)) {
+    if ((0, import_yaml2.isMap)(current) && isRecord(next)) {
       updateMap(doc, current, next, []);
       continue;
     }
-    const was = current === void 0 ? void 0 : (0, import_yaml2.isScalar)(current) ? current.value : current.toJSON();
+    const was = current === void 0 ? void 0 : (0, import_yaml2.isScalar)(current) ? current.value : (0, import_yaml2.isNode)(current) ? current.toJSON() : current;
     if (current !== void 0 && JSON.stringify(was) === JSON.stringify(next)) continue;
     const created = doc.createNode(next);
     if ((0, import_yaml2.isSeq)(current) && (0, import_yaml2.isSeq)(created)) created.flow = current.flow;
@@ -43320,11 +43383,8 @@ function withLexiconLock(filePath, fn, opts) {
   return withFileLock(filePath, fn, opts);
 }
 function orderLexicon(lexicon) {
-  const out = { version: lexicon.version };
-  if (lexicon.settings && Object.keys(stripUndefined(lexicon.settings)).length > 0) {
-    out.settings = stripUndefined(lexicon.settings);
-  }
-  out.terms = lexicon.terms.map((term) => {
+  const settings = lexicon.settings ? stripUndefined(lexicon.settings) : void 0;
+  const terms = lexicon.terms.map((term) => {
     const ordered = {};
     for (const key of TERM_KEY_ORDER) {
       const value = term[key];
@@ -43335,7 +43395,7 @@ function orderLexicon(lexicon) {
     }
     return ordered;
   });
-  return out;
+  return settings && Object.keys(settings).length > 0 ? { version: lexicon.version, settings, terms } : { version: lexicon.version, terms };
 }
 function stripUndefined(obj) {
   const out = {};
@@ -43616,13 +43676,19 @@ function prepareIncoming(term) {
 function clean(s) {
   return typeof s === "string" ? stripInvisible(s).trim() : s;
 }
+function termListField(term, field) {
+  if (field === "aliases") return term.aliases;
+  if (field === "never") return term.never;
+  if (field === "context") return term.context;
+  return void 0;
+}
 function assertTermFields(term) {
   try {
     parseLexicon({ version: 1, terms: [term] });
   } catch (err) {
     const issues = errorMessage(err).split("\n").map((line2) => /^\s*-\s*terms\[0\]\.(.*)$/.exec(line2)?.[1]).filter((issue2) => issue2 !== void 0).map((issue2) => {
       const at = /^(aliases|never|context)\[(\d+)\]/.exec(issue2);
-      const value = at ? (term[at[1]] ?? [])[Number(at[2])] : void 0;
+      const value = at ? termListField(term, at[1])?.[Number(at[2])] : void 0;
       if (value === void 0) return issue2;
       const shown = showTermEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
       return issue2.replace(/^[^:]+/, (field) => `${field} (${shown})`);
@@ -43898,7 +43964,7 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-var import_node_fs7, import_node_os3, import_node_path7, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
+var import_node_fs7, import_node_os3, import_node_path7, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs7 = __toESM(require_node_fs());
@@ -43920,6 +43986,7 @@ var init_store = __esm({
     init_xdg();
     init_repo_path();
     init_spellings();
+    init_types();
     init_text2();
     init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
@@ -43935,6 +44002,9 @@ var init_store = __esm({
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
     PARSE_CACHE_MIN_BYTES = 8 * 1024;
     PARSE_CACHE_VERSION = 5;
+    TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
+    TERM_SCOPE_SET = new Set(TERM_SCOPES);
+    TERM_SOURCE_SET = new Set(TERM_SOURCES);
     STALE_GLOBAL_MIN_BYTES = 64 * 1024;
     PARSE_FAILURE_FILE_NAME = "parse-failure.json";
     PARSE_FAILURE_VERSION = 1;
@@ -44356,8 +44426,9 @@ function walk(root, ignore2) {
   const files = [];
   const stack = [root];
   let truncated = false;
-  while (stack.length > 0 && !truncated) {
+  while (!truncated) {
     const dir = stack.pop();
+    if (dir === void 0) break;
     let entries2;
     try {
       entries2 = import_node_fs9.default.readdirSync(dir, { withFileTypes: true });
@@ -46564,7 +46635,7 @@ function listImportSources() {
   return IMPORT_SOURCE_IDS.map((id) => SOURCES[id]);
 }
 function getImportSource(id) {
-  const found = Object.values(SOURCES).find((s) => s.id === id);
+  const found = listImportSources().find((s) => s.id === id);
   if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(", ")})`);
   return found;
 }
@@ -46632,7 +46703,7 @@ var init_import_sources = __esm({
           return void 0;
         }
       },
-      exec: ((file2, args) => (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] }))
+      exec: (file2, args) => (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
     });
     CONTACTS_QUERY = "SELECT ZFIRSTNAME, ZLASTNAME, ZORGANIZATION FROM ZABCDCONTACT WHERE ZFIRSTNAME IS NOT NULL OR ZLASTNAME IS NOT NULL OR ZORGANIZATION IS NOT NULL;";
     contactsSource = {
@@ -46843,10 +46914,16 @@ function importPreviewDigest(sources, candidates, destination) {
 }
 function selectImportCandidates(candidates, approvedIds) {
   const byId = new Map(candidates.map((candidate) => [importCandidateId(candidate), candidate]));
+  const selected = [];
+  const seen = /* @__PURE__ */ new Set();
   for (const id of approvedIds) {
-    if (!byId.has(id)) throw new Error("approved candidate is absent from the preview; preview again before importing");
+    const candidate = byId.get(id);
+    if (!candidate) throw new Error("approved candidate is absent from the preview; preview again before importing");
+    if (seen.has(id)) continue;
+    seen.add(id);
+    selected.push(candidate);
   }
-  return [...new Set(approvedIds)].map((id) => byId.get(id));
+  return selected;
 }
 var import_node_crypto2;
 var init_import_preview = __esm({
@@ -47472,10 +47549,10 @@ var init_superwhisper = __esm({
 function escapeField(field, separators) {
   let out = "";
   for (let i = 0; i < field.length; i++) {
-    const c = field[i];
+    const c = field.charAt(i);
     const next = field[i + 1];
     if (separators.includes(c)) out += `\\${c}`;
-    else if (c === "=" && (i === 0 || /\s/.test(field[i - 1]))) out += "\\=";
+    else if (c === "=" && (i === 0 || /\s/.test(field.charAt(i - 1)))) out += "\\=";
     else if (c === "\\" && (next === void 0 || ESCAPABLE.includes(next))) out += "\\\\";
     else out += c;
   }
@@ -47530,7 +47607,7 @@ var init_wispr = __esm({
 
 // src/core/exporters/index.ts
 function isExportFormat(value) {
-  return EXPORT_FORMATS.includes(value);
+  return EXPORT_FORMATS.some((f) => f === value);
 }
 function suggestExportFormat(value) {
   const typed = value.trim().toLowerCase();
@@ -47894,7 +47971,8 @@ function parseCsvImport(content) {
     columns = {};
     records[0].fields.forEach((name, i) => {
       const key = name.trim().toLowerCase();
-      if (KNOWN_HEADERS.includes(key)) columns[key] = i;
+      const header = KNOWN_HEADERS.find((h) => h === key);
+      if (header !== void 0) columns[header] = i;
     });
     start = 1;
   }
@@ -48337,12 +48415,13 @@ var init_superwhisper2 = __esm({
 function lexLine(text) {
   const out = [];
   for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
     const next = text[i + 1];
-    if (text[i] === "\\" && next !== void 0 && TEXT_ESCAPABLE.includes(next)) {
+    if (c === "\\" && next !== void 0 && TEXT_ESCAPABLE.includes(next)) {
       out.push({ c: next, escaped: true });
       i++;
     } else {
-      out.push({ c: text[i], escaped: false });
+      out.push({ c, escaped: false });
     }
   }
   return out;
@@ -48429,7 +48508,7 @@ var init_wispr2 = __esm({
 
 // src/core/importers/index.ts
 function isImportFormat(value) {
-  return IMPORT_FORMATS.includes(value);
+  return IMPORT_FORMATS.some((f) => f === value);
 }
 function detectImportFormat(content, filename) {
   const text = stripBom(content);
@@ -48974,14 +49053,11 @@ function alreadyKnown(lexicon, heard, meant) {
   );
 }
 function isEntry(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.heard === "string" && typeof e.meant === "string" && typeof e.source === "string" && typeof e.count === "number" && typeof e.firstSeen === "string" && typeof e.lastSeen === "string";
+  if (!isRecord(v)) return false;
+  return typeof v.id === "string" && typeof v.heard === "string" && typeof v.meant === "string" && typeof v.source === "string" && typeof v.count === "number" && typeof v.firstSeen === "string" && typeof v.lastSeen === "string";
 }
 function isRejected(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.rejectedAt === "string";
+  return isRecord(v) && typeof v.id === "string" && typeof v.rejectedAt === "string";
 }
 async function readPending(file2) {
   return (await readPendingFile(file2)).entries;
@@ -49003,17 +49079,27 @@ async function readPendingFile(file2) {
     throw new PendingFileError(`${file2} is not valid YAML`);
   }
   if (doc === null || doc === void 0) return { entries: [], rejected: [] };
-  const list = doc.pending;
-  if (typeof doc !== "object" || list !== void 0 && !Array.isArray(list)) {
+  if (!isRecord(doc) || doc.pending !== void 0 && !Array.isArray(doc.pending)) {
     throw new PendingFileError(`${file2} does not hold a pending list`);
   }
-  const entries2 = list ?? [];
-  if (!entries2.every(isEntry)) throw new PendingFileError(`${file2} has an entry that is not a pending alias`);
-  const rej = doc.rejected;
-  if (rej !== void 0 && (!Array.isArray(rej) || !rej.every(isRejected))) {
+  const rawPending = doc.pending ?? [];
+  const entries2 = [];
+  for (const item of rawPending) {
+    if (!isEntry(item)) throw new PendingFileError(`${file2} has an entry that is not a pending alias`);
+    entries2.push(item);
+  }
+  const rawRejected = doc.rejected;
+  if (rawRejected !== void 0 && !Array.isArray(rawRejected)) {
     throw new PendingFileError(`${file2} has a rejected list that is not id and rejectedAt pairs`);
   }
-  return { entries: entries2, rejected: rej ?? [] };
+  const rejected = [];
+  for (const item of rawRejected ?? []) {
+    if (!isRejected(item)) {
+      throw new PendingFileError(`${file2} has a rejected list that is not id and rejectedAt pairs`);
+    }
+    rejected.push(item);
+  }
+  return { entries: entries2, rejected };
 }
 async function writePending(file2, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
@@ -49093,7 +49179,8 @@ async function rejectPending(sel, opts = {}) {
 }
 function withLexiconWriteLocks(opts, fn) {
   const paths = resolvePaths(opts);
-  const inner = paths.project ? () => withLexiconLock(paths.project, fn) : fn;
+  const projectPath = paths.project;
+  const inner = projectPath ? () => withLexiconLock(projectPath, fn) : fn;
   return withLexiconLock(paths.global, inner);
 }
 async function acceptPending(sel, opts = {}, learn = learnCorrection) {
@@ -49127,6 +49214,7 @@ var init_pending = __esm({
     init_learn();
     init_store();
     init_errors3();
+    init_record();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
@@ -49291,16 +49379,14 @@ async function readHistoryTail(file2, max) {
   }
 }
 function toHistoryEntry(value) {
-  if (typeof value !== "object" || value === null) return void 0;
-  const v = value;
-  if (typeof v.raw !== "string" || typeof v.output !== "string") return void 0;
-  const entry = { at: typeof v.at === "string" ? v.at : "", raw: v.raw, output: v.output };
-  if (typeof v.model === "string") entry.model = v.model;
-  const ms = v.ms;
-  if (typeof ms === "object" && ms !== null) {
-    const m = ms;
-    if (typeof m.record === "number" && typeof m.transcribe === "number" && typeof m.normalize === "number") {
-      entry.ms = { record: m.record, transcribe: m.transcribe, normalize: m.normalize };
+  if (!isRecord(value)) return void 0;
+  if (typeof value.raw !== "string" || typeof value.output !== "string") return void 0;
+  const entry = { at: typeof value.at === "string" ? value.at : "", raw: value.raw, output: value.output };
+  if (typeof value.model === "string") entry.model = value.model;
+  const ms = value.ms;
+  if (isRecord(ms)) {
+    if (typeof ms.record === "number" && typeof ms.transcribe === "number" && typeof ms.normalize === "number") {
+      entry.ms = { record: ms.record, transcribe: ms.transcribe, normalize: ms.normalize };
     }
   }
   return entry;
@@ -49890,6 +49976,7 @@ var init_suggestTerms = __esm({
     init_store();
     init_suggest();
     init_bounded_read();
+    init_record();
     STALE_AFTER_DAYS = 30;
     MAX_EVIDENCE2 = 5;
     EVIDENCE_MAX_CHARS = 120;
@@ -50255,18 +50342,14 @@ async function readRegistryState(opts = {}) {
   try {
     const raw = await import_node_fs12.promises.readFile(stateFile(opts), "utf8");
     const parsed = JSON.parse(raw);
-    if (isRecord(parsed)) {
-      const identity = parsed;
-      if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? "global")) {
-        throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
-      }
-      const packs = parsed.packs;
-      if (packs !== void 0 && (typeof packs !== "object" || packs === null || Array.isArray(packs))) {
-        throw new Error("bad shape");
-      }
-      return { packs: packs ?? {} };
+    if (!isRecord(parsed)) throw new Error("bad shape");
+    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
+      throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
     }
-    throw new Error("bad shape");
+    if (parsed.packs === void 0) return { packs: {} };
+    const validated = RegistryPacksSchema.safeParse(parsed.packs);
+    if (!validated.success) throw new Error("bad shape");
+    return { packs: validated.data };
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
     if (err instanceof Error && err.message === "bad shape") {
@@ -50418,8 +50501,9 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i].toString("utf8"));
+          const prev = before[i];
+          if (prev === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString("utf8"));
         }
         if (opts.scope === "project" && !opts.leaveUntrusted) await restoreTrustEntry(target, pinBefore, opts);
       } catch (rollback) {
@@ -50581,8 +50665,9 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i].toString("utf8"));
+          const prev = before[i];
+          if (prev === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString("utf8"));
         }
         if (scoped.scope === "project") await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
@@ -50619,7 +50704,7 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, REGISTRIES_ENV;
+var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_crypto4 = __toESM(require_node_crypto());
@@ -50668,6 +50753,7 @@ var init_registry = __esm({
       indexSource: string2().min(1),
       installedAt: string2().datetime()
     }).strict();
+    RegistryPacksSchema = record(string2(), RegistryPackStateSchema);
     REGISTRIES_ENV = "LEXICON_REGISTRIES";
   }
 });
@@ -50798,7 +50884,7 @@ function installedPacks(loaded) {
 }
 async function writePacksSetting(file2, packs, opts, leaveUntrusted = false) {
   const settings = { ...file2.lexicon.settings ?? {}, packs };
-  for (const key of Object.keys(settings)) {
+  for (const key of SETTINGS_KEYS) {
     const value = settings[key];
     if (value === void 0 || Array.isArray(value) && value.length === 0) delete settings[key];
   }
@@ -50930,7 +51016,7 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PACKAGE_NAME2, PackFileSchema;
+var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PACKAGE_NAME2, PackFileSchema, SETTINGS_KEYS;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs13 = __toESM(require_node_fs());
@@ -50966,6 +51052,7 @@ var init_packs = __esm({
       homepage: string2().trim().max(200).default(""),
       terms: array(unknown()).min(1, "a pack needs at least one term")
     });
+    SETTINGS_KEYS = ["minConfidence", "phonetic", "fuzzy", "protectedWords", "skipCode", "packs"];
   }
 });
 

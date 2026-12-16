@@ -34,12 +34,13 @@ interface LineChar {
 function lexLine(text: string): LineChar[] {
   const out: LineChar[] = [];
   for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
     const next = text[i + 1];
-    if (text[i] === '\\' && next !== undefined && TEXT_ESCAPABLE.includes(next)) {
+    if (c === '\\' && next !== undefined && TEXT_ESCAPABLE.includes(next)) {
       out.push({ c: next, escaped: true });
       i++;
     } else {
-      out.push({ c: text[i] as string, escaped: false });
+      out.push({ c, escaped: false });
     }
   }
   return out;

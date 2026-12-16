@@ -25,7 +25,8 @@ export function parseCsvImport(content: string): RawImport {
     columns = {};
     records[0].fields.forEach((name, i) => {
       const key = name.trim().toLowerCase();
-      if ((KNOWN_HEADERS as readonly string[]).includes(key)) columns[key as Header] = i;
+      const header = KNOWN_HEADERS.find((h) => h === key);
+      if (header !== undefined) columns[header] = i;
     });
     start = 1;
   }

@@ -249,6 +249,8 @@ describe('pending aliases are queued, never applied', () => {
     expect(await fs.readFile(file, 'utf8')).toBe('pending: [not, valid, entries]\n');
     await fs.writeFile(file, ': : :\n  - [');
     await expect(readPending(file)).rejects.toBeInstanceOf(PendingFileError);
+    await fs.writeFile(file, '- not\n- an\n- object\n');
+    await expect(readPending(file)).rejects.toBeInstanceOf(PendingFileError);
   });
 });
 

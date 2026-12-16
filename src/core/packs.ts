@@ -293,9 +293,11 @@ export function installedPacks(loaded: LoadedLexicon): string[] {
  * `leaveUntrusted` (the install left the file unpinned, and refreshTrust
  * would bless a changed file).
  */
+const SETTINGS_KEYS: readonly (keyof LexiconSettings)[] = ['minConfidence', 'phonetic', 'fuzzy', 'protectedWords', 'skipCode', 'packs'];
+
 async function writePacksSetting(file: LexiconFile, packs: string[], opts: StoreOptions, leaveUntrusted = false): Promise<void> {
   const settings: LexiconSettings = { ...(file.lexicon.settings ?? {}), packs };
-  for (const key of Object.keys(settings) as (keyof LexiconSettings)[]) {
+  for (const key of SETTINGS_KEYS) {
     const value = settings[key];
     if (value === undefined || (Array.isArray(value) && value.length === 0)) delete settings[key];
   }

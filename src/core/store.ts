@@ -20,7 +20,7 @@
 import { promises as fs, existsSync, lstatSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMap, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
+import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
 import { PROJECT_FILE_NAME } from './caps.js';
 import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
@@ -40,6 +40,7 @@ import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
 import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
+import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
 import type {
   Lexicon,
   LexiconFile,
@@ -244,8 +245,8 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
  * kept on the error.
  */
 async function unreadableLexiconError(filePath: string, err: unknown): Promise<Error> {
-  const code = (err as NodeJS.ErrnoException | undefined)?.code;
-  if (typeof code !== 'string') return err instanceof Error ? err : new Error(errorMessage(err));
+  const code = errorCode(err);
+  if (code === undefined) return err instanceof Error ? err : new Error(errorMessage(err));
   const detail =
     code === 'ENOTDIR'
       ? `${await blockingFile(path.dirname(filePath))} is not a directory, so no lexicon file can be there`
@@ -366,6 +367,55 @@ export function cacheChecksum(text: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+const TERM_CATEGORY_SET: ReadonlySet<string> = new Set(TERM_CATEGORIES);
+const TERM_SCOPE_SET: ReadonlySet<string> = new Set(TERM_SCOPES);
+const TERM_SOURCE_SET: ReadonlySet<string> = new Set(TERM_SOURCES);
+
+function isStringArray(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== 'string') return false;
+  return true;
+}
+
+function isCachedTerm(value: unknown): value is Term {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical !== 'string' || value.canonical.length === 0 || !isStringArray(value.aliases)) return false;
+  if (value.phonetic !== undefined && typeof value.phonetic !== 'string') return false;
+  if (value.category !== undefined && (typeof value.category !== 'string' || !TERM_CATEGORY_SET.has(value.category))) return false;
+  if (value.caseSensitive !== undefined && typeof value.caseSensitive !== 'boolean') return false;
+  if (value.scope !== undefined && (typeof value.scope !== 'string' || !TERM_SCOPE_SET.has(value.scope))) return false;
+  if (value.source !== undefined && (typeof value.source !== 'string' || !TERM_SOURCE_SET.has(value.source))) return false;
+  if (value.notes !== undefined && typeof value.notes !== 'string') return false;
+  if (value.createdAt !== undefined && typeof value.createdAt !== 'string') return false;
+  if (value.hits !== undefined && (typeof value.hits !== 'number' || !Number.isInteger(value.hits) || value.hits < 0)) return false;
+  if (value.never !== undefined && !isStringArray(value.never)) return false;
+  if (value.context !== undefined && !isStringArray(value.context)) return false;
+  return true;
+}
+
+function isCachedSettings(value: unknown): value is LexiconSettings {
+  if (!isRecord(value)) return false;
+  if (value.minConfidence !== undefined && (typeof value.minConfidence !== 'number' || !Number.isFinite(value.minConfidence) || value.minConfidence < 0 || value.minConfidence > 1)) return false;
+  if (value.phonetic !== undefined && typeof value.phonetic !== 'boolean') return false;
+  if (value.fuzzy !== undefined && typeof value.fuzzy !== 'boolean') return false;
+  if (value.protectedWords !== undefined && !isStringArray(value.protectedWords)) return false;
+  if (value.skipCode !== undefined && typeof value.skipCode !== 'boolean') return false;
+  if (value.packs !== undefined && !isStringArray(value.packs)) return false;
+  return true;
+}
+
+/**
+ * Lightweight structural check for a JSON-parsed cache entry: confirms the
+ * `Lexicon` shape without re-running the full Zod schema validator on the
+ * prompt hook hot path.
+ */
+function isCachedLexicon(value: unknown): value is Lexicon {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.terms)) return false;
+  if (value.settings !== undefined && !isCachedSettings(value.settings)) return false;
+  for (let i = 0; i < value.terms.length; i++) if (!isCachedTerm(value.terms[i])) return false;
+  return true;
+}
+
 /**
  * `readLexiconFile` for the writers in this module: a global file comes from
  * the parse cache when its text is the one cached (the same value the YAML
@@ -411,8 +461,8 @@ async function readGlobalLexiconMaybeStale(
       cached.sum === cacheChecksum(cached.lexicon)
     ) {
       const lexicon: unknown = JSON.parse(cached.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
-        const file: LexiconFile = { path: filePath, scope: 'global', lexicon: lexicon as unknown as Lexicon, exists: true };
+      if (isCachedLexicon(lexicon)) {
+        const file: LexiconFile = { path: filePath, scope: 'global', lexicon, exists: true };
         if (cached.text === read.text) return { file };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
           previous = file.lexicon;
@@ -714,7 +764,7 @@ async function readProjectCacheEntry(
       Buffer.from(cached.text, 'utf8').equals(bytes)
     ) {
       const lexicon: unknown = JSON.parse(cached.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon: lexicon as unknown as Lexicon, sha256: cached.sha256 } };
+      if (isCachedLexicon(lexicon)) return { id, hit: { lexicon, sha256: cached.sha256 } };
     }
     return { id };
   } catch {
@@ -1133,7 +1183,13 @@ async function prepareLexiconWrite(file: LexiconFile): Promise<{ text: string; r
  * did are rewritten, terms are matched by canonical, and removed keys and
  * terms are dropped.
  */
-function updateInPlace(text: string, ordered: Record<string, unknown>): string | undefined {
+interface OrderedLexicon {
+  version: Lexicon['version'];
+  settings?: Record<string, unknown>;
+  terms: Record<string, unknown>[];
+}
+
+function updateInPlace(text: string, ordered: OrderedLexicon): string | undefined {
   let doc: Document;
   try {
     doc = parseDocument(text, { prettyErrors: false });
@@ -1158,7 +1214,7 @@ function updateInPlace(text: string, ordered: Record<string, unknown>): string |
   }
   const { terms: newTerms, ...top } = ordered;
   updateMap(doc, root, top, ['terms']);
-  const items = (newTerms as Record<string, unknown>[]).map((term) => {
+  const items = newTerms.map((term) => {
     const node = byCanonical.get(String(term.canonical).toLowerCase());
     if (!node) return doc.createNode(term);
     byCanonical.delete(String(term.canonical).toLowerCase());
@@ -1180,14 +1236,14 @@ function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>,
     if (typeof key === 'string' && !(key in value) && !keep.includes(key)) node.delete(key);
   }
   for (const [key, next] of Object.entries(value)) {
-    const current = node.get(key, true);
+    const current: unknown = node.get(key, true);
     // An empty list the file did not have (`never: []` from a caller) is not worth adding.
     if (current === undefined && Array.isArray(next) && next.length === 0) continue;
-    if (isMap(current) && next !== null && typeof next === 'object' && !Array.isArray(next)) {
-      updateMap(doc, current, next as Record<string, unknown>, []);
+    if (isMap(current) && isRecord(next)) {
+      updateMap(doc, current, next, []);
       continue;
     }
-    const was = current === undefined ? undefined : isScalar(current) ? current.value : (current as { toJSON(): unknown }).toJSON();
+    const was: unknown = current === undefined ? undefined : isScalar(current) ? current.value : isNode(current) ? current.toJSON() : current;
     if (current !== undefined && JSON.stringify(was) === JSON.stringify(next)) continue;
     const created = doc.createNode(next);
     if (isSeq(current) && isSeq(created)) created.flow = current.flow;
@@ -1294,12 +1350,9 @@ const TERM_KEY_ORDER: (keyof Term)[] = [
  * in (an emptied pack list), and without this a plain `lexicon add` would
  * litter a hand-edited file with `packs: []`.
  */
-function orderLexicon(lexicon: Lexicon): Record<string, unknown> {
-  const out: Record<string, unknown> = { version: lexicon.version };
-  if (lexicon.settings && Object.keys(stripUndefined(lexicon.settings)).length > 0) {
-    out.settings = stripUndefined(lexicon.settings);
-  }
-  out.terms = lexicon.terms.map((term) => {
+function orderLexicon(lexicon: Lexicon): OrderedLexicon {
+  const settings = lexicon.settings ? stripUndefined(lexicon.settings) : undefined;
+  const terms = lexicon.terms.map((term) => {
     const ordered: Record<string, unknown> = {};
     for (const key of TERM_KEY_ORDER) {
       const value = term[key];
@@ -1311,7 +1364,9 @@ function orderLexicon(lexicon: Lexicon): Record<string, unknown> {
     }
     return ordered;
   });
-  return out;
+  return settings && Object.keys(settings).length > 0
+    ? { version: lexicon.version, settings, terms }
+    : { version: lexicon.version, terms };
 }
 
 function stripUndefined<T extends object>(obj: T): Record<string, unknown> {
@@ -1890,6 +1945,13 @@ function clean(s: string): string {
  * lexicon: - terms[13].aliases[0]: must be at most 80 characters`, an index
  * into the file the caller never saw and no word on what to change.
  */
+function termListField(term: Term, field: string): readonly string[] | undefined {
+  if (field === 'aliases') return term.aliases;
+  if (field === 'never') return term.never;
+  if (field === 'context') return term.context;
+  return undefined;
+}
+
 function assertTermFields(term: Term): void {
   try {
     parseLexicon({ version: 1, terms: [term] });
@@ -1901,7 +1963,7 @@ function assertTermFields(term: Term): void {
       .map((issue) => {
         // A list entry's index is into the deduplicated list, so name the entry too.
         const at = /^(aliases|never|context)\[(\d+)\]/.exec(issue);
-        const value = at ? (term[at[1] as 'aliases' | 'never' | 'context'] ?? [])[Number(at[2])] : undefined;
+        const value = at ? termListField(term, at[1])?.[Number(at[2])] : undefined;
         if (value === undefined) return issue;
         const shown = showTermEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
         return issue.replace(/^[^:]+/, (field) => `${field} (${shown})`);

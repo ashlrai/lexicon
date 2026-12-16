@@ -30,10 +30,10 @@ const ESCAPABLE = '\\|,:=';
 function escapeField(field: string, separators: string): string {
   let out = '';
   for (let i = 0; i < field.length; i++) {
-    const c = field[i] as string;
+    const c = field.charAt(i);
     const next = field[i + 1];
     if (separators.includes(c)) out += `\\${c}`;
-    else if (c === '=' && (i === 0 || /\s/.test(field[i - 1] as string))) out += '\\=';
+    else if (c === '=' && (i === 0 || /\s/.test(field.charAt(i - 1)))) out += '\\=';
     else if (c === '\\' && (next === undefined || ESCAPABLE.includes(next))) out += '\\\\';
     else out += c;
   }
