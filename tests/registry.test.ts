@@ -676,7 +676,26 @@ describe('install / update / remove round trip', () => {
     ];
     for (const packs of badPacks) {
       writeFileSync(statePath, JSON.stringify({ ...raw, packs }));
-      await expect(readRegistryState({ globalPath })).rejects.toThrow(/invalid registry state/);
+      await expect(readRegistryState({ globalPath })).rejects.toThrow(/registry state at .* is invalid/);
+    }
+  });
+
+  it('names the file and the command that fixes a corrupt registry.json, with no raw parser error', async () => {
+    const statePath = path.join(registryDir({ globalPath }), 'registry.json');
+    mkdirSync(path.dirname(statePath), { recursive: true });
+    const cases: Array<[string, RegExp]> = [
+      ['not json', /is not valid JSON/],
+      ['[1]', /target|scope|JSON object/],
+      [JSON.stringify({ packs: 5 }), /different or unknown installation scope/],
+    ];
+    for (const [text, why] of cases) {
+      writeFileSync(statePath, text);
+      const err = await readRegistryState({ globalPath }).then(() => undefined, (e: unknown) => e as Error & { nextStep?: string });
+      expect(err?.message).toContain(statePath);
+      expect(err?.message).toMatch(why);
+      expect(err?.message).not.toMatch(/Unexpected token/);
+      expect(err?.nextStep).toMatch(/mv .*registry\.json.*registry\.json\.bak/);
+      expect(err?.nextStep).toContain('lexicon pack add <author>/<name> --registry <index>');
     }
   });
 });

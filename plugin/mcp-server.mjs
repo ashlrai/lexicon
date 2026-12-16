@@ -28046,8 +28046,18 @@ function parseLexicon(raw) {
   if (raw === null || raw === void 0) {
     return emptyLexicon();
   }
-  if (typeof raw !== "object") {
-    throw new Error(`Invalid lexicon: expected an object, received ${typeof raw}`);
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `Invalid lexicon: expected an object, received ${Array.isArray(raw) ? "array" : typeof raw}; the file must be a mapping that starts with "version: 1" and holds a "terms:" list (one "- canonical: ..." entry per term)`
+    );
+  }
+  const version2 = raw.version;
+  if (version2 !== void 0 && version2 !== 1) {
+    const shown = typeof version2 === "number" ? String(version2) : `of type ${typeof version2}`;
+    throw new Error(
+      `Invalid lexicon:
+  - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
+    );
   }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
@@ -50439,24 +50449,32 @@ function cachedPackPath(ref, opts = {}) {
   return import_node_path13.default.join(registryDir(opts), "packs", author, `${name}.yaml`);
 }
 async function readRegistryState(opts = {}) {
+  const file2 = stateFile(opts);
+  const broken = (why) => actionableError(
+    `registry state at ${file2} ${why}`,
+    `move it aside (mv ${shellWord(file2)} ${shellWord(`${file2}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`
+  );
+  let raw;
   try {
-    const raw = await import_node_fs12.promises.readFile(stateFile(opts), "utf8");
-    const parsed = JSON.parse(raw);
-    if (!isRecord(parsed)) throw new Error("bad shape");
-    if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
-      throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
-    }
-    if (parsed.packs === void 0) return { packs: {} };
-    const validated = RegistryPacksSchema.safeParse(parsed.packs);
-    if (!validated.success) throw new Error("bad shape");
-    return { packs: validated.data };
+    raw = await import_node_fs12.promises.readFile(file2, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === "bad shape") {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw broken("is not valid JSON");
+  }
+  if (!isRecord(parsed)) throw broken("is not a JSON object");
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
+    throw broken('belongs to a different or unknown installation scope (its "target" or "scope" does not match this lexicon)');
+  }
+  if (parsed.packs === void 0) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw broken('is invalid: expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 async function writeRegistryState(state, opts = {}) {
   await import_node_fs12.promises.mkdir(registryDir(opts), { recursive: true });
@@ -50823,6 +50841,7 @@ var init_registry = __esm({
     init_record();
     init_redact();
     init_bounded_read();
+    init_shell();
     REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
     RegistryIndexEntrySchema = object({
       author: string2().regex(/^[a-z0-9][a-z0-9-]{0,38}$/),

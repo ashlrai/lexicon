@@ -6719,8 +6719,18 @@ function parseLexicon(raw) {
   if (raw === null || raw === void 0) {
     return emptyLexicon();
   }
-  if (typeof raw !== "object") {
-    throw new Error(`Invalid lexicon: expected an object, received ${typeof raw}`);
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `Invalid lexicon: expected an object, received ${Array.isArray(raw) ? "array" : typeof raw}; the file must be a mapping that starts with "version: 1" and holds a "terms:" list (one "- canonical: ..." entry per term)`
+    );
+  }
+  const version2 = raw.version;
+  if (version2 !== void 0 && version2 !== 1) {
+    const shown = typeof version2 === "number" ? String(version2) : `of type ${typeof version2}`;
+    throw new Error(
+      `Invalid lexicon:
+  - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
+    );
   }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
