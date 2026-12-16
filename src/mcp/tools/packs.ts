@@ -4,8 +4,9 @@
  * another dictation tool.
  */
 import { z } from 'zod';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { isRecord } from '../../util/record.js';
+import { sha256Hex } from '../../util/hash.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from '../../core/caps.js';
 import { TERM_SCOPES } from '../../core/types.js';
 import type { HarvestCandidate, ImportSourceId } from '../../core/index.js';
@@ -156,10 +157,10 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
             checksum: entry.checksum,
             terms: pack.lexicon.terms.map((t) => ({ ...t })),
           };
-          const digest = createHash('sha256').update(JSON.stringify({
+          const digest = sha256Hex(JSON.stringify({
             name, registry, destination: destination(scope), entry, preview,
-            bytes: createHash('sha256').update(bytes).digest('hex'),
-          })).digest('hex');
+            bytes: sha256Hex(bytes),
+          }));
           if (confirm !== true) {
             return textResult({
               preview,

@@ -42120,8 +42120,8 @@ var init_bounded_read = __esm({
 
 // src/core/parsed-hash.ts
 async function sha256OfBytes(bytes) {
-  const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-  return createHash8("sha256").update(bytes).digest("hex");
+  const { createHash: createHash4 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
+  return createHash4("sha256").update(bytes).digest("hex");
 }
 function rememberParsedBytes(file2, bytes) {
   entries.set(file2, { bytes });
@@ -42518,8 +42518,7 @@ function getTrustPath(opts = {}) {
 async function hashFile(filePath) {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-    return createHash8("sha256").update(bytes).digest("hex");
+    return await sha256OfBytes(bytes);
   } catch {
     return void 0;
   }
@@ -46891,6 +46890,17 @@ var init_import_sources = __esm({
   }
 });
 
+// src/util/hash.ts
+function sha256Hex(data) {
+  return (0, import_node_crypto2.createHash)("sha256").update(data).digest("hex");
+}
+var import_node_crypto2;
+var init_hash = __esm({
+  "src/util/hash.ts"() {
+    import_node_crypto2 = __toESM(require_node_crypto());
+  }
+});
+
 // src/core/import-preview.ts
 function importCandidatePreview(candidate) {
   return {
@@ -46903,14 +46913,14 @@ function importCandidatePreview(candidate) {
   };
 }
 function importCandidateId(candidate) {
-  return (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify(importCandidatePreview(candidate))).digest("hex");
+  return sha256Hex(JSON.stringify(importCandidatePreview(candidate)));
 }
 function importPreviewDigest(sources, candidates, destination) {
-  return (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify({
+  return sha256Hex(JSON.stringify({
     sources: [...new Set(sources)].sort(compareText),
     destination,
     candidates: candidates.map(importCandidatePreview)
-  })).digest("hex");
+  }));
 }
 function selectImportCandidates(candidates, approvedIds) {
   const byId = new Map(candidates.map((candidate) => [importCandidateId(candidate), candidate]));
@@ -46925,11 +46935,10 @@ function selectImportCandidates(candidates, approvedIds) {
   }
   return selected;
 }
-var import_node_crypto2;
 var init_import_preview = __esm({
   "src/core/import-preview.ts"() {
-    import_node_crypto2 = __toESM(require_node_crypto());
     init_collate();
+    init_hash();
   }
 });
 
@@ -49035,7 +49044,7 @@ function norm(s) {
 }
 function pendingId(heard, meant) {
   const key = `${norm(heard).toLowerCase()}\0${norm(meant).toLowerCase()}`;
-  return (0, import_node_crypto3.createHash)("sha256").update(key).digest("hex").slice(0, 8);
+  return sha256Hex(key).slice(0, 8);
 }
 function queueRefusal(heard, meant) {
   const h = norm(heard);
@@ -49203,10 +49212,9 @@ async function acceptPending(sel, opts = {}, learn = learnCorrection) {
     return { accepted, unknown: unknown2, file: file2 };
   }));
 }
-var import_node_crypto3, import_node_fs11, import_node_path11, import_yaml8, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
+var import_node_fs11, import_node_path11, import_yaml8, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
 var init_pending = __esm({
   "src/core/pending.ts"() {
-    import_node_crypto3 = __toESM(require_node_crypto());
     import_node_fs11 = __toESM(require_node_fs());
     import_node_path11 = __toESM(require_node_path());
     import_yaml8 = __toESM(require_dist2());
@@ -49214,6 +49222,7 @@ var init_pending = __esm({
     init_learn();
     init_store();
     init_errors3();
+    init_hash();
     init_record();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
@@ -50266,9 +50275,6 @@ function resolvePackUrl(entry, base) {
   if (import_node_path13.default.isAbsolute(entry.url)) return entry.url;
   return import_node_path13.default.resolve(base, entry.url);
 }
-function sha256Hex(data) {
-  return (0, import_node_crypto4.createHash)("sha256").update(data).digest("hex");
-}
 function verifyPackChecksum(data, expected, ref) {
   const actual = sha256Hex(data);
   if (actual.toLowerCase() !== expected.toLowerCase()) {
@@ -50704,10 +50710,9 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
+var import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
-    import_node_crypto4 = __toESM(require_node_crypto());
     import_node_fs12 = __toESM(require_node_fs());
     import_node_path13 = __toESM(require_node_path());
     import_yaml9 = __toESM(require_dist2());
@@ -50718,6 +50723,7 @@ var init_registry = __esm({
     init_store();
     init_trust();
     init_atomic();
+    init_hash();
     init_stoplist();
     init_errors3();
     init_record();
@@ -51679,7 +51685,7 @@ async function keepOwnerOnly(file2) {
   }
 }
 function generateToken() {
-  return (0, import_node_crypto5.randomBytes)(16).toString("hex");
+  return (0, import_node_crypto3.randomBytes)(16).toString("hex");
 }
 function tokenProblem(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "it is not a JSON object";
@@ -51772,11 +51778,11 @@ async function probeHealth(baseUrl, opts = {}) {
   const given = typeof body === "object" && body !== null ? body.error : void 0;
   return { state: "failing", status: res.status, error: typeof given === "string" ? redactSecrets(given, [opts.token]) : `HTTP ${res.status}` };
 }
-var import_node_crypto5, import_node_net, import_node_fs16, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
+var import_node_crypto3, import_node_net, import_node_fs16, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
 var init_config = __esm({
   "src/serve/config.ts"() {
     init_defaults();
-    import_node_crypto5 = __toESM(require_node_crypto());
+    import_node_crypto3 = __toESM(require_node_crypto());
     import_node_net = __toESM(require_node_net());
     import_node_fs16 = __toESM(require_node_fs());
     import_node_path18 = __toESM(require_node_path());
@@ -56282,7 +56288,7 @@ function modelHashPath(modelPath) {
   return `${modelPath}${MODEL_HASH_SUFFIX}`;
 }
 function sha256OfFile(p) {
-  const hash2 = (0, import_node_crypto6.createHash)("sha256");
+  const hash2 = (0, import_node_crypto4.createHash)("sha256");
   const buf = Buffer.alloc(1024 * 1024);
   const fd = (0, import_node_fs20.openSync)(p, "r");
   try {
@@ -56363,10 +56369,10 @@ function resolveModel(spec, opts) {
   }
   return { name: spec, path: primary, present: false, url: modelUrl(spec), ...atPrimary !== "missing" ? flagged(atPrimary) : {} };
 }
-var import_node_crypto6, import_node_fs20, import_node_path22, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
+var import_node_crypto4, import_node_fs20, import_node_path22, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
 var init_models = __esm({
   "src/voice/models.ts"() {
-    import_node_crypto6 = __toESM(require_node_crypto());
+    import_node_crypto4 = __toESM(require_node_crypto());
     import_node_fs20 = __toESM(require_node_fs());
     init_xdg();
     import_node_path22 = __toESM(require_node_path());
@@ -58727,11 +58733,10 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
   if (created + merged > 0) line(io, dim(NEXT_LIST));
   return writeError === void 0 ? 0 : 1;
 }
-var import_node_child_process8, import_node_crypto7, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
+var import_node_child_process8, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
 var init_cmd_review = __esm({
   "src/cli/cmd-review.ts"() {
     import_node_child_process8 = __toESM(require_node_child_process());
-    import_node_crypto7 = __toESM(require_node_crypto());
     import_node_fs26 = __toESM(require_node_fs());
     import_node_path27 = __toESM(require_node_path());
     init_core3();
@@ -60022,9 +60027,9 @@ function tokenMatches(header, token) {
   if (!header) return false;
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   if (!match) return false;
-  const given = (0, import_node_crypto8.createHash)("sha256").update(match[1], "utf8").digest();
-  const expected = (0, import_node_crypto8.createHash)("sha256").update(token, "utf8").digest();
-  return (0, import_node_crypto8.timingSafeEqual)(given, expected);
+  const given = (0, import_node_crypto5.createHash)("sha256").update(match[1], "utf8").digest();
+  const expected = (0, import_node_crypto5.createHash)("sha256").update(token, "utf8").digest();
+  return (0, import_node_crypto5.timingSafeEqual)(given, expected);
 }
 function expectsContinue(req) {
   return String(req.headers.expect ?? "").trim().toLowerCase() === "100-continue";
@@ -60792,11 +60797,11 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto8, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto5, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
-    import_node_crypto8 = __toESM(require_node_crypto());
+    import_node_crypto5 = __toESM(require_node_crypto());
     import_node_fs29 = __toESM(require_node_fs());
     import_node_http = __toESM(require_node_http());
     import_node_net2 = __toESM(require_node_net());
@@ -74223,8 +74228,9 @@ var registerSetupTools = (server, ctx) => {
 
 // src/mcp/tools/packs.ts
 init_zod();
-var import_node_crypto9 = __toESM(require_node_crypto());
+var import_node_crypto6 = __toESM(require_node_crypto());
 init_record();
+init_hash();
 init_caps();
 init_types();
 init_import_limit();
@@ -74337,14 +74343,14 @@ var registerPackTools = (server, ctx) => {
           checksum: entry.checksum,
           terms: pack.lexicon.terms.map((t) => ({ ...t }))
         };
-        const digest = (0, import_node_crypto9.createHash)("sha256").update(JSON.stringify({
+        const digest = sha256Hex(JSON.stringify({
           name,
           registry: registry2,
           destination: destination(scope),
           entry,
           preview,
-          bytes: (0, import_node_crypto9.createHash)("sha256").update(bytes).digest("hex")
-        })).digest("hex");
+          bytes: sha256Hex(bytes)
+        }));
         if (confirm !== true) {
           return textResult({
             preview,
@@ -74478,7 +74484,7 @@ var registerPackTools = (server, ctx) => {
       const chosen = wanted.filter((id) => availability.some((s) => s.id === id && s.implemented && s.available));
       const candidates = chosen.length === 0 ? [] : await harvestImportSources2(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
       while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value);
-      const token = (0, import_node_crypto9.randomUUID)();
+      const token = (0, import_node_crypto6.randomUUID)();
       imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
       return textResult({
         sources: availability,

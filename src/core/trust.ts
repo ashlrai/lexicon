@@ -23,7 +23,7 @@ import type { StoreOptions } from './store.js';
 import type { LexiconFile } from './types.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { readBoundedRegularFile } from '../util/bounded-read.js';
-import { recalledParsedHash } from './parsed-hash.js';
+import { recalledParsedHash, sha256OfBytes } from './parsed-hash.js';
 import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
 import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
@@ -75,10 +75,9 @@ export function getTrustPath(opts: StoreOptions = {}): string {
 export async function hashFile(filePath: string): Promise<string | undefined> {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    // Loaded on first use: node:crypto costs the prompt hook several ms to
-    // load, and the hook only hashes when a project lexicon exists.
-    const { createHash } = await import('node:crypto');
-    return createHash('sha256').update(bytes).digest('hex');
+    // sha256OfBytes loads node:crypto on first use: it costs the prompt hook
+    // several ms to load, and the hook only hashes when a project lexicon exists.
+    return await sha256OfBytes(bytes);
   } catch {
     return undefined;
   }

@@ -11,7 +11,6 @@
  * The queue lives next to the global lexicon as `pending-aliases.yaml`, a
  * small reviewable file that can also be read or edited by hand.
  */
-import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -22,6 +21,7 @@ import { resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { Lexicon } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
+import { sha256Hex } from '../util/hash.js';
 import { isRecord } from '../util/record.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
@@ -76,7 +76,7 @@ function norm(s: string): string {
 
 export function pendingId(heard: string, meant: string): string {
   const key = `${norm(heard).toLowerCase()}\u0000${norm(meant).toLowerCase()}`;
-  return createHash('sha256').update(key).digest('hex').slice(0, 8);
+  return sha256Hex(key).slice(0, 8);
 }
 
 /** Why a correction cannot be queued, or undefined when it can. */
