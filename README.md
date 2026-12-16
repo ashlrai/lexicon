@@ -294,8 +294,6 @@ Homebrew formula: [ashlrai/homebrew-tap](https://github.com/ashlrai/homebrew-tap
 
 Changing the code: [CONTRIBUTING.md](CONTRIBUTING.md) (agents: [Contribute with an agent](CONTRIBUTING.md#contribute-with-an-agent)), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Pellucid is now part of Lexicon. Its ambiguity engine (the INCOSE rule layer, span resolution and confidence calibration) lives in `src/ambiguity/`. No command, tool or hook calls it yet; it is a tested library waiting on the two-stage design in [docs/design/two-stage-correction.md](docs/design/two-stage-correction.md).
-
 ## Part of the Ashlr.AI ecosystem
 
 Lexicon corrects dictated names and domain terms before an agent reads them. It runs on its own or alongside [Phantom](https://phm.dev), the workbench for coordinating coding agents. For an example of using Lexicon alongside Phantom Secrets, see [Phantom usage](docs/PHANTOM-USAGE.md). Browse the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem) for the rest of the tools.

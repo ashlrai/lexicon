@@ -1,12 +1,11 @@
 # Two-stage correction
 
-Status: design, partially implemented. The stage-2 deterministic and ensemble
-machinery landed with the Pellucid acquisition (`src/ambiguity/`); the
+Status: design. The stage-2 deterministic and ensemble machinery was ported
+with the Pellucid acquisition and later removed: nothing ever called it, so
+`src/ambiguity/` and its tests were deleted (git history holds the port). The
 stage-1 producer and the model detector are the sibling work items
-RQ-LEX-CONTEXT-NORMALIZE and RQ-LEX-STAGE2-LOCALMODEL. Nothing calls stage 2
-yet: no command, MCP tool, hook or HTTP endpoint imports `src/ambiguity/`, and
-the package's public entry (`src/core/index.ts`) does not export it. It is a
-tested library (`tests/ambiguity-*.test.ts`) waiting on this pipeline.
+RQ-LEX-CONTEXT-NORMALIZE and RQ-LEX-STAGE2-LOCALMODEL; restoring the deleted
+module is part of that work, not a prerequisite for it.
 
 ## Why two stages
 
@@ -57,8 +56,9 @@ agents is the same idea).
 
 ## Stage 2: ambiguity scoring + small local model
 
-`src/ambiguity/` is the Pellucid port, adapted to the core's rules: pure
-functions, no IO, ESM/NodeNext, no `any` in exported signatures.
+The Pellucid port (deleted as unused; this table is the resurrection map)
+was adapted to the core's rules: pure functions, no IO, ESM/NodeNext, no
+`any` in exported signatures.
 
 | Module | Ported from | What it does |
 |---|---|---|
@@ -103,8 +103,9 @@ small runner, not a framework.
 
 ## The shared contract
 
-Both stages speak `CorrectionCandidate` (`src/ambiguity/types.ts`), defined
-so RQ-LEX-CONTEXT-NORMALIZE and RQ-LEX-STAGE2-LOCALMODEL consume one shape:
+Both stages speak `CorrectionCandidate` (it lived in the removed
+`src/ambiguity/types.ts`), defined so RQ-LEX-CONTEXT-NORMALIZE and
+RQ-LEX-STAGE2-LOCALMODEL consume one shape:
 
 ```ts
 interface CorrectionCandidate {

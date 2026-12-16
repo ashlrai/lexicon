@@ -8,7 +8,7 @@ Several files are facades: they re-export from the modules they were split into 
 
 ## Module map (dependency order)
 
-Every file under `src/` (tests and the self-contained `src/ambiguity/` aside) is listed once below. Each layer imports from the layers named after its `<-`, and reaches the core through `src/core/index.js`. These exceptions are deliberate, and each is checked against the imports in the source:
+Every file under `src/` (tests aside) is listed once below. Each layer imports from the layers named after its `<-`, and reaches the core through `src/core/index.js`. These exceptions are deliberate, and each is checked against the imports in the source:
 
 - `src/util/*` is imported directly by path from every layer.
 - Startup metadata imports `core/caps.js` and `core/types.js` directly, so `--help` and the MCP tool schemas load without the core: `cli/program.ts` and `mcp/tools/{terms,harvest,trust,setup,packs}.ts`. `cli/run.ts` imports `core/store.js` lazily, only to answer the companion handshake.
