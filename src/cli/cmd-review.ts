@@ -6,7 +6,6 @@
  * registerReviewCommands() in program.ts only wires commander.
  */
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, promises as fs, statSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -33,6 +32,7 @@ import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermCategory, TermSc
 import { PromptClosedError, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
+import { sha256Hex } from '../util/hash.js';
 import { CliRefusal, bold, dim, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
@@ -370,7 +370,7 @@ function showTerm(io: IO, t: Term, index: number, total: number, hits: number): 
 /** sha256 of the file's bytes, or undefined when it cannot be read (deleted meanwhile). */
 async function fileDigest(filePath: string): Promise<string | undefined> {
   try {
-    return createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+    return sha256Hex(await fs.readFile(filePath));
   } catch {
     return undefined;
   }

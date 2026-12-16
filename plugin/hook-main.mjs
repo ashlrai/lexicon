@@ -20736,8 +20736,8 @@ var init_bounded_read = __esm({
 
 // src/core/parsed-hash.ts
 async function sha256OfBytes(bytes) {
-  const { createHash: createHash3 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-  return createHash3("sha256").update(bytes).digest("hex");
+  const { createHash: createHash2 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
+  return createHash2("sha256").update(bytes).digest("hex");
 }
 function rememberParsedBytes(file, bytes) {
   entries.set(file, { bytes });
@@ -20784,8 +20784,7 @@ function getTrustPath(opts = {}) {
 async function hashFile(filePath) {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    const { createHash: createHash3 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-    return createHash3("sha256").update(bytes).digest("hex");
+    return await sha256OfBytes(bytes);
   } catch {
     return void 0;
   }
@@ -21629,6 +21628,17 @@ var init_harvest = __esm({
   }
 });
 
+// src/util/hash.ts
+function sha256Hex(data) {
+  return (0, import_node_crypto2.createHash)("sha256").update(data).digest("hex");
+}
+var import_node_crypto2;
+var init_hash = __esm({
+  "src/util/hash.ts"() {
+    import_node_crypto2 = __toESM(require_node_crypto());
+  }
+});
+
 // src/core/packs.ts
 var import_node_fs9, import_node_path8, import_node_url, import_yaml4, PACK_NAME_RE, PackFileSchema;
 var init_packs = __esm({
@@ -21653,10 +21663,9 @@ var init_packs = __esm({
 });
 
 // src/core/registry.ts
-var import_node_crypto3, import_node_fs10, import_node_path9, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
+var import_node_fs10, import_node_path9, import_yaml5, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
 var init_registry = __esm({
   "src/core/registry.ts"() {
-    import_node_crypto3 = __toESM(require_node_crypto());
     import_node_fs10 = __toESM(require_node_fs());
     import_node_path9 = __toESM(require_node_path());
     import_yaml5 = __toESM(require_dist());
@@ -21996,13 +22005,13 @@ function sameText(a, b) {
 }
 
 // src/core/pending.ts
-var import_node_crypto2 = __toESM(require_node_crypto());
 var import_node_fs8 = __toESM(require_node_fs());
 var import_node_path7 = __toESM(require_node_path());
 var import_yaml3 = __toESM(require_dist());
 init_atomic();
 init_store();
 init_errors3();
+init_hash();
 init_record();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
@@ -22022,7 +22031,7 @@ function norm(s) {
 }
 function pendingId(heard, meant) {
   const key = `${norm(heard).toLowerCase()}\0${norm(meant).toLowerCase()}`;
-  return (0, import_node_crypto2.createHash)("sha256").update(key).digest("hex").slice(0, 8);
+  return sha256Hex(key).slice(0, 8);
 }
 function queueRefusal(heard, meant) {
   const h = norm(heard);

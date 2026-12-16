@@ -3,6 +3,9 @@ import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
 import { escapeRegExp, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
+import { sha256Hex } from '../src/util/hash.js';
+import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
+import { sha256OfBytes } from '../src/core/parsed-hash.js';
 
 describe('errorCode', () => {
   it('returns the string code of a Node system error', () => {
@@ -64,5 +67,23 @@ describe('isMainModule', () => {
   it('answers false, not an exception, for paths that do not resolve', () => {
     expect(isMainModule('file:///definitely/not/a/real/module.js')).toBe(false);
     expect(isMainModule('not a url at all')).toBe(false);
+  });
+});
+
+describe('sha256Hex', () => {
+  const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+
+  it('hashes a string as UTF-8 and bytes as given, to lowercase hex', () => {
+    expect(sha256Hex('abc')).toBe(ABC);
+    expect(sha256Hex(Buffer.from('abc'))).toBe(ABC);
+    expect(sha256Hex(new TextEncoder().encode('abc'))).toBe(ABC);
+    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  });
+
+  // Catches: the core API's sha256Hex drifting from the shared helper, or the
+  // lazy sha256OfBytes (the hook's trust path) hashing differently.
+  it('is the one the core API exports and agrees with the lazy sha256OfBytes', async () => {
+    expect(coreSha256Hex).toBe(sha256Hex);
+    expect(await sha256OfBytes('Ashlr.AI')).toBe(sha256Hex('Ashlr.AI'));
   });
 });

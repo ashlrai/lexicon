@@ -26,7 +26,6 @@
  * No hosted accounts, no sync service: the index is read over plain HTTPS or
  * from a local file, which keeps the README's non-goals intact.
  */
-import { createHash } from 'node:crypto';
 import { promises as fs, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -38,6 +37,7 @@ import type { InstallPackResult, Pack, UninstallPackResult } from './packs.js';
 import { defaultProjectPath, MAX_LEXICON_BYTES, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
 import { restoreTrustEntry, trustEntryOf } from './trust.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
@@ -352,10 +352,8 @@ export function resolvePackUrl(entry: RegistryIndexEntry, base: string): string 
   return path.resolve(base, entry.url);
 }
 
-/** sha256 hex of the pack file bytes. */
-export function sha256Hex(data: Buffer | string): string {
-  return createHash('sha256').update(data).digest('hex');
-}
+// sha256 hex of the pack file bytes; part of the public core API through this module.
+export { sha256Hex };
 
 /** Throw when the downloaded bytes do not match the indexed checksum. */
 export function verifyPackChecksum(data: Buffer, expected: string, ref: string): void {
