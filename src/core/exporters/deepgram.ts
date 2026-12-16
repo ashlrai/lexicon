@@ -22,6 +22,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { collapseWhitespace } from '../../util/text.js';
 
 export const DEEPGRAM_KEYTERM_MAX = 100;
 
@@ -35,7 +36,7 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
   const keytermRepeats: string[] = [];
   const overCap: string[] = [];
   for (const { canonical } of ordered) {
-    const k = canonical.replace(/\s+/g, ' ').trim();
+    const k = collapseWhitespace(canonical);
     if (!k) continue;
     if (keytermSeen.has(k)) {
       keytermRepeats.push(canonical);
@@ -50,7 +51,7 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
   const collided: string[] = [];
   const onlyColons: string[] = [];
   for (const { term, canonical } of ordered) {
-    const keyword = canonical.replace(/:/g, ' ').replace(/\s+/g, ' ').trim();
+    const keyword = collapseWhitespace(canonical.replace(/:/g, ' '));
     if (!keyword) {
       onlyColons.push(canonical);
       continue;

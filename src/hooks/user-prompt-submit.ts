@@ -33,6 +33,7 @@ import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
 import { errorMessage } from '../util/errors.js';
+import { collapseWhitespace } from '../util/text.js';
 
 export interface HookOptions {
   /** Overrides the payload's `cwd` when resolving the project lexicon. */
@@ -744,7 +745,7 @@ export function formatCorrectionNotes(corrections: readonly Correction[]): strin
  * these do. Folding per code point (not the whole string) also keeps the
  * result context-free, so a needle folded the same way compares equal.
  * A run of whitespace folds to one space whose span covers the whole run, so
- * a needle squashed the same way (see `squash`) matches "Ash  Lur" or
+ * a needle squashed the same way (see `collapseWhitespace`) matches "Ash  Lur" or
  * "Ash\nLur" in the prompt and the span still indexes `text`.
  */
 function foldWithOffsets(text: string): { folded: string; starts: number[]; ends: number[] } {
@@ -782,7 +783,7 @@ function foldWithOffsets(text: string): { folded: string; starts: number[]; ends
 function foldPerCodePoint(text: string): string {
   let folded = '';
   for (const ch of text) folded += ch.toLowerCase();
-  return squash(folded);
+  return collapseWhitespace(folded);
 }
 
 /**
@@ -803,13 +804,8 @@ function spansOf(haystack: ReturnType<typeof foldWithOffsets>, needle: string): 
   }
 }
 
-/** Whitespace runs collapsed to one space and trimmed; case is kept (spansOf folds it). */
-function squash(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 function collapse(text: string): string {
-  return squash(text).toLowerCase();
+  return collapseWhitespace(text).toLowerCase();
 }
 
 /**
@@ -824,7 +820,7 @@ function collapse(text: string): string {
  */
 export function dropCorrectionSpans(result: NormalizeResult, correction: Correction): NormalizeResult {
   const input = result.input;
-  const raw = [squash(correction.heard), squash(correction.meant)].filter((s) => s !== '');
+  const raw = [collapseWhitespace(correction.heard), collapseWhitespace(correction.meant)].filter((s) => s !== '');
   const sides = raw.map((s) => s.toLowerCase());
   if (sides.length === 0 || result.replacements.length === 0) return result;
   const haystack = foldWithOffsets(input);

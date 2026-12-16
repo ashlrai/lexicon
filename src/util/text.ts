@@ -20,3 +20,8 @@ export function stripBom(text: string): string {
 export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Whitespace runs collapsed to a single space, then trimmed. Case is kept. */
+export function collapseWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}

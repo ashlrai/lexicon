@@ -18547,9 +18547,6 @@ function alphaOnly(s) {
 function collapse(s) {
   return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
 }
-function squash(s) {
-  return s.replace(/\s+/g, " ").trim();
-}
 function phoneticKey(s) {
   const alpha = alphaOnly(s);
   if (alpha.length === 0) return "";
@@ -18615,6 +18612,21 @@ var init_text = __esm({
     NON_ASCII_RE = /[^\x00-\x7f]/;
     OSA_MAX_LENGTH = 40;
     OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
+  }
+});
+
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
   }
 });
 
@@ -18907,7 +18919,7 @@ function suffixedAliases(canonical, aliases) {
   if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
   const out = [];
   for (const alias of aliases) {
-    const a = squash(alias);
+    const a = collapseWhitespace(alias);
     if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
     out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
     if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
@@ -18944,13 +18956,13 @@ function buildIndex(lexicon) {
   lexicon.terms.forEach((term, termIndex) => {
     const neverSet = /* @__PURE__ */ new Set();
     for (const w of term.never ?? []) {
-      const n = foldLower(squash(w));
+      const n = foldLower(collapseWhitespace(w));
       if (!n) continue;
       neverSet.add(n);
       neverSet.add(collapse(n));
     }
     never2.push(neverSet);
-    hasExplicitAliases.push(term.aliases.some((a) => squash(a).length > 0));
+    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
     const seen = /* @__PURE__ */ new Set();
     const termKeys = /* @__PURE__ */ new Set();
     const candidates = [
@@ -18959,7 +18971,7 @@ function buildIndex(lexicon) {
       ...suffixedAliases(term.canonical, term.aliases).map((alias) => ({ alias, explicit: false }))
     ];
     for (const { alias, explicit } of candidates) {
-      const norm2 = squash(alias);
+      const norm2 = collapseWhitespace(alias);
       if (!norm2) continue;
       const normLower = foldLower(norm2);
       const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
@@ -19013,7 +19025,7 @@ function buildIndex(lexicon) {
   sortFuzzyBuckets(fuzzyBuckets);
   const protectedWords = /* @__PURE__ */ new Set();
   for (const w of settings.protectedWords ?? []) {
-    const n = foldLower(squash(w));
+    const n = foldLower(collapseWhitespace(w));
     if (n) protectedWords.add(n);
   }
   return {
@@ -19043,20 +19055,9 @@ var init_build = __esm({
     init_double_metaphone();
     init_tuning();
     init_text();
+    init_text2();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
   }
 });
 
@@ -20016,7 +20017,7 @@ function findReplacements(text, index, opts = {}) {
   const contexts = /* @__PURE__ */ new Map();
   index.lexicon.terms.forEach((term, termIndex) => {
     if (term.context === void 0 || term.context.length === 0) return;
-    const items = term.context.map((item) => foldLower(squash(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
+    const items = term.context.map((item) => foldLower(collapseWhitespace(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
     if (items.length > 0) contexts.set(termIndex, items);
   });
   const shouldStop = opts.shouldStop;
@@ -20098,6 +20099,7 @@ var init_matcher = __esm({
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
     init_text();
+    init_text2();
     init_stoplist();
     init_tokenize();
     init_build();
@@ -21841,6 +21843,7 @@ init_suggest();
 init_caps();
 init_matcher();
 init_spellings();
+init_text2();
 var MAX_BARE_WORDS = 4;
 var BARE_WORD = `(?!not\\b)(?:[^\\s"\u201C\u201D\`,;:!?.]|\\.(?=\\S))+`;
 var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
@@ -21965,7 +21968,7 @@ function namesSoundAlike(heard, meant, lexicon) {
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
 function parseCorrection(text, opts = {}) {
-  const input = text.replace(/\s+/g, " ").trim();
+  const input = collapseWhitespace(text);
   if (!input) return void 0;
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
     if (!needle.test(input)) continue;
@@ -22197,6 +22200,7 @@ function isMainModule(moduleUrl) {
 
 // src/hooks/user-prompt-submit.ts
 init_errors3();
+init_text2();
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
@@ -22516,7 +22520,7 @@ function foldWithOffsets(text) {
 function foldPerCodePoint2(text) {
   let folded = "";
   for (const ch of text) folded += ch.toLowerCase();
-  return squash2(folded);
+  return collapseWhitespace(folded);
 }
 function spansOf(haystack, needle) {
   const spans = [];
@@ -22530,15 +22534,12 @@ function spansOf(haystack, needle) {
     from = at + folded.length;
   }
 }
-function squash2(text) {
-  return text.replace(/\s+/g, " ").trim();
-}
 function collapse2(text) {
-  return squash2(text).toLowerCase();
+  return collapseWhitespace(text).toLowerCase();
 }
 function dropCorrectionSpans(result, correction) {
   const input = result.input;
-  const raw = [squash2(correction.heard), squash2(correction.meant)].filter((s) => s !== "");
+  const raw = [collapseWhitespace(correction.heard), collapseWhitespace(correction.meant)].filter((s) => s !== "");
   const sides = raw.map((s) => s.toLowerCase());
   if (sides.length === 0 || result.replacements.length === 0) return result;
   const haystack = foldWithOffsets(input);

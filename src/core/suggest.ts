@@ -14,6 +14,7 @@
 
 import { STOPLIST } from './stoplist.js';
 import { DOMAIN_SUFFIX } from './matcher/tuning.js';
+import { collapseWhitespace } from '../util/text.js';
 
 const VOWELS = new Set(['a', 'e', 'i', 'o', 'u', 'y']);
 /** Digraphs treated as a single consonant unit when measuring clusters. */
@@ -24,7 +25,7 @@ export function suggestAliases(canonical: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>([base.toLowerCase()]);
   const add = (s: string, everydayOk = false): void => {
-    const v = s.replace(/\s+/g, ' ').trim();
+    const v = collapseWhitespace(s);
     if (!v) return;
     const key = v.toLowerCase();
     if (seen.has(key)) return;

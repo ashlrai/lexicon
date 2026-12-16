@@ -17,6 +17,7 @@ import type { StoreOptions } from './store.js';
 import { suggestAliases } from './suggest.js';
 import type { Lexicon, LexiconFile, LoadedLexicon, Term, TermScope } from './types.js';
 import type { LearnConflict } from './conflict-note.js';
+import { collapseWhitespace } from '../util/text.js';
 
 // The conflict wording lives in a module with no IO so the browser extension
 // bundles the same sentences (extension/src/core.ts re-exports it).
@@ -373,7 +374,7 @@ export interface ParseCorrectionOptions {
  * explicit and skips that check.
  */
 export function parseCorrection(text: string, opts: ParseCorrectionOptions = {}): Correction | undefined {
-  const input = text.replace(/\s+/g, ' ').trim();
+  const input = collapseWhitespace(text);
   if (!input) return undefined;
 
   for (const { needle, re, order, bareNeedsName } of COMPILED) {

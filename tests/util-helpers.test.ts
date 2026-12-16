@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { escapeRegExp, stripBom } from '../src/util/text.js';
+import { collapseWhitespace, escapeRegExp, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -85,5 +85,13 @@ describe('sha256Hex', () => {
   it('is the one the core API exports and agrees with the lazy sha256OfBytes', async () => {
     expect(coreSha256Hex).toBe(sha256Hex);
     expect(await sha256OfBytes('Ashlr.AI')).toBe(sha256Hex('Ashlr.AI'));
+  });
+});
+
+describe('collapseWhitespace', () => {
+  it('collapses runs of any whitespace to one space and trims, keeping case', () => {
+    expect(collapseWhitespace('  Ash \t Lur\n\nAI  ')).toBe('Ash Lur AI');
+    expect(collapseWhitespace('')).toBe('');
+    expect(collapseWhitespace(' \n ')).toBe('');
   });
 });
