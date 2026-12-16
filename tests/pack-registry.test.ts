@@ -849,3 +849,39 @@ describe('printed pack commands', () => {
     expect(odd.out).not.toContain('@2 beta');
   });
 });
+
+describe('pack add --dry-run and update states, as printed', () => {
+  it('a text dry-run shows the pack and what it would write, and writes nothing', async () => {
+    const before = snapshotFiles();
+    const io = makeIO();
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), dryRun: true }, io), io.err).toBe(0);
+    expect(io.out).toContain('community pack example/cardiology');
+    expect(io.out).toContain('Cardiology terms by example (https://example.com/cardiology)');
+    expect(io.out).toContain('Metoprolol');
+    expect(io.out).toMatch(/would install example\/cardiology \(Cardiology terms\): 1 added, 0 merged into .*; nothing was written/);
+    expect(snapshotFiles()).toEqual(before);
+  });
+
+  it('a pack installed at a pinned version is reported as pinned, not updated, with the command that moves it', async () => {
+    expect(await runPackAdd(['example/cardiology@1'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const index2 = writeIndex('2', `${PACK}  - canonical: Stent\n    aliases: [stent]\n    category: product\n`);
+    const before = readFileSync(globalPath, 'utf8');
+    const io = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2, yes: true }, io, { isInteractive: () => false }), io.err).toBe(0);
+    expect(io.out).toContain('example/cardiology: pinned at version 1 (index has 2)');
+    expect(io.out).toContain('lexicon pack add example/cardiology@2');
+    expect(readFileSync(globalPath, 'utf8')).toBe(before);
+    const json = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2, yes: true, json: true }, json)).toBe(0);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: true, updates: [{ ref: 'example/cardiology', status: 'pinned', from: '1', to: '2' }] });
+  });
+
+  it('naming a pack that was never installed reports it and fails, without touching the lexicon', async () => {
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const before = readFileSync(globalPath, 'utf8');
+    const io = makeIO();
+    expect(await runPackUpdate(['example/neurology'], { ...baseOpts(), yes: true }, io)).toBe(1);
+    expect(io.out + io.err).toContain('example/neurology');
+    expect(readFileSync(globalPath, 'utf8')).toBe(before);
+  });
+});
