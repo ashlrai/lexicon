@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { LexiconSchema, LIMITS, TermSchema, parseLexicon } from '../src/core/schema.js';
 
-const doc = readFileSync(new URL('../docs/schema-alias-count-boundary.md', import.meta.url), 'utf8');
+const doc = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 
 /** 64 distinct valid aliases: the exact boundary the schema accepts. */
 const ALIASES = Array.from({ length: LIMITS.aliases }, (_, i) => `alias${i}`);
 
 describe('alias count boundary', () => {
   it('states the caps and messages the schema enforces', () => {
-    expect(doc).toContain(`\`LIMITS.aliases\` is ${LIMITS.aliases}`);
-    expect(doc).toContain(`\`LIMITS.protectedWords\` (${LIMITS.protectedWords})`);
+    expect(doc).toContain(`| \`aliases\` | ${LIMITS.aliases} |`);
+    expect(doc).toContain(`| \`protectedWords\` | ${LIMITS.protectedWords} |`);
     for (const message of [
       `at most ${LIMITS.aliases} aliases per term`,
       `at most ${LIMITS.aliases} never words per term`,

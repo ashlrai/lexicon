@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MAX_CORRECTION_LENGTH } from '../src/core/caps.js';
 import { LexiconSchema, LIMITS, parseLexicon, TermSchema } from '../src/core/schema.js';
 
 // docs/schema-limit-reference.md also carries what used to be
-// contract-limits-reference.md, contract-term-limits.md and
-// contract-limit-examples.md; their tests are merged here.
+// contract-limits-reference.md, contract-term-limits.md,
+// contract-limit-examples.md, term-capacity-reference.md,
+// schema-collection-limits.md, schema-alias-count-boundary.md and
+// schema-text-limits.md; the term-capacity tests are merged here.
 const reference = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
@@ -37,6 +40,43 @@ describe('schema limit reference', () => {
     for (const [name, fields] of rows) {
       expect(contractLimits).toContain(`\`${name}\` ${LIMITS[name]}`);
       expect(reference).toContain(`| \`${name}\` | ${LIMITS[name]} | ${fields} |`);
+    }
+  });
+
+  it('lists every count limit under counts and every length under lengths', () => {
+    const [counts, lengths] = reference.split('## Text-length limits (how long)');
+    expect(lengths).toBeDefined();
+    for (const name of ['aliases', 'terms', 'protectedWords'] as const) {
+      expect(counts).toContain(`| \`${name}\` | ${LIMITS[name]} |`);
+    }
+    for (const name of ['word', 'text'] as const) {
+      expect(lengths).toContain(`| \`${name}\` | ${LIMITS[name]} |`);
+    }
+    expect(lengths).toContain(`(${MAX_CORRECTION_LENGTH}, in \`caps.ts\`)`);
+  });
+
+  it('names schema functions that exist', () => {
+    const schema = readFileSync(new URL('../src/core/schema.ts', import.meta.url), 'utf8');
+    for (const fn of ['buildLexicon', 'buildTerm', 'buildSettings', 'NonEmptyWord', 'CleanWordList', 'WordList', 'OptionalWordList', 'SafeString']) {
+      expect(reference).toContain(`\`${fn}`);
+      expect(schema).toContain(`function ${fn}`);
+    }
+  });
+
+  it('enforces counts and lengths independently', () => {
+    const alias = 'x'.repeat(LIMITS.word);
+    const aliases = (n: number, a = alias) => ({ terms: [{ canonical: 'X', aliases: Array.from({ length: n }, (_, i) => `${a}${i}`.slice(-LIMITS.word)) }] });
+    expect(LexiconSchema.safeParse(aliases(LIMITS.aliases)).success).toBe(true);
+    expect(LexiconSchema.safeParse(aliases(LIMITS.aliases + 1, 'a')).success).toBe(false);
+    expect(LexiconSchema.safeParse({ terms: [{ canonical: 'X', aliases: ['y'.repeat(LIMITS.word + 1)] }] }).success).toBe(false);
+    const terms = (n: number) => ({ terms: Array.from({ length: n }, (_, i) => ({ canonical: `t${i}` })) });
+    expect(LexiconSchema.safeParse(terms(LIMITS.terms)).success).toBe(true);
+    expect(LexiconSchema.safeParse(terms(LIMITS.terms + 1)).success).toBe(false);
+  });
+
+  it('replaces the folded limit pages', () => {
+    for (const page of ['term-capacity-reference.md', 'schema-collection-limits.md', 'schema-alias-count-boundary.md', 'schema-text-limits.md']) {
+      expect(existsSync(new URL(`../docs/${page}`, import.meta.url))).toBe(false);
     }
   });
 
