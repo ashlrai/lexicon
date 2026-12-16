@@ -23775,37 +23775,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -24066,7 +24035,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -24290,18 +24258,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -24338,9 +24304,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -24382,15 +24345,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -24428,13 +24390,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -24443,7 +24404,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -24459,9 +24420,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -24508,33 +24469,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -24590,8 +24533,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -24619,7 +24563,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -24647,7 +24591,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -41940,7 +41884,7 @@ async function withFileLock(target, fn, opts = {}) {
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async () => {
-    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn");
+    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn", { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -41956,7 +41900,8 @@ async function withFileLock(target, fn, opts = {}) {
           new FileLockError(
             target,
             lockPath,
-            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`
+            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP }
           )
         );
       }, queueTimeoutMs);
@@ -42012,7 +41957,10 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       await import_node_fs3.promises.mkdir(import_node_path3.default.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
-        throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path3.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(import_node_path3.default.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`
+        });
       }
       throw err;
     }
@@ -42027,7 +41975,10 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
       if (transient !== void 0) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
+      });
     }
     await sleep(wait / 2 + nodeCrypto().randomInt(wait));
     wait = Math.min(wait * 2, 120);
@@ -42106,7 +42057,7 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs3, import_node_async_hooks, import_node_os, import_node_path3, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs3, import_node_async_hooks, import_node_os, import_node_path3, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
@@ -42134,18 +42085,22 @@ var init_atomic = __esm({
        * created at all or an in-process ordering bug, which a retry repeats.
        */
       held;
+      /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+      nextStep;
       constructor(target, lockPath, detail, opts = {}) {
         super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
         this.name = "FileLockError";
         this.path = target;
         this.lockPath = lockPath;
         this.held = opts.held ?? false;
+        this.nextStep = opts.nextStep;
       }
     };
     ownedLocks = /* @__PURE__ */ new Set();
     exitHookInstalled = false;
     heldLocks = new import_node_async_hooks.AsyncLocalStorage();
     queues = /* @__PURE__ */ new Map();
+    LOCK_ORDERING_NEXT_STEP = "run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)";
   }
 });
 
@@ -42899,7 +42854,10 @@ function usableHome(home) {
   }
   if (fromUserDb && import_node_path5.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function homeDir() {
   return usableHome(import_node_os2.default.homedir());
@@ -42915,6 +42873,7 @@ var init_xdg = __esm({
   "src/util/xdg.ts"() {
     import_node_path5 = __toESM(require_node_path());
     import_node_os2 = __toESM(require_node_os());
+    init_errors3();
   }
 });
 
@@ -47906,12 +47865,22 @@ function guardYamlImport(content) {
   let quoted = false;
   for (const token of new import_yaml4.Lexer().lex(content)) {
     if (token === "[" || token === "{") {
-      if (++depth > 128) throw new Error("YAML import exceeds the maximum flow nesting depth of 128");
+      if (++depth > 128) {
+        throw actionableError(
+          "YAML import exceeds the maximum flow nesting depth of 128",
+          "rewrite the deeply nested part in block style (indentation, not [ ] { }), then run lexicon import <file> --dry-run again to check it"
+        );
+      }
     } else if (token === "]" || token === "}") {
       depth = Math.max(0, depth - 1);
     }
     const nextQuoted = token.startsWith('"') || token.startsWith("'");
-    if (quoted && nextQuoted) throw new Error("YAML import has adjacent quoted scalars without a separator");
+    if (quoted && nextQuoted) {
+      throw actionableError(
+        "YAML import has adjacent quoted scalars without a separator",
+        "a comma or colon is missing between two quoted strings; fix that line, then run lexicon import <file> --dry-run again to check it"
+      );
+    }
     quoted = nextQuoted;
   }
 }
@@ -47919,6 +47888,7 @@ var import_yaml4;
 var init_yaml_guard = __esm({
   "src/core/importers/yaml-guard.ts"() {
     import_yaml4 = __toESM(require_dist2());
+    init_errors3();
   }
 });
 
@@ -50317,7 +50287,10 @@ function isRegistryRef(s) {
   return s.includes("/");
 }
 function tooLargeError(what) {
-  return new Error(`registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`);
+  return actionableError(
+    `registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`,
+    `pass --registry a smaller index or pack file, or ask its publisher to trim it under ${MAX_REGISTRY_FILE_BYTES} bytes; lexicon pack list shows the packs that need none`
+  );
 }
 function sourceLabel(source) {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(source) ? safeUrlLabel(source) : source;
@@ -50386,7 +50359,12 @@ async function readLocalRegistryFile(file2, what) {
     return (await readBoundedRegularFile(file2, MAX_REGISTRY_FILE_BYTES)).bytes;
   } catch (err) {
     if (isBoundedReadError(err)) {
-      if (err.reason === "not-regular") throw new Error(`registry: ${what} at ${file2} is not a regular file (refusing to read it)`);
+      if (err.reason === "not-regular") {
+        throw actionableError(
+          `registry: ${what} at ${file2} is not a regular file (refusing to read it)`,
+          "pass --registry the index or pack file itself (a JSON or YAML file), not a directory, device or FIFO"
+        );
+      }
       throw tooLargeError(`${what} at ${file2}`);
     }
     throw err;
@@ -50615,9 +50593,10 @@ async function assertUserRegistry(source, opts = {}) {
   const allowed = await userRegistrySources(opts);
   const c = canonicalRegistrySource(source);
   if (c && allowed.includes(c)) return;
-  const shown = JSON.stringify(source.length > 200 ? `${source.slice(0, 200)}...` : source);
-  throw new Error(
-    `registry ${shown} is not one the user registered, so it was not read. ` + (allowed.length > 0 ? `Registered: ${allowed.join(", ")}. ` : "No registry is registered. ") + `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`
+  const shownSource = source.length > 200 ? `${source.slice(0, 200)}...` : source;
+  throw actionableError(
+    `registry ${JSON.stringify(shownSource)} is not one the user registered, so it was not read. ` + (allowed.length > 0 ? `Registered: ${allowed.join(", ")}. ` : "No registry is registered. ") + `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`,
+    `ask the user to register it: lexicon pack add <author>/<name> --registry ${shownSource || "<index>"}, or list it in ${REGISTRIES_ENV} in the MCP server's environment`
   );
 }
 function registryRecordMismatch(loaded, scope, recorded) {
@@ -50688,7 +50667,10 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(opts);
     if (expectedInstalledChecksum !== void 0 && (state.packs[entry.ref]?.checksum !== expectedInstalledChecksum || !expectedInstalledStateDigest || installedStateDigest(state.packs[entry.ref]) !== expectedInstalledStateDigest)) {
-      throw new Error("installed pack changed after preview; preview and approve it again");
+      throw actionableError(
+        "installed pack changed after preview; preview and approve it again",
+        "run the preview again to get a fresh approval: lexicon pack update (the record it showed is out of date)"
+      );
     }
     const files = [target, cachedPackPath(entry.ref, opts), stateFile(opts)];
     if (opts.dryRun) {
@@ -50813,7 +50795,10 @@ async function applyRegistryUpdate(preview, indexSource, opts = {}, deps = {}) {
   }
   try {
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? "")) {
-      throw new Error("update approval does not match this scope or content; preview and approve it again");
+      throw actionableError(
+        "update approval does not match this scope or content; preview and approve it again",
+        "run the preview again and approve from its fresh output: lexicon pack update --preview"
+      );
     }
     const bytes = await downloadPack(entry, base, deps);
     const pack = validatedPack(bytes, entry);
@@ -50828,7 +50813,7 @@ async function applyRegistryUpdate(preview, indexSource, opts = {}, deps = {}) {
       dropped: preview.removed
     };
   } catch (err) {
-    return { ref, status: "failed", error: errorMessage(err) };
+    return { ref, status: "failed", error: [errorMessage(err), nextStepOf(err)].filter((s) => s !== void 0).join("; ") };
   }
 }
 async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
@@ -50980,7 +50965,12 @@ function packAlreadyInstalledNote(name, result, show = (s) => s) {
 function packsDir(opts = {}) {
   if (opts.dir) return import_node_path13.default.resolve(opts.dir);
   const root = findPackageRoot();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
+  if (!root) {
+    throw actionableError(
+      `could not locate the ${PACKAGE_NAME} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`,
+      `the install is incomplete; reinstall with: npm install -g ${PACKAGE_NAME}@latest`
+    );
+  }
   return import_node_path13.default.join(root, PACKS_DIR_NAME);
 }
 async function packNames(dir) {
@@ -72181,15 +72171,6 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-    if (options?.capabilities?.tools) {
-      this.setToolRequestHandlers();
-    }
-    if (options?.capabilities?.resources) {
-      this.setResourceRequestHandlers();
-    }
-    if (options?.capabilities?.prompts) {
-      this.setPromptRequestHandlers();
-    }
   }
   /**
    * Access experimental features.
@@ -73181,7 +73162,7 @@ function containedPath(ctx, path31, cliArgs, env = process.env) {
   try {
     real = (0, import_node_fs14.realpathSync)(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path31)} does not exist (resolved from ${ctx.cwd}); nothing was read.`);
+    throw new Error(`${JSON.stringify(path31)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;
@@ -73594,7 +73575,7 @@ var registerTermTools = (server, ctx) => {
     },
     async ({ format, categories, limit }) => guarded(async () => {
       const resolved = resolveExportFormat2(format);
-      if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(", ")})`);
+      if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(", ")}); call export_terms again with format set to one of those`);
       const loaded = await load2({ parseSkipped: false });
       const opts = {
         ...categories !== void 0 ? { categories } : {},
@@ -73924,10 +73905,16 @@ var registerHarvestTools = (server, ctx) => {
     }
     const storeOpts3 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
     if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts3 };
-    if (kind === "alias" && !alias) throw new Error('an "alias" suggestion needs an alias');
+    if (kind === "alias" && !alias) {
+      throw new Error('an "alias" suggestion needs an alias; nothing was written. Call apply_suggestion again with `alias` set to the spelling to add.');
+    }
     const phonetic = suggestion.phonetic?.trim();
-    if (kind === "phonetic" && !phonetic) throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written');
-    if (kind === "never" && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written)');
+    if (kind === "phonetic" && !phonetic) {
+      throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written. Call apply_suggestion again with `phonetic` set.');
+    }
+    if (kind === "never" && !alias) {
+      throw new Error('a "never" suggestion needs an alias (the word to keep as written); nothing was written. Call apply_suggestion again with `alias` set.');
+    }
     const listed = suggestion.aliases?.map((a) => a.trim()).filter((a) => a !== "") ?? [];
     const aliases = kind === "never" || kind === "phonetic" ? [] : kind === "alias" && alias ? [alias] : listed.length > 0 ? listed : alias ? [alias] : suggestAliases3(canonical);
     const term = {
@@ -74172,7 +74159,7 @@ var registerTrustTools = (server, ctx) => {
           return textResult({ action, path: safePath2, status: before, result: "declined", summary: "the user did not approve; nothing was trusted" });
         }
         if (shownSha === void 0 || await hashFile2(filePath) !== shownSha) {
-          throw new Error(`${safePath2} changed while waiting for approval; nothing was trusted`);
+          throw new Error(`${safePath2} changed while waiting for approval; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
         }
       }
       let entry;
@@ -74184,11 +74171,11 @@ var registerTrustTools = (server, ctx) => {
         });
       } catch (err) {
         if (!isTrustContentChangedError2(err)) throw err;
-        throw new Error(`${safePath2} changed while it was being trusted; nothing was trusted`);
+        throw new Error(`${safePath2} changed while it was being trusted; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
       }
       if (before !== "trusted" && entry.sha256 !== shownSha) {
         await untrustProject2(filePath, { cwd: ctx.cwd });
-        throw new Error(`${safePath2} changed while it was being trusted; trust was revoked`);
+        throw new Error(`${safePath2} changed while it was being trusted; trust was revoked. Ask the user to look at it, then call trust_project again.`);
       }
       const verb = entry.alreadyPinned ? "already-trusted" : before === "trusted" ? "re-pinned" : before === "changed" ? "updated" : "trusted";
       return textResult({

@@ -2172,7 +2172,11 @@ describe('XDG base directories', () => {
     });
     try {
       expect(() => resolvePaths({ cwd: tmp, env: {}, home: '' })).toThrow(/no usable home directory: HOME is empty/);
-      expect(() => usableHome('rel')).toThrow(/HOME is the relative path "rel"/);
+      let caught: unknown;
+      try { usableHome('rel'); } catch (e) { caught = e; }
+      expect((caught as Error).message).toMatch(/HOME is the relative path "rel"/);
+      expect(nextStepOf(caught)).toContain('HOME=<absolute path>');
+      expect(nextStepOf(caught)).toContain('LEXICON_PATH');
     } finally {
       spy.mockRestore();
     }

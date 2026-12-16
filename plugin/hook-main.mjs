@@ -20496,7 +20496,7 @@ async function withFileLock(target, fn, opts = {}) {
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async () => {
-    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn");
+    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn", { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -20512,7 +20512,8 @@ async function withFileLock(target, fn, opts = {}) {
           new FileLockError(
             target,
             lockPath,
-            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`
+            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP }
           )
         );
       }, queueTimeoutMs);
@@ -20568,7 +20569,10 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       await import_node_fs2.promises.mkdir(import_node_path2.default.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
-        throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path2.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(import_node_path2.default.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`
+        });
       }
       throw err;
     }
@@ -20583,7 +20587,10 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
       if (transient !== void 0) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
+      });
     }
     await sleep(wait / 2 + nodeCrypto().randomInt(wait));
     wait = Math.min(wait * 2, 120);
@@ -20662,7 +20669,7 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs2, import_node_async_hooks, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs2, import_node_async_hooks, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs2 = __toESM(require_node_fs());
@@ -20690,18 +20697,22 @@ var init_atomic = __esm({
        * created at all or an in-process ordering bug, which a retry repeats.
        */
       held;
+      /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+      nextStep;
       constructor(target, lockPath, detail, opts = {}) {
         super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
         this.name = "FileLockError";
         this.path = target;
         this.lockPath = lockPath;
         this.held = opts.held ?? false;
+        this.nextStep = opts.nextStep;
       }
     };
     ownedLocks = /* @__PURE__ */ new Set();
     exitHookInstalled = false;
     heldLocks = new import_node_async_hooks.AsyncLocalStorage();
     queues = /* @__PURE__ */ new Map();
+    LOCK_ORDERING_NEXT_STEP = "run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)";
   }
 });
 
@@ -20924,7 +20935,10 @@ function usableHome(home) {
   }
   if (fromUserDb && import_node_path4.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function xdgConfigHome(env = process.env, home = import_node_os2.default.homedir()) {
   return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path4.default.join(usableHome(home), ".config"));
@@ -20937,6 +20951,7 @@ var init_xdg = __esm({
   "src/util/xdg.ts"() {
     import_node_path4 = __toESM(require_node_path());
     import_node_os2 = __toESM(require_node_os());
+    init_errors3();
   }
 });
 

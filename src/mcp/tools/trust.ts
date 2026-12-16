@@ -236,7 +236,7 @@ export const registerTrustTools: ToolRegistrar = (server, ctx) => {
           }
           // The approval covers the bytes the user was shown, not whatever is on disk later.
           if (shownSha === undefined || (await hashFile(filePath)) !== shownSha) {
-            throw new Error(`${safePath} changed while waiting for approval; nothing was trusted`);
+            throw new Error(`${safePath} changed while waiting for approval; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
           }
         }
         let entry: Awaited<ReturnType<typeof trustProject>>;
@@ -248,11 +248,11 @@ export const registerTrustTools: ToolRegistrar = (server, ctx) => {
           });
         } catch (err) {
           if (!isTrustContentChangedError(err)) throw err;
-          throw new Error(`${safePath} changed while it was being trusted; nothing was trusted`);
+          throw new Error(`${safePath} changed while it was being trusted; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
         }
         if (before !== 'trusted' && entry.sha256 !== shownSha) {
           await untrustProject(filePath, { cwd: ctx.cwd });
-          throw new Error(`${safePath} changed while it was being trusted; trust was revoked`);
+          throw new Error(`${safePath} changed while it was being trusted; trust was revoked. Ask the user to look at it, then call trust_project again.`);
         }
         // `already-trusted` when the registry already pinned these bytes and nothing was written.
         const verb = entry.alreadyPinned ? 'already-trusted' : before === 'trusted' ? 're-pinned' : before === 'changed' ? 'updated' : 'trusted';

@@ -578,7 +578,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
     async ({ format, categories, limit }) =>
       guarded(async () => {
         const resolved = resolveExportFormat(format);
-        if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(', ')})`);
+        if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(', ')}); call export_terms again with format set to one of those`);
         // Path only for a skipped project file (skippedProjectFields), so it is never parsed.
         const loaded = await load({ parseSkipped: false });
         const opts = {

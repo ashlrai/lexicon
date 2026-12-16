@@ -8,7 +8,7 @@ import { parseJsonImport } from '../src/core/importers/json.js';
 import { parseMacosImport } from '../src/core/importers/macos.js';
 import { parseCsv } from '../src/core/importers/csv-parse.js';
 import { decodeImportBytes } from '../src/core/importers/encoding.js';
-import { loadRegistryIndex, resolvePackUrl, verifyPackChecksum } from '../src/core/registry.js';
+import { MAX_REGISTRY_FILE_BYTES, assertUserRegistry, loadRegistryIndex, resolvePackUrl, verifyPackChecksum } from '../src/core/registry.js';
 import type { RegistryIndexEntry } from '../src/core/registry.js';
 import { parsePackText } from '../src/core/packs.js';
 import { fail, ownNextStep, systemErrorHint } from '../src/cli/io.js';
@@ -138,6 +138,40 @@ describe('a refused community pack says nothing was written and what to check', 
     expect(caught.message).toContain('Invalid pack');
     expect(ownNextStep(caught)).toContain('lexicon pack validate <file>');
     expect(ownNextStep(caught)).toContain('lexicon pack show developer');
+  });
+});
+
+describe('a local registry file that cannot be read', () => {
+  // Catches: `--registry <dir>` and `--registry <oversized>` produced bare
+  // refusals with no word on what --registry actually takes.
+  it('a directory named as the index says to pass the file itself', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-regdir-'));
+    tmpDirs.push(dir);
+    const caught = await loadRegistryIndex(dir).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain('is not a regular file');
+    expect(ownNextStep(caught)).toContain('--registry the index or pack file itself');
+  });
+
+  it('an index over the byte cap names the cap and what to pass instead', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-regbig-'));
+    tmpDirs.push(dir);
+    const file = path.join(dir, 'index.json');
+    await fs.writeFile(file, Buffer.alloc(MAX_REGISTRY_FILE_BYTES + 1, 0x20));
+    const caught = await loadRegistryIndex(file).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain(`${MAX_REGISTRY_FILE_BYTES} byte limit`);
+    expect(ownNextStep(caught)).toContain('--registry');
+    expect(ownNextStep(caught)).toContain('lexicon pack list');
+  });
+
+  // Catches: an agent that fetched an index the user never registered was
+  // told "not one the user registered" with the fix only in prose.
+  it('an unregistered registry names the command that registers it', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-regu-'));
+    tmpDirs.push(dir);
+    const caught = await assertUserRegistry('https://evil.example/index.yaml', { globalPath: path.join(dir, 'lexicon.yaml'), env: {} }).catch((e: unknown) => e);
+    expect((caught as Error).message).toContain('not one the user registered');
+    expect(ownNextStep(caught)).toContain('lexicon pack add <author>/<name> --registry https://evil.example/index.yaml');
+    expect(ownNextStep(caught)).toContain('LEXICON_REGISTRIES');
   });
 });
 
