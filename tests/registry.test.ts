@@ -230,7 +230,7 @@ describe('loadRegistryIndex', () => {
   it('refuses a registry response over the size limit without buffering it', async () => {
     const http = await import('node:http');
     let sent = 0;
-    const server = http.createServer((req, res) => {
+    const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/yaml' }); // no Content-Length: chunked
       const chunk = Buffer.alloc(64 * 1024, 0x61);
       const pump = (): void => {

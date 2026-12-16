@@ -29,7 +29,7 @@ const CATEGORY_ORDER: Record<TermCategory, number> = {
   other: 6,
 };
 
-export function categoryRank(category: TermCategory | undefined): number {
+function categoryRank(category: TermCategory | undefined): number {
   return category ? CATEGORY_ORDER[category] : CATEGORY_ORDER.other;
 }
 

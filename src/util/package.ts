@@ -25,8 +25,8 @@ export const PACKAGE_NAME = '@ashlr/lexicon';
 /** Reported when package.json cannot be found or read. */
 export const UNKNOWN_VERSION = '0.0.0';
 
-/** The directory holding this package's package.json at or above `from` (a file URL or a path). */
-export function findPackageRoot(from: string): string | undefined {
+/** The directory holding this package's package.json at or above `from` (a file URL or a path). Default: this module, which is always inside the package. */
+export function findPackageRoot(from: string = import.meta.url): string | undefined {
   let dir = from.startsWith('file:') ? path.dirname(fileURLToPath(from)) : path.resolve(from);
   for (;;) {
     if (readPackageJson(path.join(dir, 'package.json'))) return dir;
