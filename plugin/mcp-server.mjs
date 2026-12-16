@@ -41606,6 +41606,15 @@ var require_node_crypto = __commonJS({
   }
 });
 
+// src/util/sleep.ts
+function sleep(ms) {
+  return new Promise((resolve5) => setTimeout(resolve5, ms));
+}
+var init_sleep = __esm({
+  "src/util/sleep.ts"() {
+  }
+});
+
 // src/util/atomic.ts
 async function resolveWriteTarget(target) {
   const abs = import_node_path3.default.resolve(target);
@@ -41903,9 +41912,6 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-function sleep(ms) {
-  return new Promise((resolve5) => setTimeout(resolve5, ms));
-}
 var import_node_fs2, import_node_async_hooks, import_node_crypto, import_node_os, import_node_path3, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
@@ -41915,6 +41921,7 @@ var init_atomic = __esm({
     import_node_os = __toESM(require_node_os());
     import_node_path3 = __toESM(require_node_path());
     init_errors3();
+    init_sleep();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -42430,7 +42437,6 @@ var init_json = __esm({
     init_atomic();
     init_errors3();
     init_jsonc();
-    init_record();
   }
 });
 
@@ -43889,6 +43895,7 @@ var init_store = __esm({
     init_atomic();
     init_bounded_read();
     init_json();
+    init_record();
     init_xdg();
     init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
@@ -44678,7 +44685,7 @@ var init_harvest = __esm({
     init_collate();
     init_stoplist();
     init_suggest();
-    init_json();
+    init_record();
     init_repo_path();
     init_which();
     init_caps();
@@ -46589,7 +46596,7 @@ var init_import_sources = __esm({
     import_node_fs9 = __toESM(require_node_fs());
     import_node_os4 = __toESM(require_node_os());
     import_node_path10 = __toESM(require_node_path());
-    init_json();
+    init_record();
     init_caps();
     init_harvest();
     init_store();
@@ -47821,7 +47828,7 @@ function rowFor(line2, canonical, aliases, extra = {}) {
 var init_shared2 = __esm({
   "src/core/importers/shared.ts"() {
     init_types();
-    init_json();
+    init_record();
   }
 });
 
@@ -50910,7 +50917,7 @@ var init_packs = __esm({
     init_store();
     init_trust();
     init_errors3();
-    init_json();
+    init_record();
     PACKS_DIR_NAME = "packs";
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     DEFAULT_PACKS = ["developer", "ai", "voice-tools"];
@@ -55654,6 +55661,7 @@ var init_claude_settings = __esm({
     import_node_path21 = __toESM(require_node_path());
     import_node_url3 = __toESM(require_node_url());
     init_json();
+    init_record();
     init_package();
     init_cli_entry();
     init_errors3();
@@ -57182,6 +57190,7 @@ var init_cmd_install = __esm({
     init_atomic();
     init_errors3();
     init_json();
+    init_record();
     init_xdg();
     init_core3();
     init_io();
@@ -58136,7 +58145,7 @@ var init_cmd_doctor = __esm({
     init_models();
     init_process();
     init_which();
-    init_json();
+    init_record();
     init_jsonc();
     init_doctor_config_read();
     init_errors3();
@@ -59755,6 +59764,7 @@ var init_cmd_uninstall = __esm({
     import_node_path29 = __toESM(require_node_path());
     init_errors3();
     init_json();
+    init_record();
     init_xdg();
     init_atomic();
     init_io();
@@ -61227,7 +61237,7 @@ async function runServeInstall(opts, io, deps = {}) {
     const target = `gui/${uid}/${label}`;
     const bootout = await exec("launchctl", ["bootout", target]);
     if (bootout.code === 0) {
-      const sleep2 = deps.sleep ?? ((ms) => new Promise((resolve5) => setTimeout(resolve5, ms)));
+      const sleep2 = deps.sleep ?? sleep;
       let gone = false;
       for (let i = 0; i < BOOTOUT_POLL_TRIES && !gone; i += 1) {
         gone = (await exec("launchctl", ["print", target])).code !== 0;
@@ -61542,12 +61552,13 @@ var init_cmd_serve = __esm({
     init_xdg();
     import_node_path31 = __toESM(require_node_path());
     init_serve();
-    init_json();
+    init_record();
     init_cli_entry();
     init_cmd_install();
     init_claude_settings();
     init_errors3();
     init_atomic();
+    init_sleep();
     init_io();
     init_serve_paths();
     init_serve_paths();
@@ -73814,7 +73825,7 @@ var registerTrustTools = (server, ctx) => {
 // src/mcp/tools/setup.ts
 init_zod();
 init_caps();
-init_json();
+init_record();
 init_errors3();
 init_cli_hint();
 var import_node_path34 = __toESM(require_node_path());
@@ -74072,7 +74083,7 @@ var registerSetupTools = (server, ctx) => {
 // src/mcp/tools/packs.ts
 init_zod();
 var import_node_crypto9 = __toESM(require_node_crypto());
-init_json();
+init_record();
 init_caps();
 init_types();
 init_import_limit();

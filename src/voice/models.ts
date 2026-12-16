@@ -14,6 +14,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
 import { errorCode, errorMessage } from '../util/errors.js';
+import { sleep } from '../util/sleep.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -414,7 +415,7 @@ async function renameOver(from: string, to: string): Promise<void> {
     } catch (e) {
       const code = errorCode(e);
       if (attempt >= 10 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
-      await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+      await sleep(20 * (attempt + 1));
     }
   }
 }

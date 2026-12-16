@@ -15,7 +15,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { errorMessage, isEnoent } from '../util/errors.js';
-import { isRecord, readJsonFile, writeJsonFile } from '../util/json.js';
+import { readJsonFile, writeJsonFile } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { CliRefusal, bold, dim, green, jsonError, line, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';

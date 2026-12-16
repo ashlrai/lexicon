@@ -11,12 +11,13 @@ import os from 'node:os';
 import { homeDir } from '../util/xdg.js';
 import path from 'node:path';
 import { createServer, DEFAULT_HOST, DEFAULT_PORT, PAIR_PATH, pairPortNote, ensureServeConfig, getServePath, readServeConfig, isLexiconHealth, isLoopbackHost, probeHealth, serveUrl, FOREIGN_HEALTH_ERROR, SERVE_STATUS_HINTS, unusableServeConfigReason } from '../serve/index.js';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { resolveCliEntry } from './cli-entry.js';
 import { lexiconServerEnv } from './cmd-install.js';
 import { isVolatileEntry } from './claude-settings.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { sleep as defaultSleep } from '../util/sleep.js';
 import { fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
@@ -711,7 +712,7 @@ export async function runServeInstall(opts: ServeOptions, io: IO, deps: ServeDep
     // bootstrap in that window fails ("Bootstrap failed: 5: Input/output
     // error"). Wait, bounded, until `launchctl print` no longer finds it.
     if (bootout.code === 0) {
-      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+      const sleep = deps.sleep ?? defaultSleep;
       let gone = false;
       for (let i = 0; i < BOOTOUT_POLL_TRIES && !gone; i += 1) {
         gone = (await exec('launchctl', ['print', target])).code !== 0;

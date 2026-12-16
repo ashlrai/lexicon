@@ -31,6 +31,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
+import { sleep } from './sleep.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -701,8 +702,4 @@ function pidAlive(pid: number): boolean {
   } catch (err) {
     return errorCode(err) === 'EPERM';
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

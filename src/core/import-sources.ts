@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
 import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';

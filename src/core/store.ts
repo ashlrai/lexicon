@@ -35,7 +35,8 @@ import { errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js
 import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
-import { formatJson, isRecord } from '../util/json.js';
+import { formatJson } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import type {
   Lexicon,

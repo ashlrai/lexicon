@@ -13,7 +13,7 @@ import { detectClipboardBackend } from '../daemon/clipboard-backends.js';
 import { DEFAULT_MODEL, resolveModel } from '../voice/models.js';
 import { WHISPER_BIN_NAMES, installHint } from '../voice/process.js';
 import { findOnPathSync, locateToolSync } from '../util/which.js';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { parseJsonc } from '../util/jsonc.js';
 import { readDoctorConfigJson, readDoctorConfigText } from './doctor-config-read.js';
 import { errorCode, errorMessage } from '../util/errors.js';

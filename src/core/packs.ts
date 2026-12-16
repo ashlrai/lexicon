@@ -26,7 +26,7 @@ import type { StoreOptions } from './store.js';
 import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 
 export const PACKS_DIR_NAME = 'packs';
 /** Lowercase letters, digits and dashes only: a file name and nothing else. */
