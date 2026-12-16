@@ -22233,36 +22233,6 @@ function dropDataBlockSpans(result) {
 function sessionMoreLine(n) {
   return `... ${n} more term${n === 1 ? "" : "s"}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
-function truncateSessionContext(text, max = SESSION_CONTEXT_MAX_CHARS) {
-  if (text.length <= max) return text;
-  const lines = text.split("\n");
-  const sep = lines.findIndex((l) => /^\|\s*-+\s*\|/.test(l));
-  if (sep === -1) return hardCut(text, max);
-  const header = lines.slice(0, sep + 1);
-  let end = sep + 1;
-  while (end < lines.length && lines[end].startsWith("|")) end += 1;
-  const rows = lines.slice(sep + 1, end);
-  const footer = lines.slice(end);
-  const moreLine = sessionMoreLine;
-  const fixed = header.join("\n").length + footer.join("\n").length + moreLine(rows.length).length + 3;
-  let used = fixed;
-  const kept = [];
-  for (const row of rows) {
-    if (used + row.length + 1 > max) continue;
-    used += row.length + 1;
-    kept.push(row);
-  }
-  const dropped = rows.length - kept.length;
-  const out = [...header, ...kept, moreLine(dropped), ...footer].join("\n");
-  return out.length <= max ? out : hardCut(out, max);
-}
-function hardCut(text, max) {
-  if (max < 3) return "...".slice(0, Math.max(0, max));
-  let end = max - 3;
-  const before = text.charCodeAt(end - 1);
-  if (before >= 55296 && before <= 56319) end -= 1;
-  return `${text.slice(0, end)}...`;
-}
 async function queueForReview(corrections, loaded) {
   if (process.env.LEXICON_QUEUE_CORRECTIONS === "0") return;
   try {
@@ -22597,6 +22567,5 @@ export {
   runHook,
   shouldEmitOnboardNote,
   spawnCacheRefresh,
-  truncateSessionContext,
   writeStdout
 };
