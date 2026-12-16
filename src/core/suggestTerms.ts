@@ -34,6 +34,7 @@ import { HARVEST_STOPLIST, harvestRepo } from './harvest.js';
 import { STOPLIST, buildIndex, findReplacements, similarity } from './matcher.js';
 import type { AliasEntry, MatcherIndex } from './matcher.js';
 import { push } from './matcher/build.js';
+import { FUNCTION_WORDS } from './matcher/tuning.js';
 import { sanitizeForDisplay } from './schema.js';
 import { compareText } from './collate.js';
 import { resolvePaths, spellingKey } from './store.js';
@@ -147,23 +148,6 @@ const HARVEST_MAX_CONFIDENCE = 0.7;
 /** Token diff is O(n*m); lines longer than this are not diffed for historical rewrites. */
 const MAX_DIFF_TOKENS = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Function words (same list as the matcher, which does not export it): an
- * inexact multi-token window never starts or ends on one.
- */
-const FUNCTION_WORDS: ReadonlySet<string> = new Set(
-  `a an the and or but nor so yet if then than because although while whether unless
-at by for from in into of off on onto to with without about over under up down out through across between among
-after before during until since around near above below behind beside upon toward towards via per
-i me my mine you your yours he him his she hers it its we us our ours they them their theirs
-this that these those who whom whose which what
-am is are was were be been being do does did done have has had having
-can could may might must shall should will would
-not no yes there here now when where why how`
-    .split(/\s+/)
-    .filter((w) => w.length > 0),
-);
 
 // ---------------------------------------------------------------------------
 // History file
