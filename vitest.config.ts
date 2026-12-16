@@ -1,6 +1,27 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
+// Strip ambient runtime environment variables so a developer's or runner's
+// shell settings never leak into test expectations (tests that exercise these
+// variables set them explicitly). Test-harness knobs (LEXICON_E2E_DIST,
+// LEXICON_SKIP_E2E, LEXICON_VITEST_MAX_WORKERS, LEXICON_AUDIT_REPORT) stay.
+for (const key of [
+  'LEXICON_PATH',
+  'LEXICON_CWD',
+  'LEXICON_TRUST_ALL',
+  'LEXICON_DEBUG',
+  'LEXICON_QUEUE_CORRECTIONS',
+  'LEXICON_HARVEST_ROOTS',
+  'LEXICON_REGISTRIES',
+  'LEXICON_WHISPER_MODELS',
+  'LEXICON_SERVE_LABEL',
+  'CODEX_HOME',
+  'GEMINI_CLI_HOME',
+  'CLAUDE_CONFIG_DIR',
+]) {
+  delete process.env[key];
+}
+
 // The browser-extension suites and the XML export check run under jsdom, whose
 // undici build needs Node 22+.
 // jsdom is a dev-only dependency, so on older runtimes we skip those files.

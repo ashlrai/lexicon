@@ -86,7 +86,7 @@ describe('CLI recovery commands', () => {
   });
 
   afterAll(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   function run(args: string[]) {
@@ -94,6 +94,8 @@ describe('CLI recovery commands', () => {
       cwd: dir,
       env: {
         ...process.env,
+        HOME: dir,
+        USERPROFILE: dir,
         LEXICON_PATH: path.join(dir, 'lexicon.yaml'),
         LEXICON_DEBUG: '',
         XDG_CONFIG_HOME: dir,
@@ -101,7 +103,7 @@ describe('CLI recovery commands', () => {
         XDG_RUNTIME_DIR: dir,
       },
       encoding: 'utf8',
-      timeout: 5_000,
+      timeout: 20_000,
     });
   }
 

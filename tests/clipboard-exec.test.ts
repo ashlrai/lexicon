@@ -8,6 +8,9 @@
  * a write returns as soon as the tool exits even if it forked a child that
  * keeps the pipes open (what `xclip -i` does).
  */
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ExecError,
@@ -94,20 +97,40 @@ describe('defaultClipboardExec: writes', () => {
   });
 
   it('returns when the tool exits even though a forked child still holds its pipes (xclip -i)', async () => {
-    // The parent forks a detached child that inherits stderr and lives 3 s,
-    // then exits 0 at once. Waiting for the pipes to close took the 3 s.
+    // The parent forks a detached child that inherits stderr, records its PID
+    // and exits 0 at once. Waiting for pipes to close would hold the call until
+    // the grandchild exits (or hits the clipboard timeout); asserting the
+    // grandchild is still alive when defaultClipboardExec resolves proves it
+    // returned on parent exit without relying on wall-clock timing.
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-clip-fork-'));
+    const pidFile = path.join(dir, 'child.pid');
     const forker = [
       'const { spawn } = require("node:child_process");',
+      'const { writeFileSync } = require("node:fs");',
       'process.stdin.resume();',
       'process.stdin.on("end", () => {',
-      '  const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 3000)"], { stdio: ["ignore", "ignore", "inherit"], detached: true });',
+      '  const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: ["ignore", "ignore", "inherit"], detached: true });',
+      `  writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`,
       '  c.unref();',
       '  process.exit(0);',
       '});',
     ].join('\n');
-    const started = Date.now();
-    await expect(defaultClipboardExec(NODE, script(forker), 'payload')).resolves.toBe('');
-    expect(Date.now() - started).toBeLessThan(2_500);
+    let childPid: number | undefined;
+    try {
+      await expect(defaultClipboardExec(NODE, script(forker), 'payload')).resolves.toBe('');
+      childPid = Number((await fs.readFile(pidFile, 'utf8')).trim());
+      expect(Number.isInteger(childPid) && childPid > 0).toBe(true);
+      expect(() => process.kill(childPid!, 0)).not.toThrow();
+    } finally {
+      if (childPid !== undefined) {
+        try {
+          process.kill(childPid, 'SIGKILL');
+        } catch {
+          // already gone
+        }
+      }
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 });
 

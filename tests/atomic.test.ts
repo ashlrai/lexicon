@@ -238,9 +238,20 @@ describe('a lock held by a live process is never broken by age', () => {
     const { before, after } = await withFileLock(
       target,
       async () => {
+        // Backdate the initial mtime so the first heartbeat crosses even 1s
+        // filesystem timestamp granularity and polling avoids fixed sleeps.
+        const past = new Date(Date.now() - 10_000);
+        await fs.utimes(lockPath, past, past);
         const first = (await fs.stat(lockPath)).mtimeMs;
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
-        return { before: first, after: (await fs.stat(lockPath)).mtimeMs };
+        let refreshed = first;
+        await vi.waitFor(
+          async () => {
+            refreshed = (await fs.stat(lockPath)).mtimeMs;
+            expect(refreshed).toBeGreaterThan(first);
+          },
+          { timeout: 5_000, interval: 50 },
+        );
+        return { before: first, after: refreshed };
       },
       { staleMs: 900 },
     );

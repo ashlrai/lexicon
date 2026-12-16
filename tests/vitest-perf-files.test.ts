@@ -14,4 +14,23 @@ describe('Vitest performance files', () => {
       expect(existsSync(new URL(path, root)), `${path} must exist`).toBe(true);
     }
   });
+
+  it('clears ambient Lexicon runtime env vars before workers start', () => {
+    for (const key of [
+      'LEXICON_PATH',
+      'LEXICON_CWD',
+      'LEXICON_TRUST_ALL',
+      'LEXICON_DEBUG',
+      'LEXICON_QUEUE_CORRECTIONS',
+      'LEXICON_HARVEST_ROOTS',
+      'LEXICON_REGISTRIES',
+      'LEXICON_WHISPER_MODELS',
+      'LEXICON_SERVE_LABEL',
+      'CODEX_HOME',
+      'GEMINI_CLI_HOME',
+      'CLAUDE_CONFIG_DIR',
+    ]) {
+      expect(process.env[key], key).toBeUndefined();
+    }
+  });
 });

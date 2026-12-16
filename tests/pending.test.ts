@@ -1,9 +1,25 @@
 import { stringify } from 'yaml';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
-import { isHeldLockError } from '../src/util/atomic.js';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const lockObserver = vi.hoisted(() => ({
+  onLockRequest: undefined as ((target: string) => void) | undefined,
+}));
+
+vi.mock('../src/util/atomic.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/util/atomic.js')>();
+  return {
+    ...real,
+    withFileLock: <T>(target: string, fn: () => Promise<T>, opts?: Parameters<typeof real.withFileLock>[2]) => {
+      lockObserver.onLockRequest?.(target);
+      return real.withFileLock(target, fn, opts);
+    },
+  };
+});
+
+import { isHeldLockError } from '../src/util/atomic.js';
 import {
   MAX_PENDING,
   MAX_REJECTED,
@@ -43,7 +59,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await fs.rm(dir, { recursive: true, force: true });
+  lockObserver.onLockRequest = undefined;
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 async function corrected(text: string): Promise<string> {
@@ -213,9 +230,21 @@ describe('pending aliases are queued, never applied', () => {
       await queueCorrections([{ heard: 'versel', meant: 'Vercel' }], o);
     });
     await hasLexiconLock;
+    let acceptRequestedGlobal!: () => void;
+    const acceptQueued = new Promise<void>((resolve) => (acceptRequestedGlobal = resolve));
+    const expectedGlobal = path.resolve(globalPath);
+    lockObserver.onLockRequest = (target) => {
+      if (path.resolve(target) === expectedGlobal) {
+        lockObserver.onLockRequest = undefined;
+        acceptRequestedGlobal();
+      }
+    };
     const accept = acceptPending({ all: true }, o);
-    // Let accept run as far as it can before the writer asks for the pending lock.
-    await new Promise((r) => setTimeout(r, 150));
+    // Barrier: wait until accept reaches the lexicon lock (under the wrong
+    // lock order it already holds the pending lock here, deterministically
+    // triggering the deadlock when the writer resumes).
+    await Promise.race([acceptQueued, accept.catch(() => undefined)]);
+    lockObserver.onLockRequest = undefined;
     release();
     const outcome = await Promise.race([
       Promise.all([writer, accept]).then(() => 'done'),

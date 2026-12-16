@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalize } from '../src/core/normalize.js';
 import { codeSpanRanges, collectRanges } from '../src/core/matcher/tokenize.js';
 import type { Lexicon } from '../src/core/types.js';
-
-function cpuMs(fn: () => void): number {
-  const before = process.cpuUsage();
-  fn();
-  const diff = process.cpuUsage(before);
-  return (diff.user + diff.system) / 1000;
-}
+import { cpuMs } from './helpers.js';
 
 const LEX: Lexicon = {
   version: 1,
