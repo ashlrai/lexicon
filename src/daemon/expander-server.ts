@@ -43,8 +43,6 @@ import { packageVersion } from '../util/package.js';
 import { actionableError, errorCode, errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
-export { defaultExpanderSocketPath } from './fast-client.js';
-
 export interface ExpanderServerOptions extends ClipboardCommonOptions {
   /** Socket path (named pipe on Windows). Default defaultExpanderSocketPath(). */
   socketPath?: string;

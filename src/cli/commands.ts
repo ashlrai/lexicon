@@ -151,26 +151,11 @@ import {
 } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 /**
- * The CLI's terminal surface lives in io.ts; re-exported here because
- * commands.js is the import path the other command modules and the tests use.
+ * `doctor` and `install claude` live in their own modules; these are the names
+ * program.ts, the setup steps and the MCP server import through commands.js.
  */
-export { renderTable } from './io.js';
-export type { IO } from './io.js';
-/**
- * `doctor`, `install claude` and the Claude-settings knowledge they share live
- * in their own modules; re-exported here because commands.js is the import
- * path index.ts, the MCP server and the tests already use.
- */
-export {
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  mergeHookIntoSettings,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-} from './claude-settings.js';
-export { checkLoginService, renderDoctorReport, runDoctor, runDoctorReport, withDoctorEnvelope } from './cmd-doctor.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export { runInstallClaude } from './cmd-install.js';
+export { runDoctor, runDoctorReport } from './cmd-doctor.js';
+export type { DoctorCliOptions } from './cmd-doctor.js';
 export type { InstallOutcome } from './cmd-install.js';
 import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
 import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';

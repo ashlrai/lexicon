@@ -104,7 +104,7 @@ src/
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json
     serve-paths.ts          launchd plist and systemd unit paths for lexicon serve --install
-    commands.ts             a facade: init/add/remove/list/normalize/harvest/export/path, and re-exports of the rest
+    commands.ts             init/add/remove/list/normalize/harvest/export/path, plus the doctor entry points re-exported
     cmd-doctor.ts           doctor
     doctor-fix.ts           doctor --fix: preview by default, --apply with a backup of every file
     doctor-config-read.ts   the bounded reads doctor uses on other clients' MCP configs

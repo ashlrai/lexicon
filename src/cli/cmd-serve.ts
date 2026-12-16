@@ -31,7 +31,6 @@ import {
   systemdUnitPath,
 } from './serve-paths.js';
 
-export { LAUNCH_AGENT_LABEL, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR, SYSTEMD_UNIT_NAME, launchAgentLogPath, launchAgentPath, programPathFromTaskXml, scheduledTaskName, systemdUnitPath } from './serve-paths.js';
 /** How long `--status` waits for /health. */
 export const STATUS_TIMEOUT_MS = 1_500;
 

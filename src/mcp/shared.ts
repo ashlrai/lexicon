@@ -10,7 +10,6 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
-import type { IO } from '../cli/commands.js';
 import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
@@ -100,7 +99,6 @@ export const SERVER_NAME = 'lexicon';
 // steps and the test suite capture through (cli/capture-io.ts, a leaf kept
 // free of io.ts's core import so this static edge stays light).
 export { captureIO } from '../cli/capture-io.js';
-export type { CapturedIO } from '../cli/capture-io.js';
 
 /**
  * A string holds more than whitespace and format characters (Cf: zero-width

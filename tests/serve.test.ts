@@ -62,29 +62,32 @@ import {
   BOOTOUT_POLL_MS,
   BOOTOUT_POLL_TRIES,
   browserOpenCommand,
-  launchAgentPath,
-  launchAgentLogPath,
   pairUrl,
-  programPathFromTaskXml,
   runServe,
-  scheduledTaskName,
   scheduledTaskXml,
   serveEnvFile,
   nodeSupportsEnvFile,
   systemdUnit,
-  systemdUnitPath,
   taskUserId,
+  SERVE_ENV_FILE_NAME,
+} from '../src/cli/cmd-serve.js';
+import {
+  launchAgentPath,
+  launchAgentLogPath,
+  programPathFromPlist,
+  programPathFromTaskXml,
+  programPathFromUnit,
+  scheduledTaskName,
+  systemdUnitPath,
   LAUNCH_AGENT_LABEL,
   SCHEDULED_TASK_NAME,
   SERVE_LABEL_ENV_VAR,
   SYSTEMD_UNIT_NAME,
-  SERVE_ENV_FILE_NAME,
-} from '../src/cli/cmd-serve.js';
-import { programPathFromPlist, programPathFromUnit } from '../src/cli/serve-paths.js';
+} from '../src/cli/serve-paths.js';
 import { xmlEscape } from '../src/util/xml.js';
 import type { ExecResult, ServeExec } from '../src/cli/cmd-serve.js';
 import { capServiceLog, launchAgentPlist, stableNodePath, SERVE_LOG_MAX_BYTES } from '../src/cli/cmd-serve.js';
-import type { IO } from '../src/cli/commands.js';
+import type { IO } from '../src/cli/args.js';
 import { FileLockError } from '../src/util/atomic.js';
 import { InputError } from '../src/util/errors.js';
 

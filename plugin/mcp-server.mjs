@@ -23775,11 +23775,11 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
+    function removeDotSegmentsRelative(path31) {
+      if (path31 === "" || path31[0] === "/") {
+        return removeDotSegments(path31);
       }
-      const segments = path32.split("/");
+      const segments = path31.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -55747,291 +55747,6 @@ var init_io = __esm({
   }
 });
 
-// src/cli/cli-entry.ts
-function resolveCliEntry(opts = {}) {
-  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path19.default.resolve(opts.cliPath);
-  const env = opts.env ?? process.env;
-  const override = env[CLI_ENV_VAR];
-  if (override !== void 0 && override.trim() !== "") return import_node_path19.default.resolve(override.trim());
-  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
-  const built2 = root ? import_node_path19.default.join(root, "dist", "cli", "index.js") : void 0;
-  if (built2 && (0, import_node_fs18.existsSync)(built2)) return built2;
-  const onPath = findOnPathSync("lexicon", { env });
-  if (onPath) {
-    let real = onPath;
-    try {
-      real = (0, import_node_fs18.realpathSync)(onPath);
-    } catch {
-    }
-    if (/\.(?:[cm]?js)$/i.test(real)) return real;
-    throw actionableError(
-      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
-      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
-    );
-  }
-  throw actionableError(
-    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
-    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
-  );
-}
-var import_node_fs18, import_node_path19, CLI_ENV_VAR;
-var init_cli_entry = __esm({
-  "src/cli/cli-entry.ts"() {
-    import_node_fs18 = __toESM(require_node_fs());
-    import_node_path19 = __toESM(require_node_path());
-    init_errors3();
-    init_which();
-    init_package();
-    init_package();
-    CLI_ENV_VAR = "LEXICON_CLI";
-  }
-});
-
-// src/cli/claude-settings.ts
-function claudeConfigDir(env = process.env, home) {
-  const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? override : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
-}
-function findInstalledLexiconPlugin(settings, installedPlugins) {
-  const isLexicon = (id) => /^lexicon@/i.test(id);
-  if (isRecord(installedPlugins) && isRecord(installedPlugins.plugins)) {
-    const id = Object.keys(installedPlugins.plugins).find(isLexicon);
-    if (id) return id;
-  }
-  if (isRecord(settings) && isRecord(settings.enabledPlugins)) {
-    const id = Object.entries(settings.enabledPlugins).find(([k, v]) => isLexicon(k) && v === true)?.[0];
-    if (id) return id;
-  }
-  return void 0;
-}
-function settingsHasLexiconHook(settings, event) {
-  if (!isRecord(settings) || !isRecord(settings.hooks)) return false;
-  const groups = settings.hooks[event];
-  if (!Array.isArray(groups)) return false;
-  return groups.some(
-    (g) => isRecord(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isRecord(h) && typeof h.command === "string" && LEXICON_HOOK_COMMAND.test(h.command))
-  );
-}
-function hookConfigFor(command, timeout = 5, events = ["UserPromptSubmit"]) {
-  const hooks = {};
-  for (const event of events) hooks[event] = [{ hooks: [{ type: "command", command, timeout }] }];
-  return { hooks };
-}
-function isInstalledLexiconHook(command) {
-  const words = commandWords(command);
-  if (!words) return false;
-  if (words.length === 2 && words[0] === "node") return INSTALLED_HOOK_SCRIPT.test(words[1] ?? "");
-  return words.length === 4 && words[0] === "npx" && words[1] === "-y" && /^@ashlr\/lexicon(?:@\S+)?$/.test(words[2] ?? "") && words[3] === "hook";
-}
-function commandWords(command) {
-  const words = [];
-  let word = "";
-  let inWord = false;
-  let i = 0;
-  while (i < command.length) {
-    const c = command[i];
-    if (/\s/.test(c)) {
-      if (inWord) words.push(word);
-      word = "";
-      inWord = false;
-      i += 1;
-      continue;
-    }
-    inWord = true;
-    if (c === '"') {
-      i += 1;
-      while (i < command.length && command[i] !== '"') {
-        const next = command[i + 1];
-        if (command[i] === "\\" && next !== void 0 && '"\\$`'.includes(next)) {
-          word += next;
-          i += 2;
-        } else {
-          word += command[i];
-          i += 1;
-        }
-      }
-      if (i >= command.length) return void 0;
-      i += 1;
-    } else if (c === "'") {
-      const end = command.indexOf("'", i + 1);
-      if (end < 0) return void 0;
-      word += command.slice(i + 1, end);
-      i = end + 1;
-    } else {
-      word += c;
-      i += 1;
-    }
-  }
-  if (inWord) words.push(word);
-  return words;
-}
-function isInstalledLexiconServer(command, args) {
-  const cmd = command.trim();
-  const a = args.trim();
-  if (/(?:^|[\\/])node(?:\.exe)?$/i.test(cmd)) {
-    return /^"?.*(?:[\\/]plugin[\\/]mcp-server\.mjs|[\\/]mcp[\\/]server\.js)"?$/.test(a);
-  }
-  if (/(?:^|[\\/])npx(?:\.cmd)?$/i.test(cmd)) return /^-y @ashlr\/lexicon(?:@\S+)? mcp$/.test(a);
-  return false;
-}
-function parseClaudeMcpGet(out) {
-  const field = (name) => new RegExp(`^\\s*${name}:[ \\t]*(.*?)\\s*$`, "m").exec(out)?.[1];
-  const result = {};
-  const scope = field("Scope")?.toLowerCase();
-  if (scope?.startsWith("user")) result.scope = "user";
-  else if (scope?.startsWith("project")) result.scope = "project";
-  else if (scope?.startsWith("local")) result.scope = "local";
-  const command = field("Command");
-  if (command) result.command = command;
-  const args = field("Args");
-  if (args !== void 0) result.args = args;
-  return result;
-}
-function claudeUserConfigPath(env = process.env, home) {
-  const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? import_node_path20.default.join(override, ".claude.json") : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
-}
-function claudeRegistrationFile(scope, files) {
-  return scope === "user" ? files.userConfig : import_node_path20.default.join(files.cwd, ".mcp.json");
-}
-async function readClaudeRegistrationAt(scope, files) {
-  const read = await readJsonFile(claudeRegistrationFile(scope, files));
-  if (!read.exists) return null;
-  if (read.error !== void 0) return void 0;
-  const servers = isRecord(read.value) ? read.value.mcpServers : void 0;
-  const entry = isRecord(servers) ? servers.lexicon : void 0;
-  if (entry === void 0) return null;
-  const result = { scope };
-  if (!isRecord(entry)) return result;
-  if (typeof entry.command === "string" && entry.command !== "") result.command = entry.command;
-  if (Array.isArray(entry.args) && entry.args.every((a) => typeof a === "string")) result.args = entry.args.join(" ");
-  else if (entry.args === void 0) result.args = "";
-  return result;
-}
-function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPromptSubmit"]) {
-  const base = isRecord(settings) ? structuredClone(settings) : {};
-  if (base.hooks !== void 0 && !isRecord(base.hooks)) {
-    throw actionableError("settings.hooks is not an object; refusing to overwrite it", SETTINGS_HOOKS_NEXT_STEP);
-  }
-  const hooks = isRecord(base.hooks) ? base.hooks : {};
-  let changed = false;
-  for (const event of events) {
-    const existing = hooks[event];
-    if (existing !== void 0 && !Array.isArray(existing)) {
-      throw actionableError(`settings.hooks.${event} is not an array; refusing to overwrite it`, SETTINGS_HOOKS_NEXT_STEP);
-    }
-    const groups = Array.isArray(existing) ? existing : [];
-    const ours = (h) => isRecord(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
-    const found = groups.flatMap((g) => isRecord(g) && Array.isArray(g.hooks) ? g.hooks.filter(ours) : []);
-    if (found.length === 0) {
-      groups.push({ hooks: [{ type: "command", command, timeout }] });
-      hooks[event] = groups;
-      changed = true;
-      continue;
-    }
-    const keep = found.find((h) => h.command === command) ?? found[0];
-    if (keep && keep.command !== command) {
-      keep.command = command;
-      keep.timeout = timeout;
-      changed = true;
-    }
-    if (found.length > 1) {
-      const next = [];
-      for (const g of groups) {
-        if (!isRecord(g) || !Array.isArray(g.hooks) || !g.hooks.some((h) => ours(h) && h !== keep)) {
-          next.push(g);
-          continue;
-        }
-        const left = g.hooks.filter((h) => !ours(h) || h === keep);
-        if (left.length > 0) next.push({ ...g, hooks: left });
-      }
-      hooks[event] = next;
-      changed = true;
-    }
-  }
-  if (changed) base.hooks = hooks;
-  return { settings: base, changed };
-}
-function resolveIntegrationPaths(cliDir) {
-  const pkgRoot = cliDir === void 0 ? findPackageRoot(import.meta.url) : void 0;
-  const dir = cliDir ?? (pkgRoot ? import_node_path20.default.join(pkgRoot, "dist", "cli") : import_node_path20.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
-  const root = import_node_path20.default.resolve(dir, "..", "..");
-  const bundledServer = import_node_path20.default.join(root, "plugin", "mcp-server.mjs");
-  const bundledHook = import_node_path20.default.join(root, "plugin", "hook.mjs");
-  if ((0, import_node_fs19.existsSync)(bundledServer) && (0, import_node_fs19.existsSync)(bundledHook)) {
-    return { server: bundledServer, hook: bundledHook, bundled: true };
-  }
-  return {
-    server: import_node_path20.default.resolve(dir, "../mcp/server.js"),
-    hook: import_node_path20.default.resolve(dir, "../hooks/user-prompt-submit.js"),
-    bundled: false
-  };
-}
-function isVolatileEntry(p) {
-  return NPX_CACHE_SEGMENT.test(p) || PLUGIN_CACHE_SEGMENT.test(p);
-}
-function launchFor(entryPath, subcommand, version2) {
-  if (!isVolatileEntry(entryPath)) return { command: "node", args: [entryPath], viaNpx: false };
-  const v = version2 ?? packageVersion(import.meta.url);
-  const spec = v === UNKNOWN_VERSION ? PACKAGE_NAME : `${PACKAGE_NAME}@${v}`;
-  return { command: "npx", args: ["-y", spec, subcommand], viaNpx: true };
-}
-function hookTimeoutFor(launch) {
-  return launch.viaNpx ? 15 : 5;
-}
-function launchCommandLine(launch, platform = process.platform) {
-  const win = platform === "win32";
-  const p = win ? import_node_path20.default.win32 : import_node_path20.default.posix;
-  const quote = (s) => {
-    if (win) return /[\s"]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/"/g, "")}"` : s;
-    return /[\s"'$`\\]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s;
-  };
-  return [launch.command, ...launch.args].map(quote).join(" ");
-}
-function defaultExec(file2, args, opts = {}) {
-  try {
-    return (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
-  } catch (err) {
-    throw execFailure(err);
-  }
-}
-function defaultExecAsync(file2, args) {
-  return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process2.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
-      if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
-      else resolve5(stdout);
-    });
-    child.stdin?.end();
-  });
-}
-function execFailure(err) {
-  const text = (stream) => typeof stream === "string" ? stream.trim() : "";
-  const detail = text(err.stderr) || text(err.stdout);
-  if (!detail) return err;
-  return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
-}
-var import_node_fs19, import_node_child_process2, import_node_path20, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
-var init_claude_settings = __esm({
-  "src/cli/claude-settings.ts"() {
-    import_node_fs19 = __toESM(require_node_fs());
-    import_node_child_process2 = __toESM(require_node_child_process());
-    init_xdg();
-    import_node_path20 = __toESM(require_node_path());
-    import_node_url3 = __toESM(require_node_url());
-    init_json();
-    init_record();
-    init_package();
-    init_cli_entry();
-    init_errors3();
-    HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
-    LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
-    INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
-    SETTINGS_HOOKS_NEXT_STEP = 'nothing was changed: edit the settings file so "hooks" is an object whose events are arrays (or move the file aside), then run lexicon install again';
-    NPX_CACHE_SEGMENT = /[\\/]_npx[\\/]/;
-    PLUGIN_CACHE_SEGMENT = /[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]lexicon[\\/]/;
-  }
-});
-
 // src/cli/companions.ts
 function envByName(env, name) {
   if (env[name] !== void 0) return env[name];
@@ -56059,7 +55774,7 @@ function spawnHandshake(command, timeoutMs, env) {
     };
     let child;
     try {
-      child = (0, import_node_child_process3.spawn)(command, ["--ashlr-handshake", "--json"], {
+      child = (0, import_node_child_process2.spawn)(command, ["--ashlr-handshake", "--json"], {
         env,
         stdio: ["ignore", "pipe", "ignore"]
       });
@@ -56167,10 +55882,10 @@ function companionCheckMessage(r) {
   const detail = r.state === "ready" ? `${r.version ?? "?"} ready${caps}` : r.state === "degraded" ? `${r.version ?? "?"} health: ${r.health ?? "unknown"}${caps}` : r.state === "outdated" ? "installed, too old for --ashlr-handshake" : r.state === "unknown" ? "installed, handshake unreadable or timed out" : "not installed";
   return `companion ${r.name} (optional, report-only): ${detail}${r.fix ? `; ${r.fix}` : ""}`;
 }
-var import_node_child_process3, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
+var import_node_child_process2, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
 var init_companions = __esm({
   "src/cli/companions.ts"() {
-    import_node_child_process3 = __toESM(require_node_child_process());
+    import_node_child_process2 = __toESM(require_node_child_process());
     DOCTOR_COMPANIONS = [
       { name: "locus", command: "locus", repo: "ashlrai/locus" },
       { name: "ashlr-md", command: "mdopener-mcp", repo: "ashlrai/ashlr-md" }
@@ -56219,7 +55934,7 @@ function defaultClipboardExec(cmd, args, stdin, opts = {}) {
   const isWrite = stdin !== void 0;
   const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === "number" ? { timeoutMs: opts, env: void 0 } : opts;
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process4.spawn)(cmd, [...args], {
+    const child = (0, import_node_child_process3.spawn)(cmd, [...args], {
       stdio: [isWrite ? "pipe" : "ignore", isWrite ? "ignore" : "pipe", "pipe"],
       windowsHide: true,
       ...env ? { env } : {}
@@ -56398,10 +56113,10 @@ async function detectClipboardBackend(platform = process.platform, env = process
       );
   }
 }
-var import_node_child_process4, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
+var import_node_child_process3, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
 var init_clipboard_backends = __esm({
   "src/daemon/clipboard-backends.ts"() {
-    import_node_child_process4 = __toESM(require_node_child_process());
+    import_node_child_process3 = __toESM(require_node_child_process());
     init_which();
     init_errors3();
     init_text();
@@ -56465,7 +56180,7 @@ var require_promises = __commonJS({
 // src/voice/models.ts
 function repoModelsDir() {
   const root = findPackageRoot(import.meta.url);
-  return root ? import_node_path21.default.join(root, "bench", "audio", "models") : void 0;
+  return root ? import_node_path19.default.join(root, "bench", "audio", "models") : void 0;
 }
 function modelFileName(name) {
   return `ggml-${name}.bin`;
@@ -56475,9 +56190,9 @@ function modelUrl(name) {
 }
 function modelsDir(globalPath, env = process.env) {
   const raw = env.LEXICON_WHISPER_MODELS;
-  if (!raw) return import_node_path21.default.join(import_node_path21.default.dirname(globalPath), "models");
+  if (!raw) return import_node_path19.default.join(import_node_path19.default.dirname(globalPath), "models");
   const dir = expandTilde(raw);
-  if (!import_node_path21.default.isAbsolute(dir)) {
+  if (!import_node_path19.default.isAbsolute(dir)) {
     throw actionableError(
       `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`,
       "set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default"
@@ -56489,8 +56204,8 @@ function expandTilde(spec, homeArg) {
   if (spec !== "~" && !spec.startsWith("~/") && !(process.platform === "win32" && spec.startsWith("~\\"))) return spec;
   const home = homeArg === void 0 ? homeDir() : usableHome(homeArg);
   if (spec === "~") return home;
-  if (spec.startsWith("~/")) return import_node_path21.default.join(home, spec.slice(2));
-  if (process.platform === "win32" && spec.startsWith("~\\")) return import_node_path21.default.join(home, spec.slice(2));
+  if (spec.startsWith("~/")) return import_node_path19.default.join(home, spec.slice(2));
+  if (process.platform === "win32" && spec.startsWith("~\\")) return import_node_path19.default.join(home, spec.slice(2));
   return spec;
 }
 function isModelPath(value) {
@@ -56499,7 +56214,7 @@ function isModelPath(value) {
 function inspectModelFile(p) {
   let size;
   try {
-    const st = (0, import_node_fs20.statSync)(p);
+    const st = (0, import_node_fs18.statSync)(p);
     if (!st.isFile()) return "missing";
     size = st.size;
   } catch {
@@ -56509,11 +56224,11 @@ function inspectModelFile(p) {
   const head = Buffer.alloc(GGML_MAGIC.length);
   let read = 0;
   try {
-    const fd = (0, import_node_fs20.openSync)(p, "r");
+    const fd = (0, import_node_fs18.openSync)(p, "r");
     try {
-      read = (0, import_node_fs20.readSync)(fd, head, 0, head.length, 0);
+      read = (0, import_node_fs18.readSync)(fd, head, 0, head.length, 0);
     } finally {
-      (0, import_node_fs20.closeSync)(fd);
+      (0, import_node_fs18.closeSync)(fd);
     }
   } catch (e) {
     return `it cannot be read (${errorMessage(e)})`;
@@ -56527,31 +56242,31 @@ function modelHashPath(modelPath) {
 function sha256OfFile(p) {
   const hash2 = (0, import_node_crypto2.createHash)("sha256");
   const buf = Buffer.alloc(1024 * 1024);
-  const fd = (0, import_node_fs20.openSync)(p, "r");
+  const fd = (0, import_node_fs18.openSync)(p, "r");
   try {
     for (; ; ) {
-      const n = (0, import_node_fs20.readSync)(fd, buf, 0, buf.length, null);
+      const n = (0, import_node_fs18.readSync)(fd, buf, 0, buf.length, null);
       if (n === 0) break;
       hash2.update(buf.subarray(0, n));
     }
   } finally {
-    (0, import_node_fs20.closeSync)(fd);
+    (0, import_node_fs18.closeSync)(fd);
   }
   return hash2.digest("hex");
 }
 function writeModelHashRecord(modelPath, sha256, ino) {
   try {
-    const st = (0, import_node_fs20.statSync)(modelPath);
+    const st = (0, import_node_fs18.statSync)(modelPath);
     if (ino !== void 0 && st.ino !== ino) return;
     const record2 = { version: MODEL_HASH_VERSION, sha256, size: st.size, mtimeMs: st.mtimeMs };
-    (0, import_node_fs20.writeFileSync)(modelHashPath(modelPath), `${JSON.stringify(record2)}
+    (0, import_node_fs18.writeFileSync)(modelHashPath(modelPath), `${JSON.stringify(record2)}
 `, { mode: 420 });
   } catch {
   }
 }
 function readModelHashRecord(modelPath) {
   try {
-    const raw = JSON.parse((0, import_node_fs20.readFileSync)(modelHashPath(modelPath), "utf8"));
+    const raw = JSON.parse((0, import_node_fs18.readFileSync)(modelHashPath(modelPath), "utf8"));
     const r = raw;
     if (r && r.version === MODEL_HASH_VERSION && typeof r.sha256 === "string" && /^[0-9a-f]{64}$/.test(r.sha256) && typeof r.size === "number" && typeof r.mtimeMs === "number") {
       return r;
@@ -56565,7 +56280,7 @@ function checkModelHashRecord(modelPath) {
   if (!record2) return void 0;
   let st;
   try {
-    st = (0, import_node_fs20.statSync)(modelPath);
+    st = (0, import_node_fs18.statSync)(modelPath);
   } catch {
     return void 0;
   }
@@ -56590,29 +56305,29 @@ function resolveModel(spec, opts) {
   const inspect = opts.inspect ?? (exists ? (p) => exists(p) ? void 0 : "missing" : inspectAndVerify);
   const flagged = (problem) => problem.startsWith(MODEL_CHANGED_PREFIX) ? { problem, modified: true } : { problem };
   if (isModelPath(spec)) {
-    const abs = import_node_path21.default.resolve(expandTilde(spec));
-    const base = import_node_path21.default.basename(abs);
+    const abs = import_node_path19.default.resolve(expandTilde(spec));
+    const base = import_node_path19.default.basename(abs);
     const name = base.replace(/^ggml-/, "").replace(/\.bin$/, "");
     const found = inspect(abs);
     return { name, path: abs, present: found === void 0, ...found !== void 0 && found !== "missing" ? flagged(found) : {} };
   }
   const file2 = modelFileName(spec);
-  const primary = import_node_path21.default.join(modelsDir(opts.globalPath, opts.env), file2);
+  const primary = import_node_path19.default.join(modelsDir(opts.globalPath, opts.env), file2);
   const atPrimary = inspect(primary);
   if (atPrimary === void 0) return { name: spec, path: primary, present: true, url: modelUrl(spec) };
   for (const dir of opts.fallbackDirs ?? (REPO_MODELS_DIR ? [REPO_MODELS_DIR] : [])) {
-    const candidate = import_node_path21.default.join(dir, file2);
+    const candidate = import_node_path19.default.join(dir, file2);
     if (inspect(candidate) === void 0) return { name: spec, path: candidate, present: true, foundIn: dir, url: modelUrl(spec) };
   }
   return { name: spec, path: primary, present: false, url: modelUrl(spec), ...atPrimary !== "missing" ? flagged(atPrimary) : {} };
 }
-var import_node_crypto2, import_node_fs20, import_node_path21, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
+var import_node_crypto2, import_node_fs18, import_node_path19, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
 var init_models = __esm({
   "src/voice/models.ts"() {
     import_node_crypto2 = __toESM(require_node_crypto());
-    import_node_fs20 = __toESM(require_node_fs());
+    import_node_fs18 = __toESM(require_node_fs());
     init_xdg();
-    import_node_path21 = __toESM(require_node_path());
+    import_node_path19 = __toESM(require_node_path());
     import_node_stream = __toESM(require_node_stream());
     import_promises = __toESM(require_promises());
     init_package();
@@ -56635,11 +56350,11 @@ function installHint(platform, missing = { ffmpeg: true, whisper: true }) {
   if (missing.whisper && !missing.ffmpeg) return INSTALL_HINTS_BY_TOOL[key].whisper;
   return INSTALL_HINTS[key];
 }
-var import_node_child_process5, import_node_fs21, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
+var import_node_child_process4, import_node_fs19, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
 var init_process = __esm({
   "src/voice/process.ts"() {
-    import_node_child_process5 = __toESM(require_node_child_process());
-    import_node_fs21 = __toESM(require_node_fs());
+    import_node_child_process4 = __toESM(require_node_child_process());
+    import_node_fs19 = __toESM(require_node_fs());
     MAX_OUTPUT = 16 * 1024 * 1024;
     WHISPER_BIN_NAMES = ["whisper-cli", "whisper-cpp"];
     INSTALL_HINTS = {
@@ -56668,13 +56383,13 @@ async function readDoctorConfigText(file2) {
   let inspected = false;
   let handle;
   try {
-    const before = await import_node_fs22.promises.lstat(file2, { bigint: true });
+    const before = await import_node_fs20.promises.lstat(file2, { bigint: true });
     inspected = true;
     if (!before.isFile() || before.isSymbolicLink()) return { status: "unconfirmed", reason: "nonregular" };
     if (before.size > BigInt(DOCTOR_CONFIG_MAX_BYTES)) return { status: "unconfirmed", reason: "too-large" };
-    const noFollow = typeof import_node_fs22.constants.O_NOFOLLOW === "number" ? import_node_fs22.constants.O_NOFOLLOW : 0;
-    const nonBlock = typeof import_node_fs22.constants.O_NONBLOCK === "number" ? import_node_fs22.constants.O_NONBLOCK : 0;
-    handle = await import_node_fs22.promises.open(file2, import_node_fs22.constants.O_RDONLY | noFollow | nonBlock);
+    const noFollow = typeof import_node_fs20.constants.O_NOFOLLOW === "number" ? import_node_fs20.constants.O_NOFOLLOW : 0;
+    const nonBlock = typeof import_node_fs20.constants.O_NONBLOCK === "number" ? import_node_fs20.constants.O_NONBLOCK : 0;
+    handle = await import_node_fs20.promises.open(file2, import_node_fs20.constants.O_RDONLY | noFollow | nonBlock);
     try {
       const opened = await handle.stat({ bigint: true });
       if (!opened.isFile() || !same2(before, opened)) return { status: "unconfirmed", reason: "changed" };
@@ -56686,7 +56401,7 @@ async function readDoctorConfigText(file2) {
         if (bytesRead === 0) break;
         offset += bytesRead;
       }
-      if (offset !== size || !same2(opened, await handle.stat({ bigint: true })) || !same2(opened, await import_node_fs22.promises.lstat(file2, { bigint: true }))) return { status: "unconfirmed", reason: "changed" };
+      if (offset !== size || !same2(opened, await handle.stat({ bigint: true })) || !same2(opened, await import_node_fs20.promises.lstat(file2, { bigint: true }))) return { status: "unconfirmed", reason: "changed" };
       try {
         return { status: "read", text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size)) };
       } catch {
@@ -56710,10 +56425,10 @@ async function readDoctorConfigJson(file2) {
     return { exists: true, error: "invalid-json" };
   }
 }
-var import_node_fs22, DOCTOR_CONFIG_MAX_BYTES, same2;
+var import_node_fs20, DOCTOR_CONFIG_MAX_BYTES, same2;
 var init_doctor_config_read = __esm({
   "src/cli/doctor-config-read.ts"() {
-    import_node_fs22 = __toESM(require_node_fs());
+    import_node_fs20 = __toESM(require_node_fs());
     init_errors3();
     init_jsonc();
     DOCTOR_CONFIG_MAX_BYTES = 1024 * 1024;
@@ -56746,6 +56461,291 @@ function checkPhantomPresence(probe) {
 var init_phantom_presence = __esm({
   "src/cli/phantom-presence.ts"() {
     init_errors3();
+  }
+});
+
+// src/cli/cli-entry.ts
+function resolveCliEntry(opts = {}) {
+  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path20.default.resolve(opts.cliPath);
+  const env = opts.env ?? process.env;
+  const override = env[CLI_ENV_VAR];
+  if (override !== void 0 && override.trim() !== "") return import_node_path20.default.resolve(override.trim());
+  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
+  const built2 = root ? import_node_path20.default.join(root, "dist", "cli", "index.js") : void 0;
+  if (built2 && (0, import_node_fs21.existsSync)(built2)) return built2;
+  const onPath = findOnPathSync("lexicon", { env });
+  if (onPath) {
+    let real = onPath;
+    try {
+      real = (0, import_node_fs21.realpathSync)(onPath);
+    } catch {
+    }
+    if (/\.(?:[cm]?js)$/i.test(real)) return real;
+    throw actionableError(
+      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
+      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
+    );
+  }
+  throw actionableError(
+    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
+    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
+  );
+}
+var import_node_fs21, import_node_path20, CLI_ENV_VAR;
+var init_cli_entry = __esm({
+  "src/cli/cli-entry.ts"() {
+    import_node_fs21 = __toESM(require_node_fs());
+    import_node_path20 = __toESM(require_node_path());
+    init_errors3();
+    init_which();
+    init_package();
+    init_package();
+    CLI_ENV_VAR = "LEXICON_CLI";
+  }
+});
+
+// src/cli/claude-settings.ts
+function claudeConfigDir(env = process.env, home) {
+  const override = env.CLAUDE_CONFIG_DIR?.trim();
+  return override ? override : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
+}
+function findInstalledLexiconPlugin(settings, installedPlugins) {
+  const isLexicon = (id) => /^lexicon@/i.test(id);
+  if (isRecord(installedPlugins) && isRecord(installedPlugins.plugins)) {
+    const id = Object.keys(installedPlugins.plugins).find(isLexicon);
+    if (id) return id;
+  }
+  if (isRecord(settings) && isRecord(settings.enabledPlugins)) {
+    const id = Object.entries(settings.enabledPlugins).find(([k, v]) => isLexicon(k) && v === true)?.[0];
+    if (id) return id;
+  }
+  return void 0;
+}
+function settingsHasLexiconHook(settings, event) {
+  if (!isRecord(settings) || !isRecord(settings.hooks)) return false;
+  const groups = settings.hooks[event];
+  if (!Array.isArray(groups)) return false;
+  return groups.some(
+    (g) => isRecord(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isRecord(h) && typeof h.command === "string" && LEXICON_HOOK_COMMAND.test(h.command))
+  );
+}
+function hookConfigFor(command, timeout = 5, events = ["UserPromptSubmit"]) {
+  const hooks = {};
+  for (const event of events) hooks[event] = [{ hooks: [{ type: "command", command, timeout }] }];
+  return { hooks };
+}
+function isInstalledLexiconHook(command) {
+  const words = commandWords(command);
+  if (!words) return false;
+  if (words.length === 2 && words[0] === "node") return INSTALLED_HOOK_SCRIPT.test(words[1] ?? "");
+  return words.length === 4 && words[0] === "npx" && words[1] === "-y" && /^@ashlr\/lexicon(?:@\S+)?$/.test(words[2] ?? "") && words[3] === "hook";
+}
+function commandWords(command) {
+  const words = [];
+  let word = "";
+  let inWord = false;
+  let i = 0;
+  while (i < command.length) {
+    const c = command[i];
+    if (/\s/.test(c)) {
+      if (inWord) words.push(word);
+      word = "";
+      inWord = false;
+      i += 1;
+      continue;
+    }
+    inWord = true;
+    if (c === '"') {
+      i += 1;
+      while (i < command.length && command[i] !== '"') {
+        const next = command[i + 1];
+        if (command[i] === "\\" && next !== void 0 && '"\\$`'.includes(next)) {
+          word += next;
+          i += 2;
+        } else {
+          word += command[i];
+          i += 1;
+        }
+      }
+      if (i >= command.length) return void 0;
+      i += 1;
+    } else if (c === "'") {
+      const end = command.indexOf("'", i + 1);
+      if (end < 0) return void 0;
+      word += command.slice(i + 1, end);
+      i = end + 1;
+    } else {
+      word += c;
+      i += 1;
+    }
+  }
+  if (inWord) words.push(word);
+  return words;
+}
+function isInstalledLexiconServer(command, args) {
+  const cmd = command.trim();
+  const a = args.trim();
+  if (/(?:^|[\\/])node(?:\.exe)?$/i.test(cmd)) {
+    return /^"?.*(?:[\\/]plugin[\\/]mcp-server\.mjs|[\\/]mcp[\\/]server\.js)"?$/.test(a);
+  }
+  if (/(?:^|[\\/])npx(?:\.cmd)?$/i.test(cmd)) return /^-y @ashlr\/lexicon(?:@\S+)? mcp$/.test(a);
+  return false;
+}
+function parseClaudeMcpGet(out) {
+  const field = (name) => new RegExp(`^\\s*${name}:[ \\t]*(.*?)\\s*$`, "m").exec(out)?.[1];
+  const result = {};
+  const scope = field("Scope")?.toLowerCase();
+  if (scope?.startsWith("user")) result.scope = "user";
+  else if (scope?.startsWith("project")) result.scope = "project";
+  else if (scope?.startsWith("local")) result.scope = "local";
+  const command = field("Command");
+  if (command) result.command = command;
+  const args = field("Args");
+  if (args !== void 0) result.args = args;
+  return result;
+}
+function claudeUserConfigPath(env = process.env, home) {
+  const override = env.CLAUDE_CONFIG_DIR?.trim();
+  return override ? import_node_path21.default.join(override, ".claude.json") : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
+}
+function claudeRegistrationFile(scope, files) {
+  return scope === "user" ? files.userConfig : import_node_path21.default.join(files.cwd, ".mcp.json");
+}
+async function readClaudeRegistrationAt(scope, files) {
+  const read = await readJsonFile(claudeRegistrationFile(scope, files));
+  if (!read.exists) return null;
+  if (read.error !== void 0) return void 0;
+  const servers = isRecord(read.value) ? read.value.mcpServers : void 0;
+  const entry = isRecord(servers) ? servers.lexicon : void 0;
+  if (entry === void 0) return null;
+  const result = { scope };
+  if (!isRecord(entry)) return result;
+  if (typeof entry.command === "string" && entry.command !== "") result.command = entry.command;
+  if (Array.isArray(entry.args) && entry.args.every((a) => typeof a === "string")) result.args = entry.args.join(" ");
+  else if (entry.args === void 0) result.args = "";
+  return result;
+}
+function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPromptSubmit"]) {
+  const base = isRecord(settings) ? structuredClone(settings) : {};
+  if (base.hooks !== void 0 && !isRecord(base.hooks)) {
+    throw actionableError("settings.hooks is not an object; refusing to overwrite it", SETTINGS_HOOKS_NEXT_STEP);
+  }
+  const hooks = isRecord(base.hooks) ? base.hooks : {};
+  let changed = false;
+  for (const event of events) {
+    const existing = hooks[event];
+    if (existing !== void 0 && !Array.isArray(existing)) {
+      throw actionableError(`settings.hooks.${event} is not an array; refusing to overwrite it`, SETTINGS_HOOKS_NEXT_STEP);
+    }
+    const groups = Array.isArray(existing) ? existing : [];
+    const ours = (h) => isRecord(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
+    const found = groups.flatMap((g) => isRecord(g) && Array.isArray(g.hooks) ? g.hooks.filter(ours) : []);
+    if (found.length === 0) {
+      groups.push({ hooks: [{ type: "command", command, timeout }] });
+      hooks[event] = groups;
+      changed = true;
+      continue;
+    }
+    const keep = found.find((h) => h.command === command) ?? found[0];
+    if (keep && keep.command !== command) {
+      keep.command = command;
+      keep.timeout = timeout;
+      changed = true;
+    }
+    if (found.length > 1) {
+      const next = [];
+      for (const g of groups) {
+        if (!isRecord(g) || !Array.isArray(g.hooks) || !g.hooks.some((h) => ours(h) && h !== keep)) {
+          next.push(g);
+          continue;
+        }
+        const left = g.hooks.filter((h) => !ours(h) || h === keep);
+        if (left.length > 0) next.push({ ...g, hooks: left });
+      }
+      hooks[event] = next;
+      changed = true;
+    }
+  }
+  if (changed) base.hooks = hooks;
+  return { settings: base, changed };
+}
+function resolveIntegrationPaths(cliDir) {
+  const pkgRoot = cliDir === void 0 ? findPackageRoot(import.meta.url) : void 0;
+  const dir = cliDir ?? (pkgRoot ? import_node_path21.default.join(pkgRoot, "dist", "cli") : import_node_path21.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
+  const root = import_node_path21.default.resolve(dir, "..", "..");
+  const bundledServer = import_node_path21.default.join(root, "plugin", "mcp-server.mjs");
+  const bundledHook = import_node_path21.default.join(root, "plugin", "hook.mjs");
+  if ((0, import_node_fs22.existsSync)(bundledServer) && (0, import_node_fs22.existsSync)(bundledHook)) {
+    return { server: bundledServer, hook: bundledHook, bundled: true };
+  }
+  return {
+    server: import_node_path21.default.resolve(dir, "../mcp/server.js"),
+    hook: import_node_path21.default.resolve(dir, "../hooks/user-prompt-submit.js"),
+    bundled: false
+  };
+}
+function isVolatileEntry(p) {
+  return NPX_CACHE_SEGMENT.test(p) || PLUGIN_CACHE_SEGMENT.test(p);
+}
+function launchFor(entryPath, subcommand, version2) {
+  if (!isVolatileEntry(entryPath)) return { command: "node", args: [entryPath], viaNpx: false };
+  const v = version2 ?? packageVersion(import.meta.url);
+  const spec = v === UNKNOWN_VERSION ? PACKAGE_NAME : `${PACKAGE_NAME}@${v}`;
+  return { command: "npx", args: ["-y", spec, subcommand], viaNpx: true };
+}
+function hookTimeoutFor(launch) {
+  return launch.viaNpx ? 15 : 5;
+}
+function launchCommandLine(launch, platform = process.platform) {
+  const win = platform === "win32";
+  const p = win ? import_node_path21.default.win32 : import_node_path21.default.posix;
+  const quote = (s) => {
+    if (win) return /[\s"]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/"/g, "")}"` : s;
+    return /[\s"'$`\\]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s;
+  };
+  return [launch.command, ...launch.args].map(quote).join(" ");
+}
+function defaultExec(file2, args, opts = {}) {
+  try {
+    return (0, import_node_child_process5.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
+  } catch (err) {
+    throw execFailure(err);
+  }
+}
+function defaultExecAsync(file2, args) {
+  return new Promise((resolve5, reject) => {
+    const child = (0, import_node_child_process5.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
+      if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
+      else resolve5(stdout);
+    });
+    child.stdin?.end();
+  });
+}
+function execFailure(err) {
+  const text = (stream) => typeof stream === "string" ? stream.trim() : "";
+  const detail = text(err.stderr) || text(err.stdout);
+  if (!detail) return err;
+  return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
+}
+var import_node_fs22, import_node_child_process5, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var init_claude_settings = __esm({
+  "src/cli/claude-settings.ts"() {
+    import_node_fs22 = __toESM(require_node_fs());
+    import_node_child_process5 = __toESM(require_node_child_process());
+    init_xdg();
+    import_node_path21 = __toESM(require_node_path());
+    import_node_url3 = __toESM(require_node_url());
+    init_json();
+    init_record();
+    init_package();
+    init_cli_entry();
+    init_errors3();
+    HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
+    LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
+    INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
+    SETTINGS_HOOKS_NEXT_STEP = 'nothing was changed: edit the settings file so "hooks" is an object whose events are arrays (or move the file aside), then run lexicon install again';
+    NPX_CACHE_SEGMENT = /[\\/]_npx[\\/]/;
+    PLUGIN_CACHE_SEGMENT = /[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]lexicon[\\/]/;
   }
 });
 
@@ -58776,28 +58776,18 @@ var init_cmd_review = __esm({
 // src/cli/commands.ts
 var commands_exports = {};
 __export(commands_exports, {
-  HOOK_EVENTS: () => HOOK_EVENTS,
   buildNormalizeOptions: () => buildNormalizeOptions,
-  checkLoginService: () => checkLoginService,
   createLexiconFile: () => createLexiconFile,
-  findInstalledLexiconPlugin: () => findInstalledLexiconPlugin,
-  mergeHookIntoSettings: () => mergeHookIntoSettings,
-  renderDoctorReport: () => renderDoctorReport,
-  renderTable: () => renderTable,
-  resolveIntegrationPaths: () => resolveIntegrationPaths,
   runAdd: () => runAdd,
   runDoctor: () => runDoctor,
   runDoctorReport: () => runDoctorReport,
   runExport: () => runExport,
   runHarvest: () => runHarvest,
   runInit: () => runInit,
-  runInstallClaude: () => runInstallClaude,
   runList: () => runList,
   runNormalize: () => runNormalize,
   runPath: () => runPath,
-  runRemove: () => runRemove,
-  settingsHasLexiconHook: () => settingsHasLexiconHook,
-  withDoctorEnvelope: () => withDoctorEnvelope
+  runRemove: () => runRemove
 });
 function parseIntOption(value, flag, max) {
   if (value === void 0) return void 0;
@@ -59562,10 +59552,7 @@ var init_commands = __esm({
     init_core3();
     init_core3();
     init_io();
-    init_io();
-    init_claude_settings();
     init_cmd_doctor();
-    init_cmd_install();
     init_cmd_review();
     init_prompt();
     init_errors3();
@@ -61153,24 +61140,17 @@ var cmd_serve_exports = {};
 __export(cmd_serve_exports, {
   BOOTOUT_POLL_MS: () => BOOTOUT_POLL_MS,
   BOOTOUT_POLL_TRIES: () => BOOTOUT_POLL_TRIES,
-  LAUNCH_AGENT_LABEL: () => LAUNCH_AGENT_LABEL,
-  SCHEDULED_TASK_NAME: () => SCHEDULED_TASK_NAME,
   SERVE_ENV_FILE_NAME: () => SERVE_ENV_FILE_NAME,
-  SERVE_LABEL_ENV_VAR: () => SERVE_LABEL_ENV_VAR,
   SERVE_LOG_MAX_BYTES: () => SERVE_LOG_MAX_BYTES,
   SERVE_PASSTHROUGH_ENV: () => SERVE_PASSTHROUGH_ENV,
   SERVICE_SERVE_ARGS: () => SERVICE_SERVE_ARGS,
   STATUS_TIMEOUT_MS: () => STATUS_TIMEOUT_MS,
-  SYSTEMD_UNIT_NAME: () => SYSTEMD_UNIT_NAME,
   browserOpenCommand: () => browserOpenCommand,
   capServiceLog: () => capServiceLog,
   defaultServeExec: () => defaultServeExec,
-  launchAgentLogPath: () => launchAgentLogPath,
-  launchAgentPath: () => launchAgentPath,
   launchAgentPlist: () => launchAgentPlist,
   nodeSupportsEnvFile: () => nodeSupportsEnvFile,
   pairUrl: () => pairUrl,
-  programPathFromTaskXml: () => programPathFromTaskXml,
   runServe: () => runServe,
   runServeForeground: () => runServeForeground,
   runServeInstall: () => runServeInstall,
@@ -61178,14 +61158,12 @@ __export(cmd_serve_exports, {
   runServeShow: () => runServeShow,
   runServeStatus: () => runServeStatus,
   runServeUninstall: () => runServeUninstall,
-  scheduledTaskName: () => scheduledTaskName,
   scheduledTaskXml: () => scheduledTaskXml,
   schtasksTaskState: () => schtasksTaskState,
   serveEnvFile: () => serveEnvFile,
   serveInstallBlocker: () => serveInstallBlocker,
   stableNodePath: () => stableNodePath,
   systemdUnit: () => systemdUnit,
-  systemdUnitPath: () => systemdUnitPath,
   taskUserId: () => taskUserId
 });
 async function capServiceLog(logPath, fd, max = SERVE_LOG_MAX_BYTES) {
@@ -61957,7 +61935,6 @@ var init_cmd_serve = __esm({
     init_xml();
     init_io();
     init_serve_paths();
-    init_serve_paths();
     STATUS_TIMEOUT_MS = 1500;
     SERVICE_SERVE_ARGS = ["serve", "--quiet"];
     SERVE_LOG_MAX_BYTES = 4 * 1024 * 1024;
@@ -62617,13 +62594,9 @@ var init_steps = __esm({
 // src/cli/cmd-setup.ts
 var cmd_setup_exports = {};
 __export(cmd_setup_exports, {
-  SETUP_CLIENTS: () => SETUP_CLIENTS,
-  detectClients: () => detectClients,
-  parseClientList: () => parseClientList,
   runSetup: () => runSetup,
   runSetupCli: () => runSetupCli,
-  setupApplyCommand: () => setupApplyCommand,
-  suggestCompany: () => suggestCompany
+  setupApplyCommand: () => setupApplyCommand
 });
 function printPlan(ctx, p) {
   const asks = (step) => p.wouldAsk.includes(step);
@@ -62883,8 +62856,6 @@ var init_cmd_setup = __esm({
     init_prompt();
     init_detect();
     init_steps();
-    init_types2();
-    init_detect();
   }
 });
 

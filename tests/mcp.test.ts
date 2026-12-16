@@ -6,8 +6,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Lexicon, LexiconFile, LoadedLexicon, NormalizeResult, Term } from '../src/core/types.js';
-import type { DoctorReport, IO } from '../src/cli/commands.js';
-import type { SetupOptions, SetupPlan, SetupSummary } from '../src/cli/cmd-setup.js';
+import type { IO } from '../src/cli/args.js';
+import type { DoctorReport } from '../src/cli/cmd-doctor.js';
+import type { SetupOptions, SetupPlan, SetupSummary } from '../src/cli/setup/types.js';
 import type { TermSuggestion } from '../src/core/suggestTerms.js';
 
 // The server is tested against a fake core: these assertions are about the tool
