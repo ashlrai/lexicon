@@ -15,6 +15,7 @@ src/
     atomic.ts               write a temp sibling, then rename over the target
     package.ts              findPackageRoot(), readPackageVersion()
     xdg.ts                  XDG Base Directory resolution, in one place
+    compile-cache.ts        Node's compile cache beside the global lexicon, for the hook stub and the CLI
     cli-hint.ts             cliCommand(): a `lexicon` command named with its `npx @ashlr/lexicon` form, for text an agent relays
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
@@ -95,7 +96,7 @@ src/
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json
     serve-paths.ts          launchd plist and systemd unit paths for lexicon serve --install
-    commands.ts             a facade: init/add/remove/list/normalize/harvest/export/path, and re-exports of the rest
+    commands.ts             init/add/remove/list/normalize/harvest/export/path
     cmd-doctor.ts           doctor
     doctor-fix.ts           doctor --fix: preview by default, --apply with a backup of every file
     doctor-config-read.ts   the bounded reads doctor uses on other clients' MCP configs

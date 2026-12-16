@@ -2,8 +2,8 @@ import { dryRunPlan } from './dry-run-plan.js';
 /**
  * The term-management commands -- init, add, remove, list, normalize, harvest,
  * export, path. The larger commands live in their own `cmd-*.ts` modules and
- * are re-exported from here, because commands.js is the import path index.ts,
- * the MCP server and the tests already use.
+ * are imported from there, never re-exported here: a re-export made every
+ * `lexicon list` load `doctor` and `install` too.
  *
  * ---------------------------------------------------------------------------
  * Conventions
@@ -154,22 +154,6 @@ import type { CommonOptions, IO } from './io.js';
  */
 export { renderTable, safe } from './io.js';
 export type { CommonOptions, IO } from './io.js';
-/**
- * `doctor`, `install claude` and the Claude-settings knowledge they share live
- * in their own modules; re-exported here because commands.js is the import
- * path index.ts, the MCP server and the tests already use.
- */
-export {
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  mergeHookIntoSettings,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-} from './claude-settings.js';
-export { checkLoginService, renderDoctorReport, runDoctor, runDoctorReport, withDoctorEnvelope } from './cmd-doctor.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export { runInstallClaude } from './cmd-install.js';
-export type { InstallOutcome } from './cmd-install.js';
 import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
 import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';

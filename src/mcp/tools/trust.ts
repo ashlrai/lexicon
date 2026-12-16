@@ -8,7 +8,7 @@
  * the full preview is left to `lexicon trust` in the user's terminal. Keep it
  * that way -- the file, and the directory it sits in, are attacker-controlled.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { PROJECT_FILE_NAME } from '../../core/caps.js';
 import type { LexiconFile } from '../../core/index.js';
 import { HARVEST_ROOTS_ENV, containedPath, coreFn, guarded, nonBlank, shellWord, textResult, trustPreview } from '../shared.js';

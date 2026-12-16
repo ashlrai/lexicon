@@ -113,31 +113,25 @@ import * as core from '../src/core/index.js';
 import { findPackageRoot, resolveCliEntry } from '../src/cli/cli-entry.js';
 import { launchAgentPlist, scheduledTaskXml, systemdUnit } from '../src/cli/cmd-serve.js';
 import {
-  checkLoginService,
   mergeHookIntoSettings,
   HOOK_EVENTS,
   findInstalledLexiconPlugin,
   resolveIntegrationPaths,
   settingsHasLexiconHook,
-  renderTable,
-  runAdd,
+} from '../src/cli/claude-settings.js';
+import { renderTable, runAdd, runExport, runList, runNormalize, runPath, runRemove, runHarvest } from '../src/cli/commands.js';
+import { DEFAULT_NEXT_STEP, PROJECT_TRUST_NEXT_STEP, fail, positiveIntOption } from '../src/cli/io.js';
+import { InputError } from '../src/util/errors.js';
+import {
+  checkLoginService,
+  registersLexicon,
+  renderDoctorReport,
   runDoctor as runDoctorRaw,
   runDoctorReport as runDoctorReportRaw,
   withDoctorEnvelope,
-  renderDoctorReport,
-  runExport,
-  runInstallClaude,
-  runList,
-  runNormalize,
-  runPath,
-  runRemove,
-  runHarvest,
-} from '../src/cli/commands.js';
-import { DEFAULT_NEXT_STEP, PROJECT_TRUST_NEXT_STEP, fail, positiveIntOption } from '../src/cli/io.js';
-import { InputError } from '../src/util/errors.js';
-import { registersLexicon } from '../src/cli/cmd-doctor.js';
+} from '../src/cli/cmd-doctor.js';
 import type { DoctorDeps } from '../src/cli/cmd-doctor.js';
-import { codexBlock, targetFor } from '../src/cli/cmd-install.js';
+import { codexBlock, runInstallClaude, targetFor } from '../src/cli/cmd-install.js';
 import { makeIO } from './helpers.js';
 
 let doctorHome: string;

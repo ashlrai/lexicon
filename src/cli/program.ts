@@ -17,7 +17,6 @@ import { exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveI
 import type { IO } from './args.js';
 import type {
   AddOptions,
-  DoctorCliOptions,
   ExportCliOptions,
   HarvestCliOptions,
   InitOptions,
@@ -26,6 +25,7 @@ import type {
   PathOptions,
   RemoveOptions,
 } from './commands.js';
+import type { DoctorCliOptions } from './cmd-doctor.js';
 import type { InstallOptions } from './cmd-install.js';
 import type { DoctorFixOptions } from './doctor-fix.js';
 import type { ImportCliOptions } from './cmd-import.js';
@@ -299,7 +299,7 @@ export function buildProgram(io: IO): Command {
         const { runDoctorFix } = await import('./doctor-fix.js');
         return done(await runDoctorFix(o, io));
       }
-      const { runDoctor } = await import('./commands.js');
+      const { runDoctor } = await import('./cmd-doctor.js');
       return done(await runDoctor(o, io));
     });
 

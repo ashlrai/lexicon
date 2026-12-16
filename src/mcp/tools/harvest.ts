@@ -3,7 +3,7 @@
  * what the lexicon should learn next, and applying one of those proposals.
  */
 import { dirname, resolve } from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import { HARVEST_MAX_LIMIT, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from '../../core/caps.js';
 import { TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { LexiconFile, LoadedLexicon, Term, TermScope, VoiceHistoryEntry } from '../../core/index.js';
