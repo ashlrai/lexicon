@@ -23775,37 +23775,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -24066,7 +24035,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -24290,18 +24258,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -24338,9 +24304,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -24382,15 +24345,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -24428,13 +24390,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -24443,7 +24404,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -24459,9 +24420,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -24508,33 +24469,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -24590,8 +24533,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -24619,7 +24563,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -24647,7 +24591,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -43739,7 +43683,11 @@ async function projectWriteTrusted(opts = {}) {
 }
 function prepareIncoming(term) {
   const trimmed = term.canonical.trim();
-  if (!trimmed) throw new InputError("canonical must not be empty");
+  if (!trimmed) {
+    throw Object.assign(new InputError("canonical must not be empty"), {
+      nextStep: "pass the intended spelling: lexicon add <canonical> [alias ...], or add_term { canonical } over MCP"
+    });
+  }
   assertNoBlankTermEntries(term);
   const canonical = clean(trimmed) || trimmed;
   const prepared = { ...term, canonical, aliases: dedupeAliases((term.aliases ?? []).map(clean), canonical) };
@@ -43918,7 +43866,9 @@ async function removeAlias(canonical, alias, opts = {}) {
   if (!wanted) throw new InputError("canonical must not be empty");
   if (!drop) throw new InputError("alias must not be empty");
   if (sameCanonical(wanted, drop)) {
-    throw new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`);
+    throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
+      nextStep: "remove the whole term instead: lexicon remove <canonical>"
+    });
   }
   let termFound = false;
   let firstTerm;
@@ -43951,8 +43901,14 @@ async function removeAlias(canonical, alias, opts = {}) {
   }
   if (firstTerm) return { term: firstTerm, files };
   const where = opts.scope ? `the ${opts.scope} lexicon` : "the global or project lexicon";
-  if (!termFound) throw new InputError(`no term "${wanted}" in ${where}`);
-  throw new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`);
+  if (!termFound) {
+    throw Object.assign(new InputError(`no term "${wanted}" in ${where}`), {
+      nextStep: `check the exact canonical spelling: lexicon list --query "${wanted}" (over MCP: list_terms { query })`
+    });
+  }
+  throw Object.assign(new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`), {
+    nextStep: `lexicon list --query "${wanted}" shows its aliases; pass one of those, or remove the whole term: lexicon remove "${wanted}"`
+  });
 }
 async function recordHits(canonicals, opts = {}) {
   try {
@@ -47944,10 +47900,16 @@ function decodeImportBytes(bytes, source = {}) {
       const text = stripBom(le.toString("utf16le"));
       if (BINARY_CONTROL.test(text)) throw importEncodingError(source, "not-text");
       if (buf.length % 2 !== 0) {
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+        throw actionableError(
+          `${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`,
+          `the file was cut short (an interrupted copy or download): export it again from the app, then preview it with: ${importPreview(source)}`
+        );
       }
       if (/[\uD800-\uDFFF]/u.test(text)) {
-        throw new Error(`${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+        throw actionableError(
+          `${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. Save or export a complete UTF-8 or UTF-16 copy before importing.`,
+          `the file is damaged text, not a dictionary export: export it again from the app, then preview it with: ${importPreview(source)}`
+        );
       }
       return { text, encoding };
     }
@@ -48026,8 +47988,9 @@ function parseCsv(content) {
     }
   }
   if (inQuotes) {
-    throw new Error(
-      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`
+    throw actionableError(
+      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`,
+      `fix line ${quoteLine} in an editor, then preview the file with: lexicon import <file> --dry-run; nothing was imported`
     );
   }
   if (field !== "" || fields.length > 0 || sawQuote) endRecord();
@@ -48036,6 +47999,7 @@ function parseCsv(content) {
 var init_csv_parse = __esm({
   "src/core/importers/csv-parse.ts"() {
     init_text2();
+    init_errors3();
   }
 });
 
@@ -48054,12 +48018,13 @@ function rowFor(line2, canonical, aliases, extra = {}) {
   if (extra.notes?.trim()) term.notes = extra.notes.trim();
   return { row: { line: line2, term } };
 }
-var INVALID_IMPORT_NEXT_STEP;
+var INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP;
 var init_shared2 = __esm({
   "src/core/importers/shared.ts"() {
     init_types();
     init_record();
     INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax the message above names, then preview it with: lexicon import <file> --dry-run";
+    WRONG_IMPORT_FORMAT_NEXT_STEP = "the file is not an export in that format: leave the format out so lexicon detects it (lexicon import <file> --dry-run), or see the formats with lexicon import --help";
   }
 });
 
@@ -48113,7 +48078,11 @@ function looksLikeEspanso(content) {
 }
 function parseEspansoImport(content) {
   const text = stripBom(content);
-  guardYamlImport(text);
+  try {
+    guardYamlImport(text);
+  } catch (err) {
+    throw actionableError(`espanso: invalid YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+  }
   const lineCounter = new import_yaml5.LineCounter();
   const doc = (0, import_yaml5.parseDocument)(text, { lineCounter });
   if (doc.errors.length > 0) {
@@ -48122,7 +48091,7 @@ function parseEspansoImport(content) {
   const root = doc.contents;
   const matches = (0, import_yaml5.isMap)(root) ? root.get("matches", true) : void 0;
   if (!(0, import_yaml5.isSeq)(matches)) {
-    throw new Error("espanso: expected a top-level `matches:` list");
+    throw actionableError("espanso: expected a top-level `matches:` list", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   matches.items.forEach((node2, i) => {
@@ -48196,7 +48165,15 @@ function parseJsonImport(content) {
   } catch (err) {
     throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
-  const lexicon = parseLexicon(raw);
+  let lexicon;
+  try {
+    lexicon = parseLexicon(raw);
+  } catch (err) {
+    throw actionableError(
+      errorMessage(err),
+      'a json import is a lexicon document, { "version": 1, "terms": [{ "canonical": "Ashlr.AI", "aliases": ["Ashler"] }] }: fix the fields listed, or leave the format out so lexicon detects it: lexicon import <file> --dry-run'
+    );
+  }
   const rows = lexicon.terms.map((t, i) => {
     const { scope: _scope, createdAt: _createdAt, hits: _hits, ...rest } = t;
     const term = { ...rest };
@@ -48272,7 +48249,7 @@ function scanPairs(body) {
 function parseMacosImport(content) {
   const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
-    throw new Error("macos: expected an Apple Text Replacement plist (XML)");
+    throw actionableError("macos: expected an Apple Text Replacement plist (XML)", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   let line2 = 1;
@@ -48312,6 +48289,7 @@ var init_macos2 = __esm({
     init_shared2();
     init_text2();
     init_xml();
+    init_errors3();
   }
 });
 
@@ -48484,7 +48462,7 @@ function parseSuperwhisperImport(content) {
   }
   const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.replacements : void 0;
   if (!Array.isArray(list)) {
-    throw new Error("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })");
+    throw actionableError("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   list.forEach((entry, i) => {
@@ -48949,20 +48927,32 @@ function termFor(lexicon, meant) {
 async function learnCorrection(c, opts = {}) {
   const heard = collapseWhitespace(c.heard);
   const meant = collapseWhitespace(c.meant);
-  if (!meant) throw new InputError("the intended spelling (meant) must not be empty");
+  if (!meant) {
+    throw Object.assign(new InputError("the intended spelling (meant) must not be empty"), {
+      nextStep: "pass the intended spelling too: lexicon learn <heard> <meant>, or learn_correction { heard, meant } over MCP"
+    });
+  }
   if (!heard) {
-    throw new InputError(
-      `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`
+    throw Object.assign(
+      new InputError(
+        `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`
+      ),
+      { nextStep: "pass the misspelling first and the intended spelling second: lexicon learn <heard> <meant>" }
     );
   }
   const tooLong = [...heard.length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...meant.length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
   if (tooLong.length > 0) {
-    throw new InputError(
-      `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
+    throw Object.assign(
+      new InputError(
+        `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
+      ),
+      { nextStep: "pass only the two spellings, not the sentence: lexicon learn <heard> <meant>" }
     );
   }
   if (heard === meant) {
-    throw new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`);
+    throw Object.assign(new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`), {
+      nextStep: "the same word corrects nothing: pass the misspelling first and the intended spelling second, for example: lexicon learn Ashler Ashlr.AI"
+    });
   }
   const { scope, leaveUntrusted, ...storeOpts3 } = opts;
   const loaded = await loadLexicon(storeOpts3);
@@ -49029,8 +49019,11 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
   if (!byCanonical) {
     const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
     if (viaAlias) {
-      throw new InputError(
-        `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`
+      throw Object.assign(
+        new InputError(
+          `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`
+        ),
+        { nextStep: `drop the alias first: lexicon remove "${viaAlias.canonical}" --alias "${meant}", then learn it again` }
       );
     }
     const saved2 = await addTerm(
@@ -50317,19 +50310,19 @@ function parseIndexYaml(text, source) {
   try {
     raw = (0, import_yaml9.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`invalid registry index at ${sourceLabel(source)}:
-${lines.join("\n")}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}:
+${lines.join("\n")}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const seen = /* @__PURE__ */ new Set();
   const packs = [];
   for (const e of parsed.data.packs) {
     const ref = `${e.author}/${e.name}`;
-    if (seen.has(ref)) throw new Error(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`);
+    if (seen.has(ref)) throw actionableError(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`, INVALID_REGISTRY_INDEX_NEXT_STEP);
     seen.add(ref);
     packs.push({ ref, ...e });
   }
@@ -50364,8 +50357,9 @@ function resolvePackUrl(entry, base) {
   if (/^https?:\/\//i.test(entry.url)) return entry.url;
   if (/^https?:\/\//i.test(base)) {
     if (import_node_path13.default.isAbsolute(entry.url) || import_node_path13.default.win32.isAbsolute(entry.url) || /^[a-z][a-z0-9+.-]*:/i.test(entry.url)) {
-      throw new Error(
-        `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`
+      throw actionableError(
+        `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`,
+        REJECTED_COMMUNITY_PACK_NEXT_STEP
       );
     }
     return base + entry.url.replace(/^\.\//, "");
@@ -50377,8 +50371,9 @@ function resolvePackUrl(entry, base) {
 function verifyPackChecksum(data, expected, ref) {
   const actual = sha256Hex(data);
   if (actual.toLowerCase() !== expected.toLowerCase()) {
-    throw new Error(
-      `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`
+    throw actionableError(
+      `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`,
+      REJECTED_COMMUNITY_PACK_NEXT_STEP
     );
   }
 }
@@ -50560,12 +50555,12 @@ async function writeCache(ref, bytes, opts) {
 }
 function validatedPack(bytes, entry) {
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
-  if (bytes.length > MAX_LEXICON_BYTES) throw new Error("community pack exceeds the lexicon size limit");
+  if (bytes.length > MAX_LEXICON_BYTES) throw actionableError("community pack exceeds the lexicon size limit", REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const pack = parsePackText(text, entry.url, entry.name);
-  if (pack.title !== entry.title) throw new Error(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`);
+  if (pack.title !== entry.title) throw actionableError(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const validation = validateCommunityPack(pack);
-  if (validation.errors.length) throw new Error(`community pack rejected: ${validation.errors.join("; ")}`);
+  if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join("; ")}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
 async function snapshot(file2) {
@@ -50809,7 +50804,7 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
+var import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_fs12 = __toESM(require_node_fs());
@@ -50851,6 +50846,8 @@ var init_registry = __esm({
     MAX_REGISTRY_FILE_BYTES = 2 * 1024 * 1024;
     REGISTRY_FETCH_TIMEOUT_MS = 3e4;
     REGISTRY_FETCH_NEXT_STEP = "check your network connection and the --registry address (open it in a browser, or: curl -I <url>), or pass a local index file instead: lexicon pack search <query> --registry ./index.json";
+    INVALID_REGISTRY_INDEX_NEXT_STEP = "fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list";
+    REJECTED_COMMUNITY_PACK_NEXT_STEP = "nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list";
     RegistryPackStateSchema = object({
       checksum: string2().regex(/^[0-9a-f]{64}$/i),
       version: string2().max(32),
@@ -50884,26 +50881,29 @@ async function packNames(dir) {
   }
   return entries2.filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -".yaml".length)).filter((n) => PACK_NAME_RE.test(n)).sort(compareText);
 }
+function invalidPack(message) {
+  return actionableError(message, "fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack");
+}
 function parsePack(raw, file2, expectedName) {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
     const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`Invalid pack at ${file2}:
+    throw invalidPack(`Invalid pack at ${file2}:
 ${lines.join("\n")}`);
   }
   if (expectedName !== void 0 && head.data.name !== expectedName) {
-    throw new Error(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
+    throw invalidPack(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
   }
   let lexicon;
   try {
     lexicon = parseLexicon({ version: head.data.version, terms: head.data.terms });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   const seen = /* @__PURE__ */ new Set();
   for (const term of lexicon.terms) {
     const key = term.canonical.toLowerCase();
-    if (seen.has(key)) throw new Error(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
+    if (seen.has(key)) throw invalidPack(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
     seen.add(key);
   }
   return {
@@ -50936,7 +50936,7 @@ function parsePackText(text, file2, expectedName) {
   try {
     raw = (0, import_yaml10.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   return parsePack(raw, file2, expectedName);
 }
@@ -56230,14 +56230,14 @@ async function detectClipboardBackend(platform = process.platform, env = process
   switch (platform) {
     case "darwin": {
       if (!await has("pbpaste") || !await has("pbcopy")) {
-        throw new Error("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)");
+        throw actionableError("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)", NO_CLIPBOARD_NEXT_STEP);
       }
       return pbcopyBackend(exec, env);
     }
     case "win32": {
       if (await has("powershell")) return powershellBackend(exec, "powershell");
       if (await has("pwsh")) return powershellBackend(exec, "pwsh");
-      throw new Error("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)");
+      throw actionableError("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)", NO_CLIPBOARD_NEXT_STEP);
     }
     case "linux":
     case "freebsd":
@@ -56249,7 +56249,7 @@ async function detectClipboardBackend(platform = process.platform, env = process
       if (await has("xclip")) return xclipBackend(exec);
       if (await has("xsel")) return xselBackend(exec);
       const session = env.WAYLAND_DISPLAY ? "Wayland session" : env.DISPLAY ? "X11 session" : "no DISPLAY or WAYLAND_DISPLAY set";
-      throw new Error(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`);
+      throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
     }
     default:
       throw new Error(
@@ -56257,7 +56257,7 @@ async function detectClipboardBackend(platform = process.platform, env = process
       );
   }
 }
-var import_node_child_process4, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, LINUX_INSTALL_HINT;
+var import_node_child_process4, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
 var init_clipboard_backends = __esm({
   "src/daemon/clipboard-backends.ts"() {
     import_node_child_process4 = __toESM(require_node_child_process());
@@ -56302,6 +56302,7 @@ var init_clipboard_backends = __esm({
     };
     MAX_CLIPBOARD_WRITE_STDERR_BYTES = 4 * 1024;
     WRITE_STDERR_GRACE_MS = 200;
+    NO_CLIPBOARD_NEXT_STEP = 'once the tool is on PATH, confirm with lexicon daemon --which; until then correct text without the clipboard: echo "ping ashler" | lexicon normalize';
     LINUX_INSTALL_HINT = "install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)";
   }
 });
@@ -62560,12 +62561,18 @@ async function runSetup(opts, io, deps = {}) {
   for (const [flag, value] of [["--company", opts.company], ["--person", opts.person]]) {
     const problem = value === void 0 ? void 0 : setupNameProblem(value);
     if (problem !== void 0) {
-      throw new Error(`${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`);
+      throw actionableError(
+        `${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`,
+        `fix the value or drop the flag, then preview the run: lexicon setup --dry-run`
+      );
     }
   }
   const hintProblem = opts.phonetic === void 0 ? void 0 : setupHintProblem(opts.phonetic);
   if (hintProblem !== void 0) {
-    throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
+    throw actionableError(
+      `--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`,
+      "fix the hint or drop --phonetic, then preview the run: lexicon setup --dry-run"
+    );
   }
   if (opts.app !== void 0 && !isSetupApp(opts.app.trim().toLowerCase())) {
     throw unknownSetupApp(opts.app);
@@ -62755,7 +62762,7 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   const limit = opts.limit !== void 0 ? Number(opts.limit) : 50;
   if (!Number.isInteger(limit) || limit < 0) {
-    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ""}"`);
+    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ""}"`, "pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json");
   }
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
   if (!interactive && opts.sources === void 0) {
@@ -62768,10 +62775,15 @@ async function runImportGuided(opts, io, deps = {}) {
     );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === void 0 || opts.accept === void 0)) {
-    return refuse(io, opts.json, "preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.");
+    return refuse(
+      io,
+      opts.json,
+      "preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.",
+      "run: lexicon import --guided --sources <list> --json; the preview prints the previewId and candidate ids those flags take"
+    );
   }
   if (opts.previewId !== void 0 && !/^[a-f0-9]{64}$/.test(opts.previewId)) {
-    return refuse(io, opts.json, "--preview-id must be the digest from the candidate preview.");
+    return refuse(io, opts.json, "--preview-id must be the digest from the candidate preview.", "copy the previewId from the preview output: lexicon import --guided --sources <list> --json");
   }
   const dryRun = (opts.dryRun ?? false) || Boolean(opts.json && !opts.yes);
   const sources = listImportSources();
@@ -62785,7 +62797,12 @@ async function runImportGuided(opts, io, deps = {}) {
     skipped: 0
   };
   if (!interactive && !opts.yes && !opts.dryRun && !opts.json) {
-    return refuse(io, opts.json, "not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.");
+    return refuse(
+      io,
+      opts.json,
+      "not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.",
+      "run: lexicon import --guided --sources <list> --json, then: lexicon import --guided --sources <list> --yes --preview-id <digest> --accept <id,...>"
+    );
   }
   const openPrompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
   let chosen = wanted;
@@ -62795,7 +62812,12 @@ async function runImportGuided(opts, io, deps = {}) {
     }
     const offer = implemented.filter((s) => opts.sources === void 0 || wanted.includes(s.id));
     if (offer.length === 0) {
-      return refuse(io, opts.json, "no implemented import source selected.");
+      return refuse(
+        io,
+        opts.json,
+        "no implemented import source selected.",
+        `implemented sources: ${IMPLEMENTED_IMPORT_SOURCES.join(", ")}; pass one with --sources <list>, or see what each reads: lexicon import --guided --help`
+      );
     }
     const p = openPrompter();
     try {
@@ -62842,7 +62864,12 @@ async function runImportGuided(opts, io, deps = {}) {
     if (projectPath && (0, import_node_fs33.existsSync)(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, { cwd });
       if (status !== "trusted") {
-        return refuse(io, opts.json, new ProjectTrustError(projectPath, status).message);
+        return refuse(
+          io,
+          opts.json,
+          new ProjectTrustError(projectPath, status).message,
+          `review the file, then run: lexicon trust ${JSON.stringify(projectPath)}; or drop --project to write to the global lexicon`
+        );
       }
     }
   }
@@ -62854,7 +62881,12 @@ async function runImportGuided(opts, io, deps = {}) {
   const paths = resolvePaths(storeOpts3);
   report2.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report2.previewId !== opts.previewId) {
-    return refuse(io, opts.json, "source contents or destination changed since preview; preview again before importing.");
+    return refuse(
+      io,
+      opts.json,
+      "source contents or destination changed since preview; preview again before importing.",
+      "run the preview again for the new digest: lexicon import --guided --sources <list> --json, then pass its previewId"
+    );
   }
   if (candidates.length === 0) {
     if (opts.json) io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
@@ -71983,15 +72015,6 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-    if (options?.capabilities?.tools) {
-      this.setToolRequestHandlers();
-    }
-    if (options?.capabilities?.resources) {
-      this.setResourceRequestHandlers();
-    }
-    if (options?.capabilities?.prompts) {
-      this.setPromptRequestHandlers();
-    }
   }
   /**
    * Access experimental features.
@@ -74293,6 +74316,7 @@ init_caps();
 init_types();
 init_import_limit();
 init_cli_hint();
+init_errors3();
 var applyImportCandidates2 = coreFn("applyImportCandidates");
 var harvestImportSources2 = coreFn("harvestImportSources");
 var installPack2 = coreFn("installPack");
@@ -74385,7 +74409,7 @@ var registerPackTools = (server, ctx) => {
     async ({ name, scope, registry: registry2, confirm, previewDigest }) => guarded(async () => {
       if (isRegistryRef2(name)) {
         const parsed = parseRegistryRef2(name);
-        if (!registry2) throw new Error("a community pack ref needs the registry parameter (the index it was listed from)");
+        if (!registry2) throw actionableError("a community pack ref needs the registry parameter (the index it was listed from)", 'call again with the registry the pack was listed from: add_pack { name: "<author>/<name>", registry: <index path or https:// URL> }');
         await assertUserRegistry2(registry2, { cwd: ctx.cwd });
         const { index, base } = await loadRegistryIndex2(registry2);
         const entry = findRegistryEntry2(index, parsed.ref);
@@ -74417,7 +74441,7 @@ var registerPackTools = (server, ctx) => {
             next: "Show this term list to the user; call again with confirm: true and this previewDigest only after they approve every term field."
           });
         }
-        if (previewDigest !== digest) throw new Error("community pack contents or destination changed, or preview digest is missing; preview again before installing");
+        if (previewDigest !== digest) throw actionableError("community pack contents or destination changed, or preview digest is missing; preview again before installing", "preview the pack again (add_pack without confirm), then pass the new previewDigest with confirm: true");
         const writeOpts2 = scope === "project" ? await mcpWriteOpts(ctx) : {};
         const result2 = await installRegistryPack2(entry, base, registry2, {
           cwd: ctx.cwd,
@@ -74508,7 +74532,7 @@ var registerPackTools = (server, ctx) => {
         }
         const saved = imports.get(previewToken);
         if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort(compareSources)) !== JSON.stringify(saved.sources)) {
-          throw new Error("preview is missing, expired, or belongs to different sources/destination; preview again");
+          throw actionableError("preview is missing, expired, or belongs to different sources/destination; preview again", "preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken");
         }
         const accepted = selectImportCandidates2(saved.candidates, approvedCandidateIds);
         imports.delete(previewToken);

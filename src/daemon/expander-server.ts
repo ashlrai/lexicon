@@ -40,7 +40,7 @@ import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
 export { defaultExpanderSocketPath } from './fast-client.js';
@@ -89,14 +89,20 @@ function answers(socketPath: string): Promise<boolean> {
  */
 export async function prepareSocketPath(socketPath: string): Promise<void> {
   if (Buffer.byteLength(socketPath) > MAX_UNIX_SOCKET_PATH_BYTES) {
-    throw new Error(`socket path is longer than ${MAX_UNIX_SOCKET_PATH_BYTES} bytes, the most a Unix socket allows: ${socketPath}; pass a shorter one with --socket <path>`);
+    throw actionableError(
+      `socket path is longer than ${MAX_UNIX_SOCKET_PATH_BYTES} bytes, the most a Unix socket allows: ${socketPath}; pass a shorter one with --socket <path>`,
+      'run: lexicon daemon --expander --socket <shorter-path>',
+    );
   }
   const dir = path.dirname(socketPath);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const st = await fs.stat(dir);
   const uid = process.getuid?.();
   if (uid !== undefined && st.uid !== uid) {
-    throw new Error(`${dir} belongs to another user, so the expander socket would not be private; pass --socket <path> in a directory you own`);
+    throw actionableError(
+      `${dir} belongs to another user, so the expander socket would not be private; pass --socket <path> in a directory you own`,
+      'run: lexicon daemon --expander --socket <path> where <path> sits in a directory you own',
+    );
   }
   if ((st.mode & 0o077) !== 0) {
     // Ours, but group or world can reach it: tighten instead of exposing the socket.
@@ -110,10 +116,16 @@ export async function prepareSocketPath(socketPath: string): Promise<void> {
     throw e;
   }
   if (!existing.isSocket()) {
-    throw new Error(`${socketPath} exists and is not a socket; it was left alone. Remove it, or pass --socket <path>`);
+    throw actionableError(
+      `${socketPath} exists and is not a socket; it was left alone. Remove it, or pass --socket <path>`,
+      `remove it yourself (rm ${JSON.stringify(socketPath)}), or run: lexicon daemon --expander --socket <path>`,
+    );
   }
   if (await answers(socketPath)) {
-    throw new Error(`an expander is already listening on ${socketPath}; stop it first, or pass --socket <path>`);
+    throw actionableError(
+      `an expander is already listening on ${socketPath}; stop it first, or pass --socket <path>`,
+      'stop the expander already running there, or run: lexicon daemon --expander --socket <path>',
+    );
   }
   await fs.unlink(socketPath);
 }

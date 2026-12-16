@@ -21,7 +21,7 @@ import {
   isClipboardTimeout,
   isClipboardTooLarge,
 } from '../src/daemon/clipboard-backends.js';
-import { isEnoent } from '../src/util/errors.js';
+import { isEnoent, nextStepOf } from '../src/util/errors.js';
 
 const NODE = process.execPath;
 const script = (src: string): string[] => ['-e', src];
@@ -143,9 +143,9 @@ describe('checkClipboardBackend (a forced --backend)', () => {
   });
 
   it('names every missing tool and how to install it', async () => {
-    await expect(checkClipboardBackend('wl', which())).rejects.toThrow(
-      '--backend wl: wl-paste and wl-copy not found on PATH (install it: sudo apt install wl-clipboard)',
-    );
+    const missing = await checkClipboardBackend('wl', which()).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(missing.message).toBe('--backend wl: wl-paste and wl-copy not found on PATH (install it: sudo apt install wl-clipboard)');
+    expect(nextStepOf(missing)).toContain('lexicon daemon --which');
     await expect(checkClipboardBackend('pbcopy', which('pbpaste'))).rejects.toThrow(
       '--backend pbcopy: pbcopy not found on PATH (it ships with macOS; check your PATH)',
     );

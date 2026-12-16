@@ -145,7 +145,7 @@ export async function runImportGuided(
   }
   const limit = opts.limit !== undefined ? Number(opts.limit) : 50;
   if (!Number.isInteger(limit) || limit < 0) {
-    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ''}"`);
+    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ''}"`, 'pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json');
   }
 
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
@@ -162,10 +162,15 @@ export async function runImportGuided(
     );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === undefined || opts.accept === undefined)) {
-    return refuse(io, opts.json, 'preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.');
+    return refuse(
+      io,
+      opts.json,
+      'preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.',
+      'run: lexicon import --guided --sources <list> --json; the preview prints the previewId and candidate ids those flags take',
+    );
   }
   if (opts.previewId !== undefined && !/^[a-f0-9]{64}$/.test(opts.previewId)) {
-    return refuse(io, opts.json, '--preview-id must be the digest from the candidate preview.');
+    return refuse(io, opts.json, '--preview-id must be the digest from the candidate preview.', 'copy the previewId from the preview output: lexicon import --guided --sources <list> --json');
   }
   const dryRun = (opts.dryRun ?? false) || Boolean(opts.json && !opts.yes);
 
@@ -179,7 +184,12 @@ export async function runImportGuided(
   };
 
   if (!interactive && !opts.yes && !opts.dryRun && !opts.json) {
-    return refuse(io, opts.json, 'not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.');
+    return refuse(
+      io,
+      opts.json,
+      'not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.',
+      'run: lexicon import --guided --sources <list> --json, then: lexicon import --guided --sources <list> --yes --preview-id <digest> --accept <id,...>',
+    );
   }
 
   const openPrompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
@@ -190,7 +200,12 @@ export async function runImportGuided(
     }
     const offer = implemented.filter((s) => opts.sources === undefined || wanted.includes(s.id));
     if (offer.length === 0) {
-      return refuse(io, opts.json, 'no implemented import source selected.');
+      return refuse(
+        io,
+        opts.json,
+        'no implemented import source selected.',
+        `implemented sources: ${IMPLEMENTED_IMPORT_SOURCES.join(', ')}; pass one with --sources <list>, or see what each reads: lexicon import --guided --help`,
+      );
     }
     const p = openPrompter();
     try {
@@ -242,7 +257,12 @@ export async function runImportGuided(
     if (projectPath && existsSync(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, { cwd });
       if (status !== 'trusted') {
-        return refuse(io, opts.json, new ProjectTrustError(projectPath, status).message);
+        return refuse(
+          io,
+          opts.json,
+          new ProjectTrustError(projectPath, status).message,
+          `review the file, then run: lexicon trust ${JSON.stringify(projectPath)}; or drop --project to write to the global lexicon`,
+        );
       }
     }
   }
@@ -256,7 +276,12 @@ export async function runImportGuided(
   const paths = resolvePaths(storeOpts);
   report.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report.previewId !== opts.previewId) {
-    return refuse(io, opts.json, 'source contents or destination changed since preview; preview again before importing.');
+    return refuse(
+      io,
+      opts.json,
+      'source contents or destination changed since preview; preview again before importing.',
+      'run the preview again for the new digest: lexicon import --guided --sources <list> --json, then pass its previewId',
+    );
   }
   if (candidates.length === 0) {
     if (opts.json) io.stdout(`${JSON.stringify(jsonOk(report), null, 2)}\n`);

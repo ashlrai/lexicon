@@ -453,22 +453,34 @@ export async function learnCorrection(
 ): Promise<LearnResult> {
   const heard = collapseWhitespace(c.heard);
   const meant = collapseWhitespace(c.meant);
-  if (!meant) throw new InputError('the intended spelling (meant) must not be empty');
+  if (!meant) {
+    throw Object.assign(new InputError('the intended spelling (meant) must not be empty'), {
+      nextStep: 'pass the intended spelling too: lexicon learn <heard> <meant>, or learn_correction { heard, meant } over MCP',
+    });
+  }
   if (!heard) {
-    throw new InputError(
-      `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`,
+    throw Object.assign(
+      new InputError(
+        `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`,
+      ),
+      { nextStep: 'pass the misspelling first and the intended spelling second: lexicon learn <heard> <meant>' },
     );
   }
   // The usual cause is a whole phrase passed as `heard`, so say what to pass
   // (the words MCP learn_correction uses; POST /learn and the CLI show this).
   const tooLong = [...(heard.length > MAX_CORRECTION_LENGTH ? ['heard'] : []), ...(meant.length > MAX_CORRECTION_LENGTH ? ['meant'] : [])];
   if (tooLong.length > 0) {
-    throw new InputError(
-      `${tooLong.join(' and ')} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`,
+    throw Object.assign(
+      new InputError(
+        `${tooLong.join(' and ')} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`,
+      ),
+      { nextStep: 'pass only the two spellings, not the sentence: lexicon learn <heard> <meant>' },
     );
   }
   if (heard === meant) {
-    throw new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`);
+    throw Object.assign(new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`), {
+      nextStep: 'the same word corrects nothing: pass the misspelling first and the intended spelling second, for example: lexicon learn Ashler Ashlr.AI',
+    });
   }
 
   const { scope, leaveUntrusted, ...storeOpts } = opts;
@@ -588,9 +600,12 @@ async function learnCaseOnly(
   if (!byCanonical) {
     const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
     if (viaAlias) {
-      throw new InputError(
-        `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; ` +
-          `if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`,
+      throw Object.assign(
+        new InputError(
+          `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; ` +
+            `if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`,
+        ),
+        { nextStep: `drop the alias first: lexicon remove "${viaAlias.canonical}" --alias "${meant}", then learn it again` },
       );
     }
     const saved = await addTerm(

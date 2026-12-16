@@ -20,6 +20,7 @@ import {
   suggestCanonicalFor,
 } from '../src/core/learn.js';
 import { correctionFromArgs, runLearn } from '../src/cli/cmd-learn.js';
+import { nextStepOf } from '../src/util/errors.js';
 import type { IO } from '../src/cli/commands.js';
 
 const lexicon: Lexicon = {
@@ -539,6 +540,24 @@ describe('learnCorrection', () => {
     expect(err.message).not.toBe('expected a refusal');
     expect(err.message).not.toMatch(/learnCorrection/);
     expect(err.message).not.toMatch(/\blearn Ashler\b|lexicon remove/);
+  });
+
+  // Catches: the MCP tool and POST /learn got the message alone, where the CLI
+  // refusal names the step the caller takes next. The error keeps its
+  // InputError name; only `nextStep` is new.
+  it.each([
+    [{ heard: '', meant: 'Ashlr.AI' }, /lexicon learn <heard> <meant>/],
+    [{ heard: 'Ashler', meant: '' }, /lexicon learn <heard> <meant>, or learn_correction/],
+    [{ heard: 'Ashler', meant: 'Ashler' }, /lexicon learn Ashler Ashlr\.AI/],
+    [{ heard: 'x'.repeat(61), meant: 'Ashlr.AI' }, /lexicon learn <heard> <meant>/],
+    [{ heard: 'Ashler', meant: 'ashler' }, /lexicon remove "Ashlr\.AI" --alias "ashler"/],
+  ])('refuses %j still as an InputError, with the command that fixes it in nextStep', async (correction, step) => {
+    const err = await learnCorrection(correction).then(
+      () => new Error('expected a refusal'),
+      (e: unknown) => e as Error,
+    );
+    expect(err.name).toBe('InputError');
+    expect(nextStepOf(err)).toMatch(step);
   });
 });
 

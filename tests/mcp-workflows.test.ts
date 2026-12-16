@@ -204,10 +204,13 @@ describe('remove_term', () => {
     expect(lacking.text).toMatch(/^"kube cuddle" is not an alias of "kubectl" in the project lexicon\. It is an alias of "kubectl" in the global lexicon/);
     expect(lacking.text).toMatch(/scope "global"/);
 
-    // An alias no file has keeps the plain error.
+    // An alias no file has keeps the plain error, plus the next step.
     const nowhere = await call('remove_term', { canonical: 'kubectl', alias: 'nope', scope: 'global' });
     expect(nowhere.isError).toBe(true);
-    expect(nowhere.text).toBe('"nope" is not an alias of "kubectl" in the global lexicon');
+    expect(nowhere.text).toBe(
+      '"nope" is not an alias of "kubectl" in the global lexicon\n' +
+        'Next step: lexicon list --query "kubectl" shows its aliases; pass one of those, or remove the whole term: lexicon remove "kubectl"',
+    );
 
     const ok = JSON.parse((await call('remove_term', { canonical: 'kubectl', alias: 'cube control', scope: 'global' })).text) as Record<string, unknown>;
     expect(ok).toMatchObject({ removed: true, aliases: ['kube cuddle'] });

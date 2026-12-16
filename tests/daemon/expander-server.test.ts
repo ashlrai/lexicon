@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedLexicon, Lexicon } from '../../src/core/types.js';
 import { runDaemonCommand } from '../../src/daemon/clipboard.js';
+import { nextStepOf } from '../../src/util/errors.js';
 import { createExpanderSession, defaultExpanderSocketPath, prepareSocketPath, runExpanderServer } from '../../src/daemon/expander-server.js';
 import type { ExpanderServerOptions } from '../../src/daemon/expander-server.js';
 
@@ -255,7 +256,9 @@ describe.skipIf(!posix)('resident expander over a Unix socket', () => {
 
   it('refuses a second expander on the same socket, and replaces a stale one', async () => {
     const r = await start();
-    await expect(prepareSocketPath(r.socketPath)).rejects.toThrow(/already listening/);
+    const occupied = await prepareSocketPath(r.socketPath).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(occupied.message).toMatch(/already listening/);
+    expect(nextStepOf(occupied)).toContain('--socket');
     await r.stop();
     // A stale socket: a process bound it, then was killed before it could remove it.
     const stale = path.join(dir, 'stale.sock');
@@ -275,14 +278,18 @@ describe.skipIf(!posix)('resident expander over a Unix socket', () => {
   it('refuses a socket path that is a regular file, and tightens a loose directory', async () => {
     const file = path.join(dir, 'plain');
     writeFileSync(file, 'keep me');
-    await expect(prepareSocketPath(file)).rejects.toThrow(/not a socket; it was left alone/);
+    const notSocket = await prepareSocketPath(file).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(notSocket.message).toMatch(/not a socket; it was left alone/);
+    expect(nextStepOf(notSocket)).toContain('rm ');
     expect(statSync(file).size).toBe(7);
     const loose = path.join(dir, 'loose');
     mkdirSync(loose);
     chmodSync(loose, 0o777);
     await prepareSocketPath(path.join(loose, 'x.sock'));
     expect(statSync(loose).mode & 0o777).toBe(0o700);
-    await expect(prepareSocketPath(path.join(dir, 'a'.repeat(120)))).rejects.toThrow(/longer than 103 bytes/);
+    const tooLong = await prepareSocketPath(path.join(dir, 'a'.repeat(120))).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(tooLong.message).toMatch(/longer than 103 bytes/);
+    expect(nextStepOf(tooLong)).toContain('--socket');
   });
 
   it('fails before listening when the lexicon will not load', async () => {
