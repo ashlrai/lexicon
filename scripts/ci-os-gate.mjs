@@ -3,8 +3,7 @@
  * when a check job is absent on the daily schedule because the full matrix
  * already ran. A failure or a cancellation fails the gate.
  */
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export function evaluateOsGate({ classify, flag, event, jobs, optionalWhenMeasuring }) {
   const bad = [];
@@ -37,13 +36,4 @@ function main() {
   console.log(`OS gate passed (${process.env.EVENT})`);
 }
 
-function invokedDirectly() {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) main();
+if (invokedDirectly(import.meta.url)) main();
