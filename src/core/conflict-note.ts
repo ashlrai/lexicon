@@ -6,6 +6,7 @@
  */
 import { commandLine, hostPlatform } from './shell.js';
 import type { TermScope } from './types.js';
+import { collapseWhitespace } from '../util/text.js';
 
 /** The term `LearnResult.conflict` names, and the spelling of `heard` it holds. */
 export interface LearnConflict {
@@ -84,7 +85,7 @@ export interface LearnUnchangedContext {
 
 /** Trimmed, whitespace collapsed, as learnCorrection reads a side. */
 function said(s: string): string {
-  return s.trim().replace(/\s+/g, ' ');
+  return collapseWhitespace(s);
 }
 
 /** Equal ignoring case and Unicode composition, as learnCorrection compares spellings. */

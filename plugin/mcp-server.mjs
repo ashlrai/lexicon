@@ -46500,7 +46500,7 @@ function importAliases(canonical, category) {
   return harvestAliases(canonical, category);
 }
 function personCandidate(name, source, evidence, count = 1) {
-  const canonical = name.trim().replace(/\s+/g, " ");
+  const canonical = collapseWhitespace(name);
   if (canonical.length < 2 || canonical.length > 80) return void 0;
   if (/@/.test(canonical) || /\[bot\]$/i.test(canonical) || /\bbot\b/i.test(canonical)) return void 0;
   return {
@@ -46731,6 +46731,7 @@ var init_import_sources = __esm({
     init_caps();
     init_harvest();
     init_store();
+    init_text2();
     IMPORT_SOURCE_IDS = ["contacts", "calendar", "github", "email", "slack"];
     defaultDeps = () => ({
       platform: process.platform,
@@ -48754,7 +48755,7 @@ function unchangedTermNote(canonical) {
   return `Nothing was added: ${JSON.stringify(canonical)} already has every alias and field given.`;
 }
 function said(s) {
-  return s.trim().replace(/\s+/g, " ");
+  return collapseWhitespace(s);
 }
 function sameSpelling(a, b) {
   return said(a).toLowerCase().normalize("NFC") === said(b).toLowerCase().normalize("NFC");
@@ -48774,6 +48775,7 @@ function reversedCorrectionNote(heard, meant, canonical, scope, audience = "cli"
 var init_conflict_note = __esm({
   "src/core/conflict-note.ts"() {
     init_shell2();
+    init_text2();
   }
 });
 
@@ -48899,8 +48901,8 @@ function termFor(lexicon, meant) {
   return lexicon.terms.find((t) => sameText(t.canonical, meant)) ?? lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
 }
 async function learnCorrection(c, opts = {}) {
-  const heard = c.heard.trim().replace(/\s+/g, " ");
-  const meant = c.meant.trim().replace(/\s+/g, " ");
+  const heard = collapseWhitespace(c.heard);
+  const meant = collapseWhitespace(c.meant);
   if (!meant) throw new InputError("the intended spelling (meant) must not be empty");
   if (!heard) {
     throw new InputError(
@@ -49093,7 +49095,7 @@ function pendingPath(opts = {}) {
   return pendingPathFor(resolvePaths(opts).global);
 }
 function norm(s) {
-  return s.trim().replace(/\s+/g, " ");
+  return collapseWhitespace(s);
 }
 function pendingId(heard, meant) {
   const key = `${norm(heard).toLowerCase()}\0${norm(meant).toLowerCase()}`;
@@ -49277,6 +49279,7 @@ var init_pending = __esm({
     init_errors3();
     init_hash();
     init_record();
+    init_text2();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
@@ -58141,7 +58144,7 @@ async function runDoctorReport(opts, deps = {}) {
   }
   const aliasOwners = /* @__PURE__ */ new Map();
   let aliasCanonicalConflicts = 0;
-  const fold2 = (w) => w.trim().replace(/\s+/g, " ").toLowerCase();
+  const fold2 = (w) => collapseWhitespace(w).toLowerCase();
   for (const { term } of allTerms) {
     const never2 = new Set((term.never ?? []).map(fold2));
     for (const alias of term.aliases) {
@@ -58351,6 +58354,7 @@ var init_cmd_doctor = __esm({
     init_claude_settings();
     init_serve_paths();
     init_io();
+    init_text2();
     COMMON_WORDS = /* @__PURE__ */ new Set([
       "the",
       "and",
