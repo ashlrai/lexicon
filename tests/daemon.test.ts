@@ -968,6 +968,7 @@ describe('a clipboard too large to correct', () => {
   /** An exec whose reads print `size()` bytes of "Ashler " from a real node process (or `small` when size() is 0). */
   function bigExec(size: () => number, small = '') {
     const writes: string[] = [];
+    let oversizedReads = 0;
     const exec: ClipboardExec = async (_cmd, _args, stdin) => {
       if (stdin !== undefined) {
         writes.push(stdin);
@@ -975,9 +976,13 @@ describe('a clipboard too large to correct', () => {
       }
       const n = size();
       if (n === 0) return small;
-      return backends.defaultClipboardExec(process.execPath, ['-e', `process.stdout.write('Ashler '.repeat(${Math.ceil(n / 7)}))`]);
+      try {
+        return await backends.defaultClipboardExec(process.execPath, ['-e', `process.stdout.write('Ashler '.repeat(${Math.ceil(n / 7)}))`]);
+      } finally {
+        oversizedReads += 1;
+      }
     };
-    return { exec, writes };
+    return { exec, writes, oversizedReads: () => oversizedReads };
   }
 
   // Catches: past 16 MB the read failed and was swallowed, so --once said
@@ -1057,20 +1062,45 @@ describe('a clipboard too large to correct', () => {
       .catch((e: unknown) => e)) as InstanceType<typeof backends.ExecError>;
     expect(err).toMatchObject({ name: 'ExecError', exitCode: 2 });
     expect(err.stderr.length).toBe(backends.MAX_CLIPBOARD_WRITE_STDERR_BYTES);
-    // The parent exits at once; the grandchild keeps stderr open for 4 s.
-    const started = Date.now();
-    const forker = `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] }).unref(); process.exit(0)`;
-    await expect(backends.defaultClipboardExec(process.execPath, ['-e', forker], 'text')).resolves.toBe('');
-    expect(Date.now() - started).toBeLessThan(3_000);
+    // The parent exits at once; the grandchild keeps stderr open.
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-daemon-fork-'));
+    const pidFile = path.join(dir, 'child.pid');
+    const forker = [
+      'const { spawn } = require("node:child_process");',
+      'const { writeFileSync } = require("node:fs");',
+      'const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: ["ignore", "ignore", "inherit"] });',
+      `writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`,
+      'c.unref();',
+      'process.exit(0);',
+    ].join('\n');
+    let childPid: number | undefined;
+    try {
+      await expect(backends.defaultClipboardExec(process.execPath, ['-e', forker], 'text')).resolves.toBe('');
+      childPid = Number((await fs.readFile(pidFile, 'utf8')).trim());
+      expect(Number.isInteger(childPid) && childPid > 0).toBe(true);
+      expect(() => process.kill(childPid!, 0)).not.toThrow();
+    } finally {
+      if (childPid !== undefined) {
+        try {
+          process.kill(childPid, 'SIGKILL');
+        } catch {
+          // already gone
+        }
+      }
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }, 20_000);
 
   it('the loop skips a too-large clipboard without reporting an error, then corrects the next copy', async () => {
     let bytes = 17 * 1024 * 1024;
-    const { exec, writes } = bigExec(() => bytes, 'meet Ashler');
+    const { exec, writes, oversizedReads } = bigExec(() => bytes, 'meet Ashler');
     const err: string[] = [];
     const controller = new AbortController();
     const done = runClipboardDaemon({ intervalMs: 20, backend: 'xclip', exec, platform: 'linux', quiet: true, signal: controller.signal, err: (s) => err.push(s), cwd: '/fake' });
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.waitFor(() => expect(oversizedReads()).toBeGreaterThanOrEqual(2), { timeout: 10_000 });
     expect(writes).toEqual([]);
     expect(err).toEqual([]);
     bytes = 0;

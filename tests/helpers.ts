@@ -8,6 +8,14 @@ import { fileURLToPath } from 'node:url';
 import type { IO } from '../src/cli/io.js';
 import type { PromptChoice, Prompter } from '../src/cli/prompt.js';
 
+/** Measure CPU time (user + system) of `fn` in ms, ignoring OS scheduler preemption. */
+export function cpuMs(fn: () => void): number {
+  const before = process.cpuUsage();
+  fn();
+  const diff = process.cpuUsage(before);
+  return (diff.user + diff.system) / 1000;
+}
+
 /** An `IO` that accumulates what a handler printed, so a test can assert on it. */
 export function makeIO(): IO & { out: string; err: string } {
   const sink = {

@@ -155,16 +155,13 @@ async function api(method: string, route: string, body?: unknown, extra: Record<
   });
 }
 
-async function unusedPort(): Promise<number> {
-  return await new Promise<number>((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const port = (probe.address() as net.AddressInfo).port;
-      probe.close(() => resolve(port));
-    });
+/** Deterministic unreachable fetch: avoids ephemeral-port probe-then-close TOCTOU races. */
+const DOWN_PORT = 41799;
+const downFetch = (async () => {
+  throw new TypeError('fetch failed', {
+    cause: Object.assign(new Error(`connect ECONNREFUSED 127.0.0.1:${DOWN_PORT}`), { code: 'ECONNREFUSED' }),
   });
-}
+}) as unknown as typeof fetch;
 
 interface TempServerCtx {
   dir: string;
@@ -2195,10 +2192,9 @@ describe('lexicon serve (CLI)', () => {
     expect(await runServe({ status: true, port: info.port, globalPath: env.globalPath }, up)).toBe(0);
     expect(up.out.join('')).toContain(`lexicon serve is up at http://127.0.0.1:${info.port} (version 9.9.9, 1 term)`);
 
-    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
-    expect(down.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
+    expect(await runServe({ status: true, port: DOWN_PORT, globalPath: env.globalPath }, down, { fetch: downFetch })).toBe(1);
+    expect(down.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${DOWN_PORT}`);
   });
 
   // Catches: --status created serve.json (and minted a token) when it was missing; a status query must write nothing.
@@ -2206,23 +2202,22 @@ describe('lexicon serve (CLI)', () => {
     const dir = await fs.mkdtemp(path.join(env.home, 'status-unconfigured-'));
     const globalPath = path.join(dir, 'lexicon.yaml');
     const servePath = getServePath({ globalPath });
-    const downPort = await unusedPort();
 
     const text = memIO();
-    expect(await runServe({ status: true, port: downPort, globalPath }, text, { home: env.home })).toBe(1);
+    expect(await runServe({ status: true, port: DOWN_PORT, globalPath }, text, { home: env.home, fetch: downFetch })).toBe(1);
     expect(text.out.join('')).toContain('serve is not configured:');
     expect(text.out.join('')).toContain('does not exist; lexicon serve creates it');
-    expect(text.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
+    expect(text.out.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${DOWN_PORT}`);
 
     const json = memIO();
-    expect(await runServe({ status: true, json: true, port: downPort, globalPath }, json)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: DOWN_PORT, globalPath }, json, { fetch: downFetch })).toBe(1);
     expect(JSON.parse(json.out.join(''))).toMatchObject({ up: false, configured: false, configPath: servePath, note: expect.stringContaining('not configured') });
     await expect(fs.stat(servePath)).rejects.toThrow();
     expect(await fs.readdir(dir)).toEqual([]);
 
     // A configured one carries no configured/note keys.
     const configured = memIO();
-    await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, configured);
+    await runServe({ status: true, json: true, port: DOWN_PORT, globalPath: env.globalPath }, configured, { fetch: downFetch });
     expect(JSON.parse(configured.out.join(''))).not.toHaveProperty('configured');
   });
 
@@ -2315,9 +2310,8 @@ describe('lexicon serve (CLI)', () => {
       await new Promise<void>((resolve) => other.close(() => resolve()));
     }
 
-    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: DOWN_PORT, globalPath: env.globalPath }, down, { fetch: downFetch })).toBe(1);
     const d = JSON.parse(down.out.join('')) as Record<string, unknown>;
     expect(d).toMatchObject({ up: false, hint: expect.stringContaining('lexicon serve') });
     expect(d.error).toBe(d.reason);
@@ -2340,9 +2334,8 @@ describe('lexicon serve (CLI)', () => {
     expect(first(io.out.join(''))).toEqual(['ok', true]);
     expect(JSON.parse(io.out.join(''))).toMatchObject({ ok: true, up: true });
 
-    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: DOWN_PORT, globalPath: env.globalPath }, down, { fetch: downFetch })).toBe(1);
     expect(first(down.out.join(''))).toEqual(['ok', false]);
     expect(JSON.parse(down.out.join(''))).toMatchObject({ ok: false, up: false, error: expect.any(String), hint: expect.any(String) });
   });
@@ -2350,9 +2343,8 @@ describe('lexicon serve (CLI)', () => {
   // Catches: a failing --status --json had `hint` but no `nextStep`, the key
   // every other failing --json document of the CLI uses for what to do next.
   it('--status --json carries nextStep, equal to hint, whenever the server is not up', async () => {
-    const downPort = await unusedPort();
     const down = memIO();
-    expect(await runServe({ status: true, json: true, port: downPort, globalPath: env.globalPath }, down)).toBe(1);
+    expect(await runServe({ status: true, json: true, port: DOWN_PORT, globalPath: env.globalPath }, down, { fetch: downFetch })).toBe(1);
     const d = JSON.parse(down.out.join('')) as Record<string, unknown>;
     expect(d).toMatchObject({ ok: false, error: expect.any(String), nextStep: 'Start it with `lexicon serve`, or `lexicon serve --install` to keep it running at login.' });
     expect(d.nextStep).toBe(d.hint);
@@ -2385,9 +2377,11 @@ describe('lexicon serve (CLI)', () => {
     expect(io.out.join('')).toContain(`opening ${url} in your browser`);
     // Catches: on a port other than 41733 the extension never ran on the page
     // and nothing said how to pair with it.
-    expect(io.out.join('')).toContain(pairPortNote(info.port));
-    expect(pairPortNote(info.port)).toBe(
-      `the extension pairs itself on port ${DEFAULT_PORT} only; for port ${info.port}, open its Options, set Base URL to http://127.0.0.1:${info.port} and click "pair in this browser" there, then allow access to that port`,
+    const nonDefaultPort = info.port === DEFAULT_PORT ? DEFAULT_PORT + 1 : info.port;
+    const expectedNote = pairPortNote(info.port);
+    if (expectedNote !== undefined) expect(io.out.join('')).toContain(expectedNote);
+    expect(pairPortNote(nonDefaultPort)).toBe(
+      `the extension pairs itself on port ${DEFAULT_PORT} only; for port ${nonDefaultPort}, open its Options, set Base URL to http://127.0.0.1:${nonDefaultPort} and click "pair in this browser" there, then allow access to that port`,
     );
     expect(io.err.join('')).toBe('');
 
@@ -2404,8 +2398,15 @@ describe('lexicon serve (CLI)', () => {
     const json = memIO();
     expect(await runServe({ pair: true, json: true, port: info.port, globalPath: env.globalPath }, json, { platform: 'darwin', exec: fakeExec([]) })).toBe(0);
     // Catches: a pair that opened the browser had no `ok`, though one that did not leads with `ok: false`.
-    // The test server is on a random port, so the note on pairing off 41733 comes with it.
-    expect(JSON.parse(json.out.join(''))).toEqual({ ok: true, up: true, url, opened: true, note: pairPortNote(info.port) });
+    // The test server is on an ephemeral port (usually off 41733, though Linux's
+    // ephemeral range includes 41733), so include `note` iff pairPortNote returns one.
+    expect(JSON.parse(json.out.join(''))).toEqual({
+      ok: true,
+      up: true,
+      url,
+      opened: true,
+      ...(expectedNote !== undefined ? { note: expectedNote } : {}),
+    });
     expect(Object.keys(JSON.parse(json.out.join('')))[0]).toBe('ok');
   });
 
@@ -2454,16 +2455,15 @@ describe('lexicon serve (CLI)', () => {
   });
 
   it('--pair exits 1 with a start hint when the server is down, and when no browser opens', async () => {
-    const downPort = await unusedPort();
     const calls: string[][] = [];
     const down = memIO();
-    expect(await runServe({ pair: true, port: downPort, globalPath: env.globalPath }, down, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
+    expect(await runServe({ pair: true, port: DOWN_PORT, globalPath: env.globalPath }, down, { platform: 'darwin', exec: fakeExec(calls), fetch: downFetch })).toBe(1);
     expect(calls).toEqual([]);
-    expect(down.err.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${downPort}`);
+    expect(down.err.join('')).toContain(`lexicon serve is down at http://127.0.0.1:${DOWN_PORT}`);
     expect(down.err.join('')).toContain('lexicon serve --install');
     const downJson = memIO();
-    expect(await runServe({ pair: true, json: true, port: downPort, globalPath: env.globalPath }, downJson, { platform: 'darwin', exec: fakeExec(calls) })).toBe(1);
-    expect(JSON.parse(downJson.out.join(''))).toMatchObject({ ok: false, error: expect.stringContaining('lexicon serve is down'), nextStep: expect.stringContaining('lexicon serve'), up: false, url: `http://127.0.0.1:${downPort}/pair` });
+    expect(await runServe({ pair: true, json: true, port: DOWN_PORT, globalPath: env.globalPath }, downJson, { platform: 'darwin', exec: fakeExec(calls), fetch: downFetch })).toBe(1);
+    expect(JSON.parse(downJson.out.join(''))).toMatchObject({ ok: false, error: expect.stringContaining('lexicon serve is down'), nextStep: expect.stringContaining('lexicon serve'), up: false, url: `http://127.0.0.1:${DOWN_PORT}/pair` });
 
     const failed = memIO();
     expect(await runServe({ pair: true, port: info.port, globalPath: env.globalPath }, failed, { platform: 'darwin', exec: fakeExec([], 1) })).toBe(1);

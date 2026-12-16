@@ -6,13 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildIndex } from '../src/core/matcher.js';
 import { normalizeWithIndex } from '../src/core/normalize.js';
-
-function cpuMs(fn: () => void): number {
-  const before = process.cpuUsage();
-  fn();
-  const diff = process.cpuUsage(before);
-  return (diff.user + diff.system) / 1000;
-}
+import { cpuMs } from './helpers.js';
 
 // The time budget (shouldStop) is polled between tokens only, so the work
 // before the first token (protected ranges, token trimming) and after the

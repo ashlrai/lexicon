@@ -3,11 +3,11 @@
  * through the real CLI, plus the table shown in --help and in the README.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_OK, EXIT_USAGE, exitCodesHelpText } from '../src/cli/exit-codes.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,10 +15,24 @@ const home = mkdtempSync(join(tmpdir(), 'lexicon-exit-'));
 const lexiconPath = join(home, 'lexicon.yaml');
 writeFileSync(lexiconPath, 'version: 1\nterms: []\n');
 
+afterAll(() => {
+  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+});
+
+function childEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, '.config'),
+    LEXICON_PATH: lexiconPath,
+  };
+}
+
 function lexicon(args: string[]): { status: number | null; stdout: string; stderr: string } {
   const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts', '--cwd', home, ...args], {
     cwd: repoRoot,
-    env: { ...process.env, HOME: home, LEXICON_PATH: lexiconPath },
+    env: childEnv(),
     encoding: 'utf8',
     timeout: 30_000,
   });
@@ -51,7 +65,7 @@ describe('exit codes', () => {
   it('1 runtime failure: a --cwd that is not a directory', () => {
     const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts', '--cwd', join(home, 'nope'), 'list'], {
       cwd: repoRoot,
-      env: { ...process.env, HOME: home, LEXICON_PATH: lexiconPath },
+      env: childEnv(),
       encoding: 'utf8',
       timeout: 30_000,
     });

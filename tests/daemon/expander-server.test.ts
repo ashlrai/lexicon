@@ -19,30 +19,31 @@ const loaded = (lex: Lexicon = lexicon): LoadedLexicon => ({
 
 let dir: string;
 let home: string;
-let savedHome: string | undefined;
-let savedLexiconPath: string | undefined;
+let savedEnv: Record<string, string | undefined>;
 let cleanups: Array<() => Promise<unknown> | void> = [];
 
 beforeEach(() => {
   // Short: a Unix socket path is limited to 103 bytes on macOS.
   dir = mkdtempSync(path.join(os.tmpdir(), 'lxe-'));
   home = mkdtempSync(path.join(os.tmpdir(), 'lxh-'));
-  savedHome = process.env.HOME;
-  savedLexiconPath = process.env.LEXICON_PATH;
+  savedEnv = {};
+  for (const key of ['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'LEXICON_PATH']) savedEnv[key] = process.env[key];
   cleanups = [];
   // lexiconFilesStamp resolves the real global path: keep it in a temp home.
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  process.env.XDG_CONFIG_HOME = path.join(home, '.config');
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
 });
 
 afterEach(async () => {
   for (const cleanup of cleanups.reverse()) await cleanup();
-  if (savedHome === undefined) delete process.env.HOME;
-  else process.env.HOME = savedHome;
-  if (savedLexiconPath === undefined) delete process.env.LEXICON_PATH;
-  else process.env.LEXICON_PATH = savedLexiconPath;
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(home, { recursive: true, force: true });
+  for (const [key, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 interface Running {
@@ -259,7 +260,11 @@ describe.skipIf(!posix)('resident expander over a Unix socket', () => {
     // A stale socket: a process bound it, then was killed before it could remove it.
     const stale = path.join(dir, 'stale.sock');
     const child = spawn(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(stale)}, () => process.stdout.write('up'))`]);
-    await new Promise<void>((res) => child.stdout.once('data', () => res()));
+    await new Promise<void>((res, rej) => {
+      child.stdout.once('data', () => res());
+      child.once('error', rej);
+      child.once('exit', (code, signal) => rej(new Error(`stale socket child exited early (${code ?? signal})`)));
+    });
     child.kill('SIGKILL');
     await new Promise<void>((res) => child.once('exit', () => res()));
     expect(statSync(stale).isSocket()).toBe(true);

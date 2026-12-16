@@ -179,10 +179,17 @@ async function freshHome(label: string): Promise<TestHome> {
   // Anything inherited from the developer's shell that would change behaviour.
   delete env.LEXICON_TRUST_ALL;
   delete env.LEXICON_CWD;
+  delete env.LEXICON_DEBUG;
+  delete env.LEXICON_QUEUE_CORRECTIONS;
+  delete env.LEXICON_HARVEST_ROOTS;
+  delete env.LEXICON_REGISTRIES;
+  delete env.LEXICON_WHISPER_MODELS;
+  delete env.LEXICON_SERVE_LABEL;
   delete env.NO_COLOR;
   // Client directory overrides take precedence over --home in install commands.
   delete env.CODEX_HOME;
   delete env.GEMINI_CLI_HOME;
+  delete env.CLAUDE_CONFIG_DIR;
   return { home, globalPath, repo, env };
 }
 

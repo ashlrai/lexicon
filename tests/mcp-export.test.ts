@@ -13,6 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from '../src/mcp/server.js';
 
 let home: string;
+let savedLexiconPath: string | undefined;
+let savedTrustAll: string | undefined;
 
 beforeAll(async () => {
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-export-')));
@@ -21,11 +23,17 @@ beforeAll(async () => {
     'version: 1\nterms:\n  - canonical: Ashlr.AI\n    aliases: [Ashler]\n',
     'utf8',
   );
+  savedLexiconPath = process.env.LEXICON_PATH;
+  savedTrustAll = process.env.LEXICON_TRUST_ALL;
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
+  delete process.env.LEXICON_TRUST_ALL;
 });
 
 afterAll(async () => {
-  delete process.env.LEXICON_PATH;
+  if (savedLexiconPath === undefined) delete process.env.LEXICON_PATH;
+  else process.env.LEXICON_PATH = savedLexiconPath;
+  if (savedTrustAll === undefined) delete process.env.LEXICON_TRUST_ALL;
+  else process.env.LEXICON_TRUST_ALL = savedTrustAll;
   await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 

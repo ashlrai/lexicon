@@ -20,18 +20,24 @@ import { makeIO } from './helpers.js';
 
 let repo: string;
 let home: string;
-const savedEnv = process.env.LEXICON_PATH;
+const savedTopEnv: Record<string, string | undefined> = {};
 
 beforeEach(async () => {
   repo = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-mcpflow-')));
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-mcpflow-home-')));
   await fs.mkdir(path.join(repo, '.git'), { recursive: true });
+  for (const key of ['LEXICON_PATH', 'LEXICON_TRUST_ALL', 'LEXICON_CWD']) {
+    savedTopEnv[key] = process.env[key];
+    delete process.env[key];
+  }
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
 });
 
 afterEach(async () => {
-  if (savedEnv === undefined) delete process.env.LEXICON_PATH;
-  else process.env.LEXICON_PATH = savedEnv;
+  for (const [key, value] of Object.entries(savedTopEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   await fs.rm(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
@@ -1483,9 +1489,11 @@ describe('every tool rejects a missing required argument and a mistyped property
 
   it('walks tools/list', async () => {
     const savedHome = process.env.HOME;
+    const savedUserProfile = process.env.USERPROFILE;
     const savedXdg = process.env.XDG_CONFIG_HOME;
     // Nothing here should get past validation, but never let a probe touch the real home.
     process.env.HOME = home;
+    process.env.USERPROFILE = home;
     process.env.XDG_CONFIG_HOME = path.join(home, '.config');
     const server = createServer({ cwd: repo });
     const client = new Client({ name: 'test', version: '0' });
@@ -1524,6 +1532,8 @@ describe('every tool rejects a missing required argument and a mistyped property
     } finally {
       if (savedHome === undefined) delete process.env.HOME;
       else process.env.HOME = savedHome;
+      if (savedUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = savedUserProfile;
       if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = savedXdg;
       await client.close();
