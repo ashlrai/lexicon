@@ -69,10 +69,6 @@ export function xdgConfigHome(env: NodeJS.ProcessEnv = process.env, home: string
   return absoluteOr(env.XDG_CONFIG_HOME, () => path.join(usableHome(home), '.config'));
 }
 
-export function xdgDataHome(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string {
-  return absoluteOr(env.XDG_DATA_HOME, () => path.join(usableHome(home), '.local', 'share'));
-}
-
 export function xdgStateHome(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string {
   return absoluteOr(env.XDG_STATE_HOME, () => path.join(usableHome(home), '.local', 'state'));
 }

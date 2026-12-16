@@ -1275,6 +1275,11 @@ export function formatBudgetNote(budgetMs: number): string {
   );
 }
 
+/**
+ * The JSON string to print for a SessionStart payload: the lexicon table, or
+ * the onboarding note when the lexicon is empty (at most once per 24 h), or ''
+ * otherwise.
+ */
 async function sessionStart(payload: HookInput, opts: HookOptions): Promise<string> {
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
   const { attempt, stale, problemNote } = await loadForHook(cwd, opts);
@@ -1316,15 +1321,6 @@ async function sessionStart(payload: HookInput, opts: HookOptions): Promise<stri
  */
 export async function runUserPromptSubmitHook(input: string, opts: HookOptions = {}): Promise<string> {
   return userPromptSubmit(parseInput(input), opts);
-}
-
-/**
- * Returns the JSON string to print for a SessionStart payload: the lexicon
- * table, or the onboarding note when the lexicon is empty (at most once per
- * 24 h), or '' otherwise.
- */
-export async function runSessionStartHook(input: string, opts: HookOptions = {}): Promise<string> {
-  return sessionStart(parseInput(input), opts);
 }
 
 /**

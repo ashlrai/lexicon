@@ -92,19 +92,14 @@ export function strictPromptArgs(name: string, shape: z.ZodRawShape = {}): z.Zod
 export const ROOTS_TIMEOUT_MS = 2000;
 
 /**
- * The directory of the first `file://` root that exists, or undefined.
+ * Every `file://` root that names an existing directory, in order.
  *
  * A client launches the server wherever it likes (Claude Desktop and Cursor
  * use the app's own directory, not the project), so process.cwd() rarely
  * names the repository whose `.lexicon.yaml` should apply. MCP roots are the
  * client saying which workspace is open. Only a `file:` URI naming an existing
- * directory is taken; anything else is ignored. Exported for tests.
+ * directory is taken; anything else is ignored.
  */
-export function cwdFromRoots(roots: ReadonlyArray<{ uri: string }>): string | undefined {
-  return dirsFromRoots(roots)[0];
-}
-
-/** Every `file://` root that names an existing directory, in order. Exported for tests. */
 export function dirsFromRoots(roots: ReadonlyArray<{ uri: string }>): string[] {
   const dirs: string[] = [];
   for (const root of roots) {

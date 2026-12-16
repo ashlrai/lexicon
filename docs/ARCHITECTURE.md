@@ -20,7 +20,6 @@ src/
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
     record.ts               object-shape predicates
-    anthropic.ts            the Anthropic API version header, in one place
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing

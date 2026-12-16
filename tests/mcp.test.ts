@@ -2089,7 +2089,7 @@ describe('MCP roots pick the project directory', () => {
   it('uses the first existing file:// root for loads and for tools that write', async () => {
     vi.stubEnv('LEXICON_CWD', '');
     const { pathToFileURL } = await import('node:url');
-    // (The SDK itself rejects a roots/list answer holding a non-file URI; cwdFromRoots also skips one.)
+    // (The SDK itself rejects a roots/list answer holding a non-file URI; dirsFromRoots also skips one.)
     const { client, close, asked } = await connectWithRoots(() => [
       { uri: pathToFileURL(path.join(rootA, 'missing')).href },
       { uri: pathToFileURL(rootA).href, name: 'A' },
@@ -2202,14 +2202,14 @@ describe('MCP roots pick the project directory', () => {
     }
   });
 
-  it('cwdFromRoots takes only an existing local directory', async () => {
-    const { cwdFromRoots } = await import('../src/mcp/server.js');
+  it('dirsFromRoots takes only existing local directories', async () => {
+    const { dirsFromRoots } = await import('../src/mcp/server.js');
     const { pathToFileURL } = await import('node:url');
     const { writeFile } = await import('node:fs/promises');
     const file = path.join(rootA, 'file.txt');
     await writeFile(file, 'x');
-    expect(cwdFromRoots([])).toBeUndefined();
-    expect(cwdFromRoots([{ uri: 'file:///definitely/not/here' }, { uri: pathToFileURL(file).href }])).toBeUndefined();
-    expect(cwdFromRoots([{ uri: 'not a uri' }, { uri: 'https://example.com/repo' }, { uri: pathToFileURL(rootB).href }])).toBe(rootB);
+    expect(dirsFromRoots([])).toEqual([]);
+    expect(dirsFromRoots([{ uri: 'file:///definitely/not/here' }, { uri: pathToFileURL(file).href }])).toEqual([]);
+    expect(dirsFromRoots([{ uri: 'not a uri' }, { uri: 'https://example.com/repo' }, { uri: pathToFileURL(rootB).href }])).toEqual([rootB]);
   });
 });

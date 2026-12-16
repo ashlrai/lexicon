@@ -837,7 +837,7 @@ describe('runHook', () => {
 
       it('emits the onboarding note once, then nothing for 24 h', async () => {
         const { dir } = await emptyLexiconIn();
-        const { runHook, runSessionStartHook, ONBOARD_NOTE } = await import('../src/hooks/user-prompt-submit.js');
+        const { runHook, ONBOARD_NOTE } = await import('../src/hooks/user-prompt-submit.js');
         const first = await runHook(sessionStartPayload());
         expect(first).not.toBe('');
         const parsed = JSON.parse(first) as HookOutput;
@@ -862,7 +862,6 @@ describe('runHook', () => {
         expect(Date.now() - Date.parse(state.lastNotedAt)).toBeLessThan(60_000);
 
         expect(await runHook(sessionStartPayload())).toBe('');
-        expect(await runSessionStartHook(sessionStartPayload())).toBe('');
       });
 
       it('emits the note again once the last one is older than 24 h', async () => {
