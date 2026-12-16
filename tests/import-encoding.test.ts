@@ -59,6 +59,13 @@ describe('decodeImportBytes: what an import file may be written in', () => {
     expect(() => decodeImportBytes(utf16le('Ashlr', true).subarray(0, -1), { path: 'cut.txt' })).toThrow(/cut\.txt is incomplete UTF-16/);
   });
 
+  it('calls a binary file of odd length a binary file, not a cut-off export', () => {
+    // NULs on every other byte pass the UTF-16 guess; the odd length used to be blamed.
+    const odd = Buffer.from([0x41, 0x00, 0x01, 0x00, 0x02]);
+    expect(() => decodeImportBytes(odd, { path: 'blob.dat' })).toThrow(/blob\.dat is not a text file/);
+    expect(() => decodeImportBytes(utf16le('Ashlr', true).subarray(0, -1), { path: 'cut.txt' })).toThrow(/incomplete UTF-16/);
+  });
+
   it('accepts a file whose author really wrote U+FFFD, and the empty file', () => {
     expect(decodeImportBytes(Buffer.from(`a${REPLACEMENT_CHAR}b`)).text).toBe(`a${REPLACEMENT_CHAR}b`);
     expect(decodeImportBytes(Buffer.alloc(0))).toEqual({ text: '', encoding: 'utf-8' });

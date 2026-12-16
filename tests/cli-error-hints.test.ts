@@ -35,6 +35,24 @@ describe('system error hints', () => {
     expect(systemErrorHint(null)).toBeUndefined();
   });
 
+  it('puts the failing path and port in the command it names', () => {
+    const open = Object.assign(sysErr('EACCES', "EACCES: permission denied, open '/tmp/a b/x.md'"), { path: '/tmp/a b/x.md', syscall: 'open' });
+    expect(systemErrorHint(open)).toContain("chmod u+rw '/tmp/a b/x.md'");
+    const gone = Object.assign(sysErr('ENOENT', "ENOENT: no such file or directory, open '/tmp/nope/x.md'"), { path: '/tmp/nope/x.md', syscall: 'open' });
+    expect(systemErrorHint(gone)).toContain('mkdir -p /tmp/nope');
+    const taken = Object.assign(sysErr('EADDRINUSE', 'EADDRINUSE: address already in use'), { port: 41733, syscall: 'listen' });
+    expect(systemErrorHint(taken)).toContain('lsof -i :41733');
+    // Without a path the placeholder stays, as before.
+    expect(systemErrorHint(sysErr('EACCES', 'EACCES: boom'))).toContain('chmod u+rw <file>');
+  });
+
+  it('does not suggest a mkdir that would fail the same way', () => {
+    const mkdir = Object.assign(sysErr('ENOENT', "ENOENT: no such file or directory, mkdir '/nonexistent'"), { path: '/nonexistent', syscall: 'mkdir' });
+    const hint = systemErrorHint(mkdir) ?? '';
+    expect(hint).toContain('cannot be created there');
+    expect(hint).not.toContain('mkdir -p');
+  });
+
   it('fail prints message then hint, with no stack by default', () => {
     const { io, err } = capture();
     const code = fail(io, sysErr('ENOSPC', "ENOSPC: no space left on device, write"), false);
@@ -149,6 +167,29 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).toContain(`(${hint})`);
     expect(result.stderr).not.toContain('(use --help for usage)');
     expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    { args: ['export', '--format', 'x'], hint: 'lexicon export takes [options] [format]; options: --out' },
+    { args: ['stats', '--since', '7d'], hint: 'lexicon stats takes [options]; options: ' },
+    { args: ['serve', '--token'], hint: 'lexicon serve takes [options]; options: ' },
+  ])('$args: an unknown option names what the command takes', ({ args, hint }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`(${hint}`);
+    expect(result.stderr).toContain(`see: lexicon ${args[0]} --help)`);
+    expect(result.stderr).not.toContain('(use --help for usage)');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    ['alias', 'lexicon add <canonical> <alias>'],
+    ['match', 'lexicon normalize'],
+    ['rm', 'lexicon remove'],
+  ])('lexicon %s points at the command that does the job', (name, hint) => {
+    const result = run([name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(hint);
   });
 
   it('prints a thrown refusal stack only when --debug is a flag', () => {

@@ -48,4 +48,4 @@ export function rowFor(
 
 /** What to do about an import file that does not parse (the `nextStep` of those errors). */
 export const INVALID_IMPORT_NEXT_STEP =
-  're-export the file from the app, or fix the syntax at the position shown, then preview it with: lexicon import <file> --dry-run';
+  're-export the file from the app, or fix the syntax the message above names, then preview it with: lexicon import <file> --dry-run';

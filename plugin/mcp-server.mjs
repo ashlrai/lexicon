@@ -47894,6 +47894,10 @@ function decodeImportBytes(bytes, source = {}) {
     case "utf-16le":
     case "utf-16be": {
       if (buf.length % 2 !== 0) {
+        const even = Buffer.from(buf.subarray(0, buf.length - 1));
+        if (BINARY_CONTROL.test((encoding === "utf-16le" ? even : even.swap16()).toString("utf16le"))) {
+          throw importEncodingError(source, "not-text");
+        }
         throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
       }
       const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
@@ -48008,7 +48012,7 @@ var init_shared2 = __esm({
   "src/core/importers/shared.ts"() {
     init_types();
     init_record();
-    INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax at the position shown, then preview it with: lexicon import <file> --dry-run";
+    INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax the message above names, then preview it with: lexicon import <file> --dry-run";
   }
 });
 
@@ -55454,7 +55458,21 @@ function systemErrorHint(err) {
   if (code === "EACCES" && err.syscall === "listen") {
     return "that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)";
   }
-  return code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
+  if (code === "ENOENT" && err.syscall === "mkdir") {
+    return "that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again";
+  }
+  const hint = code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
+  return hint === void 0 ? void 0 : withErrorPath(hint, err);
+}
+function withErrorPath(hint, err) {
+  const e = err;
+  let out = hint;
+  if (typeof e.path === "string" && e.path !== "") {
+    const dir = e.syscall === "mkdir" ? e.path : import_node_path19.default.dirname(e.path);
+    out = out.replace("<file>", shownWord(e.path)).replace("<link>", shownWord(e.path)).replace("<dir>", shownWord(dir));
+  }
+  if (typeof e.port === "number") out = out.replace("<port>", String(e.port));
+  return out;
 }
 function ownNextStep(err) {
   if (err instanceof Error && err.name === "PackNotFoundError") return PACK_NOT_FOUND_NEXT_STEP;
@@ -58177,11 +58195,11 @@ async function runDoctorReport(opts, deps = {}) {
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
-  if (settings.error) push2("warn", `Claude settings configuration is unconfirmed (${settings.error})`);
+  if (settings.error) push2("warn", `Claude settings configuration is unconfirmed (${settings.error}): ${settingsPath}${UNCONFIRMED_FIX}`);
   for (const p of projectReads) {
-    if (p.read.error) push2("warn", `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}`);
+    if (p.read.error) push2("warn", `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}${UNCONFIRMED_FIX}`);
   }
-  if (installed.error) push2("warn", `Claude installed-plugin configuration is unconfirmed (${installed.error})`);
+  if (installed.error) push2("warn", `Claude installed-plugin configuration is unconfirmed (${installed.error}): ${installedPluginsPath}${UNCONFIRMED_FIX}`);
   let pluginId = findInstalledLexiconPlugin(settings.value, installed.value);
   for (const p of projectReads) pluginId ??= findInstalledLexiconPlugin(p.read.value, void 0);
   if (pluginId) {
@@ -58322,7 +58340,7 @@ async function runDoctorReport(opts, deps = {}) {
     companions
   };
 }
-var import_node_fs25, import_node_path26, COMMON_WORDS, FILE_CLIENTS, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
+var import_node_fs25, import_node_path26, COMMON_WORDS, FILE_CLIENTS, UNCONFIRMED_FIX, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
 var init_cmd_doctor = __esm({
   "src/cli/cmd-doctor.ts"() {
     init_companions();
@@ -58415,6 +58433,7 @@ var init_cmd_doctor = __esm({
       "more"
     ]);
     FILE_CLIENTS = ["codex", "cursor", "windsurf", "gemini", "claude-desktop", "vscode"];
+    UNCONFIRMED_FIX = "; fix the JSON in that file or restore it from a backup, then run lexicon doctor again";
     SERVE_REINSTALL_HINT = "run: lexicon serve --uninstall && lexicon serve --install";
     TRUST_NEXT_STEP_CLI = "Review the project lexicon and trust it: lexicon trust  (it lists the terms and asks before it pins the file)";
     TRUST_NEXT_STEP_MCP = `Review the project lexicon (trust_project with action "status"), then call trust_project with action "trust", which asks the user directly, or ask them to run ${cliCommand("trust")} in a terminal in that repo`;

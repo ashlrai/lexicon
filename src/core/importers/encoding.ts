@@ -179,6 +179,11 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
     case 'utf-16be': {
       // Dropping a partial code unit can turn a truncated name into a different valid spelling.
       if (buf.length % 2 !== 0) {
+        // A binary file can pass the UTF-16 guess with an odd length: that is not a cut-off export.
+        const even = Buffer.from(buf.subarray(0, buf.length - 1));
+        if (BINARY_CONTROL.test((encoding === 'utf-16le' ? even : even.swap16()).toString('utf16le'))) {
+          throw importEncodingError(source, 'not-text');
+        }
         throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
           'Save or export a complete UTF-8 or UTF-16 copy before importing.');
       }
