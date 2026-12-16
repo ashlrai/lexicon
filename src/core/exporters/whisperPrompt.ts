@@ -24,6 +24,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, listItem, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { collapseWhitespace } from '../../util/text.js';
 
 export const WHISPER_PROMPT_DEFAULT_LIMIT = 100;
 
@@ -75,7 +76,7 @@ export function exportWhisperPrompt(lexicon: Lexicon, opts: ExportOptions = {}, 
     ? [...ordered.filter((term) => preferred.has(term.canonical)), ...ordered.filter((term) => !preferred.has(term.canonical))]
     : ordered;
   for (const { canonical } of canonicalList(ranked)) {
-    const name = canonical.replace(/\s+/g, ' ').trim();
+    const name = collapseWhitespace(canonical);
     if (!name) continue;
     if (seen.has(name)) {
       repeats.push(canonical);

@@ -265,24 +265,13 @@ export async function listPacks(opts: PackOptions = {}): Promise<PackInfo[]> {
   return out;
 }
 
-function dedupe(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    if (seen.has(v)) continue;
-    seen.add(v);
-    out.push(v);
-  }
-  return out;
-}
-
 /**
  * Names of the packs installed into the loaded files: `settings.packs` of the
  * global file and of the merged project file, in that order. Read per file,
  * not from `merged.settings`, where a project list would shadow the global one.
  */
 export function installedPacks(loaded: LoadedLexicon): string[] {
-  return dedupe([...(loaded.global.lexicon.settings?.packs ?? []), ...(loaded.project?.lexicon.settings?.packs ?? [])]);
+  return [...new Set([...(loaded.global.lexicon.settings?.packs ?? []), ...(loaded.project?.lexicon.settings?.packs ?? [])])];
 }
 
 /**
@@ -368,7 +357,7 @@ export async function installLoadedPack(
     // `merged` counts every term the file already had, gained alias or not.
     const before = await readTextIfAny(targetPath);
     const current = await readLexiconFile(targetPath, scope);
-    const packs = dedupe([...(current.lexicon.settings?.packs ?? []), recordAs]);
+    const packs = [...new Set([...(current.lexicon.settings?.packs ?? []), recordAs])];
     // Validate the pack record before adding terms, for previews and real
     // installs alike. Otherwise a full packs list previews successfully but
     // a real install writes terms before failing to record the pack.

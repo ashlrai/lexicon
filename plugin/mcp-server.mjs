@@ -23775,37 +23775,6 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
-      }
-      const segments = path32.split("/");
-      const last = segments.length - 1;
-      const output2 = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
-              output2.pop();
-            } else {
-              output2.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output2.push(segment);
-        }
-      }
-      if (trailingDirectory && output2[output2.length - 1] !== "..") {
-        output2.push("");
-      }
-      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
-        output2.unshift(".");
-      }
-      return output2.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -24066,7 +24035,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -24290,18 +24258,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -24338,9 +24304,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -24382,15 +24345,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -24428,13 +24390,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -24443,7 +24404,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -24459,9 +24420,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -24508,33 +24469,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url2;
         try {
-          url2 = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url2)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url2.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url2) {
-      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -24590,8 +24533,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -24619,7 +24563,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -24647,7 +24591,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -39938,9 +39882,6 @@ function alphaOnly(s) {
 function collapse(s) {
   return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
 }
-function squash(s) {
-  return s.replace(/\s+/g, " ").trim();
-}
 function phoneticKey(s) {
   const alpha = alphaOnly(s);
   if (alpha.length === 0) return "";
@@ -40006,6 +39947,21 @@ var init_text = __esm({
     NON_ASCII_RE = /[^\x00-\x7f]/;
     OSA_MAX_LENGTH = 40;
     OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
+  }
+});
+
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
   }
 });
 
@@ -40298,7 +40254,7 @@ function suffixedAliases(canonical, aliases) {
   if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
   const out = [];
   for (const alias of aliases) {
-    const a = squash(alias);
+    const a = collapseWhitespace(alias);
     if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
     out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
     if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
@@ -40335,13 +40291,13 @@ function buildIndex(lexicon) {
   lexicon.terms.forEach((term, termIndex) => {
     const neverSet = /* @__PURE__ */ new Set();
     for (const w of term.never ?? []) {
-      const n = foldLower(squash(w));
+      const n = foldLower(collapseWhitespace(w));
       if (!n) continue;
       neverSet.add(n);
       neverSet.add(collapse(n));
     }
     never2.push(neverSet);
-    hasExplicitAliases.push(term.aliases.some((a) => squash(a).length > 0));
+    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
     const seen = /* @__PURE__ */ new Set();
     const termKeys = /* @__PURE__ */ new Set();
     const candidates = [
@@ -40350,7 +40306,7 @@ function buildIndex(lexicon) {
       ...suffixedAliases(term.canonical, term.aliases).map((alias) => ({ alias, explicit: false }))
     ];
     for (const { alias, explicit } of candidates) {
-      const norm2 = squash(alias);
+      const norm2 = collapseWhitespace(alias);
       if (!norm2) continue;
       const normLower = foldLower(norm2);
       const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
@@ -40404,7 +40360,7 @@ function buildIndex(lexicon) {
   sortFuzzyBuckets(fuzzyBuckets);
   const protectedWords = /* @__PURE__ */ new Set();
   for (const w of settings.protectedWords ?? []) {
-    const n = foldLower(squash(w));
+    const n = foldLower(collapseWhitespace(w));
     if (n) protectedWords.add(n);
   }
   return {
@@ -40434,20 +40390,9 @@ var init_build = __esm({
     init_double_metaphone();
     init_tuning();
     init_text();
+    init_text2();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
-  }
-});
-
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
   }
 });
 
@@ -41407,7 +41352,7 @@ function findReplacements(text, index, opts = {}) {
   const contexts = /* @__PURE__ */ new Map();
   index.lexicon.terms.forEach((term, termIndex) => {
     if (term.context === void 0 || term.context.length === 0) return;
-    const items = term.context.map((item) => foldLower(squash(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
+    const items = term.context.map((item) => foldLower(collapseWhitespace(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
     if (items.length > 0) contexts.set(termIndex, items);
   });
   const shouldStop = opts.shouldStop;
@@ -41489,6 +41434,7 @@ var init_matcher = __esm({
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
     init_text();
+    init_text2();
     init_stoplist();
     init_tokenize();
     init_build();
@@ -44154,7 +44100,7 @@ function suggestAliases(canonical) {
   const out = [];
   const seen = /* @__PURE__ */ new Set([base.toLowerCase()]);
   const add = (s, everydayOk = false) => {
-    const v = s.replace(/\s+/g, " ").trim();
+    const v = collapseWhitespace(s);
     if (!v) return;
     const key = v.toLowerCase();
     if (seen.has(key)) return;
@@ -44260,6 +44206,7 @@ var init_suggest = __esm({
   "src/core/suggest.ts"() {
     init_stoplist();
     init_tuning();
+    init_text2();
     VOWELS = /* @__PURE__ */ new Set(["a", "e", "i", "o", "u", "y"]);
     DIGRAPHS = /* @__PURE__ */ new Set(["sh", "ch", "th", "ph", "wh", "ck", "ng"]);
   }
@@ -47156,7 +47103,7 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
   const additional_vocab = [];
   const overCap = [];
   for (const { term, canonical } of canonicalList(sortByImportance(lexicon.terms))) {
-    const content = canonical.replace(/\s+/g, " ").trim();
+    const content = collapseWhitespace(canonical);
     if (!content) continue;
     if (additional_vocab.length >= SPEECHMATICS_VOCAB_MAX) {
       overCap.push(canonical);
@@ -47164,7 +47111,7 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
     }
     const sounds = [];
     for (const alias of term.aliases) {
-      const a = alias.normalize("NFC").replace(/\s+/g, " ").trim();
+      const a = collapseWhitespace(alias.normalize("NFC"));
       if (a && a !== content && !sounds.includes(a)) sounds.push(a);
     }
     additional_vocab.push(sounds.length > 0 ? { content, sounds_like: sounds } : { content });
@@ -47180,6 +47127,7 @@ var SPEECHMATICS_VOCAB_MAX;
 var init_speechmatics = __esm({
   "src/core/exporters/speechmatics.ts"() {
     init_shared();
+    init_text2();
     SPEECHMATICS_VOCAB_MAX = 1e3;
   }
 });
@@ -47295,7 +47243,7 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
   const keytermRepeats = [];
   const overCap = [];
   for (const { canonical } of ordered) {
-    const k = canonical.replace(/\s+/g, " ").trim();
+    const k = collapseWhitespace(canonical);
     if (!k) continue;
     if (keytermSeen.has(k)) {
       keytermRepeats.push(canonical);
@@ -47310,7 +47258,7 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
   const collided = [];
   const onlyColons = [];
   for (const { term, canonical } of ordered) {
-    const keyword = canonical.replace(/:/g, " ").replace(/\s+/g, " ").trim();
+    const keyword = collapseWhitespace(canonical.replace(/:/g, " "));
     if (!keyword) {
       onlyColons.push(canonical);
       continue;
@@ -47340,6 +47288,7 @@ var DEEPGRAM_KEYTERM_MAX;
 var init_deepgram = __esm({
   "src/core/exporters/deepgram.ts"() {
     init_shared();
+    init_text2();
     DEEPGRAM_KEYTERM_MAX = 100;
   }
 });
@@ -47554,7 +47503,7 @@ function exportWhisperPrompt(lexicon, opts = {}, sink) {
   const fitPreferred = Boolean(preferred?.size);
   const ranked = preferred?.size ? [...ordered.filter((term) => preferred.has(term.canonical)), ...ordered.filter((term) => !preferred.has(term.canonical))] : ordered;
   for (const { canonical } of canonicalList(ranked)) {
-    const name = canonical.replace(/\s+/g, " ").trim();
+    const name = collapseWhitespace(canonical);
     if (!name) continue;
     if (seen.has(name)) {
       repeats.push(canonical);
@@ -47603,6 +47552,7 @@ var WHISPER_PROMPT_DEFAULT_LIMIT, WHISPER_PROMPT_TOKEN_BUDGET, utf8;
 var init_whisperPrompt = __esm({
   "src/core/exporters/whisperPrompt.ts"() {
     init_shared();
+    init_text2();
     WHISPER_PROMPT_DEFAULT_LIMIT = 100;
     WHISPER_PROMPT_TOKEN_BUDGET = 223;
     utf8 = new TextEncoder();
@@ -48893,7 +48843,7 @@ function namesSoundAlike(heard, meant, lexicon) {
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
 function parseCorrection(text, opts = {}) {
-  const input2 = text.replace(/\s+/g, " ").trim();
+  const input2 = collapseWhitespace(text);
   if (!input2) return void 0;
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
     if (!needle.test(input2)) continue;
@@ -49068,6 +49018,7 @@ var init_learn = __esm({
     init_errors3();
     init_collate();
     init_suggest();
+    init_text2();
     init_conflict_note();
     MAX_BARE_WORDS = 4;
     MIN_SUGGEST_CONFIDENCE = 0.6;
@@ -50963,18 +50914,8 @@ async function listPacks(opts = {}) {
   for (const name of await packNames(dir)) out.push(info(await loadPack(name, opts)));
   return out;
 }
-function dedupe(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const v of values) {
-    if (seen.has(v)) continue;
-    seen.add(v);
-    out.push(v);
-  }
-  return out;
-}
 function installedPacks(loaded) {
-  return dedupe([...loaded.global.lexicon.settings?.packs ?? [], ...loaded.project?.lexicon.settings?.packs ?? []]);
+  return [.../* @__PURE__ */ new Set([...loaded.global.lexicon.settings?.packs ?? [], ...loaded.project?.lexicon.settings?.packs ?? []])];
 }
 async function writePacksSetting(file2, packs, opts, leaveUntrusted = false) {
   const settings = { ...file2.lexicon.settings ?? {}, packs };
@@ -51017,7 +50958,7 @@ async function installLoadedPack(pack, recordAs, opts = {}) {
     if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, "nothing to install: pick another pack (lexicon pack list), or add terms to this one first");
     const before = await readTextIfAny(targetPath);
     const current = await readLexiconFile(targetPath, scope);
-    const packs = dedupe([...current.lexicon.settings?.packs ?? [], recordAs]);
+    const packs = [.../* @__PURE__ */ new Set([...current.lexicon.settings?.packs ?? [], recordAs])];
     parseLexicon({ ...current.lexicon, settings: { ...current.lexicon.settings, packs } });
     const { file: file2, results } = await addTerms(incoming, { ...storeOpts3, scope, leaveUntrusted });
     const added = results.filter((r) => r.created).length;
@@ -51154,14 +51095,14 @@ var init_packs = __esm({
 function isEmptyLexicon(lexicon) {
   return lexicon.terms.length === 0;
 }
-function squash2(s) {
+function squash(s) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 function demoAliasOf(term) {
-  const canonical = squash2(term.canonical);
+  const canonical = squash(term.canonical);
   const pool = term.aliases.length > 0 ? term.aliases : suggestAliases(term.canonical);
-  const usable = pool.map((a) => a.trim()).filter((a) => a !== "" && squash2(a) !== canonical && squash2(a) !== "").sort((a, b) => a.length - b.length);
-  const distinct = usable.filter((a) => !canonical.includes(squash2(a)) && !squash2(a).includes(canonical));
+  const usable = pool.map((a) => a.trim()).filter((a) => a !== "" && squash(a) !== canonical && squash(a) !== "").sort((a, b) => a.length - b.length);
+  const distinct = usable.filter((a) => !canonical.includes(squash(a)) && !squash(a).includes(canonical));
   return distinct[0] ?? usable[0];
 }
 function isPerson(term) {
@@ -72032,15 +71973,6 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-    if (options?.capabilities?.tools) {
-      this.setToolRequestHandlers();
-    }
-    if (options?.capabilities?.resources) {
-      this.setResourceRequestHandlers();
-    }
-    if (options?.capabilities?.prompts) {
-      this.setPromptRequestHandlers();
-    }
   }
   /**
    * Access experimental features.

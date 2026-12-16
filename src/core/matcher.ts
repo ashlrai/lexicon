@@ -32,7 +32,8 @@ import {
   isNonWordToken,
   loneTokenMinSim,
 } from './matcher/tuning.js';
-import { alphaOnly, foldLower, similarity, squash } from './matcher/text.js';
+import { alphaOnly, foldLower, similarity } from './matcher/text.js';
+import { collapseWhitespace } from '../util/text.js';
 import { STOPLIST } from './stoplist.js';
 import { tokenize } from './matcher/tokenize.js';
 import type { Token } from './matcher/tokenize.js';
@@ -504,7 +505,7 @@ export function findReplacements(text: string, index: MatcherIndex, opts: Normal
   index.lexicon.terms.forEach((term, termIndex) => {
     if (term.context === undefined || term.context.length === 0) return;
     const items = term.context
-      .map((item) => foldLower(squash(item)).split(' ').filter((t) => t.length > 0))
+      .map((item) => foldLower(collapseWhitespace(item)).split(' ').filter((t) => t.length > 0))
       .filter((item) => item.length > 0);
     if (items.length > 0) contexts.set(termIndex, items);
   });
