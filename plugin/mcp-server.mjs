@@ -55239,13 +55239,22 @@ function renderTable(rows, header, opts = {}) {
 }
 function fail(io, err, json2, code = EXIT_FAILURE) {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err);
+  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
   if (json2) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0));
   io.stderr(`lexicon: ${safeMessage(message)}
 `);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}
+`);
   return code;
+}
+function debugRequested(argv = process.argv, env = process.env) {
+  return argv.slice(2).includes("--debug") || env.LEXICON_DEBUG === "1";
+}
+function systemErrorHint(err) {
+  const code = errorCode(err);
+  return code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
 }
 function ownNextStep(err) {
   if (err instanceof CliRefusal) return err.nextStep;
@@ -55310,7 +55319,7 @@ function untrustedAliasLine(canonical, alias, holder) {
 function conflictLine(c) {
   return c.as === "alias" ? `warn: ${safe(c.spelling)} is also an alias of ${safe(c.canonical)} (${c.scope}), so it may still be corrected to that; to drop it: ${shownCommand(["lexicon", "remove", c.canonical, "--alias", c.spelling, `--${c.scope}`])}` : `warn: ${safe(c.spelling)} is its own term (${c.scope}), so it may still be kept as written; to drop that term: ${shownCommand(["lexicon", "remove", c.canonical, `--${c.scope}`])}`;
 }
-var import_node_fs16, import_node_path19, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
+var import_node_fs16, import_node_path19, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, SYSTEM_ERROR_HINTS, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
 var init_io = __esm({
   "src/cli/io.ts"() {
     import_node_fs16 = __toESM(require_node_fs());
@@ -55325,6 +55334,24 @@ var init_io = __esm({
     safe = sanitizeForDisplay;
     ERROR_LINE_MAX_CHARS = 4096;
     ERROR_MAX_LINES = 12;
+    SYSTEM_ERROR_HINTS = {
+      EACCES: "permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
+      EPERM: "the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
+      EROFS: "that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable",
+      ENOSPC: "the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written",
+      ENOENT: "a file or directory in that path does not exist: check the spelling, or run lexicon init to create the lexicon",
+      ENOTDIR: "part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory",
+      EISDIR: "that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)",
+      EEXIST: "that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it",
+      EBUSY: "that file is in use by another program: close it (or wait for the other lexicon command to finish), then run the command again",
+      EMFILE: "too many open files: close other programs or raise the limit (ulimit -n 4096), then run the command again",
+      ELOOP: "that path is a symlink loop: remove the link (rm <link>) or point LEXICON_PATH at a real file",
+      ENAMETOOLONG: "that path is too long: use a shorter path, or point LEXICON_PATH at a file with a shorter name",
+      EADDRINUSE: "that port is already taken: stop the other process (lsof -i :<port> finds it), or pick another with --port",
+      ECONNREFUSED: "nothing is listening there: start it first (for the local API: lexicon serve), or check the address and port",
+      ENOTFOUND: "the host name did not resolve: check your network connection and the address, then run the command again",
+      ETIMEDOUT: "the connection timed out: check your network connection, then run the command again"
+    };
     PACK_NOT_FOUND_NEXT_STEP = "run lexicon pack list to see the starter packs; a community pack is <author>/<name> with --registry <index> (lexicon pack search finds one)";
     PROJECT_TRUST_NEXT_STEP = "review the project lexicon and run lexicon trust, then run the command again; or write to the global lexicon instead";
   }
