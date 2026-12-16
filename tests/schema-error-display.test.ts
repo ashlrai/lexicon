@@ -135,6 +135,23 @@ describe('unpaired surrogate display in validation errors', () => {
     expectDisplaySafe(issues[0].message);
   });
 
+  it('bounds the same escaped long name in every diagnostic for a term', () => {
+    const prefix = 'A'.repeat(26);
+    // Two six-unit escapes put the rocket across the 39-unit cut.
+    const canonical = `${prefix}\uFFFE\uD800🚀 release candidate`;
+    const label = `${prefix}\\uFFFE\\uD800\u2026`;
+    const canonicalIssue = `must not contain U+FFFE (${REASON}) in term "${label}"`;
+    const notesIssue = `must not contain U+FFFF (${REASON}) in term "${label}"`;
+
+    const messages = displayedErrors({ terms: [{ canonical, notes: '\uFFFF' }] });
+    expect(messages).toEqual([
+      `Invalid lexicon:\n  - terms[0].canonical: ${canonicalIssue}\n  - terms[0].notes: ${notesIssue}`,
+      canonicalIssue,
+      notesIssue,
+    ]);
+    for (const message of messages) expectDisplaySafe(message);
+  });
+
   it('displays the escaped unit for a surrogate spelled as a YAML escape, the way a file carries it', () => {
     // No UTF-8 file can hold a raw lone surrogate; a double-quoted YAML scalar
     // spells one as \uD83D and the parser hands the decoded unit to the schema.
