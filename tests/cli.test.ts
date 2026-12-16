@@ -2633,6 +2633,8 @@ describe('doctor: Claude Code hooks and plugin', () => {
     const code = await runDoctor({}, io, { platform: 'linux', env: { PATH: s.bin }, exec: () => 'lexicon: connected', ...s });
     expect(code).toBe(0);
     expect(io.out).toContain('! Claude settings configuration is unconfirmed (invalid-json)');
+    // It names the file and what to do, not just the symptom.
+    expect(io.out).toContain(`(invalid-json): ${s.settingsPath}; fix the JSON in that file or restore it from a backup, then run lexicon doctor again`);
   });
 
   it('findInstalledLexiconPlugin reads the registry or enabledPlugins', () => {

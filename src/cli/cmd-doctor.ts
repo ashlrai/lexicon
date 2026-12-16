@@ -206,6 +206,9 @@ function codexDeclaration(text: string): Record<string, unknown> | undefined {
   return quote === undefined ? entry : undefined;
 }
 
+/** What to do about a Claude config file doctor could not read or parse. */
+const UNCONFIRMED_FIX = '; fix the JSON in that file or restore it from a backup, then run lexicon doctor again';
+
 /** Configuration metadata only; does not prove a client is present or connected. */
 export function registersLexicon(client: (typeof FILE_CLIENTS)[number], text: string): boolean {
   if (client === 'codex') return declaresTransport(codexDeclaration(text));
@@ -964,11 +967,11 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
-  if (settings.error) push('warn', `Claude settings configuration is unconfirmed (${settings.error})`);
+  if (settings.error) push('warn', `Claude settings configuration is unconfirmed (${settings.error}): ${settingsPath}${UNCONFIRMED_FIX}`);
   for (const p of projectReads) {
-    if (p.read.error) push('warn', `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}`);
+    if (p.read.error) push('warn', `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}${UNCONFIRMED_FIX}`);
   }
-  if (installed.error) push('warn', `Claude installed-plugin configuration is unconfirmed (${installed.error})`);
+  if (installed.error) push('warn', `Claude installed-plugin configuration is unconfirmed (${installed.error}): ${installedPluginsPath}${UNCONFIRMED_FIX}`);
   let pluginId = findInstalledLexiconPlugin(settings.value, installed.value);
   for (const p of projectReads) pluginId ??= findInstalledLexiconPlugin(p.read.value, undefined);
   if (pluginId) {

@@ -106,6 +106,10 @@ describe('unknownCommandHint', () => {
   it('maps other tools command names to the lexicon command', () => {
     expect(unknownCommandHint('status')).toContain('doctor');
     expect(unknownCommandHint('delete')).toContain('remove');
+    expect(unknownCommandHint('alias')).toContain('lexicon add <canonical> <alias>');
+    expect(unknownCommandHint('unalias')).toContain('--alias');
+    expect(unknownCommandHint('match')).toContain('normalize');
+    expect(unknownCommandHint('ls')).toContain('list');
   });
   it('is undefined for anything else, including Object.prototype names', () => {
     expect(unknownCommandHint('lisst')).toBeUndefined();

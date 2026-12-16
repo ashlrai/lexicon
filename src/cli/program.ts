@@ -13,7 +13,7 @@ import { parseBackendName } from '../daemon/clipboard-backends.js';
 import type { ClipboardBackendName } from '../daemon/clipboard-backends.js';
 import { INSTALL_CLIENTS, SETUP_APPS, SETUP_CLIENTS } from './client-names.js';
 import { DEFAULT_PORT } from '../serve/defaults.js';
-import { exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveIntOption, unknownCommandHint } from './args.js';
+import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positiveIntOption, unknownCommandHint } from './args.js';
 import type { IO } from './args.js';
 import type {
   AddOptions,
@@ -98,15 +98,21 @@ class LexiconCommand extends Command {
   override error(message: string, options?: ErrorOptions): never {
     if (options?.code === 'commander.unknownCommand') {
       const name = this.args[0] ?? '';
-      const hint = unknownCommandHint(name);
+      const hint = this.parent ? undefined : unknownCommandHint(name);
       if (hint) message = `error: unknown command '${name}'\n(${hint})`;
+    }
+    if (options?.code === 'commander.unknownOption') {
+      // Bare "unknown option '--format'" leaves a guess to make: name what
+      // the command takes and the flags it has.
+      const flags = this.options.filter((o) => !o.hidden && o.long).map((o) => o.long);
+      const takes = [this.usage(), flags.length > 0 ? `options: ${flags.join(', ')}` : 'no options'].filter(Boolean).join('; ');
+      message = `${message}\n(${commandPath(this)} takes ${takes}; see: ${commandPath(this)} --help)`;
+      this.showHelpAfterError(false);
     }
     if (options?.code === 'commander.excessArguments') {
       // Bare "too many arguments for 'pack'" names no way out: say what the
       // command takes instead, and the command that shows the rest.
-      const path: string[] = [];
-      for (let c: Command | null = this; c; c = c.parent) path.unshift(c.name());
-      const where = path.join(' ');
+      const where = commandPath(this);
       const subs = this.commands.map((c) => c.name());
       const takes = subs.length > 0 ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"` : 'it takes no arguments, only options';
       message = `${message}\n(${takes}; see: ${where} --help)`;

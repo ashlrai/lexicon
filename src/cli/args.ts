@@ -84,6 +84,13 @@ export function jsonFlagsOf(cmd: { options: readonly { long?: string }[] } | und
   return cmd?.options.some((o) => o.long === '--full') ? ['--json', '--full'] : ['--json'];
 }
 
+/** `lexicon pack add` for the `add` subcommand of `pack`. */
+export function commandPath(cmd: Command): string {
+  const names: string[] = [];
+  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
+  return names.join(' ');
+}
+
 /** Whether a command's parsed options ask for JSON: `--json`, or `--full`, which implies it. */
 export function optsRequestJson(opts: { json?: unknown; full?: unknown } | undefined): boolean {
   return opts?.json === true || opts?.full === true;
@@ -112,6 +119,12 @@ const OTHER_COMMAND_NAMES: Readonly<Record<string, string>> = {
   config: 'lexicon path prints where the lexicon files are; lexicon edit opens the global one',
   show: 'Did you mean list? It prints the terms',
   delete: 'Did you mean remove? e.g. lexicon remove "Ashlr.AI"',
+  alias: 'there is no alias command: add one with lexicon add <canonical> <alias>, drop one with lexicon remove <canonical> --alias <alias>',
+  unalias: 'drop an alias with lexicon remove <canonical> --alias <alias>',
+  match: 'Did you mean normalize? It rewrites text with your terms, e.g. lexicon normalize "ping ashler"',
+  rewrite: 'Did you mean normalize? It rewrites text with your terms, e.g. lexicon normalize "ping ashler"',
+  ls: 'Did you mean list? It prints the terms',
+  rm: 'Did you mean remove? e.g. lexicon remove "Ashlr.AI"',
 };
 
 /**
