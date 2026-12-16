@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { TermSchema, UNENCODABLE_NOTE, parseLexicon } from '../src/core/schema.js';
 
 // An unpaired LOW surrogate (U+DC00..U+DFFF): one with no high surrogate in
@@ -35,6 +36,14 @@ describe('unpaired low surrogate in a diagnostic', () => {
     if (result.success) throw new Error('Expected rejection');
     expect(result.error.issues[0].path).toEqual([field]);
     expect(result.error.issues[0].message).toContain('U+DEAD');
+  });
+
+  it('names the unpaired U+DFFF decoded from an eight-digit YAML escape in settings', () => {
+    const input = parseYaml('settings:\n  protectedWords: ["\\U000103FF", "\\U0000DFFF"]\n');
+
+    expect(() => parseLexicon(input)).toThrow(new Error(
+      `Invalid lexicon:\n  - settings.protectedWords[1]: must not contain U+DFFF (${UNENCODABLE_NOTE})`,
+    ));
   });
 
   it('parseLexicon message holds the literal backslash escape and no raw surrogate', () => {
