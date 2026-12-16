@@ -137,6 +137,18 @@ describe('CLI recovery commands', () => {
     );
   });
 
+  it.each([
+    { args: ['pack', 'install'], hint: 'it takes a subcommand (list, add, remove, show, search, update, validate), not "install"; see: lexicon pack --help' },
+    { args: ['pending', 'approve', 'x'], hint: 'it takes a subcommand (list, accept, reject), not "approve"; see: lexicon pending --help' },
+    { args: ['suggest', 'foo'], hint: 'it takes no arguments, only options; see: lexicon suggest --help' },
+  ])('$args: too many arguments says what the command takes', ({ args, hint }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`(${hint})`);
+    expect(result.stderr).not.toContain('(use --help for usage)');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
   it('prints a thrown refusal stack only when --debug is a flag', () => {
     const args = ['import', '--category', 'typo', '--json=v1'];
     const plain = run([...args, '--', '--debug']);
