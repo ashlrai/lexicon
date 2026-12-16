@@ -16,6 +16,11 @@ describe('cleanTranscript three-word asterisk tag', () => {
       .toBe('Please send the report today.');
   });
 
+  it('keeps the same words spoken on both sides of a three-word direction', () => {
+    expect(cleanTranscript('The phone rings twice*phone rings twice*then the phone rings twice again.'))
+      .toBe('The phone rings twice then the phone rings twice again.');
+  });
+
   it.each([
     ['at the start', '*door slams shut* Please send the report.', 'Please send the report.'],
     ['at the end', 'Please send the report. *door slams shut*', 'Please send the report.'],
