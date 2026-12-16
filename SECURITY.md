@@ -333,7 +333,7 @@ mitigation plan as soon as one is ready.
 
 | Version | Supported |
 |---|---|
-| 0.3.x | yes |
-| 0.2.x and earlier | no |
+| 0.5.x | yes |
+| 0.4.x and earlier | no |
 
 Only the latest minor release receives security fixes.
