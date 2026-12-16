@@ -20357,25 +20357,6 @@ var init_sleep = __esm({
   }
 });
 
-// builtin-cjs:node:module
-var require_node_module = __commonJS({
-  "builtin-cjs:node:module"(exports, module) {
-    module.exports = __require("node:module");
-  }
-});
-
-// src/util/builtins.ts
-function nodeCrypto() {
-  return cryptoModule ??= load("node:crypto");
-}
-var import_node_module, load, cryptoModule;
-var init_builtins = __esm({
-  "src/util/builtins.ts"() {
-    import_node_module = __toESM(require_node_module());
-    load = import_node_module.default.createRequire(import.meta.url);
-  }
-});
-
 // src/util/atomic.ts
 async function resolveLockTarget(target) {
   const abs = import_node_path2.default.resolve(target);
@@ -20555,7 +20536,7 @@ async function blockingFile(dir) {
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -20582,7 +20563,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       if (transient !== void 0) throw transient;
       throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
     }
-    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -20669,7 +20650,6 @@ var init_atomic = __esm({
     init_errors3();
     init_sleep();
     init_repo_path();
-    init_builtins();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -20755,6 +20735,25 @@ var init_bounded_read = __esm({
       }
     };
     OPEN_FLAGS = import_node_fs3.constants.O_RDONLY | (import_node_fs3.constants.O_NONBLOCK ?? 0);
+  }
+});
+
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
+  }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
+}
+var import_node_module, load, cryptoModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 

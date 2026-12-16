@@ -32,7 +32,6 @@ import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
 import { sleep } from './sleep.js';
 import { canonicalPath } from './repo-path.js';
-import { nodeCrypto } from './builtins.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -528,8 +527,12 @@ export async function blockingFile(dir: string): Promise<string> {
 }
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {
-  // node:crypto loads here, on the first lock, not when this module is imported.
-  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString('hex')}`;
+  // The token only has to be unique so `release` can tell our lock file from
+  // a third process's, and src/ keeps to crypto-safe randomness (S2245). The
+  // global WebCrypto `crypto` gives that without `import 'node:crypto'`,
+  // which loaded the module into every prompt-hook or CLI process taking its
+  // first lock.
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex')}`;
   const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -567,7 +570,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
-    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
