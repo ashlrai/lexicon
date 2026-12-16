@@ -57994,6 +57994,7 @@ async function runDoctorReport(opts, deps = {}) {
     (out) => ({ out }),
     (error62) => ({ error: error62 })
   ) : void 0;
+  const companionsProbe = detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
   const checks = [];
   const push2 = (level, message) => {
     checks.push({ level, message });
@@ -58232,7 +58233,7 @@ async function runDoctorReport(opts, deps = {}) {
   if (platform === "darwin") {
     push2("info", "lexicon voice records the microphone: the terminal or launcher running it needs Microphone permission (System Settings > Privacy & Security > Microphone)");
   }
-  const companions = await detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
+  const companions = await companionsProbe;
   for (const c of companions) push2("info", companionCheckMessage(c));
   if (opts.audience === "mcp") for (const check3 of checks) check3.message = mcpRunHints(check3.message);
   const verdict = summarize(
