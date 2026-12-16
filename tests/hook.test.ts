@@ -112,7 +112,7 @@ describe('runHook (UserPromptSubmit)', () => {
     expect(parsed.hookSpecificOutput.additionalContext).toContain('"Ashler" -> "Ashlr.AI" (alias, 1.00)');
     expect(parsed.hookSpecificOutput.additionalContext).toContain('Corrected prompt:\ndeploy Ashlr.AI tonight');
     expect(parsed.decision).toBeUndefined();
-    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false });
+    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false, hydrateHits: false });
   });
 
   it('returns an empty string when nothing changed', async () => {
@@ -131,7 +131,7 @@ describe('runHook (UserPromptSubmit)', () => {
   it('prefers an explicit cwd option over the payload cwd', async () => {
     const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     await runHook(payload('Ashler'), { cwd: '/override' });
-    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/override', parseSkipped: false });
+    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/override', parseSkipped: false, hydrateHits: false });
   });
 
   describe('usage counters', () => {
@@ -1386,7 +1386,9 @@ describe('a payload cwd that is not a path, and a load error that is not a parse
         mocks.loadLexicon.mockClear();
         for (const event of ['UserPromptSubmit', 'SessionStart']) {
           const out = await runHook(JSON.stringify({ hook_event_name: event, prompt: 'ping Ashler', cwd }));
-          expect(mocks.loadLexicon).toHaveBeenLastCalledWith({ cwd: process.cwd(), parseSkipped: false });
+          expect(mocks.loadLexicon).toHaveBeenLastCalledWith(
+            event === 'SessionStart' ? { cwd: process.cwd(), parseSkipped: false } : { cwd: process.cwd(), parseSkipped: false, hydrateHits: false },
+          );
           expect(context(out)).not.toContain('does not parse');
         }
       }
