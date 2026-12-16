@@ -28188,7 +28188,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    function isNode2(node2) {
+    function isNode3(node2) {
       if (node2 && typeof node2 === "object")
         switch (node2[NODE_TYPE]) {
           case ALIAS:
@@ -28212,7 +28212,7 @@ var require_identity = __commonJS({
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
     exports.isMap = isMap3;
-    exports.isNode = isNode2;
+    exports.isNode = isNode3;
     exports.isPair = isPair;
     exports.isScalar = isScalar2;
     exports.isSeq = isSeq3;
@@ -48126,9 +48126,9 @@ function parseEspansoImport(content) {
   }
   const out = { rows: [], skipped: [] };
   matches.items.forEach((node2, i) => {
-    const offset = (0, import_yaml5.isMap)(node2) && node2.range ? node2.range[0] : void 0;
+    const offset = (0, import_yaml5.isNode)(node2) && node2.range ? node2.range[0] : void 0;
     const line2 = offset === void 0 ? i + 1 : lineCounter.linePos(offset).line;
-    const entry = (0, import_yaml5.isMap)(node2) ? node2.toJSON() : node2;
+    const entry = (0, import_yaml5.isMap)(node2) ? node2.toJSON() : void 0;
     if (!isRecord(entry)) {
       out.skipped.push({ line: line2, reason: "match is not a mapping" });
       return;
