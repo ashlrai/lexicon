@@ -99,7 +99,7 @@ import {
 } from './config.js';
 import type { ServeConfig } from './config.js';
 import { isHeldLockError } from '../util/atomic.js';
-import { errorMessage, isInputError } from '../util/errors.js';
+import { actionableError, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
 import { stripBom } from '../util/text.js';
 
@@ -1661,7 +1661,11 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
         if (heldLock) extra['Retry-After'] = String(BUSY_RETRY_AFTER_S);
         if (status === 413) extra['Connection'] = 'close';
         if (status === 401) extra['WWW-Authenticate'] = 'Bearer';
-        send(res, json(status, { error: message }), extra, head);
+        // The fix an actionable error carries (`nextStep`, as the CLI prints
+        // it) goes with its message, so the extension and the menu bar app can
+        // show what to do; never with an anonymous 500, whose detail is hidden.
+        const nextStep = status === 500 && !authed ? undefined : nextStepOf(err);
+        send(res, json(status, nextStep === undefined ? { error: message } : { error: message, nextStep }), extra, head);
       });
   });
 
@@ -1712,8 +1716,9 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
       const onError = (err: NodeJS.ErrnoException): void => {
         if (err.code === 'EADDRINUSE') {
           reject(
-            new Error(
+            actionableError(
               `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`,
+              'stop the other server, or run this one on a free port: lexicon serve --port 0 (0 picks one and records it in serve.json)',
             ),
           );
         } else {

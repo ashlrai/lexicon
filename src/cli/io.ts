@@ -234,13 +234,14 @@ export function renderTable(
  * stderr, exit code 1. With `json` true (the command's `--json`) the
  * `{ ok: false, error, nextStep }` document goes to stdout as well, `nextStep`
  * being the unreadable-lexicon hint when there is one, PROJECT_TRUST_NEXT_STEP
- * for a refused project write, else DEFAULT_NEXT_STEP. Handlers `return fail(io, err)` rather than throwing, so
+ * for a refused project write, else DEFAULT_NEXT_STEP. Any of those but the
+ * default is also printed on stderr as a second `lexicon:` line. Handlers `return fail(io, err)` rather than throwing, so
  * the commander wiring in index.ts stays a thin pass-through of exit codes.
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
-  if (json) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined));
+  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+  if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
   // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
@@ -336,7 +337,7 @@ export function emptyCanonical(command: 'add' | 'terms add'): CliRefusal {
 
 /** The `nextStep` of a write the store refused because the project lexicon is not trusted. */
 export const PROJECT_TRUST_NEXT_STEP =
-  'review the project lexicon and run lexicon trust, then run the command again; or write to the global lexicon instead';
+  'run lexicon trust to review the project lexicon (it lists the terms before asking), then run the command again; or run the command without --project to write to the global lexicon';
 
 /**
  * The stdout document of a `--json` command that succeeded with an object:
