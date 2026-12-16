@@ -1,9 +1,12 @@
 /**
  * Helpers shared by the exporters: deterministic ordering, alias pair
- * expansion and escaping. Internal to exporters/; not re-exported from core.
+ * expansion and escaping. selectExportTerms/applyOptions are also what
+ * notes.ts's export notes run on, so importing them here keeps the exporter
+ * fleet (index.ts's 16 formats) out of notes.ts's import graph.
  */
 import { compareText as compareCanonical } from '../collate.js';
-import type { Lexicon, Term, TermCategory } from '../types.js';
+import { EXPORT_ALIAS_ROW_FORMATS } from '../caps.js';
+import type { ExportFormat, ExportOptions, Lexicon, Term, TermCategory } from '../types.js';
 
 export { compareCanonical };
 
@@ -54,6 +57,50 @@ export function sortByCategory(terms: readonly Term[]): Term[] {
     (a, b) =>
       categoryRank(a.category) - categoryRank(b.category) || compareCanonical(a.canonical, b.canonical),
   );
+}
+
+/** Whether a term has an alias an alias-row format can write a row for. */
+function hasAliasRow(term: Term): boolean {
+  return term.aliases.some((a) => a.trim() !== '');
+}
+
+/**
+ * The terms `exportLexicon(lexicon, format, opts)` hands the exporter: those
+ * in `opts.categories` (all when none are given), capped at `opts.limit`. A
+ * format with its own cap (`whisper-prompt`) may write fewer. Without
+ * `format` the cap counts every term, as for a format that is not an
+ * alias-row one.
+ */
+export function selectExportTerms(lexicon: Lexicon, opts: ExportOptions = {}, format?: ExportFormat): Term[] {
+  return applyOptions(lexicon, opts, format).terms;
+}
+
+/**
+ * Apply the category filter and term cap before dispatching. The cap keeps
+ * the most-used terms: hits, highest first; at equal hits brand, person and
+ * product terms first; then canonical A to Z (sortByImportance). For an
+ * alias-row format only terms with an alias are counted, since one without
+ * writes no row: `limit: 1` on a lexicon whose first term had no alias wrote
+ * a CSV with only its header. The lexicon's own term order is kept afterwards
+ * so per-format sorting is unaffected.
+ */
+export function applyOptions(lexicon: Lexicon, opts: ExportOptions, format?: ExportFormat): Lexicon {
+  let terms: Term[] = lexicon.terms;
+  if (opts.categories && opts.categories.length > 0) {
+    const allowed = new Set(opts.categories);
+    // A term without a category is an `other` one, as everywhere else
+    // (categoryRank): `--category other` dropped it.
+    terms = terms.filter((t) => allowed.has(t.category ?? 'other'));
+  }
+  if (opts.limit !== undefined) {
+    const candidates = format !== undefined && EXPORT_ALIAS_ROW_FORMATS.includes(format) ? terms.filter(hasAliasRow) : terms;
+    if (candidates.length > opts.limit || candidates.length < terms.length) {
+      const keep = new Set(sortByImportance(candidates).slice(0, Math.max(0, opts.limit)));
+      terms = terms.filter((t) => keep.has(t));
+    }
+  }
+  if (terms === lexicon.terms) return lexicon;
+  return { ...lexicon, terms };
 }
 
 export interface AliasPair {

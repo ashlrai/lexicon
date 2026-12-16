@@ -20,12 +20,10 @@
 import { promises as fs, existsSync, lstatSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
 import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
-import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
-import { checkLexiconEdit } from './edit-check.js';
+import { assertNoBlankTermEntries, showTermEntry, stripInvisible } from './sanitize.js';
 import { buildIndex } from './matcher.js';
 import type { MatcherIndex } from './matcher.js';
 import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from './matcher/serialize.js';
@@ -41,7 +39,7 @@ import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
 import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
-import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
+import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES, emptyLexicon } from './types.js';
 import type {
   Lexicon,
   LexiconFile,
@@ -187,10 +185,18 @@ export function defaultProjectPath(cwd: string = process.cwd()): string {
 // Read / write
 // ---------------------------------------------------------------------------
 
+/**
+ * yaml and the zod schema load on first real parse, not at import: every read
+ * goes through the parse caches first, so a warm `list`, `normalize` or prompt
+ * never evaluates them (~1 MB of module code every command used to load).
+ */
+const yamlModule = () => import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
+const schemaModule = () => import('./schema.js');
+
 export async function readLexiconFile(filePath: string, scope: TermScope): Promise<LexiconFile> {
   const read = await readLexiconText(filePath);
   if (read === undefined) return { path: filePath, scope, lexicon: emptyLexicon(), exists: false };
-  const file = parseLexiconText(read.text, filePath, scope);
+  const file = await parseLexiconText(read.text, filePath, scope);
   // The trust gate checks these bytes, not a second read (see parsed-hash.ts).
   if (scope === 'project') rememberParsedBytes(file, read.bytes);
   return file;
@@ -277,7 +283,8 @@ function schemaProblems(message: string): string {
   return detail.includes('\n') ? `these fields are wrong:\n  ${detail}` : detail.replace(/^- /, '');
 }
 
-function parseLexiconText(text: string, filePath: string, scope: TermScope): LexiconFile {
+async function parseLexiconText(text: string, filePath: string, scope: TermScope): Promise<LexiconFile> {
+  const [{ parse: parseYaml }, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
   let raw: unknown;
   try {
     // prettyErrors embeds up to ~80 characters of the offending source line,
@@ -438,7 +445,7 @@ async function readGlobalLexiconMaybeStale(
 ): Promise<{ file: LexiconFile; stale?: true; staleProblem?: string }> {
   const read = await readLexiconText(filePath);
   if (read === undefined) return { file: { path: filePath, scope: 'global', lexicon: emptyLexicon(), exists: false } };
-  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: parseLexiconText(read.text, filePath, 'global') };
+  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, 'global') };
   const cachePath = path.join(path.dirname(filePath), PARSE_CACHE_FILE_NAME);
   const key = path.resolve(filePath);
   let previous: Lexicon | undefined;
@@ -472,12 +479,12 @@ async function readGlobalLexiconMaybeStale(
   if (previous !== undefined) {
     // A few milliseconds on the list items the edit touched, so a broken edit
     // is named now rather than from the prompt after the background refresh.
-    const staleProblem = checkLexiconEdit(previousText, read.text);
+    const staleProblem = (await import('./edit-check.js')).checkLexiconEdit(previousText, read.text);
     return { file: { path: filePath, scope: 'global', lexicon: previous, exists: true }, stale: true, ...(staleProblem !== undefined ? { staleProblem } : {}) };
   }
   let file: LexiconFile;
   try {
-    file = parseLexiconText(read.text, filePath, 'global');
+    file = await parseLexiconText(read.text, filePath, 'global');
   } catch (err) {
     if (opts.writeBack !== false) await writeParseFailure(filePath, read.text, err, read.mode);
     throw err;
@@ -790,14 +797,14 @@ async function projectFileExists(filePath: string): Promise<boolean> {
 }
 
 /** The project `LexiconFile` for `read`: the cached parse, or the YAML parsed now (which throws for a bad file). */
-function projectFileOf(filePath: string, read: ProjectBytes | undefined): ProjectRead {
+async function projectFileOf(filePath: string, read: ProjectBytes | undefined): Promise<ProjectRead> {
   if (read === undefined) return { file: { path: filePath, scope: 'project', lexicon: emptyLexicon(), exists: false } };
   if (read.cached) {
     const file: LexiconFile = { path: filePath, scope: 'project', lexicon: read.cached.lexicon, exists: true };
     rememberProjectBytes(file, read);
     return { file };
   }
-  const file = parseLexiconText(read.text, filePath, 'project');
+  const file = await parseLexiconText(read.text, filePath, 'project');
   rememberProjectBytes(file, read);
   return { file, fresh: { text: read.text } };
 }
@@ -1153,13 +1160,14 @@ async function prepareLexiconWrite(file: LexiconFile): Promise<{ text: string; r
   await pinCommittedHits(file);
   const ordered = orderLexicon(file.lexicon);
   const existing = await readLexiconText(file.path).catch(() => undefined);
+  const [yaml, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
   const header = HEADER_COMMENT.split('\n')
     .map((line) => (line ? `# ${line}` : '#'))
     .join('\n');
   const text =
-    (existing && updateInPlace(existing.text, ordered)) ??
-    `${header}\n\n${stringifyYaml(ordered, { lineWidth: 0 })}`;
-  return { text, readBack: assertReadsBack(text, file.path) };
+    (existing && updateInPlace(existing.text, ordered, yaml)) ??
+    `${header}\n\n${yaml.stringify(ordered, { lineWidth: 0 })}`;
+  return { text, readBack: assertReadsBack(text, file.path, { parseYaml: yaml.parse, parseLexicon }) };
 }
 
 /**
@@ -1182,10 +1190,11 @@ interface OrderedLexicon {
   terms: Record<string, unknown>[];
 }
 
-function updateInPlace(text: string, ordered: OrderedLexicon): string | undefined {
+function updateInPlace(text: string, ordered: OrderedLexicon, yaml: typeof import('yaml')): string | undefined {
+  const { isMap, isScalar, isSeq } = yaml;
   let doc: Document;
   try {
-    doc = parseDocument(text, { prettyErrors: false });
+    doc = yaml.parseDocument(text, { prettyErrors: false });
   } catch {
     return undefined;
   }
@@ -1206,12 +1215,12 @@ function updateInPlace(text: string, ordered: OrderedLexicon): string | undefine
     }
   }
   const { terms: newTerms, ...top } = ordered;
-  updateMap(doc, root, top, ['terms']);
+  updateMap(doc, root, top, ['terms'], yaml);
   const items = newTerms.map((term) => {
     const node = byCanonical.get(String(term.canonical).toLowerCase());
     if (!node) return doc.createNode(term);
     byCanonical.delete(String(term.canonical).toLowerCase());
-    updateMap(doc, node, term, []);
+    updateMap(doc, node, term, [], yaml);
     return node;
   });
   if (isSeq(terms)) {
@@ -1223,7 +1232,8 @@ function updateInPlace(text: string, ordered: OrderedLexicon): string | undefine
 }
 
 /** Make `node` hold `value`'s keys, rewriting only the entries whose value changed. */
-function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>, keep: string[]): void {
+function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>, keep: string[], yaml: typeof import('yaml')): void {
+  const { isMap, isNode, isScalar, isSeq } = yaml;
   for (const pair of [...node.items]) {
     const key = isScalar(pair.key) ? pair.key.value : pair.key;
     if (typeof key === 'string' && !(key in value) && !keep.includes(key)) node.delete(key);
@@ -1233,7 +1243,7 @@ function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>,
     // An empty list the file did not have (`never: []` from a caller) is not worth adding.
     if (current === undefined && Array.isArray(next) && next.length === 0) continue;
     if (isMap(current) && isRecord(next)) {
-      updateMap(doc, current, next, []);
+      updateMap(doc, current, next, [], yaml);
       continue;
     }
     const was: unknown = current === undefined ? undefined : isScalar(current) ? current.value : isNode(current) ? current.toJSON() : current;
@@ -1290,7 +1300,12 @@ async function pinCommittedHits(file: LexiconFile): Promise<void> {
  * value that YAML cannot express, or that the schema rejects, actually shows
  * up.
  */
-function assertReadsBack(text: string, filePath: string): Lexicon {
+function assertReadsBack(
+  text: string,
+  filePath: string,
+  deps: { parseYaml: (s: string, o?: { prettyErrors?: boolean }) => unknown; parseLexicon: (raw: unknown) => Lexicon },
+): Lexicon {
+  const { parseYaml, parseLexicon } = deps;
   let raw: unknown;
   try {
     raw = parseYaml(text, { prettyErrors: false });
@@ -1710,10 +1725,10 @@ async function loadLexiconWith(global: LexiconFile, paths: { global: string; pro
       if (projectTrust !== 'trusted') {
         return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: probe };
       }
-      ({ file: project, fresh } = projectFileOf(paths.project, read));
+      ({ file: project, fresh } = await projectFileOf(paths.project, read));
       shareParsedHash(probe, project);
     } else {
-      ({ file: project, fresh } = projectFileOf(paths.project, read));
+      ({ file: project, fresh } = await projectFileOf(paths.project, read));
     }
   } catch (err) {
     const placeholder: LexiconFile = { path: paths.project, scope: 'project', lexicon: emptyLexicon(), exists: true };
@@ -1904,7 +1919,7 @@ export type AddTermOptions = StoreOptions & {
  * context words; throws on an empty canonical or a blank entry of any of them
  * (see assertNoBlankTermEntries).
  */
-function prepareIncoming(term: Term): Term {
+async function prepareIncoming(term: Term): Promise<Term> {
   const trimmed = term.canonical.trim();
   if (!trimmed) {
     throw Object.assign(new InputError('canonical must not be empty'), {
@@ -1929,7 +1944,7 @@ function prepareIncoming(term: Term): Term {
   const context = dedupeCaseInsensitive((term.context ?? []).map(clean));
   if (context.length > 0) prepared.context = context;
   else delete prepared.context;
-  assertTermFields(prepared);
+  await assertTermFields(prepared);
   return prepared;
 }
 
@@ -1952,7 +1967,8 @@ function termListField(term: Term, field: string): readonly string[] | undefined
   return undefined;
 }
 
-function assertTermFields(term: Term): void {
+async function assertTermFields(term: Term): Promise<void> {
+  const { parseLexicon } = await schemaModule();
   try {
     parseLexicon({ version: 1, terms: [term] });
   } catch (err) {
@@ -2032,7 +2048,7 @@ export async function addTerm(
   // The trust gate stays ahead of every other check, as it was when this
   // resolved the file rather than the path.
   const targetPath = await resolveScopeWritePath(scope, opts);
-  const incoming = prepareIncoming(term);
+  const incoming = await prepareIncoming(term);
 
   // Read, edit and write inside one lock: a concurrent add that read the same
   // file before this one wrote would otherwise rename its own copy over the
@@ -2085,7 +2101,7 @@ export async function addTerms(
 ): Promise<{ file: LexiconFile; results: { term: Term; created: boolean; unchanged?: true }[] }> {
   const scope: TermScope = opts.scope ?? 'global';
   const targetPath = await resolveScopeWritePath(scope, opts);
-  const incoming = terms.map(prepareIncoming);
+  const incoming = await Promise.all(terms.map(prepareIncoming));
   const apply = async () => {
     const file = await readLexiconFileForWrite(targetPath, scope);
     if (!opts.leaveUntrusted) await assertParsedProjectWritable(file, opts);

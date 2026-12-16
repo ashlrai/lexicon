@@ -5,7 +5,8 @@
  * to the CLI's next step (`lexicon setup`, `lexicon trust`, ...); the MCP
  * server passes its own, in tool terms (`setup_lexicon`, `add_term`).
  */
-import { EXPORT_ALIAS_ROW_FORMATS, selectExportTerms } from './exporters/index.js';
+import { EXPORT_ALIAS_ROW_FORMATS } from './caps.js';
+import { selectExportTerms } from './exporters/shared.js';
 import type { ExportFormat, ExportOptions, LoadedLexicon } from './types.js';
 
 /**

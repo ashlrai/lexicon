@@ -325,7 +325,7 @@ export interface DoctorReport {
 }
 
 
-interface LoginServiceProbe {
+export interface LoginServiceProbe {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
   exec: (file: string, args: readonly string[]) => string;
