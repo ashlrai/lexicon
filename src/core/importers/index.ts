@@ -20,7 +20,8 @@ import { looksLikeSuperwhisper, parseSuperwhisperImport } from './superwhisper.j
 import { parseTextImport } from './text.js';
 import { isWisprHeader, parseWisprImport } from './wispr.js';
 import { stripBom } from '../../util/text.js';
-import { errorMessage } from '../../util/errors.js';
+import { actionableError, errorMessage } from '../../util/errors.js';
+import { commandLine } from '../../util/shell.js';
 
 export {
   parseCsvImport,
@@ -126,8 +127,9 @@ export function detectImportFormat(content: string, filename?: string): Concrete
     if (parsed !== undefined) {
       if (looksLikeSuperwhisper(parsed)) return 'superwhisper';
       if (looksLikeLexiconJson(parsed)) return 'json';
-      throw new Error(
-        'could not detect the import format: JSON is neither a Superwhisper replacements list nor a lexicon file (use --format)',
+      throw actionableError(
+        'could not detect the import format: the JSON is neither a Superwhisper replacements list nor a lexicon file',
+        `name the format with --format, for example: ${previewWithFormat(filename, 'superwhisper')} (formats: ${IMPORT_FORMATS.filter((f) => f !== 'auto').join(', ')})`,
       );
     }
   }
@@ -160,11 +162,18 @@ export function detectImportFormat(content: string, filename?: string): Concrete
   if (jsonError !== undefined && ext !== 'txt') {
     // Falling back to plain text here would import every line of a malformed
     // JSON export (a trailing comma, a truncated download) as a term.
-    throw new Error(
-      `could not detect the import format: the content starts like JSON but does not parse (${jsonError}); fix the file or pass the format explicitly`,
+    throw actionableError(
+      `could not detect the import format: the content starts like JSON but does not parse (${jsonError})`,
+      `fix the JSON at that position in an editor, or, if it is not JSON, name the format: ${previewWithFormat(filename, 'text')}`,
     );
   }
   return 'text';
+}
+
+/** `lexicon import <file> --format <format> --dry-run`, the preview that names a format. */
+function previewWithFormat(filename: string | undefined, format: string): string {
+  if (!filename) return `lexicon import <file> --format ${format} --dry-run`;
+  return commandLine(['lexicon', 'import', filename, '--format', format, '--dry-run']);
 }
 
 export function importLexicon(content: string, format: ImportFormat, opts: ImportOptions = {}): ImportResult {
@@ -191,8 +200,11 @@ function assertNoLostCharacters(terms: readonly Term[], filename?: string): void
     const lost = [term.canonical, ...term.aliases].find((s) => s.includes(REPLACEMENT_CHAR));
     if (lost === undefined) continue;
     const where = filename ? `the imported file ${filename}` : 'the imported text';
+    // Quote enough to find the spot, not the whole term: a binary that slipped
+    // through decoded as one multi-kilobyte "term" of garbage.
+    const shown = lost.length > 40 ? `${lost.slice(0, 40)}…` : lost;
     throw new Error(
-      `${where} was not UTF-8: "${lost}" contains the replacement character "${REPLACEMENT_CHAR}", ` +
+      `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", ` +
         'so the original spelling is already lost and importing it would record the wrong spelling. ' +
         'Save the source as UTF-8 and import it again.',
     );

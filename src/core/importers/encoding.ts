@@ -20,6 +20,8 @@
  * Pure: bytes in, string out. No IO, no env, no logging.
  */
 import { stripBom } from '../../util/text.js';
+import { actionableError } from '../../util/errors.js';
+import { commandLine } from '../../util/shell.js';
 
 /** Encodings `lexicon import` reads. A UTF-8 BOM decodes as UTF-8 and is left to the parsers, which already strip it. */
 export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
@@ -108,6 +110,20 @@ function sourceName(source: ImportSource): string {
   return source.label ?? source.path ?? 'the input';
 }
 
+/** The dry-run command for this input, or a placeholder when it came from a pipe. */
+function importPreview(source: ImportSource): string {
+  return source.path === undefined ? 'lexicon import <file> --dry-run' : commandLine(['lexicon', 'import', source.path, '--dry-run']);
+}
+
+/**
+ * A C0 control other than tab, line feed and carriage return. No dictionary
+ * format has one, and a UTF-16 decode of a binary file (a Mach-O or ELF
+ * executable has a NUL in about every other byte, so it passes the UTF-16
+ * guess) is full of them.
+ */
+// eslint-disable-next-line no-control-regex
+const BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
+
 /** The conversion recipe, or the stdin equivalent when there is no file to name. */
 function howToConvert(source: ImportSource, from: string): string {
   const p = source.path;
@@ -133,9 +149,10 @@ export function importEncodingError(source: ImportSource, encoding: UnsupportedI
     case 'utf-32be':
       return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, 'UTF-32')}`);
     case 'not-text':
-      return new Error(
-        `${name} contains NUL bytes, so it is not a text file lexicon can import. ` +
+      return actionableError(
+        `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. ` +
           'If it is a Unicode export, save it as UTF-8 and import that.',
+        `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`,
       );
     default:
       return new Error(
@@ -166,7 +183,10 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
           'Save or export a complete UTF-8 or UTF-16 copy before importing.');
       }
       const le = encoding === 'utf-16le' ? buf : Buffer.from(buf).swap16();
-      return { text: stripBom(le.toString('utf16le')), encoding };
+      const text = stripBom(le.toString('utf16le'));
+      // The NUL-pattern guess also matches binaries; real UTF-16 text has no controls.
+      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, 'not-text');
+      return { text, encoding };
     }
     default:
       throw importEncodingError(source, encoding);

@@ -26,7 +26,7 @@ import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
 import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
-import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
 import { canonicalPath } from '../util/repo-path.js';
 
@@ -326,7 +326,12 @@ export async function trustProject(
 ): Promise<TrustProjectResult> {
   const key = await canonicalPath(projectPath);
   const sha256 = await hashFile(key);
-  if (sha256 === undefined) throw new Error(`cannot read the project lexicon at ${projectPath}`);
+  if (sha256 === undefined) {
+    throw actionableError(
+      `cannot read the project lexicon at ${projectPath} (it is missing, not a regular file, or not readable by you); nothing was trusted`,
+      `check it exists and is readable (ls -l <file>; chmod u+r <file>), then run lexicon trust again; lexicon doctor shows what it sees`,
+    );
+  }
   if (opts.expectedSha256 !== undefined && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
   return withTrustLock(async () => {
     const registry = await readTrustRegistryForUpdate(opts);

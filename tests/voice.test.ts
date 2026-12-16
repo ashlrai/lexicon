@@ -1761,7 +1761,8 @@ describe('lexicon voice --json failures', () => {
   // Catches: a --model path that does not exist was found only when whisper
   // was about to run, after the user had spoken into the recording.
   it('a missing explicit model is refused with exit 1 before anything is recorded', async () => {
-    const nextStep = 'pass an existing ggml model file, or a model name like base.en to download it, with --model';
+    // Catches: the step said "with --model" but named no command to run.
+    const nextStep = 'download a model by name with: lexicon voice --model base.en, or pass a ggml file you have: lexicon voice --model <path/to/ggml-model.bin>';
     const m = await harness();
     m.deps.waitForStop = async () => 'enter';
     const model = path.join(m.dir, 'nope.bin');

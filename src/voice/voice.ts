@@ -634,7 +634,8 @@ function refuseMissingModelPath(opts: VoiceOptions, io: VoiceIO, r: Resolved, de
   const model = resolveModel(spec, { globalPath: r.globalPath, env: r.env });
   if (model.present) return undefined;
   const error = model.problem !== undefined ? `whisper model ${model.path} is not usable: ${model.problem}` : `whisper model not found: ${model.path}`;
-  const nextStep = 'pass an existing ggml model file, or a model name like base.en to download it, with --model';
+  // A model name downloads itself; a path has to exist. Say both, as commands.
+  const nextStep = `download a model by name with: lexicon voice --model ${DEFAULT_MODEL}, or pass a ggml file you have: lexicon voice --model <path/to/ggml-model.bin>`;
   io.stderr(`lexicon voice: ${error}\n  ${nextStep}\n`);
   return failed(r, EXIT_ERROR, error, nextStep);
 }

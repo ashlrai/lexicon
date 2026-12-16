@@ -269,7 +269,7 @@ describe('lexicon install <json client> --apply', () => {
     await fs.writeFile(file, '{ not json');
     await expect(run('cursor', { apply: true })).rejects.toMatchObject({
       message: expect.stringMatching(/mcp\.json is not valid JSON \(.+\); it was left as it is$/),
-      nextStep: expect.stringContaining('run the same lexicon install command again'),
+      nextStep: expect.stringMatching(/then run again: lexicon .*install cursor .*--apply$/),
     });
     expect(await fs.readFile(file, 'utf8')).toBe('{ not json');
   });
