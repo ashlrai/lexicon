@@ -6534,6 +6534,9 @@ function errorCode(err) {
 function isEnoent(err) {
   return errorCode(err) === "ENOENT";
 }
+function actionableError(message, nextStep) {
+  return Object.assign(new Error(message), { nextStep });
+}
 var init_errors3 = __esm({
   "src/util/errors.ts"() {
   }
@@ -20950,8 +20953,9 @@ async function readLexiconText(filePath) {
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: "ENOTDIR" });
     }
     if (isBoundedReadError(err)) {
-      throw new Error(
-        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`
+      throw actionableError(
+        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`,
+        err.reason === "not-regular" ? "point LEXICON_PATH at a regular YAML file (or unset it to use ~/.config/lexicon/lexicon.yaml), then check it with: lexicon doctor" : "a lexicon this large is almost certainly the wrong file: check LEXICON_PATH, or trim the file, then check it with: lexicon doctor"
       );
     }
     throw await unreadableLexiconError(filePath, err);
@@ -21352,7 +21356,10 @@ async function loadHitsRegistry(opts) {
 async function readHitsRegistry(opts, forWrite = false) {
   const { registry: registry2, problem } = await loadHitsRegistry(opts);
   if (forWrite && problem !== void 0) {
-    throw new Error(`${getHitsPath(opts)} ${problem}; left as it is and no counts were written`);
+    throw actionableError(
+      `${getHitsPath(opts)} ${problem}; left as it is and no counts were written`,
+      "the lexicon itself is fine; fix or delete that hits file (rm it to start counting again), then check with: lexicon doctor"
+    );
   }
   return registry2;
 }

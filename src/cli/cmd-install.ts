@@ -615,7 +615,7 @@ async function readText(file: string): Promise<{ text: string; existed: boolean 
     return { text: await fs.readFile(file, 'utf8'), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: '', existed: false };
-    throw new Error(`could not read ${file}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
   }
 }
 

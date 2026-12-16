@@ -31,6 +31,7 @@ import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from 
 import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
 import { findRunnableSync } from '../util/which.js';
+import { actionableError } from '../util/errors.js';
 
 /** Most files one harvest reads; the rest of a larger tree is not scanned (`HarvestReport.truncated`). */
 export const HARVEST_MAX_FILES = 5000;
@@ -298,7 +299,7 @@ export async function harvestReport(root: string, opts: HarvestOptions = {}): Pr
   const absRoot = path.resolve(root);
   const stat = safeStat(absRoot);
   if (!stat || !stat.isDirectory()) {
-    throw new Error(`not a directory: ${absRoot}`);
+    throw actionableError(`not a directory: ${absRoot}`, 'pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path');
   }
 
   const ignore = new Set<string>([...ALWAYS_IGNORED_DIRS, ...(opts.ignore ?? [])]);

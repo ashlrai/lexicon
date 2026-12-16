@@ -31,7 +31,7 @@ import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from
 import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.js';
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
-import { errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
 import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -227,10 +227,13 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: 'ENOTDIR' });
     }
     if (isBoundedReadError(err)) {
-      throw new Error(
+      throw actionableError(
         err.reason === 'not-regular'
           ? `Refusing to read lexicon at ${filePath}: not a regular file`
           : `Refusing to read lexicon at ${filePath}: ${err.size ?? 'more than'} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`,
+        err.reason === 'not-regular'
+          ? 'point LEXICON_PATH at a regular YAML file (or unset it to use ~/.config/lexicon/lexicon.yaml), then check it with: lexicon doctor'
+          : 'a lexicon this large is almost certainly the wrong file: check LEXICON_PATH, or trim the file, then check it with: lexicon doctor',
       );
     }
     throw await unreadableLexiconError(filePath, err);
@@ -1501,7 +1504,10 @@ async function loadHitsRegistry(opts: StoreOptions): Promise<HitsRegistryRead> {
 async function readHitsRegistry(opts: StoreOptions, forWrite = false): Promise<HitsRegistry> {
   const { registry, problem } = await loadHitsRegistry(opts);
   if (forWrite && problem !== undefined) {
-    throw new Error(`${getHitsPath(opts)} ${problem}; left as it is and no counts were written`);
+    throw actionableError(
+      `${getHitsPath(opts)} ${problem}; left as it is and no counts were written`,
+      'the lexicon itself is fine; fix or delete that hits file (rm it to start counting again), then check with: lexicon doctor',
+    );
   }
   return registry;
 }
