@@ -3,7 +3,7 @@
  * load the lexicon core. No timings: a slow machine must not flake this.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -118,7 +118,16 @@ describe('CLI startup', () => {
     expect(r.stdout).toBe(HELP);
     // commander is how help is built. If the trace missed it, the guard below
     // would pass for the wrong reason.
-    expect(r.urls).toContain('/node_modules/commander/');
+    // From dist, commander is inside the bundle (dist/cli/run.js and its chunks),
+    // so the trace sees chunk files instead: --help must load only a few of them,
+    // not the handlers' chunks.
+    if (FROM_DIST) {
+      const loaded = new Set(r.urls.split('\n').filter((url) => url.includes('/dist/cli/chunks/')));
+      expect(loaded.size, 'chunks loaded for --help').toBeGreaterThan(0);
+      expect(loaded.size, 'chunks loaded for --help').toBeLessThan(readdirSync(path.join(ROOT, 'dist/cli/chunks')).length / 2);
+    } else {
+      expect(r.urls).toContain('/node_modules/commander/');
+    }
     for (const heavy of HELP_SKIPS) expect(r.urls, heavy).not.toContain(heavy);
   });
 
