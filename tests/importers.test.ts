@@ -526,7 +526,7 @@ describe('import encoding', () => {
     expect(message).toContain('not UTF-8');
     // And how to get out of it.
     expect(message).toContain('iconv -f WINDOWS-1252 -t UTF-8');
-    expect(message).toContain('Set-Content -Encoding utf8');
+    expect(message).toContain('Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath /tmp/wispr-export.txt.utf8.txt');
   });
 
   it('names standard input when the bytes came from a pipe', () => {

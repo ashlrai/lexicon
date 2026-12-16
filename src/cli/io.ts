@@ -289,25 +289,16 @@ export function systemErrorHint(err: unknown): string | undefined {
   if (code === 'ENOENT' && (err as { syscall?: unknown }).syscall === 'mkdir') {
     return 'that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again';
   }
-  const hint = code === undefined ? undefined : SYSTEM_ERROR_HINTS[code];
-  return hint === undefined ? undefined : withErrorPath(hint, err);
-}
-
-/**
- * The hint with the failing path (and port) in place of its `<file>`, `<dir>`,
- * `<link>` and `<port>` placeholders, so the command to run is one to paste
- * rather than one to finish. A mkdir that failed names the missing directory
- * itself; any other call names a file, whose folder is `<dir>`.
- */
-function withErrorPath(hint: string, err: unknown): string {
-  const e = err as { path?: unknown; syscall?: unknown; port?: unknown };
-  let out = hint;
-  if (typeof e.path === 'string' && e.path !== '') {
-    const dir = e.syscall === 'mkdir' ? e.path : path.dirname(e.path);
-    out = out.replace('<file>', shownWord(e.path)).replace('<link>', shownWord(e.path)).replace('<dir>', shownWord(dir));
-  }
-  if (typeof e.port === 'number') out = out.replace('<port>', String(e.port));
-  return out;
+  if (code === undefined || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return undefined;
+  const { path: file, port } = err as { path?: unknown; port?: unknown };
+  return SYSTEM_ERROR_HINTS[code].replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+    if (placeholder === '<port>') return typeof port === 'number' ? String(port) : placeholder;
+    if (typeof file !== 'string' || !file) return placeholder;
+    const target = placeholder === '<dir>' ? path.dirname(file) : file;
+    // Keep the placeholder if display sanitization would name a different file.
+    const word = shellWord(target.startsWith('-') ? `./${target}` : target);
+    return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
+  });
 }
 
 /** The `nextStep` of a pack name that is neither a starter pack nor a community ref. */

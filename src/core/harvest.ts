@@ -652,26 +652,6 @@ function harvestPackageJson(file: string, rel: string, bump: Bump): void {
   }
 }
 
-/**
- * The text of a TOML array from just after its opening `[` to the matching `]`.
- * Quote-aware: a requirement such as "httpx[http2]>=0.27" holds a `]` of its
- * own, and stopping at the first one dropped every dependency listed after it.
- */
-function tomlArrayBody(text: string, start: number): string {
-  let quote: string | undefined;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === quote) quote = undefined;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === ']') {
-      return text.slice(start, i);
-    }
-  }
-  return text.slice(start);
-}
-
 function harvestPyproject(file: string, rel: string, bump: Bump): void {
   const text = readText(file);
   if (text === undefined) return;
@@ -679,11 +659,14 @@ function harvestPyproject(file: string, rel: string, bump: Bump): void {
   const project = sections.get('project') ?? sections.get('tool.poetry') ?? '';
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(project);
   if (name) bump(name[1], 'product', 'harvest:package', `${rel}#project.name`, 1, true);
-  const depsList = /dependencies\s*=\s*\[/.exec(project);
+  const depsList = /^[ \t]*dependencies[ \t]*=[ \t]*\[/m.exec(project);
   if (depsList) {
-    const start = depsList.index + depsList[0].length;
-    for (const m of tomlArrayBody(project, start).matchAll(/["']([A-Za-z0-9_.-]+)/g)) {
-      harvestDependencyName(m[1], `${rel}#project.dependencies`, bump);
+    // Consume complete strings and comments. The first unquoted ] ends the list.
+    const item = /[\s,]+|#[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'/y;
+    item.lastIndex = depsList.index + depsList[0].length;
+    for (let match = item.exec(project); match; match = item.exec(project)) {
+      const dep = /^["']\s*([A-Za-z0-9_.-]+)/.exec(match[0]);
+      if (dep) harvestDependencyName(dep[1], `${rel}#project.dependencies`, bump);
     }
   }
   const poetryDeps = sections.get('tool.poetry.dependencies');

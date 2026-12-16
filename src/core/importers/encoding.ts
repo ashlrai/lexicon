@@ -21,7 +21,8 @@
  */
 import { stripBom } from '../../util/text.js';
 import { actionableError } from '../../util/errors.js';
-import { commandLine } from '../../util/shell.js';
+import { commandLine, posixShellWord, powerShellWord } from '../../util/shell.js';
+import { sanitizeForDisplayMax } from '../schema.js';
 
 /** Encodings `lexicon import` reads. A UTF-8 BOM decodes as UTF-8 and is left to the parsers, which already strip it. */
 export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
@@ -125,15 +126,19 @@ function importPreview(source: ImportSource): string {
 const BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 
 /** The conversion recipe, or the stdin equivalent when there is no file to name. */
-function howToConvert(source: ImportSource, from: string): string {
+function howToConvert(source: ImportSource, from: 'UTF-32LE' | 'UTF-32BE' | 'WINDOWS-1252'): string {
   const p = source.path;
   if (p === undefined) {
     return `Convert it to UTF-8 before piping it in, for example with \`iconv -f ${from} -t UTF-8\`.`;
   }
+  const saveCopy = 'Open the export using its original encoding and save a UTF-8 copy.';
+  if (sanitizeForDisplayMax(p, Infinity) !== p) return saveCopy;
+  const psEncoding = { 'UTF-32LE': 'utf32', 'UTF-32BE': 'bigendianutf32', 'WINDOWS-1252': '1252' }[from];
   return [
-    'Convert it to UTF-8 first and import the converted file:',
-    `  iconv -f ${from} -t UTF-8 "${p}" > "${p}.utf8.txt"`,
-    `  PowerShell: Get-Content -Raw "${p}" | Set-Content -Encoding utf8 "${p}.utf8.txt"`,
+    `${saveCopy} If the source encoding is ${from}, you can also use these commands.`,
+    `  POSIX shell preview: iconv -f ${from} -t UTF-8 < ${posixShellWord(p)} | lexicon import - --dry-run`,
+    `  PowerShell 7: Get-Content -Raw -Encoding ${psEncoding} -LiteralPath ${powerShellWord(p)} | ` +
+      `Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath ${powerShellWord(p + '.utf8.txt')}`,
   ].join('\n');
 }
 
@@ -147,7 +152,7 @@ export function importEncodingError(source: ImportSource, encoding: UnsupportedI
   switch (encoding) {
     case 'utf-32le':
     case 'utf-32be':
-      return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, 'UTF-32')}`);
+      return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, encoding === 'utf-32le' ? 'UTF-32LE' : 'UTF-32BE')}`);
     case 'not-text':
       return actionableError(
         `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. ` +
@@ -177,20 +182,20 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
       return { text: buf.toString('utf8'), encoding };
     case 'utf-16le':
     case 'utf-16be': {
-      // Dropping a partial code unit can turn a truncated name into a different valid spelling.
+      const complete = buf.subarray(0, buf.length - (buf.length % 2));
+      const le = encoding === 'utf-16le' ? complete : Buffer.from(complete).swap16();
+      const text = stripBom(le.toString('utf16le'));
+      // Check complete units first: binaries can pass the NUL-pattern guess at either length.
+      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, 'not-text');
       if (buf.length % 2 !== 0) {
-        // A binary file can pass the UTF-16 guess with an odd length: that is not a cut-off export.
-        const even = Buffer.from(buf.subarray(0, buf.length - 1));
-        if (BINARY_CONTROL.test((encoding === 'utf-16le' ? even : even.swap16()).toString('utf16le'))) {
-          throw importEncodingError(source, 'not-text');
-        }
         throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
           'Save or export a complete UTF-8 or UTF-16 copy before importing.');
       }
-      const le = encoding === 'utf-16le' ? buf : Buffer.from(buf).swap16();
-      const text = stripBom(le.toString('utf16le'));
-      // The NUL-pattern guess also matches binaries; real UTF-16 text has no controls.
-      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, 'not-text');
+      // With the Unicode flag, valid surrogate pairs are one code point outside this range.
+      if (/[\uD800-\uDFFF]/u.test(text)) {
+        throw new Error(`${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. ` +
+          'Save or export a complete UTF-8 or UTF-16 copy before importing.');
+      }
       return { text, encoding };
     }
     default:

@@ -21650,29 +21650,23 @@ var require_node_child_process = __commonJS({
 });
 
 // src/util/package.ts
-function findPackageRoot(from = import.meta.url) {
+function packageVersion(moduleUrl) {
+  return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
+}
+function locatePackage(from) {
   let dir = from.startsWith("file:") ? import_node_path8.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path8.default.resolve(from);
   for (; ; ) {
-    if (readPackageJson(import_node_path8.default.join(dir, "package.json"))) return dir;
+    try {
+      const pkg = JSON.parse((0, import_node_fs9.readFileSync)(import_node_path8.default.join(dir, "package.json"), "utf8"));
+      if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
+        return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
+      }
+    } catch {
+    }
     const parent = import_node_path8.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
-}
-function packageVersion(moduleUrl) {
-  const root = findPackageRoot(moduleUrl);
-  const pkg = root ? readPackageJson(import_node_path8.default.join(root, "package.json")) : void 0;
-  return pkg?.version ?? UNKNOWN_VERSION;
-}
-function readPackageJson(file) {
-  try {
-    const parsed = JSON.parse((0, import_node_fs9.readFileSync)(file, "utf8"));
-    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
-      return { version: parsed.version };
-    }
-  } catch {
-  }
-  return void 0;
 }
 var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
 var init_package = __esm({
