@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
+import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
 import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
 import { checkLexiconEdit } from './edit-check.js';
@@ -129,17 +130,6 @@ const HEADER_COMMENT = [
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-/** Walk up from `start` until a directory containing `.git` (inclusive) or the filesystem root. */
-function findGitRoot(start: string): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
 
 /**
  * True when a `.lexicon.yaml` found by the walk may be announced as this

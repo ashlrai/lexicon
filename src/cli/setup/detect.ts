@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import { homeDir } from '../../util/xdg.js';
+import { findGitRoot } from '../../util/repo-path.js';
 import path from 'node:path';
 import { LIMITS, UNENCODABLE_NOTE, findUnencodableChar, hasControlChars, stripInvisible } from '../../core/index.js';
 import { findOnPath, findRunnableSync } from '../../util/which.js';
@@ -125,16 +126,6 @@ export function parsePackList(value: string, available: readonly string[]): stri
     if (!out.includes(name)) out.push(name);
   }
   return out;
-}
-
-export function findGitRoot(start: string, exists: (p: string) => boolean): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (exists(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
 }
 
 /**

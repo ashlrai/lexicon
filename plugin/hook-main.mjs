@@ -14104,6 +14104,23 @@ var require_dist = __commonJS({
   }
 });
 
+// src/util/repo-path.ts
+async function canonicalPath(filePath) {
+  const resolved = import_node_path.default.resolve(filePath);
+  try {
+    return await import_node_fs.promises.realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+var import_node_fs, import_node_path;
+var init_repo_path = __esm({
+  "src/util/repo-path.ts"() {
+    import_node_fs = __toESM(require_node_fs());
+    import_node_path = __toESM(require_node_path());
+  }
+});
+
 // src/core/spellings.ts
 function spellingKey(spelling) {
   return spelling.trim().toLowerCase().normalize("NFC");
@@ -20327,23 +20344,6 @@ function sleep(ms) {
 }
 var init_sleep = __esm({
   "src/util/sleep.ts"() {
-  }
-});
-
-// src/util/repo-path.ts
-async function canonicalPath(filePath) {
-  const resolved = import_node_path.default.resolve(filePath);
-  try {
-    return await import_node_fs.promises.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-var import_node_fs, import_node_path;
-var init_repo_path = __esm({
-  "src/util/repo-path.ts"() {
-    import_node_fs = __toESM(require_node_fs());
-    import_node_path = __toESM(require_node_path());
   }
 });
 
