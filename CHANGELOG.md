@@ -43,6 +43,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- Local API: a 400 for a `POST /add` body now lists `context?` among the fields the route takes, as the endpoint accepts it and docs/LOCAL-API.md says. The field lists in every body 400 are now derived from the request schemas, so they cannot drift again.
 - The once-a-day onboarding note (`SessionStart` with an empty lexicon) is no longer silenced by a `lastNotedAt` in the future in `onboard-note.json`. A clock that was wrong when the note was recorded, or a config directory synced from a machine ahead of this one, kept the note away until that time came; a time a day or more ahead is now read as never noted and rewritten.
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.

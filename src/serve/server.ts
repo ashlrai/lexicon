@@ -399,15 +399,22 @@ const ROUTES: readonly string[] = [
  * field) ends with it, so a first request built by guesswork learns the
  * real field names from the answer. Without it `{}` to /normalize read only
  * `text: Invalid input: expected string, received undefined`, and a typo
- * only `Unrecognized key`.
+ * only `Unrecognized key`. Derived from the schemas, so a field added to a
+ * body cannot be left out of its message (POST /add once omitted `context?`).
  */
 const BODY_SHAPES = {
-  '/normalize': 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }',
-  '/learn': 'POST /learn takes { heard, meant, scope?, cwd? }',
-  '/add': 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }',
-  '/packs/:name': 'POST /packs/:name takes { scope?, cwd? } or an empty body',
+  '/normalize': `POST /normalize takes ${bodyFields(NormalizeBody)}`,
+  '/learn': `POST /learn takes ${bodyFields(LearnBody)}`,
+  '/add': `POST /add takes ${bodyFields(AddBody)}`,
+  '/packs/:name': `POST /packs/:name takes ${bodyFields(PackBody)} or an empty body`,
 } as const;
 type BodyRoute = keyof typeof BODY_SHAPES;
+
+/** `{ a, b?, c? }`: a body schema's keys in declaration order, `?` on the optional ones. */
+function bodyFields(schema: z.ZodObject<z.ZodRawShape>): string {
+  const keys = Object.entries(schema.shape).map(([key, field]) => (z.safeParse(field, undefined).success ? `${key}?` : key));
+  return `{ ${keys.join(', ')} }`;
+}
 
 /** Seconds a 503 asks the client to wait (its `Retry-After`) before sending the same request again. */
 const BUSY_RETRY_AFTER_S = 1;

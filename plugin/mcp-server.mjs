@@ -60127,6 +60127,10 @@ var require_node_http = __commonJS({
 function exportContentType(format) {
   return EXPORT_CONTENT_TYPES[EXPORT_FORMAT_INFO[format].ext] ?? "text/plain; charset=utf-8";
 }
+function bodyFields(schema) {
+  const keys = Object.entries(schema.shape).map(([key, field]) => external_exports.safeParse(field, void 0).success ? `${key}?` : key);
+  return `{ ${keys.join(", ")} }`;
+}
 function serverStarting() {
   return new HttpError(503, `server is starting; retry after ${BUSY_RETRY_AFTER_S} second (Retry-After)`, {
     "Retry-After": String(BUSY_RETRY_AFTER_S)
@@ -61105,10 +61109,10 @@ var init_server = __esm({
       "GET /export/:format"
     ];
     BODY_SHAPES = {
-      "/normalize": "POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }",
-      "/learn": "POST /learn takes { heard, meant, scope?, cwd? }",
-      "/add": "POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }",
-      "/packs/:name": "POST /packs/:name takes { scope?, cwd? } or an empty body"
+      "/normalize": `POST /normalize takes ${bodyFields(NormalizeBody)}`,
+      "/learn": `POST /learn takes ${bodyFields(LearnBody)}`,
+      "/add": `POST /add takes ${bodyFields(AddBody)}`,
+      "/packs/:name": `POST /packs/:name takes ${bodyFields(PackBody)} or an empty body`
     };
     BUSY_RETRY_AFTER_S = 1;
     TOKEN_SOURCES = "pair the browser extension with: lexicon serve --pair; for any other client, copy the token from: lexicon serve --show";
