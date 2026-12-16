@@ -27678,6 +27678,13 @@ function isEnoent(err) {
 function isInputError(err) {
   return err instanceof Error && err.name === "InputError";
 }
+function actionableError(message, nextStep) {
+  return Object.assign(new Error(message), { nextStep });
+}
+function nextStepOf(err) {
+  const step = err instanceof Error ? err.nextStep : void 0;
+  return typeof step === "string" && step !== "" ? step : void 0;
+}
 var InputError;
 var init_errors3 = __esm({
   "src/util/errors.ts"() {
@@ -50119,7 +50126,12 @@ async function loadRegistryIndex(source, deps = {}) {
   try {
     text = (await readLocalRegistryFile(abs, "index")).toString("utf8");
   } catch (err) {
-    if (isEnoent(err)) throw new Error(`registry index not found: ${abs}`);
+    if (isEnoent(err)) {
+      throw actionableError(
+        `registry index not found: ${abs}`,
+        "check the --registry path (a relative one resolves against the current directory); it takes a registry index file (a local path or file:// URL) or an https:// URL"
+      );
+    }
     throw err;
   }
   return { index: parseIndexYaml(text, abs), base: import_node_path13.default.dirname(abs) + import_node_path13.default.sep };
@@ -50168,7 +50180,10 @@ function findRegistryEntry(index, ref) {
   const entry = index.packs.find((p) => p.ref === ref);
   if (!entry) {
     const known = index.packs.map((p) => p.ref);
-    throw new Error(`unknown pack "${ref}" in this registry (known: ${known.length > 0 ? known.join(", ") : "none"})`);
+    throw actionableError(
+      `unknown pack "${ref}" in this registry (known: ${known.length > 0 ? known.join(", ") : "none"})`,
+      "check the spelling against that list (lexicon pack search <query> --registry <index> searches it), or pass the --registry index that lists this pack"
+    );
   }
   return entry;
 }
@@ -50499,7 +50514,12 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(scoped);
     const pinned = state.packs[parsed.ref];
-    if (!pinned) throw new Error(`${parsed.ref} is not installed in the requested scope`);
+    if (!pinned) {
+      throw actionableError(
+        `${parsed.ref} is not installed in the requested scope`,
+        "nothing was removed; run lexicon pack list (--project for this repo) to see what is installed, and pass or drop --project to match"
+      );
+    }
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {
@@ -55186,6 +55206,9 @@ function styler(output2 = process.stdout, env = process.env) {
 function shownCommand(words, platform = process.platform) {
   return sanitizeForDisplayMax(commandLine(words, platform), Number.POSITIVE_INFINITY);
 }
+function shownWord(word, platform = process.platform) {
+  return sanitizeForDisplayMax(shellWord(word, platform), Number.POSITIVE_INFINITY);
+}
 function safeLines(s) {
   return s.split("\n").map(safe).join("\n");
 }
@@ -55257,9 +55280,14 @@ function systemErrorHint(err) {
   return code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
 }
 function ownNextStep(err) {
-  if (err instanceof CliRefusal) return err.nextStep;
   if (err instanceof Error && err.name === "PackNotFoundError") return PACK_NOT_FOUND_NEXT_STEP;
-  return void 0;
+  return nextStepOf(err);
+}
+function emptyCanonical(command) {
+  return new CliRefusal(
+    "canonical must not be empty; nothing was added",
+    `pass the spelling you want written, e.g. lexicon ${command} "Ashlr.AI" ${command === "add" ? "Ashler Ashlar" : "--heard Ashler"}`
+  );
 }
 function jsonOk(doc) {
   return { ok: true, ...doc };
@@ -56420,12 +56448,12 @@ function configPathFor(client, ctx) {
     case "cursor":
       return project ? import_node_path23.default.join(cwd, ".cursor", "mcp.json") : import_node_path23.default.join(home, ".cursor", "mcp.json");
     case "windsurf":
-      if (project) throw new Error("windsurf has no project-level MCP config; drop --project");
+      if (project) throw noProjectConfig("windsurf");
       return import_node_path23.default.join(home, ".codeium", "windsurf", "mcp_config.json");
     case "gemini":
       return project ? import_node_path23.default.join(cwd, ".gemini", "settings.json") : import_node_path23.default.join(geminiHome(ctx), "settings.json");
     case "claude-desktop": {
-      if (project) throw new Error("claude-desktop has no project-level MCP config; drop --project");
+      if (project) throw noProjectConfig("claude-desktop");
       if (platform === "darwin") {
         return import_node_path23.default.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
       }
@@ -56726,7 +56754,10 @@ async function explainWrite(file2, write) {
 async function applyJson(target) {
   const read = await readJsonFile(target.file);
   if (read.error !== void 0) {
-    throw new Error(`${target.file} is not valid JSON (${read.error}); fix or remove it first`);
+    throw new CliRefusal(
+      `${target.file} is not valid JSON (${read.error}); it was left as it is`,
+      "fix the syntax at that line in an editor (or move the file aside if you do not need it), then run the same lexicon install command again"
+    );
   }
   const current = read.exists ? read.value : {};
   const addedKey = !(isRecord(current) && target.key in current);
@@ -56838,7 +56869,7 @@ async function runInstallJson(client, opts, io, deps) {
     code = await installText(client, { ...opts, json: false }, buffer, { ...deps, onWritten });
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : !isInstallClient(name) ? `name one of: ${INSTALL_CLIENTS.join(", ")} (e.g. lexicon install cursor --json)` : /--scope must be/.test(message) ? "pass --scope user or --scope project" : `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
+    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
@@ -56866,7 +56897,7 @@ async function installText(client, opts, io, deps) {
   const serverPath = resolveServerPath(deps.cliDir);
   const scope = opts.scope ?? (opts.project ? "project" : "user");
   if (scope !== "user" && scope !== "project") {
-    throw new Error(`--scope must be "user" or "project" (got "${scope}")`);
+    throw badScope(scope);
   }
   if (scope === "user" && opts.project === true) {
     throw new CliRefusal("--scope user and --project contradict each other; nothing was changed", "pass one of them: --scope user for your own config, or --project (--scope project) for the repo-level file");
@@ -56874,8 +56905,9 @@ async function installText(client, opts, io, deps) {
   const project = scope === "project";
   const name = (client ?? "generic").toLowerCase();
   if (!isInstallClient(name)) {
-    throw new Error(
-      `unknown client "${client}" (expected one of: ${INSTALL_CLIENTS.join(", ")})`
+    throw new CliRefusal(
+      `unknown client "${client}" (expected one of: ${INSTALL_CLIENTS.join(", ")})`,
+      "name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client"
     );
   }
   if (name === "generic") {
@@ -56952,7 +56984,7 @@ function claudeSettingsPathFor(scope, cwd, env = process.env) {
 async function runInstallClaude(opts, io, deps = {}) {
   const scope = opts.scope ?? "user";
   if (scope !== "user" && scope !== "project") {
-    throw new Error(`--scope must be "user" or "project" (got "${scope}")`);
+    throw badScope(scope);
   }
   const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, import_node_path23.default.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
   if (scope === "user") {
@@ -57118,6 +57150,18 @@ function quoteArg(s, platform = process.platform) {
   if (platform === "win32") return powerShellWord(s);
   return /[\s"'$`\\]/.test(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s;
 }
+function noProjectConfig(client) {
+  return new CliRefusal(
+    `${client} has no project-level MCP config; nothing was changed`,
+    `drop --project to use its user-level config: lexicon install ${client} --apply`
+  );
+}
+function badScope(scope) {
+  return new CliRefusal(
+    `--scope must be "user" or "project" (got "${scope}")`,
+    "pass --scope user for your own config, or --scope project for the repo-level file"
+  );
+}
 var import_node_fs22, import_node_path23, PASSTHROUGH_ENV, CODEX_TABLE, CLAUDE_MD_SNIPPET;
 var init_cmd_install = __esm({
   "src/cli/cmd-install.ts"() {
@@ -57166,7 +57210,8 @@ __export(detect_exports, {
   setupHintProblem: () => setupHintProblem,
   setupNameProblem: () => setupNameProblem,
   suggestCompany: () => suggestCompany,
-  tryExec: () => tryExec2
+  tryExec: () => tryExec2,
+  unknownSetupApp: () => unknownSetupApp
 });
 function captureIO() {
   const sink = {
@@ -57209,13 +57254,22 @@ function isSetupClient(value) {
 function isSetupApp(value) {
   return SETUP_APPS.includes(value);
 }
+function unknownSetupApp(app) {
+  return new CliRefusal(
+    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(", ")})`,
+    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
+  );
+}
 function parseClientList(value) {
   const out = [];
   for (const raw of value.split(",")) {
     const name = raw.trim().toLowerCase();
     if (!name || name === "none") continue;
     if (!isSetupClient(name)) {
-      throw new Error(`unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`);
+      throw new CliRefusal(
+        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
+        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
+      );
     }
     if (!out.includes(name)) out.push(name);
   }
@@ -57227,7 +57281,10 @@ function parsePackList(value, available) {
     const name = raw.trim().toLowerCase();
     if (!name || name === "none") continue;
     if (!available.includes(name)) {
-      throw new Error(`unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`);
+      throw new CliRefusal(
+        `unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`,
+        "pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them"
+      );
     }
     if (!out.includes(name)) out.push(name);
   }
@@ -57326,6 +57383,7 @@ var init_detect = __esm({
     import_node_path24 = __toESM(require_node_path());
     init_core3();
     init_which();
+    init_args();
     init_claude_settings();
     init_cmd_install();
     init_types2();
@@ -58561,14 +58619,14 @@ __export(commands_exports, {
 function parseIntOption(value, flag, max) {
   if (value === void 0) return void 0;
   const n = typeof value === "number" ? value : wholeNumber(value);
-  if (n === void 0 || !Number.isSafeInteger(n) || n <= 0) throw new Error(`${flag} must be a positive integer`);
-  if (max !== void 0 && n > max) throw new Error(`${flag} must be at most ${max}`);
+  if (n === void 0 || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
+  if (max !== void 0 && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
   return n;
 }
 function parseOffsetOption(value, flag) {
   if (value === void 0) return void 0;
   const n = typeof value === "number" ? value : wholeNumber(value);
-  if (n === void 0 || !Number.isSafeInteger(n) || n < 0) throw new Error(`${flag} must be a whole number (0 or more)`);
+  if (n === void 0 || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
 }
 function parseCategoryLoose(value) {
@@ -58643,13 +58701,21 @@ function addInputClosed(err, canonical, io) {
 }
 async function runAdd(canonical, aliasArgs, opts, io, prompter) {
   const trimmed = canonical.trim();
-  if (!trimmed) throw new Error("canonical must not be empty");
+  if (!trimmed) throw emptyCanonical("add");
   const cwd = resolveCwd(opts);
   const scope = opts.project ? "project" : "global";
   if (opts.interactive && !prompter && !isInteractive()) {
-    throw new Error("add --interactive needs a terminal (stdin and stdout must be a TTY); pass aliases as arguments instead");
+    throw new CliRefusal(
+      "add --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added",
+      `pass the aliases as arguments instead: lexicon add ${shownWord(trimmed)} <alias...>`
+    );
   }
-  if (opts.interactive && opts.json) throw new Error("add: --interactive and --json cannot be combined");
+  if (opts.interactive && opts.json) {
+    throw new CliRefusal(
+      "add: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added",
+      `drop one of them: lexicon add ${shownWord(trimmed)} --interactive on a terminal, or lexicon add ${shownWord(trimmed)} <alias...> --json in a script`
+    );
+  }
   const ownPrompter = opts.interactive && !prompter;
   const p = opts.interactive ? prompter ?? createPrompter({ input: process.stdin, output: process.stdout }) : void 0;
   const aliases = aliasArgs.map((a) => a.trim() ? a.trim() : a);
@@ -59042,11 +59108,17 @@ async function runHarvest(root, opts, io, deps = {}) {
   }
   const tty = (deps.isInteractive ?? isInteractive)();
   if (opts.interactive && !tty) {
-    throw new Error(
-      "harvest --interactive needs a terminal (stdin and stdout must be a TTY); use --add --yes to add every candidate without prompts"
+    throw new CliRefusal(
+      "harvest --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added",
+      "run lexicon harvest to list the candidates, or lexicon harvest --add --yes to add every one without prompts"
     );
   }
-  if (opts.interactive && json2) throw new Error("harvest: --interactive and --json cannot be combined");
+  if (opts.interactive && json2) {
+    throw new CliRefusal(
+      "harvest: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added",
+      "drop one of them: lexicon harvest --interactive on a terminal, or lexicon harvest --json (add --add --yes to write) in a script"
+    );
+  }
   const interactive = opts.interactive === true || opts.add === true && !opts.yes && !json2 && tty;
   const harvestOpts = {};
   const limit = parseIntOption(opts.limit, "--limit", HARVEST_MAX_LIMIT);
@@ -62008,7 +62080,7 @@ async function stepExport(ctx) {
   let app;
   if (ctx.opts.app !== void 0) {
     const value = ctx.opts.app.trim().toLowerCase();
-    if (!isSetupApp(value)) throw new Error(`unknown app "${ctx.opts.app}" (expected one of: ${SETUP_APPS.join(", ")})`);
+    if (!isSetupApp(value)) throw unknownSetupApp(ctx.opts.app);
     app = value;
   } else if (ctx.prompter) {
     [app] = await ctx.prompter.choose("   which dictation app do you use?", appChoices());
@@ -62249,7 +62321,7 @@ async function runSetup(opts, io, deps = {}) {
     throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
   }
   if (opts.app !== void 0 && !isSetupApp(opts.app.trim().toLowerCase())) {
-    throw new Error(`unknown app "${opts.app}" (expected one of: ${SETUP_APPS.join(", ")})`);
+    throw unknownSetupApp(opts.app);
   }
   if (typeof opts.packs === "string") parsePackList(opts.packs, (await (deps.listPacks ?? listPacks)()).map((p) => p.name));
   const wouldPrompt = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
@@ -62359,7 +62431,7 @@ async function runSetupCli(program2, io, opts) {
     ({ code } = await runSetup(merged, io));
   } catch (err) {
     if (!opts.json) throw err;
-    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), "fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)"), null, 2)}
+    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), ownNextStep(err) ?? "fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)"), null, 2)}
 `);
     code = fail(io, err);
   }
@@ -62375,7 +62447,6 @@ var init_cmd_setup = __esm({
     init_io();
     init_errors3();
     init_prompt();
-    init_types2();
     init_detect();
     init_steps();
     init_types2();
@@ -62670,17 +62741,9 @@ __export(cmd_import_exports, {
 function parseSource(value) {
   if (value === void 0) return void 0;
   if (!SOURCES2.includes(value)) {
-    throw new Error(`unknown source "${value}" (expected one of: ${SOURCES2.join(", ")})`);
+    throw new CliRefusal(`unknown source "${value}" (expected one of: ${SOURCES2.join(", ")})`, `pass one of ${SOURCES2.join(", ")} to --source, or leave --source out`);
   }
   return value;
-}
-function parseCategory2(value) {
-  if (value === void 0) return void 0;
-  const lower2 = value.toLowerCase();
-  if (!CATEGORIES.includes(lower2)) {
-    throw new Error(`unknown category "${value}" (expected one of: ${CATEGORIES.join(", ")})`);
-  }
-  return lower2;
 }
 function formatList2() {
   return renderTable(
@@ -62706,18 +62769,29 @@ async function readStdinBytes(maxBytes) {
   }
   return Buffer.concat(chunks);
 }
+function importIsDirectory(resolved) {
+  return new CliRefusal(
+    `expected a file, got a directory: ${resolved}`,
+    "pass the export file inside it (lexicon import <file>), or run lexicon import --guided to find the dictation apps on this machine"
+  );
+}
 async function readInputBytes(file2, cwd) {
   if (file2 === "-") return { bytes: await readStdinBytes(MAX_IMPORT_BYTES) };
   const resolved = import_node_path35.default.resolve(cwd, file2);
   try {
     const stat = await import_node_fs33.promises.stat(resolved);
-    if (stat.isDirectory()) throw new Error(`expected a file, got a directory: ${resolved}`);
+    if (stat.isDirectory()) throw importIsDirectory(resolved);
     if (stat.size > MAX_IMPORT_BYTES) throw tooLarge(resolved, stat.size);
     return { bytes: await import_node_fs33.promises.readFile(resolved), path: resolved };
   } catch (err) {
     const code = errorCode(err);
-    if (code === "ENOENT") throw new Error(`file not found: ${resolved}`);
-    if (code === "EISDIR") throw new Error(`expected a file, got a directory: ${resolved}`);
+    if (code === "ENOENT") {
+      throw new CliRefusal(
+        `file not found: ${resolved}`,
+        "check the path (a relative one resolves against the current directory, or --cwd); to read the export from a pipe instead, pass - as the file: lexicon import -"
+      );
+    }
+    if (code === "EISDIR") throw importIsDirectory(resolved);
     throw err;
   }
 }
@@ -62735,7 +62809,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
     return 1;
   }
   const source = parseSource(opts.source);
-  const category = parseCategory2(opts.category);
+  const category = parseCategory(opts.category);
   const cwd = import_node_path35.default.resolve(opts.cwd ?? process.cwd());
   const scope = opts.project ? "project" : "global";
   const dryRun = opts.dryRun ?? false;
@@ -62862,7 +62936,7 @@ async function runImportCli(program2, io, file2, formatArg, opts) {
   const code = await runImport(file2, merged, io);
   if (code !== 0) process.exitCode = code;
 }
-var import_node_fs33, import_node_path35, SOURCES2, CATEGORIES, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
+var import_node_fs33, import_node_path35, SOURCES2, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
 var init_cmd_import = __esm({
   "src/cli/cmd-import.ts"() {
     import_node_fs33 = __toESM(require_node_fs());
@@ -62874,7 +62948,6 @@ var init_cmd_import = __esm({
     init_cmd_import_guided();
     init_errors3();
     SOURCES2 = TERM_SOURCES;
-    CATEGORIES = ["brand", "person", "product", "acronym", "identifier", "place", "other"];
     GUIDED_ONLY_FLAGS = [
       ["sources", "--sources"],
       ["limit", "--limit"],

@@ -18,9 +18,9 @@ import {
   readLexiconFile,
   resolvePaths,
 } from '../core/index.js';
-import type { ImportFormat, ImportResult, Term, TermCategory, TermScope, TermSource } from '../core/index.js';
+import type { ImportFormat, ImportResult, Term, TermScope, TermSource } from '../core/index.js';
 import { TERM_SOURCES } from '../core/index.js';
-import { jsonOk, printJsonError, refuse, renderTable, safe } from './io.js';
+import { CliRefusal, jsonOk, parseCategory, printJsonError, refuse, renderTable, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
@@ -78,23 +78,13 @@ export interface ImportReport {
 }
 
 const SOURCES: readonly TermSource[] = TERM_SOURCES;
-const CATEGORIES: readonly TermCategory[] = ['brand', 'person', 'product', 'acronym', 'identifier', 'place', 'other'];
 
 function parseSource(value: string | undefined): TermSource | undefined {
   if (value === undefined) return undefined;
   if (!(SOURCES as readonly string[]).includes(value)) {
-    throw new Error(`unknown source "${value}" (expected one of: ${SOURCES.join(', ')})`);
+    throw new CliRefusal(`unknown source "${value}" (expected one of: ${SOURCES.join(', ')})`, `pass one of ${SOURCES.join(', ')} to --source, or leave --source out`);
   }
   return value as TermSource;
-}
-
-function parseCategory(value: string | undefined): TermCategory | undefined {
-  if (value === undefined) return undefined;
-  const lower = value.toLowerCase();
-  if (!(CATEGORIES as readonly string[]).includes(lower)) {
-    throw new Error(`unknown category "${value}" (expected one of: ${CATEGORIES.join(', ')})`);
-  }
-  return lower as TermCategory;
 }
 
 function formatList(): string {
@@ -127,19 +117,32 @@ async function readStdinBytes(maxBytes: number): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** `import` reads one export file; a folder of them is the guided import's job. */
+function importIsDirectory(resolved: string): CliRefusal {
+  return new CliRefusal(
+    `expected a file, got a directory: ${resolved}`,
+    'pass the export file inside it (lexicon import <file>), or run lexicon import --guided to find the dictation apps on this machine',
+  );
+}
+
 /** Read the file (or stdin) as bytes. Refuses inputs over MAX_IMPORT_BYTES before reading them whole. */
 async function readInputBytes(file: string, cwd: string): Promise<{ bytes: Buffer; path?: string }> {
   if (file === '-') return { bytes: await readStdinBytes(MAX_IMPORT_BYTES) };
   const resolved = path.resolve(cwd, file);
   try {
     const stat = await fs.stat(resolved);
-    if (stat.isDirectory()) throw new Error(`expected a file, got a directory: ${resolved}`);
+    if (stat.isDirectory()) throw importIsDirectory(resolved);
     if (stat.size > MAX_IMPORT_BYTES) throw tooLarge(resolved, stat.size);
     return { bytes: await fs.readFile(resolved), path: resolved };
   } catch (err) {
     const code = errorCode(err);
-    if (code === 'ENOENT') throw new Error(`file not found: ${resolved}`);
-    if (code === 'EISDIR') throw new Error(`expected a file, got a directory: ${resolved}`);
+    if (code === 'ENOENT') {
+      throw new CliRefusal(
+        `file not found: ${resolved}`,
+        'check the path (a relative one resolves against the current directory, or --cwd); to read the export from a pipe instead, pass - as the file: lexicon import -',
+      );
+    }
+    if (code === 'EISDIR') throw importIsDirectory(resolved);
     throw err;
   }
 }

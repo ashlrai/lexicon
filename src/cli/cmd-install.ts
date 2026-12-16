@@ -209,14 +209,14 @@ export function configPathFor(client: Exclude<InstallClient, 'claude' | 'generic
       // env override; `~` is %USERPROFILE% on Windows, which os.homedir() gives.
       return project ? path.join(cwd, '.cursor', 'mcp.json') : path.join(home, '.cursor', 'mcp.json');
     case 'windsurf':
-      if (project) throw new Error('windsurf has no project-level MCP config; drop --project');
+      if (project) throw noProjectConfig('windsurf');
       return path.join(home, '.codeium', 'windsurf', 'mcp_config.json');
     case 'gemini':
       // `GEMINI_CLI_HOME` moves the directory that holds `.gemini`, not the
       // `.gemini` directory itself.
       return project ? path.join(cwd, '.gemini', 'settings.json') : path.join(geminiHome(ctx), 'settings.json');
     case 'claude-desktop': {
-      if (project) throw new Error('claude-desktop has no project-level MCP config; drop --project');
+      if (project) throw noProjectConfig('claude-desktop');
       if (platform === 'darwin') {
         return path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');
       }
@@ -657,7 +657,10 @@ interface Applied {
 async function applyJson(target: InstallTarget): Promise<Applied> {
   const read = await readJsonFile(target.file);
   if (read.error !== undefined) {
-    throw new Error(`${target.file} is not valid JSON (${read.error}); fix or remove it first`);
+    throw new CliRefusal(
+      `${target.file} is not valid JSON (${read.error}); it was left as it is`,
+      'fix the syntax at that line in an editor (or move the file aside if you do not need it), then run the same lexicon install command again',
+    );
   }
   const current = read.exists ? read.value : {};
   const addedKey = !(isRecord(current) && target.key in current);
@@ -839,11 +842,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
     const nextStep =
       e instanceof CliRefusal && e.nextStep
         ? e.nextStep
-        : !isInstallClient(name)
-          ? `name one of: ${INSTALL_CLIENTS.join(', ')} (e.g. lexicon install cursor --json)`
-          : /--scope must be/.test(message)
-            ? 'pass --scope user or --scope project'
-            : `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
+        : `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
     print(jsonError(message, nextStep));
     // On stderr too, as every other --json refusal (`fail`, `refuse`) is.
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
@@ -877,7 +876,7 @@ async function installText(
 
   const scope = opts.scope ?? (opts.project ? 'project' : 'user');
   if (scope !== 'user' && scope !== 'project') {
-    throw new Error(`--scope must be "user" or "project" (got "${scope}")`);
+    throw badScope(scope);
   }
   // Taken as project, the preview showed the repo file while the --apply line
   // it printed (--scope user) wrote the user one, and --json said "user".
@@ -888,8 +887,9 @@ async function installText(
 
   const name = (client ?? 'generic').toLowerCase();
   if (!isInstallClient(name)) {
-    throw new Error(
+    throw new CliRefusal(
       `unknown client "${client}" (expected one of: ${INSTALL_CLIENTS.join(', ')})`,
+      'name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client',
     );
   }
 
@@ -1034,7 +1034,7 @@ export async function runInstallClaude(
 ): Promise<number> {
   const scope = opts.scope ?? 'user';
   if (scope !== 'user' && scope !== 'project') {
-    throw new Error(`--scope must be "user" or "project" (got "${scope}")`);
+    throw badScope(scope);
   }
   const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, path.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
   // The plugin already runs the MCP server and both hooks for every session.
@@ -1265,4 +1265,20 @@ async function refreshClaudeRegistration(
 function quoteArg(s: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return powerShellWord(s);
   return /[\s"'$`\\]/.test(s) ? `"${s.replace(/(["\\$`])/g, '\\$1')}"` : s;
+}
+
+/** A client whose only MCP config is the user-level one was asked for a repo-level install. */
+function noProjectConfig(client: string): CliRefusal {
+  return new CliRefusal(
+    `${client} has no project-level MCP config; nothing was changed`,
+    `drop --project to use its user-level config: lexicon install ${client} --apply`,
+  );
+}
+
+/** A `--scope` value that is neither `user` nor `project`. */
+function badScope(scope: string): CliRefusal {
+  return new CliRefusal(
+    `--scope must be "user" or "project" (got "${scope}")`,
+    'pass --scope user for your own config, or --scope project for the repo-level file',
+  );
 }

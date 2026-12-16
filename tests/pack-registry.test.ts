@@ -223,6 +223,32 @@ describe('pack add (community)', () => {
     const io = makeIO();
     expect(await runPackAdd(['example/neurology'], { ...baseOpts(), yes: true }, io)).toBe(1);
     expect(io.err).toContain('example/cardiology');
+    expect(io.err).toContain('lexicon: check the spelling against that list (lexicon pack search <query> --registry <index> searches it)');
+  });
+
+  // Catches: these three stopped at the error, with the generic nextStep under --json.
+  it('says what to run after a version the registry does not have, a missing index and a pack that is not installed', async () => {
+    const version = makeIO();
+    expect(await runPackAdd(['example/cardiology@7'], { ...baseOpts(), yes: true, json: true }, version)).toBe(1);
+    expect(JSON.parse(version.out)).toEqual({
+      ok: false,
+      ref: 'example/cardiology@7',
+      error: 'pack example/cardiology is at version "1" in this registry (you asked for @7); nothing was installed',
+      nextStep: 'install the version the registry has: lexicon pack add example/cardiology@1 --registry <index> (or leave the @version off)',
+    });
+    expect(existsSync(globalPath)).toBe(false);
+
+    const missing = makeIO();
+    expect(await runPackAdd(['example/cardiology'], { globalPath, registry: path.join(dir, 'nope.yaml'), yes: true }, missing)).toBe(1);
+    expect(missing.err).toContain(`lexicon: example/cardiology: registry index not found: ${path.join(dir, 'nope.yaml')}\nlexicon: check the --registry path`);
+
+    const absent = makeIO();
+    expect(await runPackRemove('example/cardiology', { ...baseOpts(), json: true }, absent)).toBe(1);
+    expect(JSON.parse(absent.out)).toEqual({
+      ok: false,
+      error: 'example/cardiology is not installed in the requested scope',
+      nextStep: 'nothing was removed; run lexicon pack list (--project for this repo) to see what is installed, and pass or drop --project to match',
+    });
   });
 });
 

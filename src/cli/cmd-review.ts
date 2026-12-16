@@ -457,7 +457,12 @@ async function pickFile(
   opts: { project?: boolean; global?: boolean } & InteractiveOptions,
   cwd: string,
 ): Promise<LexiconFile> {
-  if (opts.project && opts.global) throw new Error('--project and --global are mutually exclusive');
+  if (opts.project && opts.global) {
+    throw new CliRefusal(
+      '--project and --global are mutually exclusive; nothing was changed',
+      'pass one of them: --project for the repo .lexicon.yaml, --global for your own lexicon; leave both out to review the merged view',
+    );
+  }
   const paths = resolvePaths(storeOpts(opts, cwd));
   if (opts.project) {
     // `lexicon init --project` makes an empty file, which review then calls

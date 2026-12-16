@@ -44,13 +44,12 @@ import { homeDir } from '../util/xdg.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { listPacks } from '../core/index.js';
-import { bold, dim, fail, jsonError, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
+import { bold, dim, fail, jsonError, ownNextStep, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
 import { errorMessage } from '../util/errors.js';
 import type { IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive, onlyStdoutRedirected } from './prompt.js';
-import { SETUP_APPS } from './setup/types.js';
 import type { Ctx, SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
-import { defaultSetupExec, isSetupApp, parseClientList, parsePackList, setupHintProblem, setupNameProblem } from './setup/detect.js';
+import { defaultSetupExec, isSetupApp, parseClientList, parsePackList, setupHintProblem, setupNameProblem, unknownSetupApp } from './setup/detect.js';
 import {
   stepClients,
   stepDemo,
@@ -295,7 +294,7 @@ export async function runSetup(
     throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
   }
   if (opts.app !== undefined && !isSetupApp(opts.app.trim().toLowerCase())) {
-    throw new Error(`unknown app "${opts.app}" (expected one of: ${SETUP_APPS.join(', ')})`);
+    throw unknownSetupApp(opts.app);
   }
   if (typeof opts.packs === 'string') parsePackList(opts.packs, (await (deps.listPacks ?? listPacks)()).map((p) => p.name));
   // A dry run never prompts, but it has to describe a run that does: `wouldPrompt`
@@ -427,7 +426,7 @@ export async function runSetupCli(program: { opts(): { cwd?: string } }, io: IO,
     // Under --json stdout is the one document a script reads: a refusal
     // (an unknown --app or client, a step that threw) is `{ ok: false,
     // error }` there, with the usual stderr line, rather than nothing.
-    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), 'fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)'), null, 2)}\n`);
+    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), ownNextStep(err) ?? 'fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)'), null, 2)}\n`);
     code = fail(io, err);
   }
   if (code !== 0) process.exitCode = code;

@@ -12,7 +12,7 @@ import { statSync } from 'node:fs';
 import path from 'node:path';
 import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
 import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../core/index.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
@@ -289,14 +289,22 @@ export const PACK_NOT_FOUND_NEXT_STEP =
   'run lexicon pack list to see the starter packs; a community pack is <author>/<name> with --registry <index> (lexicon pack search finds one)';
 
 /**
- * The next step an error carries itself: a `CliRefusal`'s (an unknown
- * `--category` names the categories), or the pack list for an unknown pack.
+ * The next step an error carries itself: its `nextStep` (a `CliRefusal`'s,
+ * or a core error made with `actionableError`), or the pack list for an
+ * unknown pack.
  */
-function ownNextStep(err: unknown): string | undefined {
-  if (err instanceof CliRefusal) return err.nextStep;
+export function ownNextStep(err: unknown): string | undefined {
   // By name, like isProjectTrustError, so it holds across a mocked core.
   if (err instanceof Error && err.name === 'PackNotFoundError') return PACK_NOT_FOUND_NEXT_STEP;
-  return undefined;
+  return nextStepOf(err);
+}
+
+/** `add ""` and `terms add ""`: the canonical is the one argument neither can do without. */
+export function emptyCanonical(command: 'add' | 'terms add'): CliRefusal {
+  return new CliRefusal(
+    'canonical must not be empty; nothing was added',
+    `pass the spelling you want written, e.g. lexicon ${command} "Ashlr.AI" ${command === 'add' ? 'Ashler Ashlar' : '--heard Ashler'}`,
+  );
 }
 
 /** The `nextStep` of a write the store refused because the project lexicon is not trusted. */
