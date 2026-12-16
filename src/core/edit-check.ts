@@ -28,6 +28,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { parseLexicon } from './schema.js';
+import { spellingKey } from './spellings.js';
 import type { Lexicon, Term } from './types.js';
 import { errorMessage } from '../util/errors.js';
 
@@ -191,17 +192,12 @@ function checkText(text: string, lineOf: (offset: number) => number): string | u
   // Two terms with one canonical in a small file: name both by item order.
   const seen = new Map<string, number>();
   for (const [k, t] of parsed.terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = seen.get(key);
     if (first !== undefined) return `the term #${k + 1}: ${sameCanonicalNote(`term #${first + 1}`)}`;
     seen.set(key, k);
   }
   return undefined;
-}
-
-/** How the store compares canonicals (store.ts foldKey): trimmed, lowercased, NFC. */
-function foldCanonical(canonical: string): string {
-  return canonical.trim().toLowerCase().normalize('NFC');
 }
 
 function sameCanonicalNote(other: string): string {
@@ -226,7 +222,7 @@ function duplicateCanonical(
 ): string | undefined {
   const edited = new Map<string, number>();
   for (const [k, t] of terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = edited.get(key);
     if (first !== undefined) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${termLine(first)}`)}`;
     edited.set(key, k);
@@ -240,7 +236,7 @@ function duplicateCanonical(
     for (let m = keyRe.exec(after); m && m.index < to; m = keyRe.exec(after)) {
       const value = scalarValue(m[1]);
       if (value === undefined) continue;
-      const k = edited.get(foldCanonical(value));
+      const k = edited.get(spellingKey(value));
       if (k !== undefined) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${lineNumber(after, m.index)}`)}`;
     }
   }

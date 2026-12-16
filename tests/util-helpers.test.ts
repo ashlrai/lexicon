@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { stripBom } from '../src/util/text.js';
+import { escapeRegExp, stripBom } from '../src/util/text.js';
+import { isMainModule } from '../src/util/entry.js';
 
 describe('errorCode', () => {
   it('returns the string code of a Node system error', () => {
@@ -36,5 +38,31 @@ describe('stripBom', () => {
     for (const s of ['﻿', '﻿hello', 'hello', '\n﻿', '﻿﻿']) {
       expect(stripBom(s)).toBe(s.replace(/^﻿/, ''));
     }
+  });
+});
+
+describe('escapeRegExp', () => {
+  it('escapes every regex metacharacter so the result matches literally', () => {
+    expect(escapeRegExp('a.b*c+d?e^f$g{h}(i)[j]k\\l|m')).toBe('a\\.b\\*c\\+d\\?e\\^f\\$g\\{h\\}\\(i\\)\\[j\\]k\\\\l\\|m');
+    expect(new RegExp(`^${escapeRegExp('v1.0 (beta)')}$`).test('v1.0 (beta)')).toBe(true);
+    expect(new RegExp(`^${escapeRegExp('v1.0 (beta)')}$`).test('v1x0 (beta)')).toBe(false);
+  });
+
+  it('leaves plain text alone', () => {
+    expect(escapeRegExp('plain text 123')).toBe('plain text 123');
+    expect(escapeRegExp('')).toBe('');
+  });
+});
+
+describe('isMainModule', () => {
+  it('is true for process.argv[1] and false for any other module', () => {
+    expect(isMainModule(pathToFileURL(process.argv[1]).href)).toBe(true);
+    expect(isMainModule(import.meta.url)).toBe(false);
+  });
+
+  // Catches: an unresolvable url or a missing entry used to throw instead of answering false.
+  it('answers false, not an exception, for paths that do not resolve', () => {
+    expect(isMainModule('file:///definitely/not/a/real/module.js')).toBe(false);
+    expect(isMainModule('not a url at all')).toBe(false);
   });
 });

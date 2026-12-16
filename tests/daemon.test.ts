@@ -19,13 +19,20 @@ vi.mock('../src/core/index.js', async () => {
           : [{ start: idx, end: idx + 6, original: 'Ashler', replacement: 'Ashlr.AI', canonical: 'Ashlr.AI', reason: 'alias', confidence: 1 }],
     };
   };
+  const recordHits = vi.fn(async (_canonicals: string[], _opts?: unknown) => undefined);
   return {
     ...notes,
     sanitizeForDisplayMax,
     normalize: vi.fn(normalize),
     diffSummary: vi.fn((r: NormalizeResult) => r.replacements.map((x) => `"${x.original}" -> "${x.replacement}"`).join('\n')),
     loadLexicon: vi.fn(async () => ({ merged: lexicon, global: { path: '/g', scope: 'global', lexicon, exists: true } })),
-    recordHits: vi.fn(async () => undefined),
+    recordHits,
+    // Route the background helper back through recordHits so the tests below
+    // still assert on one call with the distinct canonicals.
+    recordHitsInBackground: vi.fn((result: Pick<NormalizeResult, 'replacements'>, opts: unknown, onError: (err: unknown) => void) => {
+      const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+      if (canonicals.length) void recordHits(canonicals, opts).catch(onError);
+    }),
     // The files the loop stats to see an edit: a temp file a test can change.
     resolvePaths: vi.fn(() => ({ global: watched.global })),
     getTrustPath: vi.fn(() => watched.trust),

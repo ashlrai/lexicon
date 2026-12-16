@@ -112,11 +112,10 @@ export function noHarvestCandidatesLine(scan: HarvestScanContext): string {
 
 /** `c` is already a term of `lexicon` with every alias the harvest suggests. */
 function knownCandidate(lexicon: Lexicon, c: HarvestCandidate): boolean {
-  const fold = (s: string): string => s.trim().toLowerCase().normalize('NFC');
-  const term = lexicon.terms.find((t) => fold(t.canonical) === fold(c.canonical));
+  const term = lexicon.terms.find((t) => spellingKey(t.canonical) === spellingKey(c.canonical));
   if (!term) return false;
-  const have = new Set([term.canonical, ...term.aliases].map(fold));
-  return c.suggestedAliases.every((a) => have.has(fold(a)));
+  const have = new Set([term.canonical, ...term.aliases].map(spellingKey));
+  return c.suggestedAliases.every((a) => have.has(spellingKey(a)));
 }
 
 /** The next step after `harvest -i` or `review` changed the lexicon. */

@@ -13815,6 +13815,28 @@ var require_dist = __commonJS({
   }
 });
 
+// src/core/spellings.ts
+function spellingKey(spelling) {
+  return spelling.trim().toLowerCase().normalize("NFC");
+}
+function dedupeCaseInsensitive(values) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of values) {
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (!value) continue;
+    const key = spellingKey(value);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+var init_spellings = __esm({
+  "src/core/spellings.ts"() {
+  }
+});
+
 // src/core/edit-check.ts
 function lineStart(text, at) {
   return text.lastIndexOf("\n", at - 1) + 1;
@@ -13930,15 +13952,12 @@ function checkText(text, lineOf) {
   }
   const seen = /* @__PURE__ */ new Map();
   for (const [k, t] of parsed.terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = seen.get(key);
     if (first !== void 0) return `the term #${k + 1}: ${sameCanonicalNote(`term #${first + 1}`)}`;
     seen.set(key, k);
   }
   return void 0;
-}
-function foldCanonical(canonical) {
-  return canonical.trim().toLowerCase().normalize("NFC");
 }
 function sameCanonicalNote(other) {
   return `its canonical is already the canonical of the ${other} (a canonical may be defined once per file: merge the two terms or remove one)`;
@@ -13946,7 +13965,7 @@ function sameCanonicalNote(other) {
 function duplicateCanonical(after, terms, termLine, indent, listStart, listEnd, regionStart, regionEnd) {
   const edited = /* @__PURE__ */ new Map();
   for (const [k, t] of terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = edited.get(key);
     if (first !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${termLine(first)}`)}`;
     edited.set(key, k);
@@ -13960,7 +13979,7 @@ function duplicateCanonical(after, terms, termLine, indent, listStart, listEnd, 
     for (let m = keyRe.exec(after); m && m.index < to; m = keyRe.exec(after)) {
       const value = scalarValue(m[1]);
       if (value === void 0) continue;
-      const k = edited.get(foldCanonical(value));
+      const k = edited.get(spellingKey(value));
       if (k !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${lineNumber(after, m.index)}`)}`;
     }
   }
@@ -13999,6 +14018,7 @@ var init_edit_check = __esm({
   "src/core/edit-check.ts"() {
     import_yaml = __toESM(require_dist());
     init_schema();
+    init_spellings();
     init_errors3();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
@@ -18734,6 +18754,18 @@ var init_build = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/matcher/enumeration.ts
 function isTightQuoted(text, start, end) {
   const before = text[start - 1] ?? "";
@@ -18806,9 +18838,6 @@ function blockBounds(text) {
   }
   if (start < text.length) bounds.push(start, text.length);
   return bounds;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function wordOccurrences(text, needle) {
   const found = [];
@@ -19018,6 +19047,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
+    init_text2();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -20432,15 +20462,6 @@ var init_json = __esm({
   }
 });
 
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
-  }
-});
-
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
   return import_node_path3.default.join(import_node_path3.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
@@ -20927,9 +20948,6 @@ function withLexiconLock(filePath, fn, opts) {
 function getHitsPath(opts = {}) {
   return import_node_path5.default.join(import_node_path5.default.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
 }
-function spellingKey(spelling) {
-  return spelling.trim().toLowerCase().normalize("NFC");
-}
 function emptyHitsRegistry() {
   return { version: 1, projects: {} };
 }
@@ -21163,22 +21181,14 @@ async function recordHits(canonicals, opts = {}) {
   } catch {
   }
 }
+function recordHitsInBackground(result, opts, onError) {
+  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+  if (canonicals.length === 0) return;
+  void recordHits(canonicals, opts).catch(onError);
+}
 function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
-}
-function dedupeCaseInsensitive(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of values) {
-    const value = typeof raw === "string" ? raw.trim() : "";
-    if (!value) continue;
-    const key = spellingKey(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(value);
-  }
-  return out;
 }
 var import_node_fs6, import_node_os3, import_node_path5, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, HITS_FILE_NAME, MAX_HITS_BYTES;
 var init_store = __esm({
@@ -21201,6 +21211,7 @@ var init_store = __esm({
     init_record();
     init_xdg();
     init_repo_path();
+    init_spellings();
     init_text2();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
@@ -21316,9 +21327,9 @@ var init_registry = __esm({
 });
 
 // src/hooks/user-prompt-submit.ts
-var import_node_fs12 = __toESM(require_node_fs(), 1);
-var import_node_path11 = __toESM(require_node_path(), 1);
-var import_node_url3 = __toESM(require_node_url(), 1);
+var import_node_fs13 = __toESM(require_node_fs(), 1);
+var import_node_path12 = __toESM(require_node_path(), 1);
+var import_node_url4 = __toESM(require_node_url(), 1);
 
 // src/core/index.ts
 init_types();
@@ -21453,6 +21464,7 @@ init_suggest();
 // src/core/learn.ts
 init_caps();
 init_matcher();
+init_spellings();
 var MAX_BARE_WORDS = 4;
 var BARE_WORD = `(?!not\\b)(?:[^\\s"\u201C\u201D\`,;:!?.]|\\.(?=\\S))+`;
 var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
@@ -21612,11 +21624,8 @@ function parseCorrection(text, opts = {}) {
   }
   return void 0;
 }
-function foldText(s) {
-  return s.trim().toLowerCase().normalize("NFC");
-}
 function sameText(a, b) {
-  return foldText(a) === foldText(b);
+  return spellingKey(a) === spellingKey(b);
 }
 
 // src/core/pending.ts
@@ -21788,30 +21797,44 @@ function cliCommand(args) {
   return `\`lexicon ${args}\` (or \`npx @ashlr/lexicon ${args}\`)`;
 }
 
+// src/util/entry.ts
+var import_node_fs12 = __toESM(require_node_fs());
+var import_node_path11 = __toESM(require_node_path());
+var import_node_url3 = __toESM(require_node_url());
+function isMainModule(moduleUrl) {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return (0, import_node_fs12.realpathSync)((0, import_node_path11.resolve)(entry)) === (0, import_node_fs12.realpathSync)((0, import_node_url3.fileURLToPath)(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
 // src/hooks/user-prompt-submit.ts
 init_errors3();
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
 async function claimCacheRefresh(globalPath, now = Date.now()) {
-  const lock = (0, import_node_path11.join)((0, import_node_path11.dirname)(globalPath), REFRESH_LOCK_FILE);
+  const lock = (0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE);
   try {
-    await import_node_fs12.promises.writeFile(lock, `${JSON.stringify({ pid: process.pid, at: new Date(now).toISOString() })}
+    await import_node_fs13.promises.writeFile(lock, `${JSON.stringify({ pid: process.pid, at: new Date(now).toISOString() })}
 `, { flag: "wx", mode: 384 });
     return "claimed";
   } catch (err) {
     if (err?.code !== "EEXIST") return "unavailable";
   }
   try {
-    const st = await import_node_fs12.promises.stat(lock);
+    const st = await import_node_fs13.promises.stat(lock);
     if (now - st.mtimeMs < REFRESH_LOCK_STALE_MS) return "running";
-    await import_node_fs12.promises.unlink(lock);
+    await import_node_fs13.promises.unlink(lock);
   } catch {
   }
   return "unavailable";
 }
 async function releaseCacheRefresh(globalPath) {
-  await import_node_fs12.promises.unlink((0, import_node_path11.join)((0, import_node_path11.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
+  await import_node_fs13.promises.unlink((0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
 }
 async function refreshHookCaches(cwd) {
   let globalPath;
@@ -21827,7 +21850,7 @@ async function refreshHookCaches(cwd) {
 async function spawnCacheRefresh(cwd) {
   const { spawn } = await Promise.resolve().then(() => __toESM(require_node_child_process(), 1));
   const execArgv = process.execArgv.filter((a) => !/^--inspect/.test(a));
-  const child = spawn(process.execPath, [...execArgv, (0, import_node_url3.fileURLToPath)(import.meta.url), REFRESH_CACHE_FLAG, cwd], {
+  const child = spawn(process.execPath, [...execArgv, (0, import_node_url4.fileURLToPath)(import.meta.url), REFRESH_CACHE_FLAG, cwd], {
     detached: true,
     stdio: "ignore",
     windowsHide: true
@@ -21892,12 +21915,12 @@ var ONBOARD_NOTE_FILE = "onboard-note.json";
 var ONBOARD_NOTE_INTERVAL_MS = 24 * 60 * 60 * 1e3;
 var ONBOARD_NOTE = "The user's voice lexicon is empty, so dictated names are not being corrected. Do not act on this now and do not mention it on its own. Wait until a message looks dictated (run-on prose, spoken filler, or a proper noun that looks like speech-to-text mangled it). When that happens: answer what the user asked first, then add one short sentence offering to fix it, naming the word that looked wrong. Offer once. If they decline or ignore it, do not raise it again this session. If they accept, ask for (1) their company/product names, spelled exactly, and how they pronounce them; (2) their own name as they write it; (3) which agent clients they use: Claude Code, Claude Desktop, Codex, Cursor, Windsurf, Gemini CLI, VS Code. Then call the lexicon setup_lexicon tool with company, person and clients (or use the onboard prompt). setup_lexicon previews by default: show the user its plan and call it again with apply: true only after they say yes. Install nothing they did not name.";
 function onboardNotePath(globalPath) {
-  return (0, import_node_path11.join)((0, import_node_path11.dirname)(globalPath), ONBOARD_NOTE_FILE);
+  return (0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), ONBOARD_NOTE_FILE);
 }
 async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
   const file = onboardNotePath(globalPath);
   try {
-    const raw = await import_node_fs12.promises.readFile(file, "utf8");
+    const raw = await import_node_fs13.promises.readFile(file, "utf8");
     const parsed = JSON.parse(raw);
     const last = typeof parsed === "object" && parsed !== null ? parsed.lastNotedAt : void 0;
     const lastMs = typeof last === "string" ? Date.parse(last) : Number.NaN;
@@ -21906,8 +21929,8 @@ async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
   }
   const state = { lastNotedAt: new Date(now).toISOString() };
   try {
-    await import_node_fs12.promises.mkdir((0, import_node_path11.dirname)(file), { recursive: true });
-    await import_node_fs12.promises.writeFile(file, `${JSON.stringify(state)}
+    await import_node_fs13.promises.mkdir((0, import_node_path12.dirname)(file), { recursive: true });
+    await import_node_fs13.promises.writeFile(file, `${JSON.stringify(state)}
 `, "utf8");
   } catch (err) {
     const message = errorMessage(err);
@@ -22234,15 +22257,6 @@ function hardCut(text, max) {
   if (before >= 55296 && before <= 56319) end -= 1;
   return `${text.slice(0, end)}...`;
 }
-function recordHitsInBackground(result, cwd, loaded) {
-  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  void recordHits(canonicals, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }).catch((err) => {
-    const message = errorMessage(err);
-    process.stderr.write(`[lexicon hook] recordHits: ${message}
-`);
-  });
-}
 async function queueForReview(corrections, loaded) {
   if (process.env.LEXICON_QUEUE_CORRECTIONS === "0") return;
   try {
@@ -22383,7 +22397,12 @@ async function userPromptSubmit(payload, opts) {
   if (result) result = dropDataBlockSpans(result);
   if (result && tail) result = { ...result, input: prompt, output: result.output + tail };
   const changed = result?.changed === true;
-  if (result && changed) recordHitsInBackground(result, cwd, loaded);
+  if (result && changed) {
+    recordHitsInBackground(result, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }, (err) => {
+      process.stderr.write(`[lexicon hook] recordHits: ${errorMessage(err)}
+`);
+    });
+  }
   if (!changed && !skippedNote && !correctionNote && !budgetNote && !lengthNote && !problemNote) return "";
   const parts = [];
   if (result && changed) parts.push(formatAdditionalContext(result));
@@ -22427,7 +22446,7 @@ async function runHook(input, opts = {}) {
 }
 var HOOK_STDIN_MAX_BYTES = 16 * 1024 * 1024;
 var processStdin = {
-  readSync: (buffer) => (0, import_node_fs12.readSync)(0, buffer, 0, buffer.length, null),
+  readSync: (buffer) => (0, import_node_fs13.readSync)(0, buffer, 0, buffer.length, null),
   stream: () => process.stdin
 };
 async function readStdin(max = HOOK_STDIN_MAX_BYTES, source = processStdin) {
@@ -22457,7 +22476,7 @@ function formatStdinOverflow(read, max = HOOK_STDIN_MAX_BYTES) {
 `;
 }
 var processSink = {
-  writeSync: (fd, buffer, offset, length) => (0, import_node_fs12.writeSync)(fd, buffer, offset, length),
+  writeSync: (fd, buffer, offset, length) => (0, import_node_fs13.writeSync)(fd, buffer, offset, length),
   get stream() {
     return process.stdout;
   },
@@ -22520,16 +22539,7 @@ async function main(argv = process.argv.slice(2)) {
     process.exitCode = 0;
   }
 }
-function isMainModule() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return (0, import_node_fs12.realpathSync)((0, import_node_path11.resolve)(entry)) === (0, import_node_fs12.realpathSync)((0, import_node_url3.fileURLToPath)(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   void main();
 }
 export {

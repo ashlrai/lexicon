@@ -12,7 +12,7 @@
  * injectable so the loop can be tested without touching a real clipboard.
  */
 import { statSync } from 'node:fs';
-import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHits, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
+import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
   checkClipboardBackend,
@@ -212,19 +212,9 @@ function formatSummary(result: NormalizeResult): string {
   return summary.endsWith('\n') || summary === '' ? summary : `${summary}\n`;
 }
 
-/**
- * Bump `hits` for the canonicals a clipboard correction used, without waiting
- * for the write (a slow disk must not stall the poll loop or the --once exit).
- * recordHits is best-effort by contract; the catch covers a rejecting mock.
- */
-function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: LoadedLexicon, err: (s: string) => void): void {
-  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  // `loaded` (the load the corrections came from) spares recordHits reading
-  // both lexicon files again, and it holds a project file only when trusted.
-  void recordHits(canonicals, { cwd, loaded }).catch((e: unknown) => {
-    err(`[${timestamp()}] clipboard daemon: recordHits: ${message(e)}\n`);
-  });
+/** A failed recordHits call as one daemon log line (the write itself is best-effort). */
+function hitsFailed(e: unknown, err: (s: string) => void): void {
+  err(`[${timestamp()}] clipboard daemon: recordHits: ${message(e)}\n`);
 }
 
 // ---------------------------------------------------------------------------
@@ -346,7 +336,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       lastWritten = result.output;
       lastInput = text;
       lastSeen = result.output;
-      recordHitsInBackground(result, cwd, loaded, err);
+      recordHitsInBackground(result, { cwd, loaded }, (e) => hitsFailed(e, err));
     }
     if (!quiet) {
       const header = `[${timestamp()}] ${correctionsHeader(result.replacements.length, dryRun)}`;
@@ -536,7 +526,7 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
       if (!dryRun) {
         await write(normalized.output);
         result.written = true;
-        recordHitsInBackground(normalized, cwd, loaded, err);
+        recordHitsInBackground(normalized, { cwd, loaded }, (e) => hitsFailed(e, err));
       }
       if (!quiet) {
         const header = correctionsHeader(normalized.replacements.length, dryRun);

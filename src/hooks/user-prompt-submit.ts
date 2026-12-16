@@ -24,13 +24,14 @@
  * The hook must never fail the user's prompt: every error path prints nothing
  * and exits 0.
  */
-import { promises as fs, readSync, realpathSync, writeSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { promises as fs, readSync, writeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHits, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
+import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
 import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Replacement } from '../core/index.js';
 import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
+import { isMainModule } from '../util/entry.js';
 import { errorMessage } from '../util/errors.js';
 
 export interface HookOptions {
@@ -982,22 +983,6 @@ function hardCut(text: string, max: number): string {
 
 
 /**
- * Bump `hits` for every canonical the prompt matched, without waiting for the
- * write: the hook's output must never be delayed or failed by bookkeeping.
- * recordHits is best-effort by contract; the catch only covers a mocked or
- * future implementation that rejects.
- */
-function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: LoadedLexicon): void {
-  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  // `loaded` spares recordHits re-reading both lexicon files.
-  void recordHits(canonicals, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }).catch((err: unknown) => {
-    const message = errorMessage(err);
-    process.stderr.write(`[lexicon hook] recordHits: ${message}\n`);
-  });
-}
-
-/**
  * Queue the prompt's corrections in the pending file (`lexicon pending`) for
  * the user to accept or reject. Nothing is learned here: the matcher never
  * reads the pending file, so matching is unchanged until the user accepts.
@@ -1249,7 +1234,13 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // the whole prompt they walked a 10 MB paste character by character (3 s).
   if (result && tail) result = { ...result, input: prompt, output: result.output + tail };
   const changed = result?.changed === true;
-  if (result && changed) recordHitsInBackground(result, cwd, loaded);
+  // Hits are bookkeeping: the prompt's output never waits on them. `loaded`
+  // spares recordHits re-reading both lexicon files.
+  if (result && changed) {
+    recordHitsInBackground(result, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }, (err: unknown) => {
+      process.stderr.write(`[lexicon hook] recordHits: ${errorMessage(err)}\n`);
+    });
+  }
 
   if (!changed && !skippedNote && !correctionNote && !budgetNote && !lengthNote && !problemNote) return '';
 
@@ -1490,16 +1481,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 }
 
-function isMainModule(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return realpathSync(resolve(entry)) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   void main();
 }

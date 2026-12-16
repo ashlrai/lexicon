@@ -56,13 +56,6 @@ var require_node_fs = __commonJS({
   }
 });
 
-// builtin-cjs:node:path
-var require_node_path = __commonJS({
-  "builtin-cjs:node:path"(exports, module) {
-    module.exports = __require("node:path");
-  }
-});
-
 // builtin-cjs:node:url
 var require_node_url = __commonJS({
   "builtin-cjs:node:url"(exports, module) {
@@ -27651,6 +27644,13 @@ var require_node_process = __commonJS({
   }
 });
 
+// builtin-cjs:node:path
+var require_node_path = __commonJS({
+  "builtin-cjs:node:path"(exports, module) {
+    module.exports = __require("node:path");
+  }
+});
+
 // src/cli/lexicon-edit-hint.ts
 function unreadableLexiconEdit(message) {
   const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
@@ -35439,6 +35439,28 @@ var require_dist2 = __commonJS({
   }
 });
 
+// src/core/spellings.ts
+function spellingKey(spelling) {
+  return spelling.trim().toLowerCase().normalize("NFC");
+}
+function dedupeCaseInsensitive(values) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of values) {
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (!value) continue;
+    const key = spellingKey(value);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+var init_spellings = __esm({
+  "src/core/spellings.ts"() {
+  }
+});
+
 // src/core/edit-check.ts
 function lineStart(text, at) {
   return text.lastIndexOf("\n", at - 1) + 1;
@@ -35554,15 +35576,12 @@ function checkText(text, lineOf) {
   }
   const seen = /* @__PURE__ */ new Map();
   for (const [k, t] of parsed.terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = seen.get(key);
     if (first !== void 0) return `the term #${k + 1}: ${sameCanonicalNote(`term #${first + 1}`)}`;
     seen.set(key, k);
   }
   return void 0;
-}
-function foldCanonical(canonical) {
-  return canonical.trim().toLowerCase().normalize("NFC");
 }
 function sameCanonicalNote(other) {
   return `its canonical is already the canonical of the ${other} (a canonical may be defined once per file: merge the two terms or remove one)`;
@@ -35570,7 +35589,7 @@ function sameCanonicalNote(other) {
 function duplicateCanonical(after, terms, termLine, indent2, listStart, listEnd, regionStart, regionEnd) {
   const edited = /* @__PURE__ */ new Map();
   for (const [k, t] of terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = edited.get(key);
     if (first !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${termLine(first)}`)}`;
     edited.set(key, k);
@@ -35584,7 +35603,7 @@ function duplicateCanonical(after, terms, termLine, indent2, listStart, listEnd,
     for (let m = keyRe.exec(after); m && m.index < to; m = keyRe.exec(after)) {
       const value = scalarValue(m[1]);
       if (value === void 0) continue;
-      const k = edited.get(foldCanonical(value));
+      const k = edited.get(spellingKey(value));
       if (k !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${lineNumber(after, m.index)}`)}`;
     }
   }
@@ -35623,6 +35642,7 @@ var init_edit_check = __esm({
   "src/core/edit-check.ts"() {
     import_yaml = __toESM(require_dist2());
     init_schema();
+    init_spellings();
     init_errors3();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
@@ -40358,6 +40378,18 @@ var init_build = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+var init_text2 = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/matcher/enumeration.ts
 function isTightQuoted(text, start, end) {
   const before = text[start - 1] ?? "";
@@ -40430,9 +40462,6 @@ function blockBounds(text) {
   }
   if (start < text.length) bounds.push(start, text.length);
   return bounds;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function wordOccurrences(text, needle) {
   const found = [];
@@ -40642,6 +40671,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
+    init_text2();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -42455,15 +42485,6 @@ var init_json = __esm({
   }
 });
 
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
-  }
-});
-
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
   return import_node_path5.default.join(import_node_path5.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
@@ -43317,9 +43338,6 @@ function stripUndefined(obj) {
 function getHitsPath(opts = {}) {
   return import_node_path7.default.join(import_node_path7.default.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
 }
-function spellingKey(spelling) {
-  return spelling.trim().toLowerCase().normalize("NFC");
-}
 function emptyHitsRegistry() {
   return { version: 1, projects: {} };
 }
@@ -43836,6 +43854,11 @@ async function recordHits(canonicals, opts = {}) {
   } catch {
   }
 }
+function recordHitsInBackground(result, opts, onError) {
+  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+  if (canonicals.length === 0) return;
+  void recordHits(canonicals, opts).catch(onError);
+}
 function findTerm(lexicon, canonical) {
   return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
 }
@@ -43864,19 +43887,6 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-function dedupeCaseInsensitive(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of values) {
-    const value = typeof raw === "string" ? raw.trim() : "";
-    if (!value) continue;
-    const key = spellingKey(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(value);
-  }
-  return out;
-}
 var import_node_fs7, import_node_os3, import_node_path7, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
@@ -43898,7 +43908,9 @@ var init_store = __esm({
     init_record();
     init_xdg();
     init_repo_path();
+    init_spellings();
     init_text2();
+    init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -48712,27 +48724,11 @@ function parseCorrection(text, opts = {}) {
   }
   return void 0;
 }
-function foldText(s) {
-  return s.trim().toLowerCase().normalize("NFC");
-}
 function sameText(a, b) {
-  return foldText(a) === foldText(b);
+  return spellingKey(a) === spellingKey(b);
 }
 function termFor(lexicon, meant) {
   return lexicon.terms.find((t) => sameText(t.canonical, meant)) ?? lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
-}
-function dedupeCaseInsensitive2(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of values) {
-    const v = raw.trim();
-    if (!v) continue;
-    const key = foldText(v);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(v);
-  }
-  return out;
 }
 async function learnCorrection(c, opts = {}) {
   const heard = c.heard.trim().replace(/\s+/g, " ");
@@ -48778,7 +48774,7 @@ async function learnCorrection(c, opts = {}) {
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
   }
-  const aliases = dedupeCaseInsensitive2([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
+  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
   const saved = await addTerm(
     { canonical: meant, aliases, source: "learned" },
     { ...writeOpts, scope: scope ?? "global" }
@@ -48864,6 +48860,7 @@ var init_learn = __esm({
     init_caps();
     init_matcher();
     init_store();
+    init_spellings();
     init_errors3();
     init_collate();
     init_suggest();
@@ -51306,6 +51303,7 @@ __export(core_exports3, {
   readRegistryState: () => readRegistryState,
   readTrustRegistry: () => readTrustRegistry,
   recordHits: () => recordHits,
+  recordHitsInBackground: () => recordHitsInBackground,
   recordedRegistrySource: () => recordedRegistrySource,
   refreshIndexCache: () => refreshIndexCache,
   refreshTrust: () => refreshTrust,
@@ -56417,6 +56415,7 @@ __export(cmd_install_exports, {
   configPathFor: () => configPathFor,
   explainWrite: () => explainWrite,
   installApplyCommand: () => installApplyCommand,
+  isBlankOrComment: () => isBlankOrComment,
   isTomlTableHeader: () => isTomlTableHeader,
   lexiconServerEnv: () => lexiconServerEnv,
   mergeServerIntoJson: () => mergeServerIntoJson,
@@ -58426,11 +58425,10 @@ function noHarvestCandidatesLine(scan) {
   return `${head}: ${plural2(scan.filesScanned, "file")} scanned and no name in them to propose; add one yourself with: lexicon add <canonical> <alias>`;
 }
 function knownCandidate(lexicon, c) {
-  const fold2 = (s) => s.trim().toLowerCase().normalize("NFC");
-  const term = lexicon.terms.find((t) => fold2(t.canonical) === fold2(c.canonical));
+  const term = lexicon.terms.find((t) => spellingKey(t.canonical) === spellingKey(c.canonical));
   if (!term) return false;
-  const have = new Set([term.canonical, ...term.aliases].map(fold2));
-  return c.suggestedAliases.every((a) => have.has(fold2(a)));
+  const have = new Set([term.canonical, ...term.aliases].map(spellingKey));
+  return c.suggestedAliases.every((a) => have.has(spellingKey(a)));
 }
 function showCandidate(io, c, index, total) {
   line(io, `${dim(`[${index + 1}/${total}]`)} ${bold(safe(c.canonical))}  ${dim(`${c.category}, seen ${c.count}x`)}`);
@@ -59453,10 +59451,6 @@ function removeServerFromJson(current, key) {
   delete next[key].lexicon;
   return { next, outcome: "removed" };
 }
-function isBlankOrComment2(l) {
-  const t = l.trim();
-  return t === "" || t.startsWith("#");
-}
 function tomlValue(lines, key) {
   const re = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*(.+?)\\s*(#[^"\\]]*)?$`);
   for (const l of lines) {
@@ -59488,7 +59482,7 @@ function removeServerFromToml(text) {
     let stop = at + 1;
     while (stop < out.length && !TABLE_RE.test(out[stop] ?? "")) stop += 1;
     let bodyEnd = stop;
-    while (bodyEnd > at + 1 && isBlankOrComment2(out[bodyEnd - 1] ?? "")) bodyEnd -= 1;
+    while (bodyEnd > at + 1 && isBlankOrComment(out[bodyEnd - 1] ?? "")) bodyEnd -= 1;
     let from = at;
     if (from > 0 && (out[from - 1] ?? "").trim() === "" && (bodyEnd >= out.length || (out[bodyEnd] ?? "").trim() === "")) from -= 1;
     out = [...out.slice(0, from), ...out.slice(bodyEnd)];
@@ -63003,9 +62997,8 @@ var init_cmd_import = __esm({
 });
 
 // src/mcp/server.ts
-var import_node_fs35 = __toESM(require_node_fs(), 1);
-var import_node_path36 = __toESM(require_node_path(), 1);
-var import_node_url4 = __toESM(require_node_url(), 1);
+var import_node_fs36 = __toESM(require_node_fs(), 1);
+var import_node_url5 = __toESM(require_node_url(), 1);
 init_zod();
 
 // node_modules/zod/v3/helpers/util.js
@@ -74468,6 +74461,22 @@ function toolAnnotations(name) {
 
 // src/mcp/server.ts
 init_cli_hint();
+
+// src/util/entry.ts
+var import_node_fs35 = __toESM(require_node_fs());
+var import_node_path36 = __toESM(require_node_path());
+var import_node_url4 = __toESM(require_node_url());
+function isMainModule(moduleUrl) {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return (0, import_node_fs35.realpathSync)((0, import_node_path36.resolve)(entry)) === (0, import_node_fs35.realpathSync)((0, import_node_url4.fileURLToPath)(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+// src/mcp/server.ts
 function strictInput(config2) {
   if (typeof config2 !== "object" || config2 === null) return config2;
   const shape = config2.inputSchema;
@@ -74492,8 +74501,8 @@ function dirsFromRoots(roots) {
   for (const root of roots) {
     if (typeof root?.uri !== "string" || !root.uri.startsWith("file:")) continue;
     try {
-      const dir = (0, import_node_url4.fileURLToPath)(root.uri);
-      if ((0, import_node_fs35.statSync)(dir).isDirectory()) dirs.push(dir);
+      const dir = (0, import_node_url5.fileURLToPath)(root.uri);
+      if ((0, import_node_fs36.statSync)(dir).isDirectory()) dirs.push(dir);
     } catch {
     }
   }
@@ -74754,15 +74763,6 @@ async function main() {
   await server.connect(transport);
   log("server started (stdio)");
 }
-function isMainModule() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return (0, import_node_fs35.realpathSync)((0, import_node_path36.resolve)(entry)) === (0, import_node_fs35.realpathSync)((0, import_node_url4.fileURLToPath)(import.meta.url));
-  } catch {
-    return false;
-  }
-}
 function cliFlagOutput(argv) {
   if (argv.includes("--version") || argv.includes("-v")) return readPackageVersion();
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -74770,7 +74770,7 @@ function cliFlagOutput(argv) {
   }
   return void 0;
 }
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const flagOutput = cliFlagOutput(process.argv.slice(2));
   if (flagOutput !== void 0) {
     process.stdout.write(`${flagOutput}
