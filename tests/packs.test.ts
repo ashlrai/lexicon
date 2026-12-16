@@ -35,7 +35,6 @@ import {
   PACK_NAME_RE,
   PackNotFoundError,
   addTerm,
-  findPackageRoot,
   installPack,
   installedPacks,
   listPacks,
@@ -54,6 +53,7 @@ import {
   trustProject,
   uninstallPack,
 } from '../src/core/index.js';
+import { findPackageRoot } from '../src/util/package.js';
 import { STOPLIST } from '../src/core/stoplist.js';
 import { runPackAdd, runPackList, runPackRemove, runPackShow } from '../src/cli/cmd-pack.js';
 import { registerPackCommands } from '../src/cli/program.js';
@@ -249,7 +249,7 @@ describe('shipped packs', () => {
   });
 
   it('live in <package root>/packs and are all listed, sorted', async () => {
-    const root = findPackageRoot();
+    const root = findPackageRoot(import.meta.url);
     expect(root).toBeDefined();
     expect(packsDir()).toBe(path.join(root as string, 'packs'));
     const packs = await listPacks();

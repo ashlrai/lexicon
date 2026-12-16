@@ -36,7 +36,7 @@ import {
 } from '../core/index.js';
 import { readServeConfigResult } from '../serve/config.js';
 import { configPathFor } from './cmd-install.js';
-import { findGitRoot } from './setup/detect.js';
+import { findGitRoot } from '../util/repo-path.js';
 import { cliCommand } from '../util/cli-hint.js';
 import type { LexiconFile, Term, TermScope } from '../core/index.js';
 import {

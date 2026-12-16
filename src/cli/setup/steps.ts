@@ -34,6 +34,7 @@ import type {
 } from '../../core/index.js';
 import { errorMessage } from '../../util/errors.js';
 import { writeFileAtomic } from '../../util/atomic.js';
+import { findGitRoot } from '../../util/repo-path.js';
 import { bold, dim, plural, renderTable, safe, safeLines, safeMessage, safePath, shownCommand, tildify } from '../io.js';
 import type { IO } from '../io.js';
 import { runInstall } from '../cmd-install.js';
@@ -47,7 +48,6 @@ import type { Ctx, SetupApp, SetupClient } from './types.js';
 import {
   captureIO,
   detectClients,
-  findGitRoot,
   isSetupApp,
   lastLine,
   parseClientList,

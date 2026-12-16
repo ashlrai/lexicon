@@ -41659,6 +41659,15 @@ async function canonicalPath(filePath) {
     return resolved;
   }
 }
+function findGitRoot(start, exists = import_node_fs2.existsSync) {
+  let dir = import_node_path3.default.resolve(start);
+  for (; ; ) {
+    if (exists(import_node_path3.default.join(dir, ".git"))) return dir;
+    const parent = import_node_path3.default.dirname(dir);
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+}
 var import_node_fs2, import_node_path3;
 var init_repo_path = __esm({
   "src/util/repo-path.ts"() {
@@ -42761,15 +42770,6 @@ var init_xdg = __esm({
 });
 
 // src/core/store.ts
-function findGitRoot(start) {
-  let dir = import_node_path7.default.resolve(start);
-  for (; ; ) {
-    if ((0, import_node_fs7.existsSync)(import_node_path7.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path7.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
 function ownedByUserOrRoot(candidate) {
   const uid = typeof process.getuid === "function" ? process.getuid() : void 0;
   if (uid === void 0) return true;
@@ -50677,23 +50677,10 @@ function packAlreadyInstalledNote(name, result, show = (s) => s) {
   const { terms, aliases } = result.pack;
   return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? "" : "s"}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
 }
-function findPackageRoot2(from = import.meta.url) {
-  let dir = from.startsWith("file:") ? import_node_path14.default.dirname((0, import_node_url2.fileURLToPath)(from)) : import_node_path14.default.resolve(from);
-  for (; ; ) {
-    try {
-      const parsed = JSON.parse((0, import_node_fs13.readFileSync)(import_node_path14.default.join(dir, "package.json"), "utf8"));
-      if (isRecord(parsed) && parsed.name === PACKAGE_NAME2) return dir;
-    } catch {
-    }
-    const parent = import_node_path14.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
 function packsDir(opts = {}) {
   if (opts.dir) return import_node_path14.default.resolve(opts.dir);
-  const root = findPackageRoot2();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME2} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
+  const root = findPackageRoot(import.meta.url);
+  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
   return import_node_path14.default.join(root, PACKS_DIR_NAME);
 }
 async function packNames(dir) {
@@ -50930,7 +50917,7 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PACKAGE_NAME2, PackFileSchema;
+var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs13 = __toESM(require_node_fs());
@@ -50943,7 +50930,7 @@ var init_packs = __esm({
     init_store();
     init_trust();
     init_errors3();
-    init_record();
+    init_package();
     PACKS_DIR_NAME = "packs";
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     DEFAULT_PACKS = ["developer", "ai", "voice-tools"];
@@ -50955,7 +50942,6 @@ var init_packs = __esm({
         this.pack = name;
       }
     };
-    PACKAGE_NAME2 = "@ashlr/lexicon";
     PackFileSchema = object({
       name: string2().regex(PACK_NAME_RE, "pack name must be lowercase letters, digits and dashes"),
       title: string2().trim().min(1).max(80),
@@ -51241,7 +51227,6 @@ __export(core_exports3, {
   exportText: () => exportText,
   exportWhisperPrompt: () => exportWhisperPrompt,
   exportWispr: () => exportWispr,
-  findPackageRoot: () => findPackageRoot2,
   findRegistryEntry: () => findRegistryEntry,
   findRegistryRecordMismatch: () => findRegistryRecordMismatch,
   findReplacements: () => findReplacements,
@@ -57252,232 +57237,6 @@ var init_cmd_install = __esm({
   }
 });
 
-// src/cli/setup/types.ts
-var HARVEST_LIMIT2, HARVEST_MIN_COUNT2, SEEDED_TERMS;
-var init_types2 = __esm({
-  "src/cli/setup/types.ts"() {
-    init_client_names();
-    HARVEST_LIMIT2 = 10;
-    HARVEST_MIN_COUNT2 = 2;
-    SEEDED_TERMS = 3;
-  }
-});
-
-// src/cli/setup/detect.ts
-var detect_exports = {};
-__export(detect_exports, {
-  captureIO: () => captureIO,
-  configDirFor: () => configDirFor,
-  defaultSetupExec: () => defaultSetupExec,
-  detectClients: () => detectClients,
-  findGitRoot: () => findGitRoot2,
-  isSetupApp: () => isSetupApp,
-  isSetupClient: () => isSetupClient,
-  lastLine: () => lastLine,
-  parseClientList: () => parseClientList,
-  parsePackList: () => parsePackList,
-  readPackageIdentity: () => readPackageIdentity,
-  setupHintProblem: () => setupHintProblem,
-  setupNameProblem: () => setupNameProblem,
-  suggestCompany: () => suggestCompany,
-  tryExec: () => tryExec2,
-  unknownSetupApp: () => unknownSetupApp
-});
-function captureIO() {
-  const sink = {
-    out: "",
-    err: "",
-    stdout(s) {
-      sink.out += s;
-    },
-    stderr(s) {
-      sink.err += s;
-    }
-  };
-  return sink;
-}
-function lastLine(text) {
-  const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
-  return lines[lines.length - 1] ?? "";
-}
-function setupNameProblem(value) {
-  const name = stripInvisible(value).trim();
-  if (name === "") return "must not be blank";
-  if (hasControlChars(name)) return "must be one line, with no control characters";
-  const unencodable = findUnencodableChar(name);
-  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
-  if (name.length > LIMITS.word) return `must be at most ${LIMITS.word} characters (it has ${name.length})`;
-  return void 0;
-}
-function setupHintProblem(value) {
-  const hint = stripInvisible(value).trim();
-  if (hint === "") return void 0;
-  if (hasControlChars(hint)) return "must be one line, with no control characters";
-  const unencodable = findUnencodableChar(hint);
-  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
-  if (hint.length > LIMITS.text) return `must be at most ${LIMITS.text} characters (it has ${hint.length})`;
-  return void 0;
-}
-function isSetupClient(value) {
-  return SETUP_CLIENTS.includes(value);
-}
-function isSetupApp(value) {
-  return SETUP_APPS.includes(value);
-}
-function unknownSetupApp(app) {
-  return new CliRefusal(
-    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(", ")})`,
-    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
-  );
-}
-function parseClientList(value) {
-  const out = [];
-  for (const raw of value.split(",")) {
-    const name = raw.trim().toLowerCase();
-    if (!name || name === "none") continue;
-    if (!isSetupClient(name)) {
-      throw new CliRefusal(
-        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
-        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
-      );
-    }
-    if (!out.includes(name)) out.push(name);
-  }
-  return out;
-}
-function parsePackList(value, available) {
-  const out = [];
-  for (const raw of value.split(",")) {
-    const name = raw.trim().toLowerCase();
-    if (!name || name === "none") continue;
-    if (!available.includes(name)) {
-      throw new CliRefusal(
-        `unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`,
-        "pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them"
-      );
-    }
-    if (!out.includes(name)) out.push(name);
-  }
-  return out;
-}
-function findGitRoot2(start, exists) {
-  let dir = import_node_path24.default.resolve(start);
-  for (; ; ) {
-    if (exists(import_node_path24.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path24.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
-function suggestCompany(packageName, remoteUrl, author) {
-  const scope = packageName?.match(/^@([A-Za-z0-9][\w.-]*)\//)?.[1];
-  if (scope) {
-    const brand = author?.trim();
-    if (brand && /^[A-Za-z0-9][\w-]*(?:\.[A-Za-z0-9][\w-]*)+$/.test(brand)) {
-      const normalizedBrand = brand.toLowerCase();
-      const normalizedScope = scope.toLowerCase();
-      if (normalizedBrand === normalizedScope || normalizedBrand.startsWith(`${normalizedScope}.`)) return brand;
-    }
-    return scope.charAt(0).toUpperCase() + scope.slice(1);
-  }
-  if (remoteUrl) {
-    const m = remoteUrl.trim().match(/(?<!\/)[:\/]([A-Za-z0-9][\w.-]*)\/[\w.-]+?(?:\.git)?\/?$/);
-    if (m && !/^(users?|orgs?)$/i.test(m[1])) return m[1];
-  }
-  return void 0;
-}
-async function readPackageIdentity(cwd) {
-  try {
-    const raw = await import_node_fs24.promises.readFile(import_node_path24.default.join(cwd, "package.json"), "utf8");
-    const pkg = JSON.parse(raw);
-    if (!pkg || typeof pkg !== "object") return {};
-    const name = "name" in pkg ? pkg.name : void 0;
-    const author = "author" in pkg ? pkg.author : void 0;
-    const authorName = author && typeof author === "object" && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
-    return {
-      ...typeof name === "string" ? { name } : {},
-      ...typeof authorName === "string" ? { author: authorName } : {}
-    };
-  } catch {
-    return {};
-  }
-}
-function tryExec2(exec, file2, args) {
-  try {
-    const out = exec(file2, args).trim();
-    return out || void 0;
-  } catch {
-    return void 0;
-  }
-}
-function configDirFor(client, ctx) {
-  if (client === "claude") return claudeConfigDir(ctx.env, ctx.home);
-  const file2 = configPathFor(client, { home: ctx.home, cwd: ctx.cwd, platform: ctx.platform, env: ctx.env, project: false });
-  return client === "vscode" ? import_node_path24.default.dirname(import_node_path24.default.dirname(file2)) : import_node_path24.default.dirname(file2);
-}
-async function detectClients(deps = {}, cwd = process.cwd()) {
-  const ctx = {
-    home: deps.home ?? homeDir(),
-    cwd,
-    platform: deps.platform ?? process.platform,
-    env: deps.env ?? process.env,
-    exists: deps.exists ?? import_node_fs24.existsSync
-  };
-  const out = [];
-  for (const name of SETUP_CLIENTS) {
-    let evidence;
-    const dir = configDirFor(name, ctx);
-    if (ctx.exists(dir)) evidence = dir;
-    if (!evidence && ctx.platform === "darwin" && APP_BUNDLES[name]) {
-      const bundle = import_node_path24.default.join("/Applications", APP_BUNDLES[name]);
-      if (ctx.exists(bundle)) evidence = bundle;
-    }
-    if (!evidence && CLI_NAMES[name]) {
-      const bin = await findOnPath(CLI_NAMES[name], {
-        env: ctx.env,
-        platform: ctx.platform,
-        exists: async (candidate) => ctx.exists(candidate)
-      });
-      if (bin) evidence = bin;
-    }
-    out.push(evidence ? { name, detected: true, evidence } : { name, detected: false });
-  }
-  return out;
-}
-var import_node_child_process7, import_node_fs24, import_node_path24, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
-var init_detect = __esm({
-  "src/cli/setup/detect.ts"() {
-    import_node_child_process7 = __toESM(require_node_child_process());
-    import_node_fs24 = __toESM(require_node_fs());
-    init_xdg();
-    import_node_path24 = __toESM(require_node_path());
-    init_core3();
-    init_which();
-    init_args();
-    init_claude_settings();
-    init_cmd_install();
-    init_types2();
-    defaultSetupExec = (file2, args) => {
-      const runnable = findRunnableSync(file2) ?? file2;
-      return (0, import_node_child_process7.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
-    };
-    APP_BUNDLES = {
-      "claude-desktop": "Claude.app",
-      cursor: "Cursor.app",
-      vscode: "Visual Studio Code.app",
-      windsurf: "Windsurf.app"
-    };
-    CLI_NAMES = {
-      claude: "claude",
-      codex: "codex",
-      gemini: "gemini",
-      vscode: "code",
-      cursor: "cursor",
-      windsurf: "windsurf"
-    };
-  }
-});
-
 // src/cli/serve-paths.ts
 function serveLabel(env = process.env) {
   const override = env[SERVE_LABEL_ENV_VAR]?.trim();
@@ -57488,13 +57247,13 @@ function scheduledTaskName(env = process.env) {
   return override && /^[A-Za-z0-9._-]+$/.test(override) ? override : SCHEDULED_TASK_NAME;
 }
 function launchAgentPath(home, env = process.env) {
-  return import_node_path25.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
+  return import_node_path24.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
 }
 function launchAgentLogPath(home) {
-  return import_node_path25.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
+  return import_node_path24.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
 }
 function systemdUnitPath(home, env) {
-  return import_node_path25.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
+  return import_node_path24.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
 }
 function programPathFromPlist(plist) {
   const block = plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
@@ -57514,10 +57273,10 @@ function programPathFromUnit(unit) {
   const words = [...line2.slice("ExecStart=".length).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%"));
   return words[1]?.replace(/\$\$/g, "$");
 }
-var import_node_path25, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
+var import_node_path24, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
 var init_serve_paths = __esm({
   "src/cli/serve-paths.ts"() {
-    import_node_path25 = __toESM(require_node_path());
+    import_node_path24 = __toESM(require_node_path());
     init_xdg();
     init_xml();
     LAUNCH_AGENT_LABEL = "ai.ashlr.lexicon.serve";
@@ -57562,7 +57321,7 @@ async function stateFileWarnings(globalPath, opts) {
   const cache = await indexCacheProblem(globalPath);
   if (cache !== void 0) {
     out.push(
-      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path26.default.join(import_node_path26.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
+      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path25.default.join(import_node_path25.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
     );
   }
   return out;
@@ -57655,10 +57414,10 @@ function parsesAsJson(text) {
   }
 }
 function projectSettingsCandidates(cwd) {
-  const dirs = [import_node_path26.default.resolve(cwd)];
-  const root = findGitRoot2(cwd, import_node_fs25.existsSync);
-  if (root !== void 0 && import_node_path26.default.resolve(root) !== dirs[0]) dirs.push(import_node_path26.default.resolve(root));
-  return dirs.flatMap((dir) => [import_node_path26.default.join(dir, ".claude", "settings.json"), import_node_path26.default.join(dir, ".claude", "settings.local.json")]);
+  const dirs = [import_node_path25.default.resolve(cwd)];
+  const root = findGitRoot(cwd, import_node_fs24.existsSync);
+  if (root !== void 0 && import_node_path25.default.resolve(root) !== dirs[0]) dirs.push(import_node_path25.default.resolve(root));
+  return dirs.flatMap((dir) => [import_node_path25.default.join(dir, ".claude", "settings.json"), import_node_path25.default.join(dir, ".claude", "settings.local.json")]);
 }
 async function checkLoginService(probe) {
   const { platform, env, exec, home } = probe;
@@ -57698,7 +57457,7 @@ async function checkLoginService(probe) {
     if (!loaded) {
       return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
     }
-    if (program2 !== void 0 && !(0, import_node_fs25.existsSync)(program2)) {
+    if (program2 !== void 0 && !(0, import_node_fs24.existsSync)(program2)) {
       return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
     }
     return { level: "ok", message: `${name} is registered and runs at logon` };
@@ -57708,7 +57467,7 @@ async function checkLoginService(probe) {
   let fileExists = false;
   let unreadable;
   try {
-    const text = await import_node_fs25.promises.readFile(file2, "utf8");
+    const text = await import_node_fs24.promises.readFile(file2, "utf8");
     fileExists = true;
     program2 = platform === "darwin" ? programPathFromPlist(text) : programPathFromUnit(text);
   } catch (err) {
@@ -57725,7 +57484,7 @@ async function checkLoginService(probe) {
   if (!loaded && !fileExists) {
     return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
   }
-  if (program2 !== void 0 && !(0, import_node_fs25.existsSync)(program2)) {
+  if (program2 !== void 0 && !(0, import_node_fs24.existsSync)(program2)) {
     return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
   }
   if (!loaded) {
@@ -58028,11 +57787,11 @@ async function runDoctorReport(opts, deps = {}) {
   if (allTerms.length > 0 && aliasCanonicalConflicts === 0) {
     push2("ok", "no alias/canonical conflicts");
   }
-  const settingsPath = deps.settingsPath ?? import_node_path26.default.join(claudeConfigDir(env, home), "settings.json");
-  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path26.default.join(cwd, ".claude", "settings.json");
+  const settingsPath = deps.settingsPath ?? import_node_path25.default.join(claudeConfigDir(env, home), "settings.json");
+  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path25.default.join(cwd, ".claude", "settings.json");
   const projectSettingsFiles = deps.projectSettingsPath !== void 0 ? [projectSettingsPath] : projectSettingsCandidates(cwd);
-  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path26.default.resolve(file2) !== import_node_path26.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
-  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path26.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
+  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path25.default.resolve(file2) !== import_node_path25.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
+  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path25.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
@@ -58123,11 +57882,11 @@ async function runDoctorReport(opts, deps = {}) {
     push2("warn", `no clipboard backend found (${errorMessage(err)})`);
   }
   const whisperOverride = env.LEXICON_WHISPER_BIN;
-  const whisperCli = whisperOverride ? (0, import_node_fs25.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
+  const whisperCli = whisperOverride ? (0, import_node_fs24.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
   if (whisperCli) push2("ok", `whisper-cli found: ${whisperCli}`);
   else push2("warn", `whisper-cli not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: false, whisper: true })})`);
   const ffmpegOverride = env.LEXICON_FFMPEG_BIN;
-  const ffmpegBin = ffmpegOverride ? (0, import_node_fs25.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
+  const ffmpegBin = ffmpegOverride ? (0, import_node_fs24.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
   if (ffmpegBin) push2("ok", `ffmpeg found: ${ffmpegBin}`);
   else push2("warn", `ffmpeg not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: true, whisper: false })})`);
   let model;
@@ -58181,13 +57940,13 @@ async function runDoctorReport(opts, deps = {}) {
     companions
   };
 }
-var import_node_fs25, import_node_path26, COMMON_WORDS, FILE_CLIENTS, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
+var import_node_fs24, import_node_path25, COMMON_WORDS, FILE_CLIENTS, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
 var init_cmd_doctor = __esm({
   "src/cli/cmd-doctor.ts"() {
     init_companions();
-    import_node_fs25 = __toESM(require_node_fs());
+    import_node_fs24 = __toESM(require_node_fs());
     init_xdg();
-    import_node_path26 = __toESM(require_node_path());
+    import_node_path25 = __toESM(require_node_path());
     init_clipboard_backends();
     init_models();
     init_process();
@@ -58201,7 +57960,7 @@ var init_cmd_doctor = __esm({
     init_core3();
     init_config();
     init_cmd_install();
-    init_detect();
+    init_repo_path();
     init_cli_hint();
     init_claude_settings();
     init_serve_paths();
@@ -58506,7 +58265,7 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
     return 0;
   }
   const projectPath = resolvePaths(store).project;
-  if (projectPath && (0, import_node_fs26.existsSync)(projectPath)) {
+  if (projectPath && (0, import_node_fs25.existsSync)(projectPath)) {
     const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, store);
     if (status !== "trusted") {
       io.stderr(`lexicon: ${safeMessage(new ProjectTrustError(projectPath, status).message)}
@@ -58640,13 +58399,13 @@ async function runHarvestInteractive(candidates, opts, io, prompter) {
   if (created + merged > 0) line(io, dim(NEXT_LIST));
   return writeError === void 0 ? 0 : 1;
 }
-var import_node_child_process8, import_node_crypto7, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
+var import_node_child_process7, import_node_crypto7, import_node_fs25, import_node_path26, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
 var init_cmd_review = __esm({
   "src/cli/cmd-review.ts"() {
-    import_node_child_process8 = __toESM(require_node_child_process());
+    import_node_child_process7 = __toESM(require_node_child_process());
     import_node_crypto7 = __toESM(require_node_crypto());
-    import_node_fs26 = __toESM(require_node_fs());
-    import_node_path27 = __toESM(require_node_path());
+    import_node_fs25 = __toESM(require_node_fs());
+    import_node_path26 = __toESM(require_node_path());
     init_core3();
     init_prompt();
     init_errors3();
@@ -58718,11 +58477,11 @@ async function runInit(opts, io) {
   const scope = opts.project ? "project" : "global";
   const target = opts.project ? paths.project ?? defaultProjectPath(cwd) : paths.global;
   const dry = opts.dryRun === true;
-  if (scope === "project" && !(0, import_node_fs27.existsSync)(target)) {
+  if (scope === "project" && !(0, import_node_fs26.existsSync)(target)) {
     const problem = await trustRegistryProblem({ cwd });
     if (problem !== void 0) throw new TrustRegistryUnreadableError(getTrustPath({ cwd }), problem);
   }
-  const created = dry ? !(0, import_node_fs27.existsSync)(target) : await createLexiconFile(target, scope);
+  const created = dry ? !(0, import_node_fs26.existsSync)(target) : await createLexiconFile(target, scope);
   if (created && scope === "project" && !dry) await trustProject(target, { cwd });
   const trust = scope === "project" ? created ? "trusted" : await isTrusted({ path: target, scope, lexicon: emptyLexicon(), exists: true }, { cwd }) : void 0;
   const untrustedStep = !created && trust !== void 0 && trust !== "trusted" ? `${trust === "changed" ? "it has changed since it was trusted" : "it is not trusted yet"}, so its terms are not used; review it and run: lexicon trust` : void 0;
@@ -58753,12 +58512,12 @@ async function runInit(opts, io) {
 }
 async function createLexiconFile(target, scope) {
   return withLexiconLock(target, async () => {
-    if ((0, import_node_fs27.existsSync)(target)) return false;
+    if ((0, import_node_fs26.existsSync)(target)) return false;
     const lexicon = emptyLexicon();
     lexicon.settings = { minConfidence: 0.82, phonetic: true, fuzzy: true, skipCode: true };
     const file2 = { path: target, scope, lexicon, exists: false };
     await writeLexiconFile(file2);
-    await import_node_fs27.promises.appendFile(target, EXAMPLE_TERM_COMMENT, "utf8");
+    await import_node_fs26.promises.appendFile(target, EXAMPLE_TERM_COMMENT, "utf8");
     return true;
   });
 }
@@ -59167,14 +58926,14 @@ lexicon: run \`lexicon setup\` to build your own; nothing was written.
 }
 async function runHarvest(root, opts, io, deps = {}) {
   const cwd = resolveCwd(opts);
-  const target = import_node_path28.default.resolve(cwd, root ?? ".");
+  const target = import_node_path27.default.resolve(cwd, root ?? ".");
   const json2 = opts.json === true || opts.full === true;
-  if (!(0, import_node_fs27.existsSync)(target)) {
+  if (!(0, import_node_fs26.existsSync)(target)) {
     const fallback = shownCommand(["lexicon", "harvest", opts.cwd ? cwd : "."]);
     return refuse(io, json2, `harvest: path does not exist: ${target}`, `check the path, or scan the working directory with: ${fallback}`, EXIT_NOT_FOUND);
   }
-  if (!(0, import_node_fs27.statSync)(target).isDirectory()) {
-    return refuse(io, json2, `harvest: not a directory: ${target}`, `scan the containing directory with: ${shownCommand(["lexicon", "harvest", import_node_path28.default.dirname(target)])}`);
+  if (!(0, import_node_fs26.statSync)(target).isDirectory()) {
+    return refuse(io, json2, `harvest: not a directory: ${target}`, `scan the containing directory with: ${shownCommand(["lexicon", "harvest", import_node_path27.default.dirname(target)])}`);
   }
   const tty = (deps.isInteractive ?? isInteractive)();
   if (opts.interactive && !tty) {
@@ -59199,7 +58958,7 @@ async function runHarvest(root, opts, io, deps = {}) {
   const store = { cwd: target, ...opts.globalPath ? { globalPath: opts.globalPath } : {} };
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
-    if (projectPath && (0, import_node_fs27.existsSync)(projectPath)) {
+    if (projectPath && (0, import_node_fs26.existsSync)(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, store);
       if (status !== "trusted") {
         const message = new ProjectTrustError(projectPath, status).message;
@@ -59381,7 +59140,7 @@ async function runExport(requested, opts, io) {
   const notes = { ...skipped, ...empty || skipped.note ? { note: [empty, skipped.note].filter(Boolean).join(" ") } : {} };
   const rowsField = rows !== void 0 ? { rows } : {};
   if (opts.out) {
-    const outPath = import_node_path28.default.resolve(cwd, opts.out);
+    const outPath = import_node_path27.default.resolve(cwd, opts.out);
     const problem = await exportTargetProblem(outPath, loaded);
     if (problem) return refuse(io, json2, problem, "name another file with --out, or leave --out off to print the export");
     if (!opts.dryRun) {
@@ -59406,17 +59165,17 @@ async function runExport(requested, opts, io) {
   return 0;
 }
 async function samePathKey(p) {
-  const resolved = import_node_path28.default.resolve(p);
+  const resolved = import_node_path27.default.resolve(p);
   let real = resolved;
   const rest = [];
   for (let dir = resolved; ; ) {
     try {
-      real = import_node_path28.default.join(await import_node_fs27.promises.realpath(dir), ...rest);
+      real = import_node_path27.default.join(await import_node_fs26.promises.realpath(dir), ...rest);
       break;
     } catch {
-      const parent = import_node_path28.default.dirname(dir);
+      const parent = import_node_path27.default.dirname(dir);
       if (parent === dir) break;
-      rest.unshift(import_node_path28.default.basename(dir));
+      rest.unshift(import_node_path27.default.basename(dir));
       dir = parent;
     }
   }
@@ -59424,7 +59183,7 @@ async function samePathKey(p) {
 }
 async function exportTargetProblem(outPath, loaded) {
   try {
-    if ((await import_node_fs27.promises.stat(outPath)).isDirectory()) return `--out ${outPath} is a directory, so nothing was exported`;
+    if ((await import_node_fs26.promises.stat(outPath)).isDirectory()) return `--out ${outPath} is a directory, so nothing was exported`;
   } catch {
   }
   const target = await samePathKey(outPath);
@@ -59445,12 +59204,12 @@ async function runPath(opts, io) {
   line(io, `project: ${paths.project ? safe(paths.project) : "(none)"}`);
   return 0;
 }
-var import_node_fs27, import_node_path28, EXAMPLE_TERM_COMMENT, SAME_AS_CANONICAL_REASON;
+var import_node_fs26, import_node_path27, EXAMPLE_TERM_COMMENT, SAME_AS_CANONICAL_REASON;
 var init_commands = __esm({
   "src/cli/commands.ts"() {
     init_dry_run_plan();
-    import_node_fs27 = __toESM(require_node_fs());
-    import_node_path28 = __toESM(require_node_path());
+    import_node_fs26 = __toESM(require_node_fs());
+    import_node_path27 = __toESM(require_node_path());
     init_core3();
     init_core3();
     init_io();
@@ -59572,7 +59331,7 @@ function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
 }
 function uninstallCommand(client, opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path29.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path28.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("uninstall", client);
   if (opts.scope !== void 0) words.push("--scope", opts.scope);
   else if (opts.project) words.push("--project");
@@ -59610,7 +59369,7 @@ async function uninstallToml(ctx, target) {
   const entry = `[${CODEX_TABLE}]`;
   let text;
   try {
-    text = await import_node_fs28.promises.readFile(target.file, "utf8");
+    text = await import_node_fs27.promises.readFile(target.file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
     throw new Error(`could not read ${target.file}: ${errorMessage(err)}`);
@@ -59756,12 +59515,12 @@ async function uninstallText(client, opts, io, deps, changes) {
   }
   const project = scope === "project";
   const env = deps.env ?? process.env;
-  const home = opts.home ? import_node_path29.default.resolve(opts.home) : homeDir();
-  const cwd = import_node_path29.default.resolve(opts.cwd ?? process.cwd());
+  const home = opts.home ? import_node_path28.default.resolve(opts.home) : homeDir();
+  const cwd = import_node_path28.default.resolve(opts.cwd ?? process.cwd());
   const ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
   if (name === "claude") {
-    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path29.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
+    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path28.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
     const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd }));
     ok = await uninstallClaude(ctx, scope, settingsPath, exec, {
       userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(env, home),
@@ -59769,7 +59528,7 @@ async function uninstallText(client, opts, io, deps, changes) {
     });
     if (!project) {
       const settings = await readJsonFile(settingsPath);
-      const installed = await readJsonFile(import_node_path29.default.join(import_node_path29.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
+      const installed = await readJsonFile(import_node_path28.default.join(import_node_path28.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
       const pluginId = findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
       if (pluginId) line(io, dim(`   note: the lexicon Claude Code plugin (${safe(pluginId)}) is installed and still runs lexicon; to remove it: claude plugin uninstall ${safe(pluginId)}`));
     }
@@ -59795,11 +59554,11 @@ async function uninstallText(client, opts, io, deps, changes) {
   }
   return ok ? 0 : 1;
 }
-var import_node_fs28, import_node_path29, isLexiconTable, isLexiconAnyTable, TABLE_RE;
+var import_node_fs27, import_node_path28, isLexiconTable, isLexiconAnyTable, TABLE_RE;
 var init_cmd_uninstall = __esm({
   "src/cli/cmd-uninstall.ts"() {
-    import_node_fs28 = __toESM(require_node_fs());
-    import_node_path29 = __toESM(require_node_path());
+    import_node_fs27 = __toESM(require_node_fs());
+    import_node_path28 = __toESM(require_node_path());
     init_errors3();
     init_json();
     init_record();
@@ -59811,6 +59570,222 @@ var init_cmd_uninstall = __esm({
     isLexiconTable = (l) => isTomlTableHeader(l, CODEX_TABLE);
     isLexiconAnyTable = (l) => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
     TABLE_RE = /^\s*\[/;
+  }
+});
+
+// src/cli/setup/types.ts
+var HARVEST_LIMIT2, HARVEST_MIN_COUNT2, SEEDED_TERMS;
+var init_types2 = __esm({
+  "src/cli/setup/types.ts"() {
+    init_client_names();
+    HARVEST_LIMIT2 = 10;
+    HARVEST_MIN_COUNT2 = 2;
+    SEEDED_TERMS = 3;
+  }
+});
+
+// src/cli/setup/detect.ts
+var detect_exports = {};
+__export(detect_exports, {
+  captureIO: () => captureIO,
+  configDirFor: () => configDirFor,
+  defaultSetupExec: () => defaultSetupExec,
+  detectClients: () => detectClients,
+  isSetupApp: () => isSetupApp,
+  isSetupClient: () => isSetupClient,
+  lastLine: () => lastLine,
+  parseClientList: () => parseClientList,
+  parsePackList: () => parsePackList,
+  readPackageIdentity: () => readPackageIdentity,
+  setupHintProblem: () => setupHintProblem,
+  setupNameProblem: () => setupNameProblem,
+  suggestCompany: () => suggestCompany,
+  tryExec: () => tryExec2,
+  unknownSetupApp: () => unknownSetupApp
+});
+function captureIO() {
+  const sink = {
+    out: "",
+    err: "",
+    stdout(s) {
+      sink.out += s;
+    },
+    stderr(s) {
+      sink.err += s;
+    }
+  };
+  return sink;
+}
+function lastLine(text) {
+  const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
+  return lines[lines.length - 1] ?? "";
+}
+function setupNameProblem(value) {
+  const name = stripInvisible(value).trim();
+  if (name === "") return "must not be blank";
+  if (hasControlChars(name)) return "must be one line, with no control characters";
+  const unencodable = findUnencodableChar(name);
+  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
+  if (name.length > LIMITS.word) return `must be at most ${LIMITS.word} characters (it has ${name.length})`;
+  return void 0;
+}
+function setupHintProblem(value) {
+  const hint = stripInvisible(value).trim();
+  if (hint === "") return void 0;
+  if (hasControlChars(hint)) return "must be one line, with no control characters";
+  const unencodable = findUnencodableChar(hint);
+  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
+  if (hint.length > LIMITS.text) return `must be at most ${LIMITS.text} characters (it has ${hint.length})`;
+  return void 0;
+}
+function isSetupClient(value) {
+  return SETUP_CLIENTS.includes(value);
+}
+function isSetupApp(value) {
+  return SETUP_APPS.includes(value);
+}
+function unknownSetupApp(app) {
+  return new CliRefusal(
+    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(", ")})`,
+    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
+  );
+}
+function parseClientList(value) {
+  const out = [];
+  for (const raw of value.split(",")) {
+    const name = raw.trim().toLowerCase();
+    if (!name || name === "none") continue;
+    if (!isSetupClient(name)) {
+      throw new CliRefusal(
+        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
+        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
+      );
+    }
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function parsePackList(value, available) {
+  const out = [];
+  for (const raw of value.split(",")) {
+    const name = raw.trim().toLowerCase();
+    if (!name || name === "none") continue;
+    if (!available.includes(name)) {
+      throw new CliRefusal(
+        `unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`,
+        "pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them"
+      );
+    }
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function suggestCompany(packageName, remoteUrl, author) {
+  const scope = packageName?.match(/^@([A-Za-z0-9][\w.-]*)\//)?.[1];
+  if (scope) {
+    const brand = author?.trim();
+    if (brand && /^[A-Za-z0-9][\w-]*(?:\.[A-Za-z0-9][\w-]*)+$/.test(brand)) {
+      const normalizedBrand = brand.toLowerCase();
+      const normalizedScope = scope.toLowerCase();
+      if (normalizedBrand === normalizedScope || normalizedBrand.startsWith(`${normalizedScope}.`)) return brand;
+    }
+    return scope.charAt(0).toUpperCase() + scope.slice(1);
+  }
+  if (remoteUrl) {
+    const m = remoteUrl.trim().match(/(?<!\/)[:\/]([A-Za-z0-9][\w.-]*)\/[\w.-]+?(?:\.git)?\/?$/);
+    if (m && !/^(users?|orgs?)$/i.test(m[1])) return m[1];
+  }
+  return void 0;
+}
+async function readPackageIdentity(cwd) {
+  try {
+    const raw = await import_node_fs28.promises.readFile(import_node_path29.default.join(cwd, "package.json"), "utf8");
+    const pkg = JSON.parse(raw);
+    if (!pkg || typeof pkg !== "object") return {};
+    const name = "name" in pkg ? pkg.name : void 0;
+    const author = "author" in pkg ? pkg.author : void 0;
+    const authorName = author && typeof author === "object" && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
+    return {
+      ...typeof name === "string" ? { name } : {},
+      ...typeof authorName === "string" ? { author: authorName } : {}
+    };
+  } catch {
+    return {};
+  }
+}
+function tryExec2(exec, file2, args) {
+  try {
+    const out = exec(file2, args).trim();
+    return out || void 0;
+  } catch {
+    return void 0;
+  }
+}
+function configDirFor(client, ctx) {
+  if (client === "claude") return claudeConfigDir(ctx.env, ctx.home);
+  const file2 = configPathFor(client, { home: ctx.home, cwd: ctx.cwd, platform: ctx.platform, env: ctx.env, project: false });
+  return client === "vscode" ? import_node_path29.default.dirname(import_node_path29.default.dirname(file2)) : import_node_path29.default.dirname(file2);
+}
+async function detectClients(deps = {}, cwd = process.cwd()) {
+  const ctx = {
+    home: deps.home ?? homeDir(),
+    cwd,
+    platform: deps.platform ?? process.platform,
+    env: deps.env ?? process.env,
+    exists: deps.exists ?? import_node_fs28.existsSync
+  };
+  const out = [];
+  for (const name of SETUP_CLIENTS) {
+    let evidence;
+    const dir = configDirFor(name, ctx);
+    if (ctx.exists(dir)) evidence = dir;
+    if (!evidence && ctx.platform === "darwin" && APP_BUNDLES[name]) {
+      const bundle = import_node_path29.default.join("/Applications", APP_BUNDLES[name]);
+      if (ctx.exists(bundle)) evidence = bundle;
+    }
+    if (!evidence && CLI_NAMES[name]) {
+      const bin = await findOnPath(CLI_NAMES[name], {
+        env: ctx.env,
+        platform: ctx.platform,
+        exists: async (candidate) => ctx.exists(candidate)
+      });
+      if (bin) evidence = bin;
+    }
+    out.push(evidence ? { name, detected: true, evidence } : { name, detected: false });
+  }
+  return out;
+}
+var import_node_child_process8, import_node_fs28, import_node_path29, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
+var init_detect = __esm({
+  "src/cli/setup/detect.ts"() {
+    import_node_child_process8 = __toESM(require_node_child_process());
+    import_node_fs28 = __toESM(require_node_fs());
+    init_xdg();
+    import_node_path29 = __toESM(require_node_path());
+    init_core3();
+    init_which();
+    init_args();
+    init_claude_settings();
+    init_cmd_install();
+    init_types2();
+    defaultSetupExec = (file2, args) => {
+      const runnable = findRunnableSync(file2) ?? file2;
+      return (0, import_node_child_process8.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    };
+    APP_BUNDLES = {
+      "claude-desktop": "Claude.app",
+      cursor: "Cursor.app",
+      vscode: "Visual Studio Code.app",
+      windsurf: "Windsurf.app"
+    };
+    CLI_NAMES = {
+      claude: "claude",
+      codex: "codex",
+      gemini: "gemini",
+      vscode: "code",
+      cursor: "cursor",
+      windsurf: "windsurf"
+    };
   }
 });
 
@@ -61903,7 +61878,7 @@ async function stepHarvest(ctx) {
     ctx.say(dim("   skipped (--no-harvest)"));
     return;
   }
-  const root = findGitRoot2(ctx.cwd, ctx.exists);
+  const root = findGitRoot(ctx.cwd, ctx.exists);
   if (!root) {
     ctx.say(dim("   not a git repository; run `lexicon harvest --add` inside one later"));
     return;
@@ -62238,6 +62213,7 @@ var init_steps = __esm({
     init_core3();
     init_errors3();
     init_atomic();
+    init_repo_path();
     init_io();
     init_cmd_install();
     init_cmd_serve();

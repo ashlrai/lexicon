@@ -14,7 +14,7 @@
  * Pack names are validated against PACK_NAME_RE before touching the filesystem,
  * so a name from an HTTP route or an MCP call can never leave the packs dir.
  */
-import { promises as fs, readFileSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -26,7 +26,7 @@ import type { StoreOptions } from './store.js';
 import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
-import { isRecord } from '../util/record.js';
+import { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
 
 export const PACKS_DIR_NAME = 'packs';
 /** Lowercase letters, digits and dashes only: a file name and nothing else. */
@@ -119,8 +119,6 @@ export class PackNotFoundError extends Error {
   }
 }
 
-const PACKAGE_NAME = '@ashlr/lexicon';
-
 const PackFileSchema = z.object({
   name: z.string().regex(PACK_NAME_RE, 'pack name must be lowercase letters, digits and dashes'),
   title: z.string().trim().min(1).max(80),
@@ -132,29 +130,10 @@ const PackFileSchema = z.object({
   terms: z.array(z.unknown()).min(1, 'a pack needs at least one term'),
 });
 
-/**
- * Walk up from `from` (a file URL or path) to the directory whose package.json
- * is `@ashlr/lexicon`. Works from src/core, dist/core and the plugin/ bundles.
- */
-export function findPackageRoot(from: string = import.meta.url): string | undefined {
-  let dir = from.startsWith('file:') ? path.dirname(fileURLToPath(from)) : path.resolve(from);
-  for (;;) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      if (isRecord(parsed) && parsed.name === PACKAGE_NAME) return dir;
-    } catch {
-      // not here; keep walking
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
-
 /** The directory the pack files are read from. */
 export function packsDir(opts: PackOptions = {}): string {
   if (opts.dir) return path.resolve(opts.dir);
-  const root = findPackageRoot();
+  const root = findPackageRoot(import.meta.url);
   if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${fileURLToPath(import.meta.url)})`);
   return path.join(root, PACKS_DIR_NAME);
 }
