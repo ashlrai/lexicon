@@ -20,6 +20,12 @@ src/
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
     record.ts               object-shape predicates
+    entry.ts                isMainModule(): entry-point guard for directly run modules
+    hash.ts                 synchronous sha256 helper for checksums, digests and ids
+    repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
+    sleep.ts                sleep(ms) timer helper
+    text.ts                 browser-safe string helpers (stripBom)
+    xml.ts                  XML entity escaping and decoding for exports and service files
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing
@@ -32,6 +38,7 @@ src/
                             the compiled matcher index cache (index-cache.json, loadMatcherIndex)
     trust.ts                trust registry (trust.json): isTrusted, trustProject, refreshTrust, listTrusted
     parsed-hash.ts          the sha256 of the bytes a project file was parsed from, for the trust gate
+    spellings.ts            canonical and alias folding (trimmed, lowercased, NFC)
     edit-check.ts           a cheap look at what a hand edit changed, for the hook's stale-global path
     matcher.ts              the public face: buildIndex(), findReplacements(), phoneticKey(), similarity()
     matcher/                its parts: build (the index), text (folding, metaphone, edit distance),
@@ -135,6 +142,7 @@ extension/
   manifest.json, src/       Manifest V3 browser extension; core.ts is the browser-safe slice of src/core
   dist/, dist-firefox/      build output (npm run build:extension)
 apps/macos/LexiconBar/      SwiftPM menu bar app that drives the CLI as subprocesses
+apps/windows/               C#/.NET 8 Windows tray app (portable core unit-tested; UIA half unverified)
 packaging/homebrew/         the Homebrew formula (published to ashlrai/homebrew-tap)
 site/                       the demo page (GitHub Pages) and, after build, install.sh
 web/                        the Next.js site for lexicon.ashlr.ai, with its own package.json (serves /llms.txt, /llms-full.txt, /mcp.json)

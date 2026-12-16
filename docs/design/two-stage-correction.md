@@ -1,7 +1,7 @@
 # Two-stage correction
 
 Status: design. The stage-2 deterministic and ensemble machinery was ported
-with the Pellucid acquisition and later removed: nothing ever called it, so
+from Pellucid and later removed: nothing ever called it, so
 `src/ambiguity/` and its tests were deleted (git history holds the port). The
 stage-1 producer and the model detector are the sibling work items
 RQ-LEX-CONTEXT-NORMALIZE and RQ-LEX-STAGE2-LOCALMODEL; restoring the deleted

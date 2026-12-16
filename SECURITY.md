@@ -135,7 +135,7 @@ project `.lexicon.yaml` (harvested terms, only after you say yes, and only if th
 file does not exist yet or is already trusted), the MCP entry and hooks in the
 agent clients you tick (`~/.claude/settings.json`, `~/.codex/config.toml`,
 `~/.cursor/mcp.json` and so on, through `lexicon install <client> --apply`), a
-launchd LaunchAgent or systemd user unit for the local API (through
+launchd LaunchAgent, systemd user unit or Windows Scheduled Task for the local API (through
 `lexicon serve --install`), and one export file under `~/Desktop` (or
 `--export-dir`). On a terminal every step asks first; `--yes` takes every default,
 and off a terminal without `--yes` the defaults are also taken and the wizard
@@ -187,8 +187,8 @@ would write unless `apply: true` is passed, `setup_lexicon` returns a plan
 service) unless `apply: true` is passed and then touches only the clients named
 in the call, and the skill instructs the model to show that preview and wait for
 a yes; `import_dictionary` has `dryRun`;
-`suggest_terms` proposes and `apply_suggestion` applies one accepted item at a
-time. Trust shows contents, to the human: `trust_project { action: 'status' }`
+`suggest_terms` proposes and `apply_suggestion` applies only the accepted items
+(one at a time or a batch). Trust shows contents, to the human: `trust_project { action: 'status' }`
 returns only a short summary to the model (term, alias and note counts and at
 most 3 canonicals, each at most 40 characters, sanitized and with `<` / `>`
 neutralized; no alias or note is quoted), because that is the exchange in which

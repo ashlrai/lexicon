@@ -85,8 +85,8 @@ export const MCP_TOOLS: { name: string; summary: string }[] = [
   { name: 'serve_status', summary: 'Whether the loopback API on 127.0.0.1:41733 is up.' },
   { name: 'list_packs', summary: 'The nine starter packs (and a registry\'s community packs) and which are installed.' },
   { name: 'add_pack', summary: 'Install a starter pack, or a community pack after a preview.' },
-  { name: 'import_dictionary', summary: 'Import a Wispr, Superwhisper, macOS, espanso, markdown, plain text, CSV or JSON dictionary.' },
   { name: 'import_vocabulary', summary: 'Preview or harvest proper nouns from contacts, calendar and GitHub.' },
+  { name: 'import_dictionary', summary: 'Import a Wispr, Superwhisper, macOS, espanso, markdown, plain text, CSV or JSON dictionary.' },
 ];
 
 export const MCP_RESOURCES = [
