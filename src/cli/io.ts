@@ -26,7 +26,6 @@ export {
   line,
   positiveIntOption,
   printJsonError,
-  processIO,
   wholeNumber,
   type IO,
 } from './args.js';
