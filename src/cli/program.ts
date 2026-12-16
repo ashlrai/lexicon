@@ -318,7 +318,7 @@ export function buildProgram(io: IO): Command {
 
   program
     .command('doctor')
-    .description('check lexicon files, term conflicts and the Claude Code integration')
+    .description('check lexicon files, term conflicts, Claude Code, MCP settings for other clients, the clipboard, voice tools (ffmpeg and whisper-cli) and the lexicon serve login service')
     .option('--json', 'print the report as JSON ({ ok, ready, summary, nextStep, checks, ... } plus error, the first failing check, when ok is false; as the lexicon_doctor MCP tool returns it). With --fix: { mode, plan, outcome }')
     .option('--fix', 'preview safe repairs (writes nothing): create a missing global lexicon, move aside an unusable trust, hits, pending or index cache file')
     .option('--apply', 'with --fix: make the repairs, backing up each file first (exit 1 if one was skipped)')
