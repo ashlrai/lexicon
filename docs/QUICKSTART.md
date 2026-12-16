@@ -30,7 +30,7 @@ For no global install, use the command below and replace later `lexicon` command
 npx @ashlr/lexicon@latest setup
 ```
 
-Or `brew install ashlrai/tap/lexicon` (pulls in node; ffmpeg + whisper.cpp recommended for `lexicon voice`), or `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, which checks for Node 20+, installs globally and starts `lexicon setup` for you when it runs in a terminal (not under `sudo`, in CI or with `LEXICON_NO_SETUP=1`: then run `lexicon setup` yourself).
+Or `brew install ashlrai/tap/lexicon` (pulls in node; ffmpeg + whisper.cpp recommended for `lexicon voice`), or `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, which checks for Node 20+, installs globally and starts `lexicon setup` for you when it runs in a terminal (without one, as in most CI, under `sudo`, or with `LEXICON_NO_SETUP=1`, it prints `run: lexicon setup` instead).
 
 ## 2. `lexicon setup`
 
