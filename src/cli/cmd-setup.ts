@@ -44,7 +44,7 @@ import { homeDir } from '../util/xdg.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { listPacks } from '../core/index.js';
-import { bold, dim, fail, jsonError, ownNextStep, plural, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
+import { bold, dim, fail, jsonError, ownNextStep, plural, resolveCwd, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import type { IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive, onlyStdoutRedirected } from './prompt.js';
@@ -276,7 +276,7 @@ export async function runSetup(
   io: IO,
   deps: SetupDeps = {},
 ): Promise<{ code: number; summary: SetupSummary; plan?: SetupPlan }> {
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const home = opts.home ? path.resolve(opts.home) : (deps.home ?? homeDir());
   // Validate the flags before any step writes anything.
   if (opts.clients !== undefined) parseClientList(opts.clients);

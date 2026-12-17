@@ -21,7 +21,7 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir, xdgConfigHome } from '../util/xdg.js';
 import { posixShellWord, powerShellWord } from '../core/index.js';
-import { CliRefusal, bold, debugStack, dim, errorNextStep, green, indent, jsonError, line, red, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, indent, jsonError, line, red, resolveCwd, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -891,7 +891,7 @@ async function installText(
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const serverPath = resolveServerPath(deps.cliDir);
 
   const scope = opts.scope ?? (opts.project ? 'project' : 'user');
@@ -1056,7 +1056,7 @@ export async function runInstallClaude(
   if (scope !== 'user' && scope !== 'project') {
     throw badScope(scope);
   }
-  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, path.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
+  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, resolveCwd(opts), deps.env ?? process.env);
   // The plugin already runs the MCP server and both hooks for every session.
   // A user-scope registration on top of it doubled the hook notes on every
   // prompt and added a second `lexicon` server (setup_lexicon from a plugin
@@ -1084,7 +1084,7 @@ export async function runInstallClaude(
   // writes that directory's .mcp.json, and ran in the process's own, so
   // `lexicon --cwd <repo> install claude --scope project` registered the
   // server in another project from the one that got the hooks.
-  const claudeCwd = path.resolve(opts.cwd ?? process.cwd());
+  const claudeCwd = resolveCwd(opts);
   const exec = deps.exec ?? ((file: string, args: readonly string[]): string => defaultExec(file, args, { cwd: claudeCwd }));
   let failed = false;
 
@@ -1092,7 +1092,7 @@ export async function runInstallClaude(
   const serverLaunch = launchFor(serverPath, 'mcp');
   // `-e` goes before `--scope`: it takes several values, so placed right
   // before the server name it would swallow the name as one more.
-  const serverEnv = lexiconServerEnv(deps.env ?? process.env, path.resolve(opts.cwd ?? process.cwd()));
+  const serverEnv = lexiconServerEnv(deps.env ?? process.env, resolveCwd(opts));
   const envArgs = Object.entries(serverEnv ?? {}).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   const mcpArgs = ['mcp', 'add', ...envArgs, '--scope', scope, 'lexicon', '--', serverLaunch.command, ...serverLaunch.args];
   line(io, bold('1. Register the MCP server'));
@@ -1115,7 +1115,7 @@ export async function runInstallClaude(
         // `claude mcp add` refuses to overwrite an existing entry. With the same
         // launch that is the idempotent case; one an earlier install wrote from
         // another location (a reinstall, a move to `npm i -g`) is repointed.
-        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: path.resolve(opts.cwd ?? process.cwd()) };
+        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: resolveCwd(opts) };
         if (!(await refreshClaudeRegistration(io, exec, scope, mcpArgs, serverLaunch, files))) failed = true;
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {

@@ -20,7 +20,10 @@ vi.mock('../src/core/index.js', async () => {
     };
   };
   const recordHits = vi.fn(async (_canonicals: string[], _opts?: unknown) => undefined);
+  // cli/io.ts (the daemon's shown helper) needs the rest of core as is.
+  const actual = await vi.importActual<typeof import('../src/core/index.js')>('../src/core/index.js');
   return {
+    ...actual,
     ...notes,
     sanitizeForDisplayMax,
     normalize: vi.fn(normalize),

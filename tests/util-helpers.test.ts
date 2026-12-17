@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, escapeRegExp, plural, stripBom } from '../src/util/text.js';
+import { collapseWhitespace, escapeRegExp, lineEnd, lineStart, plural, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -113,5 +113,22 @@ describe('plural', () => {
     expect(plural(0, 'term')).toBe('0 terms');
     expect(plural(2, 'term')).toBe('2 terms');
     expect(plural(-1, 'line')).toBe('-1 lines');
+  });
+});
+
+describe('lineStart / lineEnd', () => {
+  const text = 'ab\ncd\nef';
+
+  it('brackets the line holding `at`, first and last lines included', () => {
+    expect([lineStart(text, 0), lineEnd(text, 0)]).toEqual([0, 2]);
+    expect([lineStart(text, 4), lineEnd(text, 4)]).toEqual([3, 5]);
+    expect([lineStart(text, 7), lineEnd(text, 7)]).toEqual([6, 8]);
+  });
+
+  it('counts a line break and empty input without going negative', () => {
+    expect(lineStart(text, 3)).toBe(3);
+    expect(lineStart('x', 0)).toBe(0);
+    expect(lineEnd('x', 0)).toBe(1);
+    expect(lineEnd('', 0)).toBe(0);
   });
 });

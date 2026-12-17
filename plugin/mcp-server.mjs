@@ -27952,6 +27952,13 @@ function collapseWhitespace(value) {
 function plural2(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineStart(text, at) {
+  return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
+}
+function lineEnd(text, at) {
+  const i = text.indexOf("\n", at);
+  return i === -1 ? text.length : i;
+}
 var init_text = __esm({
   "src/util/text.ts"() {
   }
@@ -35565,9 +35572,6 @@ var init_spellings = __esm({
 });
 
 // src/core/edit-check.ts
-function lineStart(text, at) {
-  return text.lastIndexOf("\n", at - 1) + 1;
-}
 function lineNumber(text, at) {
   let n = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
@@ -35748,6 +35752,7 @@ var init_edit_check = __esm({
     init_spellings();
     init_errors3();
     init_record();
+    init_text();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -40054,6 +40059,10 @@ var init_text2 = __esm({
 });
 
 // src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
 function indentWidth(s) {
   let w = 0;
   for (const ch of s) {
@@ -40150,12 +40159,11 @@ function codeSpanRanges(text) {
   const out = [];
   let tick = text.indexOf("`");
   while (tick !== -1) {
-    let lineEnd2 = text.indexOf("\n", tick);
-    if (lineEnd2 === -1) lineEnd2 = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs = [];
-    while (tick !== -1 && tick < lineEnd2) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd2 && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf("`", end);
     }
@@ -40240,9 +40248,7 @@ function tokenize(text, skipCode) {
   const tokens = [];
   const draft = [];
   let rangeIdx = 0;
-  TOKEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);
@@ -40284,6 +40290,7 @@ var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, W
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
     init_text2();
+    init_text();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -40569,16 +40576,8 @@ function wordOccurrences(text, needle) {
   }
   return found;
 }
-function lineStart2(text, at) {
-  const i = text.lastIndexOf("\n", Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-function lineEnd(text, at) {
-  const i = text.indexOf("\n", at);
-  return i === -1 ? text.length : i;
-}
 function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart2(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
 }
 function isChainGap(gap, words) {
   if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
@@ -40605,7 +40604,7 @@ function linkBetween(text, a, b) {
   return "none";
 }
 function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart2(text, first.start));
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
   const leadWords = wordsOf(text.slice(leadFrom, first.start));
   if (!isSpellingPhrase(leadWords)) return false;
   if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
@@ -41126,15 +41125,15 @@ var init_enumeration = __esm({
     ParagraphIndex = class {
       constructor(text) {
         this.text = text;
-        let lineStart3 = 0;
+        let lineStart2 = 0;
         let prevNewline = -1;
         for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart3, i)) {
+          if (isBlankLine(text, lineStart2, i)) {
             if (i > 0) this.blankEnds.push(i);
             if (prevNewline >= 0) this.breaks.push(prevNewline);
           }
           prevNewline = i;
-          lineStart3 = i + 1;
+          lineStart2 = i + 1;
         }
       }
       text;
@@ -42265,8 +42264,7 @@ function indentUnit(text) {
   return unit ?? "  ";
 }
 function lineIndent(text, at) {
-  const lineStart3 = text.lastIndexOf("\n", at - 1) + 1;
-  return /^[ \t]*/.exec(text.slice(lineStart3))?.[0] ?? "";
+  return /^[ \t]*/.exec(text.slice(lineStart(text, at)))?.[0] ?? "";
 }
 function render(value, unit, indent2) {
   return JSON.stringify(value, null, unit).replace(/\n/g, `
@@ -42327,7 +42325,7 @@ function commaAfter(text, at) {
   return text[scan.i] === "," ? scan.i : -1;
 }
 function startsLine(text, at) {
-  return /^[ \t]*$/.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at));
+  return /^[ \t]*$/.test(text.slice(lineStart(text, at), at));
 }
 function pastLineBreak(text, at) {
   const end = endOfLineComments(text, at);
@@ -42474,6 +42472,7 @@ var Scanner, same;
 var init_jsonc = __esm({
   "src/util/jsonc.ts"() {
     init_record();
+    init_text();
     Scanner = class {
       constructor(text) {
         this.text = text;
@@ -49034,9 +49033,9 @@ async function learnCorrection(c, opts = {}) {
       nextStep: "the same word corrects nothing: pass the misspelling first and the intended spelling second, for example: lexicon learn Ashler Ashlr.AI"
     });
   }
-  const { scope, leaveUntrusted, ...storeOpts3 } = opts;
-  const loaded = await loadLexicon(storeOpts3);
-  const writeOpts = { ...storeOpts3, ...leaveUntrusted ? { leaveUntrusted } : {} };
+  const { scope, leaveUntrusted, ...storeOpts2 } = opts;
+  const loaded = await loadLexicon(storeOpts2);
+  const writeOpts = { ...storeOpts2, ...leaveUntrusted ? { leaveUntrusted } : {} };
   if (sameText(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
   const existing = termFor(loaded.merged, meant);
   const conflict = conflictFor(loaded.merged, heard, existing?.canonical ?? meant);
@@ -49090,7 +49089,7 @@ function untrustedClaim(loaded, heard, target) {
   if (!skipped || !conflictFor(skipped.lexicon, heard, target)) return void 0;
   return { path: skipped.path, trust: loaded.projectTrust === "changed" ? "changed" : "untrusted" };
 }
-async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
+async function learnCaseOnly(heard, meant, loaded, storeOpts2, scope) {
   const byCanonical = loaded.merged.terms.find((t) => sameText(t.canonical, meant));
   const target = byCanonical?.canonical ?? meant;
   const conflict = conflictFor(loaded.merged, heard, target);
@@ -49108,7 +49107,7 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
     }
     const saved2 = await addTerm(
       { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameText(a, meant)), source: "learned" },
-      { ...storeOpts3, scope: scope ?? "global" }
+      { ...storeOpts2, scope: scope ?? "global" }
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
   }
@@ -49121,7 +49120,7 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
   const base = onDisk ?? byCanonical;
   const saved = await addTerm(
     { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameText(a, meant)) },
-    { ...storeOpts3, scope: termScope, merge: false }
+    { ...storeOpts2, scope: termScope, merge: false }
   );
   return { term: saved.term, created: false, file: saved.file, aliasAdded: true, ...withConflict };
 }
@@ -49619,14 +49618,12 @@ function blankSkipped(text) {
 function tokenize2(text) {
   const blanked = /[`/@:]/.test(text) ? blankSkipped(text) : text;
   const toks = [];
-  TOKEN_RE2.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE2.exec(blanked)) !== null) {
-    const raw = m[0].replace(TRAILING_PUNCT_RE, "");
+  for (const m of rawTokenMatches(blanked)) {
+    const raw = trimTrailingPunct(m[0]);
     if (raw.length === 0) continue;
     const start = m.index;
     const end = start + raw.length;
-    const base = POSSESSIVE_RE2.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
+    const base = POSSESSIVE_RE.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
     const lower2 = foldLower(base);
     const prev = toks[toks.length - 1];
     const gap = prev ? blanked.slice(prev.end, start) : "";
@@ -50135,7 +50132,7 @@ function withTarget(s, loaded) {
   const scope = held?.scope === "project" && loaded.project ? "project" : "global";
   return { ...s, scope, path: scope === "project" && loaded.project ? loaded.project.path : loaded.global.path };
 }
-var import_node_path11, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, TOKEN_RE2, TRAILING_PUNCT_RE, POSSESSIVE_RE2, SKIP_RES, DIGITS_RE, VOWELS2;
+var import_node_path11, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, SKIP_RES, DIGITS_RE, VOWELS2;
 var init_suggestTerms = __esm({
   "src/core/suggestTerms.ts"() {
     init_caps();
@@ -50146,6 +50143,7 @@ var init_suggestTerms = __esm({
     init_matcher();
     init_build();
     init_text2();
+    init_tokenize();
     init_tuning();
     init_schema();
     init_collate();
@@ -50173,9 +50171,6 @@ var init_suggestTerms = __esm({
     HARVEST_MAX_CONFIDENCE = 0.7;
     MAX_DIFF_TOKENS = 200;
     DAY_MS = 24 * 60 * 60 * 1e3;
-    TOKEN_RE2 = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
-    TRAILING_PUNCT_RE = /[.'’\-]+$/u;
-    POSSESSIVE_RE2 = /['’][sS]$/u;
     SKIP_RES = [
       /```[\s\S]*?(?:```|$)/g,
       /`[^`\n]*`/g,
@@ -51092,12 +51087,12 @@ async function readTextIfAny(file2) {
 async function installLoadedPack(pack, recordAs, opts = {}) {
   const scope = opts.scope ?? "global";
   const leaveUntrusted = opts.leaveUntrusted === true;
-  const storeOpts3 = {
+  const storeOpts2 = {
     ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
     ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
     ...opts.dryRun === true ? { dryRun: true } : {}
   };
-  const targetPath = await resolveScopeWritePath(scope, { ...storeOpts3, leaveUntrusted });
+  const targetPath = await resolveScopeWritePath(scope, { ...storeOpts2, leaveUntrusted });
   const apply = async () => {
     const incoming = pack.lexicon.terms.map((term) => {
       const t = { ...term, aliases: [...term.aliases], source: "pack" };
@@ -51109,14 +51104,14 @@ async function installLoadedPack(pack, recordAs, opts = {}) {
     const current = await readLexiconFile(targetPath, scope);
     const packs = [.../* @__PURE__ */ new Set([...current.lexicon.settings?.packs ?? [], recordAs])];
     parseLexicon({ ...current.lexicon, settings: { ...current.lexicon.settings, packs } });
-    const { file: file2, results } = await addTerms(incoming, { ...storeOpts3, scope, leaveUntrusted });
+    const { file: file2, results } = await addTerms(incoming, { ...storeOpts2, scope, leaveUntrusted });
     const added = results.filter((r) => r.created).length;
     const merged = results.length - added;
     if (opts.dryRun) {
       const alreadyInstalled3 = before !== void 0 && results.every((r) => r.unchanged === true) && packs.length === (file2.lexicon.settings?.packs ?? []).length;
       return { pack: info(pack), added, merged, path: file2.path, scope, alreadyInstalled: alreadyInstalled3 };
     }
-    await writePacksSetting(file2, packs, storeOpts3, leaveUntrusted);
+    await writePacksSetting(file2, packs, storeOpts2, leaveUntrusted);
     const alreadyInstalled2 = before !== void 0 && before === await readTextIfAny(file2.path);
     return { pack: info(pack), added, merged, path: file2.path, scope, alreadyInstalled: alreadyInstalled2 };
   };
@@ -51150,13 +51145,13 @@ async function canonicalsOfPacks(names, scope, opts) {
   return out;
 }
 async function uninstallLoadedPack(pack, recordAs, opts = {}) {
-  const storeOpts3 = {
+  const storeOpts2 = {
     ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
     ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
     ...opts.dryRun === true ? { dryRun: true } : {}
   };
   const packTerms = new Map(pack.lexicon.terms.map((t) => [lower(t.canonical), t]));
-  const paths = resolvePaths(storeOpts3);
+  const paths = resolvePaths(storeOpts2);
   const targets = [];
   if (opts.scope !== "global" && paths.project) targets.push({ path: paths.project, scope: "project" });
   if (opts.scope !== "project") targets.push({ path: paths.global, scope: "global" });
@@ -51169,8 +51164,8 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
       const file2 = await readLexiconFile(target.path, target.scope);
       if (!file2.exists) return;
       const listed = (file2.lexicon.settings?.packs ?? []).includes(recordAs);
-      const others = await canonicalsOfPacks((file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), target.scope, { ...storeOpts3, ...opts.dir !== void 0 ? { dir: opts.dir } : {} });
-      const hits = await readHitsFor(file2, storeOpts3);
+      const others = await canonicalsOfPacks((file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), target.scope, { ...storeOpts2, ...opts.dir !== void 0 ? { dir: opts.dir } : {} });
+      const hits = await readHitsFor(file2, storeOpts2);
       const remaining = file2.lexicon.terms.filter((term) => {
         const packTerm = packTerms.get(lower(term.canonical));
         if (!packTerm || term.source !== "pack") return true;
@@ -51187,11 +51182,11 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
       });
       if (remaining.length === file2.lexicon.terms.length && !listed) return;
       if (file2.scope === "project") {
-        const status = await isTrusted(file2, storeOpts3);
+        const status = await isTrusted(file2, storeOpts2);
         if (status !== "trusted") throw new ProjectTrustError(file2.path, status);
       }
       file2.lexicon.terms = remaining;
-      if (!opts.dryRun) await writePacksSetting(file2, (file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), storeOpts3);
+      if (!opts.dryRun) await writePacksSetting(file2, (file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), storeOpts2);
       written.push(file2.path);
     });
   }
@@ -51756,7 +51751,7 @@ function getServePath(opts = {}) {
 function parseServeConfig(raw) {
   if (typeof raw !== "object" || raw === null) return void 0;
   const { port, token, createdAt, allowedOrigins } = raw;
-  if (typeof token !== "string" || !TOKEN_RE3.test(token)) return void 0;
+  if (typeof token !== "string" || !TOKEN_RE2.test(token)) return void 0;
   const config2 = {
     port: typeof port === "number" && Number.isInteger(port) && port >= 0 && port <= 65535 ? port : DEFAULT_PORT,
     token,
@@ -51965,7 +51960,7 @@ async function probeHealth(baseUrl, opts = {}) {
   const given = typeof body === "object" && body !== null ? body.error : void 0;
   return { state: "failing", status: res.status, error: typeof given === "string" ? redactSecrets(given, [opts.token]) : `HTTP ${res.status}` };
 }
-var import_node_crypto, import_node_net, import_node_fs16, import_node_path17, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
+var import_node_crypto, import_node_net, import_node_fs16, import_node_path17, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE2, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
 var init_config = __esm({
   "src/serve/config.ts"() {
     init_defaults();
@@ -51988,7 +51983,7 @@ var init_config = __esm({
       "moz-extension://",
       "safari-web-extension://"
     ];
-    TOKEN_RE3 = /^[0-9a-fA-F]{32,128}$/;
+    TOKEN_RE2 = /^[0-9a-fA-F]{32,128}$/;
     MISSING_REASON = "does not exist; lexicon serve creates it";
     SERVE_STATUS_HINTS = {
       failing: "The server is running but cannot serve the lexicon; fix what `error` names (often a lexicon file that does not parse) and check again. Starting another server will not help.",
@@ -55513,6 +55508,13 @@ var init_exit_codes = __esm({
 function resolveCwd(opts) {
   return import_node_path18.default.resolve(opts.cwd ?? process.cwd());
 }
+function storeOpts(opts, cwd, dryRun = false) {
+  return {
+    cwd,
+    ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
+    ...dryRun ? { dryRun: true } : {}
+  };
+}
 function styler(output2 = process.stdout, env = process.env) {
   const on = () => Boolean(output2?.isTTY) && !env.NO_COLOR;
   const paint = (code) => (s) => on() ? `\x1B[${code}m${s}\x1B[0m` : s;
@@ -55653,6 +55655,10 @@ function parseCategory(value) {
     );
   }
   return lower2;
+}
+function parseCategoryLoose(value) {
+  const lower2 = value.trim().toLowerCase();
+  return TERM_CATEGORIES.includes(lower2) ? lower2 : void 0;
 }
 function refuse(io, json2, error62, nextStep, code = EXIT_USAGE) {
   if (json2) printJsonError(io, error62, nextStep);
@@ -57277,7 +57283,7 @@ async function installText(client, opts, io, deps) {
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
   const home = opts.home ? import_node_path22.default.resolve(opts.home) : homeDir();
-  const cwd = import_node_path22.default.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const serverPath = resolveServerPath(deps.cliDir);
   const scope = opts.scope ?? (opts.project ? "project" : "user");
   if (scope !== "user" && scope !== "project") {
@@ -57370,7 +57376,7 @@ async function runInstallClaude(opts, io, deps = {}) {
   if (scope !== "user" && scope !== "project") {
     throw badScope(scope);
   }
-  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, import_node_path22.default.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
+  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, resolveCwd(opts), deps.env ?? process.env);
   if (scope === "user") {
     const pluginId = await installedLexiconPlugin(
       settingsPath,
@@ -57386,11 +57392,11 @@ async function runInstallClaude(opts, io, deps = {}) {
   }
   if (opts.apply) await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
   const { server: serverPath, hook: hookPath, bundled } = resolveIntegrationPaths(deps.cliDir);
-  const claudeCwd = import_node_path22.default.resolve(opts.cwd ?? process.cwd());
+  const claudeCwd = resolveCwd(opts);
   const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd: claudeCwd }));
   let failed = false;
   const serverLaunch = launchFor(serverPath, "mcp");
-  const serverEnv = lexiconServerEnv(deps.env ?? process.env, import_node_path22.default.resolve(opts.cwd ?? process.cwd()));
+  const serverEnv = lexiconServerEnv(deps.env ?? process.env, resolveCwd(opts));
   const envArgs = Object.entries(serverEnv ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   const mcpArgs = ["mcp", "add", ...envArgs, "--scope", scope, "lexicon", "--", serverLaunch.command, ...serverLaunch.args];
   line(io, bold("1. Register the MCP server"));
@@ -57408,7 +57414,7 @@ async function runInstallClaude(opts, io, deps = {}) {
     } catch (err) {
       const message = errorMessage(err);
       if (/already exists/i.test(message)) {
-        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: import_node_path22.default.resolve(opts.cwd ?? process.cwd()) };
+        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: resolveCwd(opts) };
         if (!await refreshClaudeRegistration(io, exec, scope, mcpArgs, serverLaunch, files)) failed = true;
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {
@@ -58418,6 +58424,14 @@ async function askKey(prompter, question, keys, def, onUnknown) {
     onUnknown?.(raw);
   }
 }
+async function askCategory(prompter, def, opts = {}) {
+  for (; ; ) {
+    const answer = (await prompter.ask(`${opts.indent ?? ""}category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim();
+    const category = parseCategoryLoose(answer);
+    if (category) return category;
+    opts.onUnknown?.(answer);
+  }
+}
 function choiceNumber(answer, count) {
   if (!/^\d+$/.test(answer)) return void 0;
   const n = Number(answer);
@@ -58538,6 +58552,7 @@ var import_node_readline, PromptClosedError;
 var init_prompt = __esm({
   "src/cli/prompt.ts"() {
     import_node_readline = __toESM(require_node_readline());
+    init_types();
     init_io();
     PromptClosedError = class extends Error {
       constructor() {
@@ -58549,20 +58564,8 @@ var init_prompt = __esm({
 });
 
 // src/cli/cmd-review.ts
-function isCategory(value) {
-  return TERM_CATEGORIES.includes(value);
-}
-async function askCategory(prompter, def) {
-  for (; ; ) {
-    const answer = (await prompter.ask(`category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim().toLowerCase();
-    if (isCategory(answer)) return answer;
-  }
-}
 function keyHelp(io, help, def) {
   return () => line(io, `  ${dim(`${help}  (Enter = ${def})`)}`);
-}
-function storeOpts(opts, cwd) {
-  return opts.globalPath ? { cwd, globalPath: opts.globalPath } : { cwd };
 }
 function noHarvestCandidatesLine(scan) {
   const head = `no candidates found in ${safe(scan.root)}`;
@@ -58802,10 +58805,6 @@ function parseOffsetOption(value, flag) {
   if (n === void 0 || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
 }
-function parseCategoryLoose(value) {
-  const lower2 = value.trim().toLowerCase();
-  return TERM_CATEGORIES.includes(lower2) ? lower2 : void 0;
-}
 async function runInit(opts, io) {
   const cwd = resolveCwd(opts);
   const paths = resolvePaths({ cwd });
@@ -58922,16 +58921,8 @@ async function runAdd(canonical, aliasArgs, opts, io, prompter) {
       const phonetic = (await p.ask("phonetic hint (e.g. ASH-ler, Enter for none)", { default: opts.phonetic ?? "" })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      for (; ; ) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join("|")})`, { default: category ?? "other" })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"
-`);
-      }
+      category = await askCategory(p, category ?? "other", { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}"
+`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -58944,12 +58935,10 @@ async function runAdd(canonical, aliasArgs, opts, io, prompter) {
   if (opts.context && opts.context.length > 0) term.context = [...opts.context];
   const result = await addTerm(term, {
     scope,
-    cwd,
-    ...opts.globalPath ? { globalPath: opts.globalPath } : {},
-    ...opts.dryRun ? { dryRun: true } : {},
+    ...storeOpts(opts, cwd, opts.dryRun === true),
     ...fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}
   });
-  const conflicts = await loadLexicon({ cwd, ...opts.globalPath ? { globalPath: opts.globalPath } : {}, ...opts.dryRun ? { dryRun: true } : {}, parseSkipped: false }).then(
+  const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false }).then(
     (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => []
   );
@@ -59303,7 +59292,7 @@ async function runHarvest(root, opts, io, deps = {}) {
   if (limit !== void 0) harvestOpts.limit = limit;
   if (minCount !== void 0) harvestOpts.minCount = minCount;
   if (opts.symbols) harvestOpts.symbols = true;
-  const store = { cwd: target, ...opts.globalPath ? { globalPath: opts.globalPath } : {} };
+  const store = storeOpts(opts, target);
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
     if (projectPath && (0, import_node_fs26.existsSync)(projectPath)) {
@@ -59330,7 +59319,7 @@ async function runHarvest(root, opts, io, deps = {}) {
       if (truncatedLine) line(io, safeMessage(truncatedLine));
       return await runHarvestInteractive(
         candidates,
-        { cwd: target, ...opts.globalPath ? { globalPath: opts.globalPath } : {}, ...opts.dryRun ? { dryRun: true } : {}, harvest: scan },
+        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
         io,
         prompter
       );
@@ -59857,7 +59846,7 @@ async function uninstallText(client, opts, io, deps, changes) {
   const project = scope === "project";
   const env = deps.env ?? process.env;
   const home = opts.home ? import_node_path27.default.resolve(opts.home) : homeDir();
-  const cwd = import_node_path27.default.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
   if (name === "claude") {
@@ -60442,7 +60431,7 @@ function createServer(opts = {}) {
   const requestedPort = opts.port ?? DEFAULT_PORT;
   const defaultCwd = import_node_path29.default.resolve(opts.cwd ?? process.cwd());
   const globalPath = opts.globalPath;
-  const storeOpts3 = globalPath !== void 0 ? { globalPath } : {};
+  const storeOpts2 = globalPath !== void 0 ? { globalPath } : {};
   const log2 = opts.log ?? ((line2) => process.stderr.write(`${line2}
 `));
   const version2 = opts.version ?? packageVersion(import.meta.url);
@@ -60479,7 +60468,7 @@ function createServer(opts = {}) {
       return hit;
     }
     const startedAt = generation;
-    const loaded = await loadLexicon({ cwd, ...storeOpts3, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, ...storeOpts2, parseSkipped: false });
     const entry = { loaded, at: now };
     if (generation !== startedAt) return entry;
     cache.delete(cwd);
@@ -60502,12 +60491,12 @@ function createServer(opts = {}) {
     const targets = new Set(written.map((f) => canonicalFile(f.path)));
     if (targets.size === 0) return;
     for (const [cwd, entry] of cache) {
-      const used = entry.loaded.project?.path ?? entry.loaded.skippedProject?.path ?? resolvePaths({ cwd, ...storeOpts3 }).project;
+      const used = entry.loaded.project?.path ?? entry.loaded.skippedProject?.path ?? resolvePaths({ cwd, ...storeOpts2 }).project;
       if (used !== void 0 && targets.has(canonicalFile(used))) cache.delete(cwd);
     }
   }
   function scopedFiles(cwd, files) {
-    const global = canonicalFile(resolvePaths({ cwd, ...storeOpts3 }).global);
+    const global = canonicalFile(resolvePaths({ cwd, ...storeOpts2 }).global);
     return files.map((f) => ({ scope: canonicalFile(f) === global ? "global" : "project", path: f }));
   }
   function invalidateHits(canonicals) {
@@ -60541,7 +60530,7 @@ function createServer(opts = {}) {
     });
     if (result.changed && !body.dryRun) {
       const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-      await recordHits(canonicals, { cwd, ...storeOpts3, loaded: entry.loaded }).catch(() => void 0);
+      await recordHits(canonicals, { cwd, ...storeOpts2, loaded: entry.loaded }).catch(() => void 0);
       invalidateHits(canonicals);
     }
     return {
@@ -60561,7 +60550,7 @@ function createServer(opts = {}) {
     const cwd = await resolveCwd2(body.cwd);
     const result = await learnCorrection(
       { heard: body.heard, meant: body.meant },
-      { cwd, ...storeOpts3, ...body.scope !== void 0 ? { scope: body.scope } : {} }
+      { cwd, ...storeOpts2, ...body.scope !== void 0 ? { scope: body.scope } : {} }
     );
     invalidateWritten([result.file]);
     const unchanged = !result.created && !result.aliasAdded;
@@ -60602,7 +60591,7 @@ function createServer(opts = {}) {
     };
     const saved = await addTerm(term, {
       cwd,
-      ...storeOpts3,
+      ...storeOpts2,
       ...body.scope !== void 0 ? { scope: body.scope } : {},
       ...given ? {} : { defaultAliases: suggestAliases(body.canonical) }
     });
@@ -60644,7 +60633,7 @@ function createServer(opts = {}) {
   async function handlePacks(cwd) {
     const [packs, loaded] = await Promise.all([listPacks(), load2(cwd)]);
     const installed = installedPacks(loaded);
-    const mismatch = await findRegistryRecordMismatch(loaded, { cwd, ...storeOpts3 });
+    const mismatch = await findRegistryRecordMismatch(loaded, { cwd, ...storeOpts2 });
     return {
       packs: packs.map((p) => ({ ...p, installed: installed.includes(p.name) })),
       installed,
@@ -60656,7 +60645,7 @@ function createServer(opts = {}) {
   async function handleInstallPack(name, raw) {
     const body = parseBody(PackBody, raw, "/packs/:name");
     const cwd = await resolveCwd2(body.cwd);
-    const result = await installPack(name, { cwd, ...storeOpts3, ...body.scope !== void 0 ? { scope: body.scope } : {} });
+    const result = await installPack(name, { cwd, ...storeOpts2, ...body.scope !== void 0 ? { scope: body.scope } : {} });
     invalidateWritten([result]);
     const alreadyInstalled2 = result.alreadyInstalled === true;
     return {
@@ -60671,7 +60660,7 @@ function createServer(opts = {}) {
     const scopeParam = url2.searchParams.get("scope");
     const scope = TERM_SCOPES2.find((s) => s === scopeParam);
     if (scopeParam !== null && scope === void 0) throw new HttpError(400, `invalid scope "${sanitizeForDisplay(scopeParam)}" (global or project)`);
-    const result = await uninstallPack(name, { cwd, ...storeOpts3, ...scope !== void 0 ? { scope } : {} });
+    const result = await uninstallPack(name, { cwd, ...storeOpts2, ...scope !== void 0 ? { scope } : {} });
     invalidateWritten(scopedFiles(cwd, result.files));
     if (result.files.length === 0) {
       return { ...result, notInstalled: true, summary: `${result.pack.name} is not installed${scope !== void 0 ? ` in the ${scope} lexicon` : ""}; nothing was removed` };
@@ -60700,10 +60689,10 @@ function createServer(opts = {}) {
     if (!config2) return Promise.resolve();
     refreshing ??= (async () => {
       try {
-        const st = await import_node_fs29.promises.stat(getServePath(storeOpts3));
+        const st = await import_node_fs29.promises.stat(getServePath(storeOpts2));
         const stamp = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
         if (stamp === configStamp || !st.isFile() || st.size > MAX_SERVE_CONFIG_BYTES) return;
-        const fresh = await readServeConfig(storeOpts3);
+        const fresh = await readServeConfig(storeOpts2);
         configStamp = stamp;
         if (fresh && config2) config2 = { ...fresh, port: config2.port };
       } catch {
@@ -60965,7 +60954,7 @@ ${body}`
   let running = false;
   async function start() {
     if (running) throw new Error("server already started");
-    config2 = await ensureServeConfig(storeOpts3, { onTokenReplaced: (message) => log2(`[serve] warning: ${sanitizeForDisplayMax(message, Number.POSITIVE_INFINITY)}`) });
+    config2 = await ensureServeConfig(storeOpts2, { onTokenReplaced: (message) => log2(`[serve] warning: ${sanitizeForDisplayMax(message, Number.POSITIVE_INFINITY)}`) });
     await new Promise((resolve5, reject) => {
       const onError = (err) => {
         if (err.code === "EADDRINUSE") {
@@ -60989,7 +60978,7 @@ ${body}`
     const address = server.address();
     boundPort = typeof address === "object" && address !== null ? address.port : requestedPort;
     if (config2.port !== boundPort) {
-      config2 = await recordServePort(boundPort, config2, storeOpts3);
+      config2 = await recordServePort(boundPort, config2, storeOpts2);
     }
     const shownHost = host.includes(":") ? `[${host}]` : host;
     return {
@@ -60997,7 +60986,7 @@ ${body}`
       token: config2.token,
       host,
       url: `http://${shownHost}:${boundPort}`,
-      configPath: getServePath(storeOpts3)
+      configPath: getServePath(storeOpts2)
     };
   }
   async function stop() {
@@ -61202,16 +61191,16 @@ async function capServiceLog(logPath, fd, max = SERVE_LOG_MAX_BYTES) {
 function red2(s, env) {
   return process.stderr.isTTY && !env.NO_COLOR ? `\x1B[31m${s}\x1B[0m` : s;
 }
-function storeOpts2(opts) {
-  return opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {};
+function serveStoreOpts(opts) {
+  return storeOpts(opts, resolveCwd(opts));
 }
 async function runServeShow(opts, io, deps = {}) {
   const home = deps.home ?? homeDir();
-  const config2 = await ensureServeConfig(storeOpts2(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
+  const config2 = await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
 `) });
   const port = opts.port ?? config2.port;
   const url2 = serveUrl(port, opts.host ?? DEFAULT_HOST);
-  const configPath = getServePath(storeOpts2(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   if (opts.json) {
     line(io, JSON.stringify(jsonOk({ url: url2, port, token: config2.token, configPath }), null, 2));
     return 0;
@@ -61222,8 +61211,8 @@ async function runServeShow(opts, io, deps = {}) {
   return 0;
 }
 async function runServeStatus(opts, io, deps = {}) {
-  const config2 = await readServeConfig(storeOpts2(opts));
-  const configPath = getServePath(storeOpts2(opts));
+  const config2 = await readServeConfig(serveStoreOpts(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   const port = opts.port ?? config2?.port ?? DEFAULT_PORT;
   const url2 = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const probe = await probeHealth(url2, {
@@ -61280,9 +61269,9 @@ async function runServePair(opts, io, deps = {}) {
   const platform = deps.platform ?? process.platform;
   const exec = deps.exec ?? defaultServeExec;
   const doFetch = deps.fetch ?? fetch;
-  const config2 = await readServeConfig(storeOpts2(opts));
+  const config2 = await readServeConfig(serveStoreOpts(opts));
   if (!config2) {
-    const configPath = getServePath(storeOpts2(opts));
+    const configPath = getServePath(serveStoreOpts(opts));
     const why = unusableServeConfigReason(configPath);
     const error62 = `serve is not configured: ${configPath} ${why}`;
     const nextStep = "run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again";
@@ -61573,9 +61562,9 @@ async function serveInstall(opts, io, deps = {}, onFailure) {
 `);
     return 1;
   }
-  await ensureServeConfig(storeOpts2(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
+  await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
 `) });
-  const serviceEnv = lexiconServerEnv(env, import_node_path30.default.resolve(opts.cwd ?? process.cwd()), SERVE_PASSTHROUGH_ENV);
+  const serviceEnv = lexiconServerEnv(env, resolveCwd(opts), SERVE_PASSTHROUGH_ENV);
   if (platform === "darwin") {
     const label = serveLabel(env);
     const plistPath = launchAgentPath(home, env);
@@ -61723,7 +61712,7 @@ async function schtasksTaskState(exec, taskName) {
   return { exists: true, running: rows.some((fields) => fields.some((f) => f.trim() === SCHED_S_TASK_RUNNING)) };
 }
 function serveEnvPath(opts) {
-  return import_node_path30.default.join(import_node_path30.default.dirname(getServePath(storeOpts2(opts))), SERVE_ENV_FILE_NAME);
+  return import_node_path30.default.join(import_node_path30.default.dirname(getServePath(serveStoreOpts(opts))), SERVE_ENV_FILE_NAME);
 }
 function schtasksNotFound(result) {
   return /cannot find|does not exist/i.test(`${result.stderr}
@@ -61835,8 +61824,7 @@ async function runServeForeground(opts, io, deps = {}) {
   const server = createServer({
     host,
     ...opts.port !== void 0 ? { port: opts.port } : {},
-    ...opts.cwd !== void 0 ? { cwd: import_node_path30.default.resolve(opts.cwd) } : {},
-    ...storeOpts2(opts),
+    ...serveStoreOpts(opts),
     quiet: opts.quiet ?? false,
     log: (l) => io.stderr(`${l}
 `)
@@ -62151,10 +62139,8 @@ async function stepLexicon(ctx) {
     const name = await askChecked(ctx, "   name (as you want it spelled; Enter to stop)", "", "name", setupNameProblem);
     if (!name) break;
     const hint = await askChecked(ctx, "   phonetic hint (Enter for none)", "", "hint", setupHintProblem);
-    const categoryAnswer = (await ctx.prompter.ask("   category (brand|person|product|acronym|identifier|place|other)", { default: "brand" })).trim().toLowerCase();
-    const category = ["brand", "person", "product", "acronym", "identifier", "place", "other"].find(
-      (c) => c === categoryAnswer
-    );
+    const categoryAnswer = await ctx.prompter.ask(`   category (${TERM_CATEGORIES.join("|")})`, { default: "brand" });
+    const category = parseCategoryLoose(categoryAnswer);
     const extra = { canonical: name, aliases: suggestAliases(name), category: category ?? "other", source: "user" };
     if (hint) extra.phonetic = hint;
     await seedTerm(ctx, extra);
@@ -62729,7 +62715,7 @@ function printWritten(ctx) {
   ctx.say(`   exports: ${s.exports.length > 0 ? safeMessage(s.exports.map((e) => tildify(e.path, ctx.home)).join(", ")) : dim("none")}`);
 }
 async function runSetup(opts, io, deps = {}) {
-  const cwd = import_node_path32.default.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const home = opts.home ? import_node_path32.default.resolve(opts.home) : deps.home ?? homeDir();
   if (opts.clients !== void 0) parseClientList(opts.clients);
   for (const [flag, value] of [["--company", opts.company], ["--person", opts.person]]) {
@@ -62914,19 +62900,13 @@ function showImportPreview(io, candidates) {
     for (const index of indices) showImportCandidate(io, candidates[index], index, candidates.length);
   }
 }
-async function askCategory2(prompter, def) {
-  for (; ; ) {
-    const answer = (await prompter.ask(`  category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim().toLowerCase();
-    if (TERM_CATEGORIES.includes(answer)) return answer;
-  }
-}
 function sourceDeps(opts, deps) {
   const home = opts.home ? opts.home : deps.home ?? import_node_os6.default.homedir();
   return resolveImportSourceDeps({ ...deps, home });
 }
 async function runImportGuided(opts, io, deps = {}) {
   const cwd = resolveCwd(opts);
-  const storeOpts3 = { cwd, ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {} };
+  const so = storeOpts(opts, cwd);
   const sdeps = sourceDeps(opts, deps);
   let wanted;
   try {
@@ -63052,7 +63032,7 @@ async function runImportGuided(opts, io, deps = {}) {
     id: importCandidateId(c),
     ...importCandidatePreview(c)
   }));
-  const paths = resolvePaths(storeOpts3);
+  const paths = resolvePaths(so);
   report2.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report2.previewId !== opts.previewId) {
     return refuse(
@@ -63124,7 +63104,7 @@ async function runImportGuided(opts, io, deps = {}) {
               break;
             }
             case "c":
-              c.category = await askCategory2(p, c.category);
+              c.category = await askCategory(p, c.category, { indent: "  " });
               line(io, `  category: ${c.category}`);
               break;
             case "a":
@@ -63155,7 +63135,7 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   let result;
   try {
-    result = await applyImportCandidates(accepted, { ...storeOpts3, scope });
+    result = await applyImportCandidates(accepted, { ...so, scope });
   } catch (err) {
     return fail(io, err, opts.json);
   }
@@ -63257,7 +63237,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
   }
   const source = parseSource(opts.source);
   const category = parseCategory(opts.category);
-  const cwd = import_node_path34.default.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const scope = opts.project ? "project" : "global";
   const dryRun = opts.dryRun ?? false;
   const content = await readInput(file2, cwd);
@@ -73908,8 +73888,8 @@ var registerHarvestTools = (server, ctx) => {
         );
       }
     }
-    const storeOpts3 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
-    if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts3 };
+    const storeOpts2 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
+    if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts2 };
     if (kind === "alias" && !alias) {
       throw new Error('an "alias" suggestion needs an alias; nothing was written. Call apply_suggestion again with `alias` set to the spelling to add.');
     }
@@ -73931,7 +73911,7 @@ var registerHarvestTools = (server, ctx) => {
       ...kind === "phonetic" && phonetic ? { phonetic } : {},
       ...target !== void 0 ? { scope: target } : {}
     };
-    return { kind, alias, term, storeOpts: storeOpts3 };
+    return { kind, alias, term, storeOpts: storeOpts2 };
   }
   async function applyStale(p, current) {
     const { kind, canonical, target } = p;

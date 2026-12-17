@@ -12,7 +12,7 @@
  * injectable so the loop can be tested without touching a real clipboard.
  */
 import { statSync } from 'node:fs';
-import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
+import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
   checkClipboardBackend,
@@ -25,6 +25,7 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
+import { safeMessage as shown } from '../cli/io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import { commandLine } from '../util/shell.js';
 import { plural } from '../util/text.js';
@@ -114,22 +115,11 @@ function hasLetters(s: string): boolean {
   return /\p{L}/u.test(s);
 }
 
-/** Longest line of an error or summary the daemon prints: PATH_MAX, so a path in it is never cut. */
-const SHOWN_LINE_MAX_CHARS = 4096;
-
-/**
- * `s` safe for the terminal, line by line: an error names a lexicon path (a
- * repository can sit in a directory named after an escape sequence) or
- * quotes a clipboard tool's stderr, and a correction summary quotes the
- * copied text. They were written as they came.
- */
-function shown(s: string): string {
-  return s
-    .split('\n')
-    .map((l) => sanitizeForDisplayMax(l, SHOWN_LINE_MAX_CHARS))
-    .join('\n');
-}
-
+// `shown` is io.ts's `safeMessage` (imported above): line-by-line sanitizing
+// capped at 4096, so an error naming a lexicon path (a repository can sit in
+// a directory named after an escape sequence) or a correction summary quoting
+// the copied text is printed whole rather than cut at the 200-character
+// `safe` cap.
 function message(e: unknown): string {
   return shown(errorMessage(e));
 }
