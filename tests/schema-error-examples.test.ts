@@ -7,7 +7,11 @@ import { parseLexicon } from '../src/core/schema.js';
 // schema-unicode-error-examples.md, schema-first-invalid-unit.md and
 // schema-error-preview.md; every example on the page is checked here.
 const doc = readFileSync(new URL('../docs/schema-error-examples.md', import.meta.url), 'utf8');
-const schema = readFileSync(new URL('../src/core/schema.ts', import.meta.url), 'utf8');
+// The schema's string-rule helpers moved to sanitize.ts; the doc's names are
+// checked against the two files' combined source.
+const schema =
+  readFileSync(new URL('../src/core/schema.ts', import.meta.url), 'utf8') +
+  readFileSync(new URL('../src/core/sanitize.ts', import.meta.url), 'utf8');
 const examples = [...doc.matchAll(/<!-- schema-example -->\s*```yaml\n([\s\S]*?)\n```\s*```text\n([\s\S]*?)\n```/g)]
   .map((match): [string, string] => [match[1], match[2]]);
 

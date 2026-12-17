@@ -22,8 +22,9 @@ import { exportJson } from './json.js';
 import { exportMacos } from './macos.js';
 import { exportMarkdown } from './markdown.js';
 import { exportOpenai } from './openai.js';
-import { sortByImportance } from './shared.js';
+import { applyOptions } from './shared.js';
 import type { ExportSink } from './shared.js';
+export { selectExportTerms } from './shared.js';
 import { exportSuperwhisper } from './superwhisper.js';
 import { exportText } from './text.js';
 import { exportWhisperPrompt } from './whisperPrompt.js';
@@ -170,11 +171,6 @@ const EXPORTERS: Record<ExportFormat, Exporter> = {
  */
 export { EXPORT_ALIAS_ROW_FORMATS, EXPORT_MAX_LIMIT };
 
-/** Whether a term has an alias an alias-row format can write a row for. */
-function hasAliasRow(term: Term): boolean {
-  return term.aliases.some((a) => a.trim() !== '');
-}
-
 export function exportLexicon(lexicon: Lexicon, format: ExportFormat, opts: ExportOptions = {}): string {
   return exportLexiconWithNotes(lexicon, format, opts).text;
 }
@@ -197,43 +193,4 @@ export function exportLexiconWithNotes(lexicon: Lexicon, format: ExportFormat, o
   const sink: ExportSink = { notes: [] };
   const text = exporter(applyOptions(lexicon, opts, format), opts, sink);
   return { text, notes: sink.notes, ...(sink.rows !== undefined ? { rows: sink.rows } : {}), ...(sink.names !== undefined ? { names: sink.names } : {}) };
-}
-
-/**
- * The terms `exportLexicon(lexicon, format, opts)` hands the exporter: those
- * in `opts.categories` (all when none are given), capped at `opts.limit`. A
- * format with its own cap (`whisper-prompt`) may write fewer. Without
- * `format` the cap counts every term, as for a format that is not an
- * alias-row one.
- */
-export function selectExportTerms(lexicon: Lexicon, opts: ExportOptions = {}, format?: ExportFormat): Term[] {
-  return applyOptions(lexicon, opts, format).terms;
-}
-
-/**
- * Apply the category filter and term cap before dispatching. The cap keeps
- * the most-used terms: hits, highest first; at equal hits brand, person and
- * product terms first; then canonical A to Z (sortByImportance). For an
- * alias-row format only terms with an alias are counted, since one without
- * writes no row: `limit: 1` on a lexicon whose first term had no alias wrote
- * a CSV with only its header. The lexicon's own term order is kept afterwards
- * so per-format sorting is unaffected.
- */
-function applyOptions(lexicon: Lexicon, opts: ExportOptions, format?: ExportFormat): Lexicon {
-  let terms: Term[] = lexicon.terms;
-  if (opts.categories && opts.categories.length > 0) {
-    const allowed = new Set(opts.categories);
-    // A term without a category is an `other` one, as everywhere else
-    // (categoryRank): `--category other` dropped it.
-    terms = terms.filter((t) => allowed.has(t.category ?? 'other'));
-  }
-  if (opts.limit !== undefined) {
-    const candidates = format !== undefined && EXPORT_ALIAS_ROW_FORMATS.includes(format) ? terms.filter(hasAliasRow) : terms;
-    if (candidates.length > opts.limit || candidates.length < terms.length) {
-      const keep = new Set(sortByImportance(candidates).slice(0, Math.max(0, opts.limit)));
-      terms = terms.filter((t) => keep.has(t));
-    }
-  }
-  if (terms === lexicon.terms) return lexicon;
-  return { ...lexicon, terms };
 }

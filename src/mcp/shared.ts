@@ -23,6 +23,10 @@ import { canonicalPathSync } from '../util/repo-path.js';
  * One dynamic import, never a static one: the plugin bundle shares zod with
  * the MCP SDK, and a module that is both static and dynamic makes esbuild
  * wrap that shared graph so zod's classes fail to construct.
+ *
+ * The eager CLI path must not import this barrel statically: its `export *`
+ * targets are evaluated wherever the barrel is instantiated, which is why
+ * io.ts and commands.ts import the leaf modules instead.
  */
 type Core = typeof import('../core/index.js');
 let coreMod: Core | undefined;

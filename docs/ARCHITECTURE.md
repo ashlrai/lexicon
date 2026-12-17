@@ -31,7 +31,9 @@ src/
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing
-    schema.ts               zod schemas, parseLexicon(), LIMITS, invisible-character stripping
+    sanitize.ts             the display/model string rules (strip/sanitize/neutralize,
+                            unencodable units); no zod, so io and trust load it alone
+    schema.ts               zod schemas, parseLexicon(), LIMITS; re-exports sanitize.ts
     store.ts                path resolution, YAML read/write, global+project merge,
                             addTerm / removeTerm / recordHits, the project-write trust gate,
                             per-user hit counts (hits.json), the parsed-YAML caches (parse-cache.json,

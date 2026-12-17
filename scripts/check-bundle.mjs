@@ -17,7 +17,9 @@ export function capDiff(diff, limit = MAX_DIFF_LINES) {
 }
 
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] });
+  // The plugin bundle diff can run to tens of MB; the 1MB spawnSync default
+  // overflows before capDiff() gets a chance to shorten it.
+  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'], maxBuffer: 128 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
   return result.stdout;

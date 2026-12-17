@@ -253,6 +253,29 @@ export function nonNegativeIntOption(flag: string, example: number): (value: str
 }
 
 /**
+ * An integer option handed to a handler directly (commander already parsed
+ * `--limit` with positiveIntOption). A string takes the same digits-only rule
+ * (wholeNumber): parseInt read `5abc` as 5. Zero is refused as
+ * positiveIntOption refuses it: a direct `limit: 0` csv export wrote nothing
+ * and then said the lexicon had no rows.
+ */
+export function parseIntOption(value: string | number | undefined, flag: string, max?: number): number | undefined {
+  if (value === undefined) return undefined;
+  const n = typeof value === 'number' ? value : wholeNumber(value);
+  if (n === undefined || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
+  if (max !== undefined && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
+  return n;
+}
+
+/** An `--offset`: like parseIntOption, but 0 (the first term) is allowed. */
+export function parseOffsetOption(value: string | number | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  const n = typeof value === 'number' ? value : wholeNumber(value);
+  if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
+  return n;
+}
+
+/**
  * A string of digits (surrounding spaces aside) as a safe integer, else
  * undefined. The rule positiveIntOption and the handlers' own integer options
  * share: parseInt read `5abc` as 5 and `1.5` as 1.

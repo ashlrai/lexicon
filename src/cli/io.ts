@@ -10,8 +10,17 @@
  */
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
-import type { LearnConflict, LoadedLexicon, StoreOptions, TermCategory, TermHolder } from '../core/index.js';
+// Leaf modules, not '../core/index.js': io.ts is on every command's eager
+// path, and the barrel's `export *` graph (exporters, importers, packs,
+// registry, ...) is evaluated wherever the barrel is.
+import { sanitizeForDisplay, sanitizeForDisplayMax } from '../core/sanitize.js';
+import { commandLine, shellWord } from '../core/shell.js';
+import { isProjectTrustError } from '../core/store.js';
+import { skippedProjectNote } from '../core/notes.js';
+import { TERM_CATEGORIES } from '../core/types.js';
+import type { LearnConflict } from '../core/conflict-note.js';
+import type { LoadedLexicon, TermCategory } from '../core/types.js';
+import type { StoreOptions, TermHolder } from '../core/store.js';
 import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
@@ -23,6 +32,9 @@ export {
   CliRefusal,
   jsonError,
   line,
+  parseIntOption,
+  parseOffsetOption,
+  positiveIntOption,
   printJson,
   printJsonError,
   wholeNumber,
