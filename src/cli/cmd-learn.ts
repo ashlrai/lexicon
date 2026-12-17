@@ -9,6 +9,7 @@ import type { Correction, LexiconStats, TermScope } from '../core/index.js';
 import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { collapseWhitespace } from '../util/text.js';
+import { printJson } from './args.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
 function usageHint(io: IO): void {
@@ -293,7 +294,7 @@ export async function runStats(opts: StatsOptions, io: IO): Promise<number> {
     const stats = computeStats(loaded);
     const empty = emptyStatsNote(loaded);
     if (opts.json) {
-      line(io, JSON.stringify(jsonOk({ schemaVersion: 1, ...stats, ...skippedProjectJson(loaded), ...(empty ? { note: empty } : {}) }), null, 2));
+      printJson(io, jsonOk({ schemaVersion: 1, ...stats, ...skippedProjectJson(loaded), ...(empty ? { note: empty } : {}) }));
     } else {
       io.stdout(renderStats(stats, empty));
     }

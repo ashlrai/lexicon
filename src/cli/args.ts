@@ -5,6 +5,7 @@
  */
 import { InvalidArgumentError } from 'commander';
 import type { Command } from 'commander';
+import { formatJson } from '../util/text.js';
 
 /**
  * Where a command writes. Handlers take one instead of touching `process`
@@ -29,6 +30,11 @@ export function line(io: IO, s = ''): void {
   io.stdout(`${s}\n`);
 }
 
+/** Write `value` to stdout as one formatted JSON document (`formatJson`). */
+export function printJson(io: IO, value: unknown): void {
+  io.stdout(formatJson(value));
+}
+
 /**
  * The stdout document of a `--json` command that failed: `{ ok: false, error,
  * nextStep }`. The process exit code is in exit-codes.ts. `nextStep` is always there: the
@@ -49,7 +55,7 @@ export function jsonError(error: string, nextStep?: string): JsonError {
 
 /** Print `jsonError(error, nextStep)` on stdout. */
 export function printJsonError(io: IO, error: string, nextStep?: string): void {
-  io.stdout(`${JSON.stringify(jsonError(error, nextStep), null, 2)}\n`);
+  printJson(io, jsonError(error, nextStep));
 }
 
 /**

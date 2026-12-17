@@ -9,6 +9,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { aliasPairs, sharedTriggerNote, uniqueTriggers } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 export function exportSuperwhisper(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: ExportSink): string {
   const { kept, dropped } = uniqueTriggers(aliasPairs(lexicon));
@@ -19,5 +20,5 @@ export function exportSuperwhisper(lexicon: Lexicon, _opts: ExportOptions = {}, 
     replacement: canonical,
   }));
   if (sink) sink.rows = entries.length;
-  return JSON.stringify(entries, null, 2) + '\n';
+  return formatJson(entries);
 }

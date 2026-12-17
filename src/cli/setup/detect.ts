@@ -16,11 +16,12 @@ import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
+import { stripSgr } from '../../util/text.js';
 
 export function lastLine(text: string): string {
   const lines = text
     .split('\n')
-    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .map((l) => stripSgr(l).trim())
     .filter(Boolean);
   return lines[lines.length - 1] ?? '';
 }
