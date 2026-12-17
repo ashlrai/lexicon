@@ -84,9 +84,6 @@ function scopeOf(opts: PackCliOptions): TermScope {
   return opts.project ? 'project' : 'global';
 }
 
-/** Kept as an export of this module for existing importers; defined in core. */
-export type { RegistryRecordMismatch } from '../core/index.js';
-
 /** One `lexicon: warn:` line per ref the two records disagree on. `scope` names the file when the listing is scoped. */
 function warnRegistryMismatch(io: IO, mismatch: RegistryRecordMismatch, scope?: TermScope): void {
   const where = scope ? `the ${scope} lexicon's settings.packs` : 'the lexicon files\' settings.packs';

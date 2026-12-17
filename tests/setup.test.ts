@@ -10,23 +10,17 @@ import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadLexicon, readLexiconFile, readTrustRegistry, shellWord, trustProject } from '../src/core/index.js';
 import type { HarvestCandidate } from '../src/core/index.js';
-import {
-  SETUP_CLIENTS,
-  detectClients,
-  parseClientList,
-  runSetup,
-  setupApplyCommand,
-  suggestCompany,
-} from '../src/cli/cmd-setup.js';
+import { runSetup, setupApplyCommand } from '../src/cli/cmd-setup.js';
+import { detectClients, parseClientList, suggestCompany } from '../src/cli/setup/detect.js';
 import { registerSetupCommands } from '../src/cli/program.js';
-import type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from '../src/cli/cmd-setup.js';
 import type { InstallOptions } from '../src/cli/cmd-install.js';
 import { runServeInstall } from '../src/cli/cmd-serve.js';
 import type { ServeDeps } from '../src/cli/cmd-serve.js';
 import { makeIO, quotedForShell, scripted } from './helpers.js';
 import { PromptClosedError, onlyStdoutRedirected } from '../src/cli/prompt.js';
 import { stepExport } from '../src/cli/setup/steps.js';
-import type { Ctx } from '../src/cli/setup/types.js';
+import { SETUP_CLIENTS } from '../src/cli/setup/types.js';
+import type { Ctx, SetupDeps, SetupOptions, SetupPlan, SetupSummary } from '../src/cli/setup/types.js';
 
 
 

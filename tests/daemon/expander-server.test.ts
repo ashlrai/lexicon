@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedLexicon, Lexicon } from '../../src/core/types.js';
 import { runDaemonCommand } from '../../src/daemon/clipboard.js';
 import { nextStepOf } from '../../src/util/errors.js';
-import { createExpanderSession, defaultExpanderSocketPath, prepareSocketPath, runExpanderServer } from '../../src/daemon/expander-server.js';
+import { createExpanderSession, prepareSocketPath, runExpanderServer } from '../../src/daemon/expander-server.js';
+import { defaultExpanderSocketPath } from '../../src/daemon/fast-client.js';
 import type { ExpanderServerOptions } from '../../src/daemon/expander-server.js';
 
 const posix = process.platform !== 'win32';

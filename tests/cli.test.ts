@@ -133,7 +133,8 @@ import {
   runRemove,
   runHarvest,
 } from '../src/cli/commands.js';
-import { DEFAULT_NEXT_STEP, PROJECT_TRUST_NEXT_STEP, fail, positiveIntOption } from '../src/cli/io.js';
+import { PROJECT_TRUST_NEXT_STEP, fail } from '../src/cli/io.js';
+import { DEFAULT_NEXT_STEP, positiveIntOption } from '../src/cli/args.js';
 import { InputError } from '../src/util/errors.js';
 import { registersLexicon } from '../src/cli/cmd-doctor.js';
 import type { DoctorDeps } from '../src/cli/cmd-doctor.js';
