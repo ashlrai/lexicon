@@ -8,7 +8,8 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import type { Lexicon, LexiconFile, LoadedLexicon, NormalizeResult, Term } from '../src/core/types.js';
 import type { IO } from '../src/cli/commands.js';
 import type { DoctorReport } from '../src/cli/cmd-doctor.js';
-import type { SetupOptions, SetupPlan, SetupSummary } from '../src/cli/cmd-setup.js';
+import type { SetupOptions } from '../src/cli/cmd-setup.js';
+import type { SetupPlan, SetupSummary } from '../src/cli/setup/types.js';
 import type { TermSuggestion } from '../src/core/suggestTerms.js';
 
 // The server is tested against a fake core: these assertions are about the tool

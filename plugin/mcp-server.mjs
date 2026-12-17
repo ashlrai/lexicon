@@ -60180,24 +60180,17 @@ var cmd_serve_exports = {};
 __export(cmd_serve_exports, {
   BOOTOUT_POLL_MS: () => BOOTOUT_POLL_MS,
   BOOTOUT_POLL_TRIES: () => BOOTOUT_POLL_TRIES,
-  LAUNCH_AGENT_LABEL: () => LAUNCH_AGENT_LABEL,
-  SCHEDULED_TASK_NAME: () => SCHEDULED_TASK_NAME,
   SERVE_ENV_FILE_NAME: () => SERVE_ENV_FILE_NAME,
-  SERVE_LABEL_ENV_VAR: () => SERVE_LABEL_ENV_VAR,
   SERVE_LOG_MAX_BYTES: () => SERVE_LOG_MAX_BYTES,
   SERVE_PASSTHROUGH_ENV: () => SERVE_PASSTHROUGH_ENV,
   SERVICE_SERVE_ARGS: () => SERVICE_SERVE_ARGS,
   STATUS_TIMEOUT_MS: () => STATUS_TIMEOUT_MS,
-  SYSTEMD_UNIT_NAME: () => SYSTEMD_UNIT_NAME,
   browserOpenCommand: () => browserOpenCommand,
   capServiceLog: () => capServiceLog,
   defaultServeExec: () => defaultServeExec,
-  launchAgentLogPath: () => launchAgentLogPath,
-  launchAgentPath: () => launchAgentPath,
   launchAgentPlist: () => launchAgentPlist,
   nodeSupportsEnvFile: () => nodeSupportsEnvFile,
   pairUrl: () => pairUrl,
-  programPathFromTaskXml: () => programPathFromTaskXml,
   runServe: () => runServe,
   runServeForeground: () => runServeForeground,
   runServeInstall: () => runServeInstall,
@@ -60205,14 +60198,12 @@ __export(cmd_serve_exports, {
   runServeShow: () => runServeShow,
   runServeStatus: () => runServeStatus,
   runServeUninstall: () => runServeUninstall,
-  scheduledTaskName: () => scheduledTaskName,
   scheduledTaskXml: () => scheduledTaskXml,
   schtasksTaskState: () => schtasksTaskState,
   serveEnvFile: () => serveEnvFile,
   serveInstallBlocker: () => serveInstallBlocker,
   stableNodePath: () => stableNodePath,
   systemdUnit: () => systemdUnit,
-  systemdUnitPath: () => systemdUnitPath,
   taskUserId: () => taskUserId
 });
 async function capServiceLog(logPath, fd, max = SERVE_LOG_MAX_BYTES) {
@@ -60983,7 +60974,6 @@ var init_cmd_serve = __esm({
     init_xml();
     init_io();
     init_serve_paths();
-    init_serve_paths();
     STATUS_TIMEOUT_MS = 1500;
     SERVICE_SERVE_ARGS = ["serve", "--quiet"];
     SERVE_LOG_MAX_BYTES = 4 * 1024 * 1024;
@@ -61724,13 +61714,9 @@ var init_steps = __esm({
 // src/cli/cmd-setup.ts
 var cmd_setup_exports = {};
 __export(cmd_setup_exports, {
-  SETUP_CLIENTS: () => SETUP_CLIENTS,
-  detectClients: () => detectClients,
-  parseClientList: () => parseClientList,
   runSetup: () => runSetup,
   runSetupCli: () => runSetupCli,
-  setupApplyCommand: () => setupApplyCommand,
-  suggestCompany: () => suggestCompany
+  setupApplyCommand: () => setupApplyCommand
 });
 function printPlan(ctx, p) {
   const asks = (step) => p.wouldAsk.includes(step);
@@ -61990,8 +61976,6 @@ var init_cmd_setup = __esm({
     init_prompt();
     init_detect();
     init_steps();
-    init_types2();
-    init_detect();
   }
 });
 
