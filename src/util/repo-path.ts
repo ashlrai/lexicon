@@ -40,7 +40,9 @@ export async function canonicalPath(filePath: string): Promise<string> {
 export function canonicalPathSync(filePath: string): string {
   const resolved = path.resolve(filePath);
   try {
-    return realpathSync(resolved);
+    // The native realpath, like fs.promises.realpath: on Windows it expands
+    // 8.3 short names (RUNNER~1), so the sync and async forms always agree.
+    return realpathSync.native(resolved);
   } catch {
     return resolved;
   }

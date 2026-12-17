@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalPath, canonicalPathDeep, canonicalPathSync } from '../src/util/repo-path.js';
 
 describe('canonicalPath', () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canon-')));
+  const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canon-')));
 
   it('follows a symlink to an existing file', async () => {
     const real = path.join(dir, 'real.yaml');
@@ -29,7 +29,7 @@ describe('canonicalPath', () => {
 });
 
 describe('canonicalPathSync', () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canons-')));
+  const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canons-')));
 
   it('agrees with canonicalPath on a link, a missing path and a dangling link', async () => {
     const real = path.join(dir, 'real.yaml');
@@ -47,7 +47,7 @@ describe('canonicalPathSync', () => {
 });
 
 describe('canonicalPathDeep', () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canond-')));
+  const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canond-')));
 
   it('realpaths the nearest existing ancestor and keeps the missing suffix', async () => {
     const realDir = path.join(dir, 'realdir');

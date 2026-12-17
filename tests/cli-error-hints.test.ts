@@ -196,7 +196,8 @@ describe('CLI recovery commands', () => {
   });
 
   // Catches: Node's bare `ENOENT: no such file or directory, mkdir '/...'` as the message.
-  it('says which folder --out could not create, without the raw errno text', () => {
+  // Windows resolves /nonexistent-lexicon-dir to a creatable folder on the current drive.
+  it.skipIf(process.platform === 'win32')('says which folder --out could not create, without the raw errno text', () => {
     const result = run(['export', 'wispr', '--out', '/nonexistent-lexicon-dir/d/x.csv', '--json']);
     expect(result.status).toBe(1);
     const doc = JSON.parse(result.stdout);

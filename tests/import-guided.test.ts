@@ -433,7 +433,7 @@ describe('runImportGuided review and guard rails', () => {
     const io = makeIO();
     expect(await runImportGuided({ globalPath, project: true, cwd: repo }, io, deps)).toBe(1);
     expect(io.err).toMatch(/lexicon trust/);
-    expect(io.err).toContain(`lexicon: review the file, then run: lexicon trust "${projectFile}"`);
+    expect(io.err).toContain(`lexicon: review the file, then run: lexicon trust ${JSON.stringify(projectFile)}`);
     expect(harvest).not.toHaveBeenCalled();
     expect(p.asked.filter((q) => q.includes('add?'))).toEqual([]);
     expect(readFileSync(projectFile, 'utf8')).toBe(original);
