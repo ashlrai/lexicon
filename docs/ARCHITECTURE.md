@@ -130,7 +130,10 @@ src/
     user-prompt-submit.ts   Claude Code hook for SessionStart and UserPromptSubmit (lexicon hook)
     plugin-entry.ts         the plugin's hook entry: enables Node's compile cache, then loads the hook bundle
   mcp/
-    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (bin: lexicon-mcp)
+    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (npm run build replaces
+                            dist/mcp/server.js with an esbuild bundle of it; `node dist/mcp/server.js` still runs)
+    npm-entry.ts            the lexicon-mcp bin (dist/mcp/npm-entry.js): enables Node's compile cache, then
+                            imports the server bundle, the same shape plugin/hook.mjs has
     shared.ts               per-server context, result wrappers, guarded(), the lazy loadCore()
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:

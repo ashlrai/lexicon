@@ -42007,7 +42007,7 @@ async function blockingFile(dir) {
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -42040,7 +42040,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
         nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
       });
     }
-    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -42127,7 +42127,6 @@ var init_atomic = __esm({
     init_errors3();
     init_sleep();
     init_repo_path();
-    init_builtins();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
