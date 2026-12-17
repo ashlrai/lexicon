@@ -14295,7 +14295,7 @@ async function canonicalPath(filePath) {
 function canonicalPathSync(filePath) {
   const resolved = import_node_path2.default.resolve(filePath);
   try {
-    return (0, import_node_fs2.realpathSync)(resolved);
+    return import_node_fs2.realpathSync.native(resolved);
   } catch {
     return resolved;
   }

@@ -21,7 +21,8 @@ describe('findGitRoot', () => {
   it('uses the injected exists check and returns undefined at the filesystem root', () => {
     const seen: string[] = [];
     expect(findGitRoot('/x/y', (p) => (seen.push(p), false))).toBeUndefined();
-    expect(seen).toEqual([path.join('/x/y', '.git'), path.join('/x', '.git'), path.join('/', '.git')]);
-    expect(findGitRoot('/x/y', (p) => p === path.join('/x', '.git'))).toBe(path.resolve('/x'));
+    // path.resolve, not path.join: on Windows the walk starts on the current drive (D:\x\y).
+    expect(seen).toEqual([path.join(path.resolve('/x/y'), '.git'), path.join(path.resolve('/x'), '.git'), path.join(path.resolve('/'), '.git')]);
+    expect(findGitRoot('/x/y', (p) => p === path.join(path.resolve('/x'), '.git'))).toBe(path.resolve('/x'));
   });
 });
