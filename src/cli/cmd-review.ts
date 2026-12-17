@@ -32,6 +32,7 @@ import { PromptClosedError, askCategory, askKey, createPrompter, isInteractive, 
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
+import { envValue } from '../util/which.js';
 import { CliRefusal, PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
@@ -748,13 +749,6 @@ function cmdQuote(arg: string): string {
   let quoted = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1');
   quoted = `"${quoted}"`;
   return quoted.replace(CMD_META, '^$1');
-}
-
-/** An env lookup that ignores case, as Windows does (`Path`, `PATHEXT`). */
-function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  if (env[name] !== undefined) return env[name];
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
-  return key === undefined ? undefined : env[key];
 }
 
 /**

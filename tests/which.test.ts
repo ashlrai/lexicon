@@ -7,7 +7,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { findOnPath, findOnPathSync, findRunnableSync, locateTool, locateToolSync } from '../src/util/which.js';
+import { envValue, findOnPath, findOnPathSync, findRunnableSync, locateTool, locateToolSync } from '../src/util/which.js';
 
 describe('findOnPath', () => {
   it('splits PATH with the platform delimiter and probes each dir', async () => {
@@ -165,5 +165,14 @@ describe('locateTool / locateToolSync', () => {
 
   it('returns undefined when nothing matches', () => {
     expect(locateToolSync(['definitely-not-a-real-binary-xyz'], { PATH: '/nowhere' }, 'linux')).toBeUndefined();
+  });
+});
+
+describe('envValue', () => {
+  it('prefers the exact name, then any case, else undefined', () => {
+    expect(envValue({ PATH: '/a', Path: '/b' }, 'PATH')).toBe('/a');
+    expect(envValue({ Path: '/b' }, 'PATH')).toBe('/b');
+    expect(envValue({ pathext: '.EXE' }, 'PATHEXT')).toBe('.EXE');
+    expect(envValue({}, 'COMSPEC')).toBeUndefined();
   });
 });

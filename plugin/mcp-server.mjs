@@ -44393,6 +44393,11 @@ function locateToolSync(names, env = process.env, platform = process.platform) {
   }
   return void 0;
 }
+function envValue(env, name) {
+  if (env[name] !== void 0) return env[name];
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === void 0 ? void 0 : env[key];
+}
 var import_node_fs8, import_node_path7, DEFAULT_PATHEXT, WELL_KNOWN_BIN_DIRS;
 var init_which = __esm({
   "src/util/which.ts"() {
@@ -52003,15 +52008,10 @@ var init_config = __esm({
 });
 
 // src/cli/companions.ts
-function envByName(env, name) {
-  if (env[name] !== void 0) return env[name];
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
-  return key === void 0 ? void 0 : env[key];
-}
 function companionEnv(env = process.env) {
   const out = {};
   for (const name of COMPANION_ENV_NAMES) {
-    const value = envByName(env, name);
+    const value = envValue(env, name);
     if (value !== void 0) out[name] = value;
   }
   out["NO_COLOR"] = "1";
@@ -52141,6 +52141,7 @@ var import_node_child_process2, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_
 var init_companions = __esm({
   "src/cli/companions.ts"() {
     import_node_child_process2 = __toESM(require_node_child_process());
+    init_which();
     DOCTOR_COMPANIONS = [
       { name: "locus", command: "locus", repo: "ashlrai/locus" },
       { name: "ashlr-md", command: "mdopener-mcp", repo: "ashlrai/ashlr-md" }
