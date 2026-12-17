@@ -30,6 +30,14 @@ describe('transcribe asterisks: annotations', () => {
       .toBe('The phone rings twice, then goes quiet.');
   });
 
+  it('removes a three-word annotation split across Whisper JSON segments', () => {
+    const json = JSON.stringify({
+      transcription: [{ text: 'Please send *door slams' }, { text: 'loudly* the report.' }],
+    });
+
+    expect(cleanTranscript(parseWhisperOutput(json, ''))).toBe('Please send the report.');
+  });
+
   it('removes two adjacent one-word annotations touching the surrounding speech', () => {
     expect(cleanTranscript('Please send*laughs**coughs*the report today.')).toBe('Please send the report today.');
   });
