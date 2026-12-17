@@ -202,7 +202,9 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
         // parseSkipped: false, as the prompt hook loads: this tool names a
         // skipped project file by path only, so an untrusted or changed one
         // is never parsed on the way to leaving it out.
-        const loaded = await load({ parseSkipped: false });
+        // hydrateHits: false, as the prompt hook loads: matching and
+        // recordHits never read a count, so hits.json is not read here.
+        const loaded = await load({ parseSkipped: false, hydrateHits: false });
         // Cached on disk for a large lexicon (index-cache.json, shared with the
         // hook and serve), so a call does not rebuild the matcher every time.
         const index = await loadMatcherIndex(loaded);
@@ -333,7 +335,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
         // An alias another term already holds may keep being corrected to that
         // term; say so, as learn_correction does, instead of reporting success.
         // Merged terms only, so a skipped project file is never parsed for it.
-        const conflicts = spellingConflicts((await load({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
+        const conflicts = spellingConflicts((await load({ parseSkipped: false, hydrateHits: false })).merged, shown.aliases, shown.canonical);
         const note = conflictNote(conflicts, 'mcp');
         // Not for an untrusted file: whether its copy already had these aliases is its content.
         const unchanged = saved.unchanged === true && !untrusted;
@@ -753,7 +755,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
           );
         }
         // Path only for a skipped project file (skippedProjectFields), so it is never parsed.
-        const loaded = await load({ parseSkipped: false });
+        const loaded = await load({ parseSkipped: false, hydrateHits: false });
         const suggestions = suggestCanonicalFor(heard, loaded.merged).map((s) => ({
           canonical: s.term.canonical,
           confidence: Number(s.confidence.toFixed(3)),

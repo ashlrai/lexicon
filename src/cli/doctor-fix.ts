@@ -32,6 +32,7 @@ import {
 	pendingPathFor,
 	readLexiconFile,
 	readPending,
+	resolveGlobalPath,
 	resolvePaths,
 	trustRegistryProblem,
 } from "../core/index.js";
@@ -252,11 +253,11 @@ export async function applyFixes(
 	opts: FixEnv,
 ): Promise<FixOutcome> {
 	const now = (opts.now ?? (() => new Date()))();
-	const globalPath = resolvePaths({
+	const globalPath = resolveGlobalPath({
 		cwd: opts.cwd,
 		env: opts.env,
 		home: opts.home,
-	}).global;
+	});
 	const results: AppliedFix[] = [];
 	for (const fix of plan.fixes) {
 		try {

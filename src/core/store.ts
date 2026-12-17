@@ -177,11 +177,19 @@ function findProjectFile(start: string): string | undefined {
   }
 }
 
-export function resolvePaths(opts: StoreOptions = {}): { global: string; project?: string } {
-  const cwd = opts.cwd ?? process.cwd();
+/**
+ * The resolved global lexicon path, without the `.lexicon.yaml` walk
+ * `resolvePaths` also does. A caller after only `global` (the sidecar files
+ * beside it: trust.json, hits.json, the pack registry) pays no directory scan.
+ */
+export function resolveGlobalPath(opts: StoreOptions = {}): string {
   const env = opts.env ?? process.env;
-  const global = opts.globalPath || globalLexiconPath(env, opts.home ?? os.homedir());
-  const project = findProjectFile(cwd);
+  return opts.globalPath || globalLexiconPath(env, opts.home ?? os.homedir());
+}
+
+export function resolvePaths(opts: StoreOptions = {}): { global: string; project?: string } {
+  const project = findProjectFile(opts.cwd ?? process.cwd());
+  const global = resolveGlobalPath(opts);
   return project ? { global, project } : { global };
 }
 
@@ -1058,7 +1066,7 @@ export async function indexCacheProblem(globalPath: string): Promise<string | un
  */
 export async function refreshIndexCache(written: { scope: TermScope; path: string }, opts: StoreOptions = {}): Promise<void> {
   try {
-    const globalPath = written.scope === 'global' ? written.path : resolvePaths(opts).global;
+    const globalPath = written.scope === 'global' ? written.path : resolveGlobalPath(opts);
     const cachePath = path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
     if (!existsSync(cachePath)) return;
     const project = written.scope === 'project' ? path.resolve(written.path) : await indexCacheProject(cachePath);
@@ -1413,7 +1421,7 @@ export interface HitsRegistry {
 
 /** `<dirname(global lexicon)>/hits.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getHitsPath(opts: StoreOptions = {}): string {
-  return path.join(path.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
+  return path.join(path.dirname(resolveGlobalPath(opts)), HITS_FILE_NAME);
 }
 
 // spellingKey lives in core/spellings.ts so edit-check (imported below) can
@@ -1638,14 +1646,20 @@ async function dropGlobalHits(canonical: string, opts: StoreOptions): Promise<vo
  * the codebase writes back, and `mergeLexicons` shallow-copies every term, so
  * the two cannot alias each other.
  */
-async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: LoadOptions): Promise<void> {
+async function hydrateHits(
+  merged: Lexicon,
+  project: LexiconFile | undefined,
+  opts: LoadOptions,
+  started?: Promise<HitsRegistry | undefined>,
+): Promise<void> {
   if (opts.hydrateHits === false) return;
-  let registry: HitsRegistry;
+  let registry: HitsRegistry | undefined;
   try {
-    registry = await readHitsRegistry(opts);
+    registry = await (started ?? readHitsRegistry(opts));
   } catch {
     return;
   }
+  if (registry === undefined) return;
   const projectCounts = project ? (registry.projects[await canonicalPath(project.path)] ?? {}) : {};
   const globalCounts = registry.global ?? {};
   if (Object.keys(projectCounts).length === 0 && Object.keys(globalCounts).length === 0) return;
@@ -1677,20 +1691,38 @@ async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, op
  */
 export async function loadLexicon(opts: LoadOptions = {}): Promise<LoadedLexicon> {
   const paths = resolvePaths(opts);
+  // Two reads that need nothing from the global file start beside its read,
+  // where each used to wait its turn: the trust gate's registry probe (a
+  // project file with no registry entry is 'untrusted' whatever it holds, so
+  // its bytes are never touched) and hits.json, which hydrateHits folds in
+  // at the end.
+  const project = paths.project;
+  const gate =
+    project !== undefined && opts.parseSkipped === false && !opts.includeUntrusted
+      ? untrustedByPath(project, opts).then((untrusted) => untrusted && projectFileExists(project))
+      : undefined;
+  const hits = opts.hydrateHits === false ? undefined : readHitsRegistry(opts).catch(() => undefined);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...(opts.staleGlobal && !opts.dryRun ? { stale: true } : {}),
     ...(opts.dryRun ? { writeBack: false } : {}),
   });
   const global = read.file;
   if (read.stale) {
-    return { ...(await loadLexiconWith(global, paths, opts)), globalStale: true, ...(read.staleProblem !== undefined ? { globalStaleProblem: read.staleProblem } : {}) };
+    return { ...(await loadLexiconWith(global, paths, opts, gate, hits)), globalStale: true, ...(read.staleProblem !== undefined ? { globalStaleProblem: read.staleProblem } : {}) };
   }
-  return loadLexiconWith(global, paths, opts);
+  return loadLexiconWith(global, paths, opts, gate, hits);
 }
 
-/** loadLexicon once the global file is read. */
-async function loadLexiconWith(global: LexiconFile, paths: { global: string; project?: string }, opts: LoadOptions): Promise<LoadedLexicon> {
-  if (!paths.project) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
+/** loadLexicon once the global file is read. `gate`/`hits` are the reads it started early; see loadLexicon. */
+async function loadLexiconWith(
+  global: LexiconFile,
+  paths: { global: string; project?: string },
+  opts: LoadOptions,
+  gate?: Promise<boolean>,
+  hits?: Promise<HitsRegistry | undefined>,
+): Promise<LoadedLexicon> {
+  const projectPath = paths.project;
+  if (!projectPath) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
 
   // With parseSkipped false the gate runs before the parse, on a stand-in
   // carrying the bytes just read (or their cached sha256), so an untrusted or
@@ -1705,26 +1737,26 @@ async function loadLexiconWith(global: LexiconFile, paths: { global: string; pro
   // bytes are, so neither they (up to MAX_LEXICON_BYTES) nor the parse caches
   // are read: the file is reported by path, as it would be after the read.
   // With an entry, the gate below hashes the bytes it read, never a second read.
-  if (gateFirst && (await untrustedByPath(paths.project, opts)) && (await projectFileExists(paths.project))) {
-    const probe: LexiconFile = { path: paths.project, scope: 'project', lexicon: emptyLexicon(), exists: true };
+  if (gateFirst && (await (gate ?? untrustedByPath(projectPath, opts).then((u) => u && projectFileExists(projectPath))))) {
+    const probe: LexiconFile = { path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true };
     return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: 'untrusted', skippedProject: probe };
   }
   try {
-    read = await readProjectBytes(paths.project, paths.global);
+    read = await readProjectBytes(projectPath, paths.global);
     if (gateFirst && read !== undefined) {
-      const probe: LexiconFile = { path: paths.project, scope: 'project', lexicon: emptyLexicon(), exists: true };
+      const probe: LexiconFile = { path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true };
       rememberProjectBytes(probe, read);
       projectTrust = await isTrusted(probe, opts);
       if (projectTrust !== 'trusted') {
         return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: probe };
       }
-      ({ file: project, fresh } = projectFileOf(paths.project, read));
+      ({ file: project, fresh } = projectFileOf(projectPath, read));
       shareParsedHash(probe, project);
     } else {
-      ({ file: project, fresh } = projectFileOf(paths.project, read));
+      ({ file: project, fresh } = projectFileOf(projectPath, read));
     }
   } catch (err) {
-    const placeholder: LexiconFile = { path: paths.project, scope: 'project', lexicon: emptyLexicon(), exists: true };
+    const placeholder: LexiconFile = { path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true };
     const trust = projectTrust ?? (await isTrusted(placeholder, opts));
     if (trust === 'trusted' || opts.includeUntrusted) throw err;
     return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: trust, skippedProject: placeholder };
@@ -1733,17 +1765,17 @@ async function loadLexiconWith(global: LexiconFile, paths: { global: string; pro
   projectTrust ??= await isTrusted(project, opts);
   if (!opts.dryRun && projectTrust === 'trusted' && fresh) await writeProjectParseCache(project, fresh.text, paths.global, read?.mainId);
   else if (!opts.dryRun && projectTrust === 'trusted' && read?.fromSpill) {
-    await promoteCacheEntry(path.join(path.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), path.resolve(paths.project), read.mainId);
+    await promoteCacheEntry(path.join(path.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), path.resolve(projectPath), read.mainId);
   }
   if (projectTrust === 'trusted' || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);
-    await hydrateHits(merged, project, opts);
+    await hydrateHits(merged, project, opts, hits);
     return { merged, global, project, projectTrust };
   }
   return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: project };
 
   async function hydrated(merged: Lexicon): Promise<Lexicon> {
-    await hydrateHits(merged, undefined, opts);
+    await hydrateHits(merged, undefined, opts, hits);
     return merged;
   }
 }
@@ -2455,7 +2487,7 @@ export function findTerm(lexicon: Lexicon, canonical: string): Term | undefined 
  * and then rewrites `settings.packs`, and those have to be one transaction.
  */
 export async function resolveScopeWritePath(scope: TermScope, opts: StoreOptions & { leaveUntrusted?: boolean }): Promise<string> {
-  if (scope === 'global') return resolvePaths(opts).global;
+  if (scope === 'global') return resolveGlobalPath(opts);
   const projectPath = projectWritePath(opts);
   // An unpinned write has no trust to protect (see addTerm's leaveUntrusted).
   if (!opts.leaveUntrusted) await assertProjectWritable(projectPath, opts);
