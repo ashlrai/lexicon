@@ -42,7 +42,7 @@ import {
 } from '../core/index.js';
 import { findRegistryRecordMismatch, loadLexicon, registryRecordMismatch } from '../core/index.js';
 import type { InstallPackResult, RegistryDeps, RegistryRecordMismatch, RegistryIndexEntry, Term, TermScope, UninstallPackResult } from '../core/index.js';
-import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, dim, fail, jsonError, jsonOk, line, ownNextStep, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, unreadableLexiconHint, warnSkippedProject } from './io.js';
+import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, jsonError, jsonOk, line, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, storeOpts, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
@@ -109,19 +109,19 @@ function warnRegistryMismatch(io: IO, mismatch: RegistryRecordMismatch, scope?: 
 export async function runPackList(opts: PackRegistryCliOptions, io: IO, deps: PackDeps = {}): Promise<number> {
   const cwd = resolveCwd(opts);
   const scope = scopeOf(opts);
-  const storeOpts = { cwd, scope, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}) };
+  const so = { ...storeOpts(opts, cwd), scope };
   try {
     const packs = await listPacks(deps);
     // installedPacks and the mismatch read only the merged files: a skipped
     // project file is named by path, so it is never parsed.
-    const loaded = await loadLexicon({ ...storeOpts, parseSkipped: false });
+    const loaded = await loadLexicon({ ...so, parseSkipped: false });
     // installedPacks reads trusted files only: a pack the skipped project file
     // records shows as not installed, so name that file (stderr, path only).
     warnSkippedProject(loaded, io);
     const installed = installedPacks(loaded);
     const rows = packs.map((p) => ({ ...p, installed: installed.includes(p.name) }));
     // Registry records of this scope: what `pack update` checks.
-    const communityInstalled = await installedRegistryPacks(storeOpts);
+    const communityInstalled = await installedRegistryPacks(so);
     const mismatch = registryRecordMismatch(loaded, scope, communityInstalled);
     if (mismatch) warnRegistryMismatch(io, mismatch, scope);
     const community = installed.filter((p) => isRegistryRef(p));
@@ -160,7 +160,7 @@ export async function runPackList(opts: PackRegistryCliOptions, io: IO, deps: Pa
       ),
     );
     if (community.length > 0) {
-      const state = await readRegistryState(storeOpts);
+      const state = await readRegistryState(so);
       line(io);
       line(io, bold('community packs installed:'));
       io.stdout(
@@ -201,9 +201,9 @@ export async function runPackRemove(name: string, opts: PackRegistryCliOptions, 
     let result: UninstallPackResult;
     if (isRegistryRef(name)) {
       const ref = parseRegistryRef(name).ref;
-      result = await uninstallRegistryPack(ref, opts.registry, { cwd, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}), ...(opts.project ? { scope: 'project' as const } : {}), ...(dry ? { dryRun: true } : {}) }, deps.registry);
+      result = await uninstallRegistryPack(ref, opts.registry, { ...storeOpts(opts, cwd, dry), ...(opts.project ? { scope: 'project' as const } : {}) }, deps.registry);
     } else {
-      result = await uninstallPack(name, { cwd, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}), ...(opts.project ? { scope: 'project' as const } : {}), ...(dry ? { dryRun: true } : {}), ...deps });
+      result = await uninstallPack(name, { ...storeOpts(opts, cwd, dry), ...(opts.project ? { scope: 'project' as const } : {}), ...deps });
     }
     if (result.files.length === 0 && !result.registryRemoved) {
       // No file listed the pack, so nothing was written. Under --json that
@@ -222,7 +222,7 @@ export async function runPackRemove(name: string, opts: PackRegistryCliOptions, 
       return 0;
     }
     if (result.files.length > 0) {
-      line(io, `${dry ? 'would remove' : 'removed'} ${result.removed.length} term${result.removed.length === 1 ? '' : 's'} of ${safe(name)} from ${safe(result.files.join(', '))}${dry ? '; nothing was written' : ''}`);
+      line(io, `${dry ? 'would remove' : 'removed'} ${plural(result.removed.length, 'term')} of ${safe(name)} from ${safe(result.files.join(', '))}${dry ? '; nothing was written' : ''}`);
     }
     if (result.registryRemoved) {
       line(io, `${dry ? 'would remove' : 'removed'} registry record and cached pack for ${safe(name)}${dry ? '; nothing was written' : ''}`);
@@ -294,11 +294,11 @@ export async function runPackSearch(query: string, opts: PackRegistryCliOptions,
     const { index } = await loadRegistryIndex(opts.registry, deps.registry);
     const hits = searchRegistryIndex(index, query);
     const cwd = resolveCwd(opts);
-    const loaded = await loadLexicon({ cwd, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}), parseSkipped: false });
+    const loaded = await loadLexicon({ ...storeOpts(opts, cwd), parseSkipped: false });
     warnSkippedProject(loaded, io);
     const installed = installedPacks(loaded);
     // The same report as `pack list`, over every file the flags come from.
-    const mismatch = await findRegistryRecordMismatch(loaded, opts.globalPath !== undefined ? { cwd, globalPath: opts.globalPath } : { cwd });
+    const mismatch = await findRegistryRecordMismatch(loaded, storeOpts(opts, cwd));
     if (mismatch) warnRegistryMismatch(io, mismatch);
     if (opts.json) {
       const packs = hits.map((p) => ({ ...p, installed: installed.includes(p.ref) }));
@@ -461,11 +461,9 @@ async function runPackAddRegistry(
       line(io);
     }
     const result = await installRegistryPack(entry, base, opts.registry as string, {
-      cwd,
+      ...storeOpts(opts, cwd, true),
       scope,
       approvedBytes: bytes,
-      dryRun: true,
-      ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
       ...(parsed.version !== undefined ? { pinnedVersion: parsed.version } : {}),
     }, deps.registry);
     if (!opts.json) {
@@ -491,10 +489,9 @@ async function runPackAddRegistry(
   const consent = await confirmCommunityWrite(io, `install ${entry.ref} (${plural(pack.lexicon.terms.length, 'term')})?`, yesCommand('add', rawName, opts), opts, deps);
   if (consent !== 'yes') return { kind: 'declined', ref: entry.ref, offTerminal: consent === 'no-terminal' };
   const result = await installRegistryPack(entry, base, opts.registry as string, {
-    cwd,
+    ...storeOpts(opts, cwd),
     scope,
     approvedBytes: bytes,
-    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
     ...(parsed.version !== undefined ? { pinnedVersion: parsed.version } : {}),
   }, deps.registry);
   // Under --json runPackAdd prints the result, so stdout carries one document.
@@ -593,7 +590,7 @@ export async function runPackAdd(names: readonly string[], opts: PackRegistryCli
           results.push({ preview: false, ref: result.ref, added: result.added, merged: result.merged, path: result.path, scope: result.scope, ...(dry ? { dryRun: true } : {}) });
         }
       } else {
-        const result = await installPack(name, { cwd, scope, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}), ...(dry ? { dryRun: true } : {}), ...deps });
+        const result = await installPack(name, { ...storeOpts(opts, cwd, dry), scope, ...deps });
         results.push(dry ? { ok: true, ...result, ...dryRunPlan(dry) } : result);
         installed.push(result.pack.name);
         if (!result.alreadyInstalled) vendored += 1;
@@ -644,7 +641,7 @@ function failPackAdd(
   // The refusal's own next step (a community ref without --registry), or the
   // pack list for a name that is no pack at all: `fail` gives every other
   // command both, and without them `pack add` left a typo with no way on.
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err);
+  const hint = errorNextStep(err);
   if (opts.json) {
     const { ok, ...detail } = jsonError(message, hint);
     const entry: PackAddFailureJson = { ref, ok, ...detail };
@@ -656,6 +653,7 @@ function failPackAdd(
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
   const after = names.slice(at + 1);
   if (after.length > 0) io.stderr(`lexicon: not attempted: ${after.map(safe).join(', ')}\n`);
+  debugStack(io, err);
   return 1;
 }
 
@@ -663,10 +661,10 @@ function failPackAdd(
 export async function runPackUpdate(refs: readonly string[], opts: PackRegistryCliOptions, io: IO, deps: PackDeps = {}): Promise<number> {
   const cwd = resolveCwd(opts);
   const dry = opts.dryRun === true;
-  const storeOpts = { cwd, scope: scopeOf(opts), ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}), ...(dry ? { dryRun: true } : {}) };
+  const so = { ...storeOpts(opts, cwd, dry), scope: scopeOf(opts) };
   try {
     // Group by index so packs installed from different registries each get a fresh read of their own.
-    const state = await readRegistryState(storeOpts);
+    const state = await readRegistryState(so);
     const byIndex = new Map<string, string[]>();
     const targets = refs.length > 0 ? refs.map((r) => parseRegistryRef(r).ref) : Object.keys(state.packs);
     for (const ref of targets) {
@@ -687,7 +685,7 @@ export async function runPackUpdate(refs: readonly string[], opts: PackRegistryC
     const reports: { ref: string; status: string; from?: string; to?: string; added?: number | string[]; merged?: number; dropped?: string[]; error?: string; dryRun?: boolean }[] = [];
     let unconfirmed = 0;
     for (const [source, group] of byIndex) {
-      const previews = await previewRegistryUpdates(group, source, storeOpts, deps.registry);
+      const previews = await previewRegistryUpdates(group, source, so, deps.registry);
       for (const preview of previews) {
         if (preview.status === 'current') {
           if (!opts.json) line(io, dim(`${safe(preview.ref)}: already current${preview.to ? ` (version ${safe(preview.to)})` : ''}`));
@@ -735,7 +733,7 @@ export async function runPackUpdate(refs: readonly string[], opts: PackRegistryC
           reports.push({ ref: preview.ref, status: 'skipped', from: preview.from, to: preview.to });
           continue;
         }
-        const applied = await applyRegistryUpdate(preview, source, storeOpts, deps.registry);
+        const applied = await applyRegistryUpdate(preview, source, so, deps.registry);
         if (applied.status === 'updated' && !opts.json) {
           line(io, `  ${dry ? 'would update' : 'updated'} ${safe(applied.ref)}: ${applied.added} added, ${applied.merged} merged${dry ? '; nothing was written' : ''}`);
         } else if (!opts.json) {

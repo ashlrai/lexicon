@@ -5,7 +5,6 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { IO } from '../src/cli/io.js';
 import type { PromptChoice, Prompter } from '../src/cli/prompt.js';
 
 /** Measure CPU time (user + system) of `fn` in ms, ignoring OS scheduler preemption. */
@@ -16,20 +15,10 @@ export function cpuMs(fn: () => void): number {
   return (diff.user + diff.system) / 1000;
 }
 
-/** An `IO` that accumulates what a handler printed, so a test can assert on it. */
-export function makeIO(): IO & { out: string; err: string } {
-  const sink = {
-    out: '',
-    err: '',
-    stdout(s: string) {
-      sink.out += s;
-    },
-    stderr(s: string) {
-      sink.err += s;
-    },
-  };
-  return sink;
-}
+// The `IO` that accumulates what a handler printed, so a test can assert on
+// it: the one implementation, shared with setup's steps and the MCP tools.
+export { captureIO as makeIO } from '../src/cli/capture-io.js';
+export type { CapturedIO } from '../src/cli/capture-io.js';
 
 /** One scripted answer: free text, a choice index, or several indices for a multi-select. */
 export type Answer = string | number | number[];

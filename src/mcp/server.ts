@@ -20,14 +20,17 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ErrorCode, McpError, RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
 import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { plural } from '../util/text.js';
 
 export interface ServerOptions {
   /**
@@ -44,48 +47,43 @@ export interface ServerOptions {
   normalizeMaxChars?: number;
 }
 
-/**
- * A tool config whose raw `inputSchema` shape is replaced by a strict
- * z.object of the same shape, so undeclared arguments are refused instead of
- * silently dropped. A schema that is already a zod type is left alone.
- */
-export function strictInput(config: unknown): unknown {
-  if (typeof config !== 'object' || config === null) return config;
-  const shape = (config as { inputSchema?: unknown }).inputSchema;
-  if (shape === undefined || shape instanceof z.ZodType) return config;
-  return { ...config, inputSchema: z.object(shape as z.ZodRawShape).strict() };
+function isRawInputShape(shape: unknown): shape is z.ZodRawShape {
+  return isRecord(shape) && !(shape instanceof z.ZodType) &&
+    Object.values(shape).every((field) => field instanceof z.ZodType);
+}
+
+/** Replace a raw input shape with a strict object before handing it to the SDK. */
+export function strictInput<Config extends object, Input>(config: Config & { inputSchema?: Input }) {
+  const { inputSchema, ...rest } = config;
+  return isRawInputShape(inputSchema) ? { ...rest, inputSchema: z.object(inputSchema).strict() } : config;
 }
 
 /**
  * A tool config with its `annotations` from TOOL_ANNOTATIONS, unless it
  * names its own. Throws for a tool the table does not list.
  */
-export function withAnnotations(name: string, config: unknown): unknown {
-  if (typeof config !== 'object' || config === null) return config;
-  const own = (config as { annotations?: unknown }).annotations;
-  return { ...config, annotations: own ?? toolAnnotations(name) };
+export function withAnnotations<Config extends object>(name: string, config: Config & { annotations?: ToolAnnotations }) {
+  return { ...config, annotations: config.annotations ?? toolAnnotations(name) };
 }
 
 /**
- * A prompt's `argsSchema`: strict, so an undeclared argument is refused with
- * -32602 (the SDK's InvalidParams) and a message naming it and the arguments
- * the prompt does take, the way a tool refuses an unknown key. Without one the
- * SDK passed nothing through and never looked, so `voice-context` with
- * `{ "scope": "project" }` answered as if the argument had been applied.
- * Omitted arguments and `{}` still pass.
+ * A prompt's `argsSchema`: strict and empty, since neither prompt takes an
+ * argument, so one that is passed is refused with -32602 (the SDK's
+ * InvalidParams) and a message naming it, the way a tool refuses an unknown
+ * key. Without a schema the SDK passed nothing through and never looked, so
+ * `voice-context` with `{ "scope": "project" }` answered as if the argument
+ * had been applied. Omitted arguments and `{}` still pass.
  */
-export function strictPromptArgs(name: string, shape: z.ZodRawShape = {}): z.ZodObject {
-  const declared = Object.keys(shape);
-  const takes =
-    declared.length > 0
-      ? `it takes only ${declared.map((k) => JSON.stringify(k)).join(', ')}`
-      : 'it takes no arguments; omit arguments or pass {}';
-  return z.strictObject(shape, {
-    error: (iss) =>
-      iss.code === 'unrecognized_keys'
-        ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: ${takes}`
-        : undefined,
-  });
+export function strictPromptArgs(name: string): z.ZodObject {
+  return z.strictObject(
+    {},
+    {
+      error: (iss) =>
+        iss.code === 'unrecognized_keys'
+          ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: it takes no arguments; omit arguments or pass {}`
+          : undefined,
+    },
+  );
 }
 
 /** Upper bound on one `roots/list` round trip; past it the server keeps the directory it has. */
@@ -130,7 +128,7 @@ export const MODEL_CONTEXT_MAX_CHARS = 16_000;
 /** The line after the kept rows when `MODEL_CONTEXT_MAX_CHARS` left some out. */
 function moreTermsLine(omitted: number): string {
   return (
-    `... ${omitted} more term${omitted === 1 ? '' : 's'} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
+    `... ${plural(omitted, 'more term')} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
     'Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.'
   );
 }
@@ -160,7 +158,7 @@ export const LEXICON_JSON_MAX_CHARS = MODEL_CONTEXT_MAX_CHARS * 4;
 /** The `note` sentence when LEXICON_JSON_MAX_CHARS left terms out of lexicon://json. */
 function jsonOmittedNote(omitted: number, total: number): string {
   return (
-    `${omitted} of ${total} term${total === 1 ? '' : 's'} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
+    `${omitted} of ${plural(total, 'term')} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
     'Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.'
   );
 }
@@ -322,29 +320,39 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   // Validate the envelope outside its execution-error catch: malformed requests
   // and unknown tools are protocol errors, unlike a known tool's invalid inputs.
   const setRequestHandler = server.server.setRequestHandler.bind(server.server);
-  server.server.setRequestHandler = (schema, handler) => {
-    if ((schema as unknown) === CallToolRequestSchema) {
+  type CallToolRegistration = Parameters<typeof setRequestHandler<typeof CallToolRequestSchema>>;
+  function isCallToolRegistration(registration: Parameters<typeof setRequestHandler>): registration is CallToolRegistration {
+    // The SDK pairs this exact schema with a callback for its parsed output.
+    return registration[0] === CallToolRequestSchema;
+  }
+  server.server.setRequestHandler = (...registration) => {
+    if (isCallToolRegistration(registration)) {
+      const [, handler] = registration;
       setRequestHandler(z.object({ method: z.literal('tools/call') }).passthrough(), async (request, extra) => {
         const parsed = CallToolRequestSchema.safeParse(request);
         if (!parsed.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${parsed.error.message}`);
         if (!registeredTools.has(parsed.data.params.name)) {
           throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${parsed.data.params.name}`);
         }
-        return handler(parsed.data as never, extra);
+        return handler(parsed.data, extra);
       });
     } else {
-      setRequestHandler(schema, handler);
+      setRequestHandler(...registration);
     }
   };
-  const gatedRegisterTool = (name: string, config: unknown, cb: (...args: unknown[]) => unknown): unknown => {
-    const tool = registerTool(name, withAnnotations(name, strictInput(config)) as never, (async (...args: unknown[]) => {
-      if (rootsPending) await rootsPending;
-      return cb(...args);
-    }) as never);
+  server.registerTool = (name, config, callback) => {
+    // The SDK passes context alone or parsed arguments plus context, according to the schema.
+    const gated = new Proxy(callback, {
+      async apply(target, receiver: unknown, args: unknown[]): Promise<unknown> {
+        if (rootsPending) await rootsPending;
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    const annotated = withAnnotations(name, strictInput(config));
+    const tool = registerTool<NonNullable<typeof config.outputSchema>, typeof annotated.inputSchema>(name, annotated, gated);
     registeredTools.add(name);
     return tool;
   };
-  server.registerTool = gatedRegisterTool as typeof server.registerTool;
 
   // `cwd` is a getter so every handler reads the directory as it is now.
   const ctx = {

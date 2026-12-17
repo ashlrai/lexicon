@@ -342,6 +342,13 @@ describe('suggestTerms: dedupe, evidence, limits, empty input', () => {
     const out = await suggestTerms({ loaded: load(makeLexicon()), history, now: NOW });
     expect(find(out, 'term', 'Versell')).toBeUndefined();
   });
+
+  it('folds spellings the way the matcher does: the ASCII spelling of a ø/æ/ß name is that term, not a new one', async () => {
+    const lexicon = makeLexicon([{ canonical: 'Bjørn Ødegaard', aliases: [], category: 'person', hits: 3, createdAt: OLD, scope: 'global' }]);
+    const history = [1, 2, 3].map(() => entry('ask Bjorn Odegaard about it'));
+    const out = await suggestTerms({ loaded: load(lexicon), history, now: NOW });
+    expect(out.filter((s) => s.kind === 'term')).toEqual([]);
+  });
 });
 
 describe('suggestTerms: harvest (cwd)', () => {

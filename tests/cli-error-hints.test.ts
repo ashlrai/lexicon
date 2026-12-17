@@ -171,11 +171,43 @@ describe('CLI recovery commands', () => {
     { args: ['pack', 'info', 'x'], hint: 'Did you mean lexicon pack show? e.g. lexicon pack show developer; it takes a subcommand (list, add, remove, show, search, update, validate), not "info"; see: lexicon pack --help' },
     { args: ['pack', 'bogus'], hint: 'it takes a subcommand (list, add, remove, show, search, update, validate), not "bogus"; see: lexicon pack --help' },
     { args: ['pending', 'approve', 'x'], hint: 'it takes a subcommand (list, accept, reject), not "approve"; see: lexicon pending --help' },
+    { args: ['pending', 'ls'], hint: 'Did you mean lexicon pending list?; it takes a subcommand (list, accept, reject), not "ls"; see: lexicon pending --help' },
+    { args: ['terms', 'ls'], hint: 'Did you mean lexicon terms? Running lexicon terms with no subcommand lists the terms; it takes a subcommand (add), not "ls"; see: lexicon terms --help' },
+    { args: ['terms', 'rm', 'Foo'], hint: 'to remove a term, run: lexicon remove "Ashlr.AI"; it takes a subcommand (add), not "rm"; see: lexicon terms --help' },
+    { args: ['remove', 'Ashlr', 'AI'], hint: 'it takes [options] <canonical> (quote a value with spaces); see: lexicon remove --help' },
+    { args: ['export', 'wispr', 'extra'], hint: 'it takes [options] [format] (quote a value with spaces); see: lexicon export --help' },
     { args: ['suggest', 'foo'], hint: 'it takes no arguments, only options; see: lexicon suggest --help' },
   ])('$args: too many arguments says what the command takes', ({ args, hint }) => {
     const result = run(args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`(${hint})`);
+    expect(result.stderr).not.toContain('(use --help for usage)');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    { args: ['remove', '--canonical', 'Foo'], expected: '--canonical is an argument, not an option: lexicon remove <canonical> (e.g. lexicon remove "Ashlr.AI")' },
+    { args: ['install', '--client', 'cursor'], expected: '--client is an argument, not an option: lexicon install <client> (e.g. lexicon install cursor)' },
+    { args: ['import', '--file', 'terms.csv'], expected: '--file is an argument, not an option: lexicon import <file> (e.g. lexicon import ./terms.csv)' },
+    { args: ['add', '--canonical', 'Foo'], expected: '--canonical is an argument, not an option: lexicon add <canonical> (e.g. lexicon add "Ashlr.AI")' },
+  ])('$args: positional argument passed as a flag shows a matching example, never wispr', ({ args, expected }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(expected);
+    expect(result.stderr).not.toContain('wispr');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    { args: ['serve', '--port', 'abc'], example: 'e.g. --port 41733', help: '(use lexicon serve --help for usage)' },
+    { args: ['voice', '--seconds', 'abc'], example: 'e.g. --seconds 5', help: '(use lexicon voice --help for usage)' },
+    { args: ['list', '--limit', 'abc'], example: 'e.g. --limit 50', help: '(use lexicon list --help for usage)' },
+    { args: ['daemon', '--backend', 'bogus'], example: 'expected one of:', help: '(use lexicon daemon --help for usage)' },
+  ])('$args: invalid option value points at that subcommand help', ({ args, example, help }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(example);
+    expect(result.stderr).toContain(help);
     expect(result.stderr).not.toContain('(use --help for usage)');
     expect(result.stderr).not.toMatch(/\n\s+at /);
   });
@@ -239,6 +271,27 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).toContain('lexicon: not inside a git repository');
     expect(result.stderr).toContain('lexicon test-select <file...>');
     expect(result.stderr).not.toContain('Command failed');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it('test-select in an initialized git repository with no commits says how to continue', async () => {
+    const freshRepo = await fs.mkdtemp(path.join(dir, 'empty-repo-'));
+    const init = spawnSync('git', ['init'], { cwd: freshRepo, encoding: 'utf8' });
+    expect(init.status).toBe(0);
+    const result = spawnSync(process.execPath, [cli, '--cwd', freshRepo, 'test-select', '--json'], {
+      cwd: freshRepo,
+      env: { ...process.env, HOME: dir, USERPROFILE: dir, LEXICON_PATH: path.join(dir, 'lexicon.yaml'), LEXICON_DEBUG: '' },
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(result.status).toBe(1);
+    const doc = JSON.parse(result.stdout) as { ok: boolean; error: string; nextStep: string };
+    expect(doc.ok).toBe(false);
+    expect(doc.error).toContain('no commits yet');
+    expect(doc.nextStep).toContain('git commit --allow-empty -m init');
+    expect(doc.nextStep).toContain('lexicon test-select <file...>');
+    expect(result.stderr).not.toContain('Command failed');
+    expect(result.stderr).not.toContain('bad revision');
     expect(result.stderr).not.toMatch(/\n\s+at /);
   });
 

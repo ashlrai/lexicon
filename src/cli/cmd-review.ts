@@ -10,7 +10,6 @@ import { existsSync, promises as fs, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   ProjectTrustError,
-  TERM_CATEGORIES,
   addTerm,
   addTerms,
   compareText,
@@ -28,26 +27,14 @@ import {
   spellingKey,
   writeLexiconFile,
 } from '../core/index.js';
-import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermCategory, TermScope } from '../core/index.js';
-import { PromptClosedError, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
+import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermScope } from '../core/index.js';
+import { PromptClosedError, askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
-import { CliRefusal, bold, dim, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand } from './io.js';
+import { envValue } from '../util/which.js';
+import { CliRefusal, PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-
-function isCategory(value: string): value is TermCategory {
-  return (TERM_CATEGORIES as readonly string[]).includes(value);
-}
-
-/** Ask for a category until a valid one (or the default) is given. */
-async function askCategory(prompter: Prompter, def: TermCategory): Promise<TermCategory> {
-  for (;;) {
-    const answer = (await prompter.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim().toLowerCase();
-    if (isCategory(answer)) return answer;
-    // Re-ask; the prompter shows the list in the question.
-  }
-}
 
 /**
  * What a walk prints for an answer that is not one of its keys: the key list
@@ -61,10 +48,6 @@ function keyHelp(io: IO, help: string, def: string): (answer: string) => void {
 export interface InteractiveOptions extends CommonOptions {
   /** Explicit global lexicon path; overrides $LEXICON_PATH (tests). */
   globalPath?: string;
-}
-
-function storeOpts(opts: InteractiveOptions, cwd: string): { cwd: string; globalPath?: string } {
-  return opts.globalPath ? { cwd, globalPath: opts.globalPath } : { cwd };
 }
 
 // ---------------------------------------------------------------------------
@@ -169,11 +152,12 @@ export async function runHarvestInteractive(
     const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, store);
     if (status !== 'trusted') {
       io.stderr(`lexicon: ${safeMessage(new ProjectTrustError(projectPath, status).message)}\n`);
+      io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
       return 1;
     }
   }
 
-  line(io, `${bold(`${candidates.length} candidate${candidates.length === 1 ? '' : 's'}`)} ${dim(HARVEST_HELP)}`);
+  line(io, `${bold(plural(candidates.length, 'candidate'))} ${dim(HARVEST_HELP)}`);
   line(io);
 
   // Local, editable copies so "e" and "c" never mutate the caller's candidates.
@@ -203,6 +187,7 @@ export async function runHarvestInteractive(
   const refused = (err: unknown): false => {
     if (err instanceof ProjectTrustError) {
       io.stderr(`lexicon: ${safeMessage(err.message)}\n`);
+      io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
       return false;
     }
     writeError = err;
@@ -314,7 +299,10 @@ export async function runHarvestInteractive(
   if (writeError !== undefined) {
     line(io);
     const kept = created + merged > 0 ? 'the terms added before it stay in the project lexicon' : 'nothing was added';
+    const hint = errorNextStep(writeError);
     io.stderr(`lexicon: could not write the project lexicon at candidate ${current + 1} of ${work.length} (${safeMessage(errorMessage(writeError))}); ${kept}\n`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
+    debugStack(io, writeError);
   }
 
   const where = filePath ? ` in ${safe(filePath)}` : '';
@@ -359,7 +347,7 @@ const REVIEW_KEYS = ['k', 'd', 'e', 'p', 'n', 'q'] as const;
 const REVIEW_HELP = '[k]eep  [d]elete  [e]dit aliases  [p]honetic  [n]otes  [q]uit';
 
 function showTerm(io: IO, t: Term, index: number, total: number, hits: number): void {
-  const meta = [t.category ?? 'uncategorized', `${hits} hit${hits === 1 ? '' : 's'}`];
+  const meta = [t.category ?? 'uncategorized', plural(hits, 'hit')];
   if (t.source) meta.push(t.source);
   line(io, `${dim(`[${index + 1}/${total}]`)} ${bold(safe(t.canonical))}  ${dim(meta.join(', '))}`);
   line(io, `  aliases:  ${t.aliases.length > 0 ? safe(t.aliases.join(', ')) : dim('(none)')}`);
@@ -500,6 +488,7 @@ export async function runReview(opts: ReviewOptions, io: IO, prompter?: Prompter
     const status = await isTrusted(file, store);
     if (status !== 'trusted') {
       io.stderr(`lexicon: ${safeMessage(new ProjectTrustError(file.path, status).message)}\n`);
+      io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
       return 1;
     }
   }
@@ -681,10 +670,13 @@ export async function runReview(opts: ReviewOptions, io: IO, prompter?: Prompter
     } catch (err) {
       // Thrown, it ended the review with only the error, not saying that
       // every answer given was lost with the write.
+      const hint = errorNextStep(err);
       io.stderr(
         `lexicon: could not write ${safeMessage(file.path)} (${safeMessage(errorMessage(err))}); nothing was written, ` +
           `so this review's ${plural(deleted.size, 'removal')} and ${plural(edited, 'edit')} were not saved\n`,
       );
+      if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
+      debugStack(io, err);
       return 1;
     }
     if (unreadableOnDisk !== undefined) {
@@ -757,13 +749,6 @@ function cmdQuote(arg: string): string {
   let quoted = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1');
   quoted = `"${quoted}"`;
   return quoted.replace(CMD_META, '^$1');
-}
-
-/** An env lookup that ignores case, as Windows does (`Path`, `PATHEXT`). */
-function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  if (env[name] !== undefined) return env[name];
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
-  return key === undefined ? undefined : env[key];
 }
 
 /**

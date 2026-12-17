@@ -95,6 +95,22 @@ describe('harvest HACK marker', () => {
     }
   });
 
+  it('counts HACK only from the manifest when it also appears as a source marker', async () => {
+    const dir = await repoWith('// HACK: retry QuasarHACK after disconnect\n');
+    await fs.writeFile(path.join(dir, 'Cargo.toml'), '[package]\nname = "HACK"\n');
+
+    expect(await harvestRepo(dir, { git: false, minCount: 1, symbols: true })).toEqual([
+      expect.objectContaining({
+        canonical: 'HACK', category: 'product', source: 'harvest:package',
+        count: 1, evidence: ['Cargo.toml#package.name'],
+      }),
+      expect.objectContaining({
+        canonical: 'QuasarHACK', category: 'identifier', source: 'harvest:repo',
+        count: 1, evidence: ['marker.ts'],
+      }),
+    ]);
+  });
+
   it('ignores HACK in block comments and the doc prose scan', async () => {
     const dir = await repoWith('/* HACK: drain NebulaQueue */\nclass NebulaQueue {}\n');
     await fs.writeFile(path.join(dir, 'README.md'), 'HACK: tune NebulaQueue.\n');

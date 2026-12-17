@@ -22,7 +22,7 @@ With no lexicon of your own, a sentence typed as arguments is corrected against 
 npm i -g @ashlr/lexicon && lexicon setup
 ```
 
-Requires Node 20+. This puts `lexicon` on PATH and starts setup, which asks before it writes outside your lexicon.
+Run this in a terminal with Node 20 or newer. Setup asks which clients to configure and which optional steps to run. Without a terminal, or with `--json`, setup takes the defaults and tries each detected client. Use `lexicon setup --dry-run --json` to see that plan first.
 
 For no global install, use the command below and replace later `lexicon` commands with `npx @ashlr/lexicon@latest`. Setup pins the MCP and hook commands to this package version so they survive cache cleanup:
 
@@ -30,7 +30,7 @@ For no global install, use the command below and replace later `lexicon` command
 npx @ashlr/lexicon@latest setup
 ```
 
-Or `brew install ashlrai/tap/lexicon` (pulls in node; ffmpeg + whisper.cpp recommended for `lexicon voice`), or `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, which checks for Node 20+, installs globally and starts `lexicon setup` for you when it runs in a terminal (not under `sudo`, in CI or with `LEXICON_NO_SETUP=1`: then run `lexicon setup` yourself).
+Or `brew install ashlrai/tap/lexicon` (pulls in node; ffmpeg + whisper.cpp recommended for `lexicon voice`), or `curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh`, which checks for Node 20+, installs globally and starts `lexicon setup` for you when it runs in a terminal (without one, as in most CI, under `sudo`, or with `LEXICON_NO_SETUP=1`, it prints `run: lexicon setup` instead).
 
 ## 2. `lexicon setup`
 
@@ -81,7 +81,7 @@ build; the current [CLI reference](CLI.md) lists today's flags.
 
 Repo harvest (step 3) defaults to no. It proposes only names the repo says out loud somewhere other than its own code: what the manifests declare, what the README names, the git authors, the directory. A class or a type is something you type rather than say, and its name split into words ("InlineData" into "inline data") would rewrite ordinary dictation, so the harvest leaves those alone; `lexicon harvest --symbols --interactive` adds them to the list and walks it one name at a time when you do want them.
 
-Step 7 is not a canned example: it takes the terms the run just seeded, writes the sentence speech-to-text would have produced for them, and runs the real normalizer over it. If you skipped everything and the lexicon has nothing to show off, it falls back to the example terms and says so, so the run always ends with the product working.
+Step 7 builds a sample sentence from your terms and runs the normalizer on it. If your terms have no recorded misspellings, setup uses the built-in example and labels it.
 
 ## 3. Say a sentence in Claude Code
 
@@ -91,7 +91,7 @@ Open a new Claude Code session (the `SessionStart` hook loads the lexicon) and d
 
 With that alias saved, `lexicon normalize "tell Ashler to ship it"` prints `tell Ashlr.AI to ship it`; `lexicon stats` shows hits per term and never-hit terms.
 
-`lexicon doctor` checks the files, hooks, MCP registration, clipboard and whisper, and ends with the two lines that matter: a one-sentence verdict and the single next thing to do. Agents get the same two as the `summary` and `nextStep` fields of the [`lexicon_doctor`](MCP.md#tools) tool, alongside `ready`, the boolean answer to "is this set up?".
+`lexicon doctor` ends with a summary and the next step. In `lexicon doctor --json` or the [`lexicon_doctor`](MCP.md#tools) result, read `ready` to tell whether the integration is set up. A valid lexicon alone can pass the checks with `ok: true` while `ready` is still false.
 
 ## Next
 

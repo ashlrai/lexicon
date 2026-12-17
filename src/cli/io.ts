@@ -11,7 +11,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
-import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../core/index.js';
+import type { LearnConflict, LoadedLexicon, StoreOptions, TermCategory, TermHolder } from '../core/index.js';
 import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
@@ -42,6 +42,22 @@ export interface CommonOptions {
 
 export function resolveCwd(opts: CommonOptions): string {
   return path.resolve(opts.cwd ?? process.cwd());
+}
+
+/**
+ * The store options every command builds the same way: the resolved cwd, the
+ * explicit global lexicon path when the run was given one (`globalPath` is a
+ * test seam, not a flag), and `dryRun: true` only when the caller asks for it:
+ * a dry run reads without leaving cache or lock-file writes, so callers that
+ * handle `--dry-run` at their own write sites do not pass it. Each `cmd-*.ts`
+ * carried its own copy.
+ */
+export function storeOpts(opts: { globalPath?: string }, cwd: string, dryRun = false): StoreOptions & { cwd: string } {
+  return {
+    cwd,
+    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -157,13 +173,46 @@ export function safeError(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Reading stdin
+// ---------------------------------------------------------------------------
+
+/**
+ * All of stdin as bytes, the one reader behind `lexicon normalize` and
+ * `lexicon import -`. On a terminal it first says how to finish. With a
+ * `limit`, its `tooLarge()` is thrown as soon as the total passes `maxBytes`,
+ * before the rest is read; without one the read is unbounded (`normalize` is a filter
+ * whose stdout round-trips the whole input, so there is no size it could
+ * refuse without breaking `cat notes.md | lexicon normalize`).
+ */
+export async function readStdinBytes(limit?: { maxBytes: number; tooLarge: () => Error }): Promise<Buffer> {
+  if (process.stdin.isTTY) {
+    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
+    total += buf.length;
+    if (limit && total > limit.maxBytes) throw limit.tooLarge();
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** All of stdin decoded as UTF-8, unbounded (see readStdinBytes). */
+export async function readStdin(): Promise<string> {
+  return (await readStdinBytes()).toString('utf8');
+}
+
+// ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
 
-/** `2 terms` / `1 term`. */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+// The string helper lives in util/text.ts so the core, hooks and importers can
+// use it without this file's core import. Re-exported so existing
+// `from './io.js'` imports stay.
+import { plural } from '../util/text.js';
+export { plural };
 
 export function indent(s: string, prefix: string): string {
   return s
@@ -229,6 +278,22 @@ export function renderTable(
 // ---------------------------------------------------------------------------
 
 /**
+ * The actionable recovery step for a thrown error: unreadable-lexicon edit
+ * hint, the error's own `nextStep` (`CliRefusal`, `actionableError`, unknown
+ * pack), a Node errno hint (`systemErrorHint`), or the project-trust step.
+ */
+export function errorNextStep(err: unknown): string | undefined {
+  const message = errorMessage(err);
+  return unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+}
+
+/** Print an error's stack trace on stderr only when `--debug` or `LEXICON_DEBUG=1` is set. */
+export function debugStack(io: IO, err: unknown): void {
+  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+}
+
+/**
  * The house style for a failed command: one `lexicon: <message>` line on
  * stderr, exit code 1. With `json` true (the command's `--json`) the
  * `{ ok: false, error, nextStep }` document goes to stdout as well, `nextStep`
@@ -239,12 +304,11 @@ export function renderTable(
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+  const hint = errorNextStep(err);
   if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
-  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+  debugStack(io, err);
   return code;
 }
 
@@ -355,6 +419,12 @@ export function parseCategory(value: string | undefined): TermCategory | undefin
     );
   }
   return lower as TermCategory;
+}
+
+/** `parseCategory` without the throw, for the interactive re-ask loops and setup's 'other' fallback. */
+export function parseCategoryLoose(value: string): TermCategory | undefined {
+  const lower = value.trim().toLowerCase();
+  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
 }
 
 /**

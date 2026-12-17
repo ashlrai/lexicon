@@ -3,6 +3,7 @@
  * expansion and escaping. Internal to exporters/; not re-exported from core.
  */
 import { compareText as compareCanonical } from '../collate.js';
+import { plural } from '../../util/text.js';
 import type { Lexicon, Term, TermCategory } from '../types.js';
 
 export { compareCanonical };
@@ -142,14 +143,13 @@ export function listItem(value: string): string {
 
 /**
  * Join aliases into a `, `-separated list that the markdown importer can split
- * back. An alias holding a comma (or starting with a double quote) is wrapped
- * in double quotes with inner quotes doubled, CSV style; every other alias is
- * written as is, so lists without such aliases are unchanged.
+ * back. Each alias is written `listItem`-style: one holding a comma (or
+ * starting with a double quote) is wrapped in double quotes with inner quotes
+ * doubled, CSV style; every other alias is written as is, so lists without
+ * such aliases are unchanged.
  */
 export function joinAliasList(aliases: readonly string[]): string {
-  return aliases
-    .map((a) => (a.includes(',') || a.trim().startsWith('"') ? `"${a.replace(/"/g, '""')}"` : a))
-    .join(', ');
+  return aliases.map(listItem).join(', ');
 }
 
 /**
@@ -212,5 +212,5 @@ export function uniqueTriggers(
 /** The note for the pairs `uniqueTriggers` dropped, or undefined when there are none. */
 export function sharedTriggerNote(dropped: readonly AliasPair[], what: string): string | undefined {
   if (dropped.length === 0) return undefined;
-  return `left out ${dropped.length} ${what}${dropped.length === 1 ? '' : 's'} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
+  return `left out ${plural(dropped.length, what)} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
 }
