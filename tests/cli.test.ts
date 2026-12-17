@@ -111,7 +111,8 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
 });
 
 import * as core from '../src/core/index.js';
-import { findPackageRoot, resolveCliEntry } from '../src/cli/cli-entry.js';
+import { resolveCliEntry } from '../src/cli/cli-entry.js';
+import { findPackageRoot } from '../src/util/package.js';
 import { launchAgentPlist, scheduledTaskXml, systemdUnit } from '../src/cli/cmd-serve.js';
 import { HOOK_EVENTS, findInstalledLexiconPlugin, mergeHookIntoSettings, resolveIntegrationPaths, settingsHasLexiconHook } from '../src/cli/claude-settings.js';
 import {

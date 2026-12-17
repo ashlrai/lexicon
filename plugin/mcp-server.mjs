@@ -23775,6 +23775,37 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
+    function removeDotSegmentsRelative(path30) {
+      if (path30 === "" || path30[0] === "/") {
+        return removeDotSegments(path30);
+      }
+      const segments = path30.split("/");
+      const last = segments.length - 1;
+      const output2 = [];
+      let trailingDirectory = false;
+      for (let i = 0; i <= last; i++) {
+        const segment = segments[i];
+        if (segment === "." || segment === "..") {
+          if (segment === "..") {
+            if (output2.length !== 0 && output2[output2.length - 1] !== "..") {
+              output2.pop();
+            } else {
+              output2.push("..");
+            }
+          }
+          trailingDirectory = i === last;
+        } else {
+          output2.push(segment);
+        }
+      }
+      if (trailingDirectory && output2[output2.length - 1] !== "..") {
+        output2.push("");
+      }
+      if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) {
+        output2.unshift(".");
+      }
+      return output2.join("/");
+    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -24035,6 +24066,7 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
+      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -24258,16 +24290,18 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    function decodeValidScheme(scheme) {
-      const decodedScheme = unescape(String(scheme));
-      if (!VALID_SCHEME.test(decodedScheme)) {
+    var MALFORMED_HOST_ERROR = "URI host is malformed.";
+    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
+    function validateScheme(scheme) {
+      const stringScheme = String(scheme);
+      if (!VALID_SCHEME.test(stringScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return decodedScheme;
+      return stringScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -24304,6 +24338,9 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
+        throw new Error(MALFORMED_HOST_ERROR);
+      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -24345,14 +24382,15 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
+              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
+              if (baseHasAuthority && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = removeDotSegments(target.path);
+              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -24390,12 +24428,13 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
+      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
+      const pathNoScheme = !options.skipEscape && schemelessReference;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -24404,7 +24443,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -24420,9 +24459,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = removeDotSegments(s);
+          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
         }
-        if (pathNoScheme) {
+        if (schemelessReference) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -24469,15 +24508,33 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
+      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
+        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+        return true;
+      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+        let url2;
         try {
-          parsed.host = new URL("http://" + parsed.host).hostname;
+          url2 = new URL("http://" + parsed.host);
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
+        if (!isHostOnlyURL(url2)) {
+          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+          return true;
+        }
+        parsed.host = url2.hostname;
       }
       return false;
+    }
+    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
+      return Boolean(
+        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
+      );
+    }
+    function isHostOnlyURL(url2) {
+      return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -24533,9 +24590,8 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          const decodedScheme = unescape(parsed.scheme);
-          if (VALID_SCHEME.test(decodedScheme)) {
-            parsed.scheme = decodedScheme.toLowerCase();
+          if (VALID_SCHEME.test(parsed.scheme)) {
+            parsed.scheme = parsed.scheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -24563,7 +24619,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || "URI host is malformed.";
+              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -24591,7 +24647,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = reescapeHostDelimiters(host, isIP);
+          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -56408,50 +56464,10 @@ var init_io = __esm({
   }
 });
 
-// src/cli/cli-entry.ts
-function resolveCliEntry(opts = {}) {
-  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path20.default.resolve(opts.cliPath);
-  const env = opts.env ?? process.env;
-  const override = env[CLI_ENV_VAR];
-  if (override !== void 0 && override.trim() !== "") return import_node_path20.default.resolve(override.trim());
-  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
-  const built2 = root ? import_node_path20.default.join(root, "dist", "cli", "index.js") : void 0;
-  if (built2 && (0, import_node_fs21.existsSync)(built2)) return built2;
-  const onPath = findOnPathSync("lexicon", { env });
-  if (onPath) {
-    let real = onPath;
-    try {
-      real = (0, import_node_fs21.realpathSync)(onPath);
-    } catch {
-    }
-    if (/\.(?:[cm]?js)$/i.test(real)) return real;
-    throw actionableError(
-      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
-      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
-    );
-  }
-  throw actionableError(
-    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
-    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
-  );
-}
-var import_node_fs21, import_node_path20, CLI_ENV_VAR;
-var init_cli_entry = __esm({
-  "src/cli/cli-entry.ts"() {
-    import_node_fs21 = __toESM(require_node_fs());
-    import_node_path20 = __toESM(require_node_path());
-    init_errors3();
-    init_which();
-    init_package();
-    init_package();
-    CLI_ENV_VAR = "LEXICON_CLI";
-  }
-});
-
 // src/cli/claude-settings.ts
 function claudeConfigDir(env = process.env, home) {
   const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? override : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
+  return override ? override : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
 }
 function findInstalledLexiconPlugin(settings, installedPlugins) {
   const isLexicon = (id) => /^lexicon@/i.test(id);
@@ -56550,10 +56566,10 @@ function parseClaudeMcpGet(out) {
 }
 function claudeUserConfigPath(env = process.env, home) {
   const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? import_node_path21.default.join(override, ".claude.json") : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
+  return override ? import_node_path20.default.join(override, ".claude.json") : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
 }
 function claudeRegistrationFile(scope, files) {
-  return scope === "user" ? files.userConfig : import_node_path21.default.join(files.cwd, ".mcp.json");
+  return scope === "user" ? files.userConfig : import_node_path20.default.join(files.cwd, ".mcp.json");
 }
 async function readClaudeRegistrationAt(scope, files) {
   const read = await readJsonFile(claudeRegistrationFile(scope, files));
@@ -56615,16 +56631,16 @@ function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPr
 }
 function resolveIntegrationPaths(cliDir) {
   const pkgRoot = cliDir === void 0 ? findPackageRoot(import.meta.url) : void 0;
-  const dir = cliDir ?? (pkgRoot ? import_node_path21.default.join(pkgRoot, "dist", "cli") : import_node_path21.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
-  const root = import_node_path21.default.resolve(dir, "..", "..");
-  const bundledServer = import_node_path21.default.join(root, "plugin", "mcp-server.mjs");
-  const bundledHook = import_node_path21.default.join(root, "plugin", "hook.mjs");
-  if ((0, import_node_fs22.existsSync)(bundledServer) && (0, import_node_fs22.existsSync)(bundledHook)) {
+  const dir = cliDir ?? (pkgRoot ? import_node_path20.default.join(pkgRoot, "dist", "cli") : import_node_path20.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
+  const root = import_node_path20.default.resolve(dir, "..", "..");
+  const bundledServer = import_node_path20.default.join(root, "plugin", "mcp-server.mjs");
+  const bundledHook = import_node_path20.default.join(root, "plugin", "hook.mjs");
+  if ((0, import_node_fs21.existsSync)(bundledServer) && (0, import_node_fs21.existsSync)(bundledHook)) {
     return { server: bundledServer, hook: bundledHook, bundled: true };
   }
   return {
-    server: import_node_path21.default.resolve(dir, "../mcp/server.js"),
-    hook: import_node_path21.default.resolve(dir, "../hooks/user-prompt-submit.js"),
+    server: import_node_path20.default.resolve(dir, "../mcp/server.js"),
+    hook: import_node_path20.default.resolve(dir, "../hooks/user-prompt-submit.js"),
     bundled: false
   };
 }
@@ -56642,7 +56658,7 @@ function hookTimeoutFor(launch) {
 }
 function launchCommandLine(launch, platform = process.platform) {
   const win = platform === "win32";
-  const p = win ? import_node_path21.default.win32 : import_node_path21.default.posix;
+  const p = win ? import_node_path20.default.win32 : import_node_path20.default.posix;
   const quote = (s) => {
     if (win) return /[\s"]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/"/g, "")}"` : s;
     return /[\s"'$`\\]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s;
@@ -56671,18 +56687,17 @@ function execFailure(err) {
   if (!detail) return err;
   return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
-var import_node_fs22, import_node_child_process5, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var import_node_fs21, import_node_child_process5, import_node_path20, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
   "src/cli/claude-settings.ts"() {
-    import_node_fs22 = __toESM(require_node_fs());
+    import_node_fs21 = __toESM(require_node_fs());
     import_node_child_process5 = __toESM(require_node_child_process());
     init_xdg();
-    import_node_path21 = __toESM(require_node_path());
+    import_node_path20 = __toESM(require_node_path());
     import_node_url3 = __toESM(require_node_url());
     init_json();
     init_record();
     init_package();
-    init_cli_entry();
     init_errors3();
     HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
     LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
@@ -56741,7 +56756,7 @@ function lexiconServerEnv(env, cwd, names = PASSTHROUGH_ENV) {
   const out = {};
   for (const name of names) {
     const value = env[name]?.trim();
-    if (value) out[name] = import_node_path22.default.resolve(cwd, value);
+    if (value) out[name] = import_node_path21.default.resolve(cwd, value);
   }
   return Object.keys(out).length > 0 ? out : void 0;
 }
@@ -56752,7 +56767,7 @@ function resolveServerPath(cliDir) {
   return resolveIntegrationPaths(cliDir).server;
 }
 function pathFor(platform) {
-  return platform === "win32" ? import_node_path22.default.win32 : import_node_path22.default;
+  return platform === "win32" ? import_node_path21.default.win32 : import_node_path21.default;
 }
 function appData(ctx) {
   const value = ctx.env.APPDATA?.trim();
@@ -56760,37 +56775,37 @@ function appData(ctx) {
 }
 function codexHome(ctx) {
   const override = ctx.env.CODEX_HOME?.trim();
-  return override ? override : import_node_path22.default.join(ctx.home, ".codex");
+  return override ? override : import_node_path21.default.join(ctx.home, ".codex");
 }
 function geminiHome(ctx) {
   const override = ctx.env.GEMINI_CLI_HOME?.trim();
-  return import_node_path22.default.join(override ? override : ctx.home, ".gemini");
+  return import_node_path21.default.join(override ? override : ctx.home, ".gemini");
 }
 function configPathFor(client, ctx) {
   const { home, cwd, platform, project } = ctx;
   switch (client) {
     case "codex":
-      return project ? import_node_path22.default.join(cwd, ".codex", "config.toml") : import_node_path22.default.join(codexHome(ctx), "config.toml");
+      return project ? import_node_path21.default.join(cwd, ".codex", "config.toml") : import_node_path21.default.join(codexHome(ctx), "config.toml");
     case "cursor":
-      return project ? import_node_path22.default.join(cwd, ".cursor", "mcp.json") : import_node_path22.default.join(home, ".cursor", "mcp.json");
+      return project ? import_node_path21.default.join(cwd, ".cursor", "mcp.json") : import_node_path21.default.join(home, ".cursor", "mcp.json");
     case "windsurf":
       if (project) throw noProjectConfig("windsurf");
-      return import_node_path22.default.join(home, ".codeium", "windsurf", "mcp_config.json");
+      return import_node_path21.default.join(home, ".codeium", "windsurf", "mcp_config.json");
     case "gemini":
-      return project ? import_node_path22.default.join(cwd, ".gemini", "settings.json") : import_node_path22.default.join(geminiHome(ctx), "settings.json");
+      return project ? import_node_path21.default.join(cwd, ".gemini", "settings.json") : import_node_path21.default.join(geminiHome(ctx), "settings.json");
     case "claude-desktop": {
       if (project) throw noProjectConfig("claude-desktop");
       if (platform === "darwin") {
-        return import_node_path22.default.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
+        return import_node_path21.default.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
       }
-      if (platform === "win32") return import_node_path22.default.win32.join(appData(ctx), "Claude", "claude_desktop_config.json");
-      return import_node_path22.default.join(xdgConfigHome(ctx.env, home), "Claude", "claude_desktop_config.json");
+      if (platform === "win32") return import_node_path21.default.win32.join(appData(ctx), "Claude", "claude_desktop_config.json");
+      return import_node_path21.default.join(xdgConfigHome(ctx.env, home), "Claude", "claude_desktop_config.json");
     }
     case "vscode": {
-      if (project) return import_node_path22.default.join(cwd, ".vscode", "mcp.json");
-      if (platform === "darwin") return import_node_path22.default.join(home, "Library", "Application Support", "Code", "User", "mcp.json");
-      if (platform === "win32") return import_node_path22.default.win32.join(appData(ctx), "Code", "User", "mcp.json");
-      return import_node_path22.default.join(home, ".config", "Code", "User", "mcp.json");
+      if (project) return import_node_path21.default.join(cwd, ".vscode", "mcp.json");
+      if (platform === "darwin") return import_node_path21.default.join(home, "Library", "Application Support", "Code", "User", "mcp.json");
+      if (platform === "win32") return import_node_path21.default.win32.join(appData(ctx), "Code", "User", "mcp.json");
+      return import_node_path21.default.join(home, ".config", "Code", "User", "mcp.json");
     }
   }
 }
@@ -57056,7 +57071,7 @@ ${block}
 }
 async function readText2(file2) {
   try {
-    return { text: await import_node_fs23.promises.readFile(file2, "utf8"), existed: true };
+    return { text: await import_node_fs22.promises.readFile(file2, "utf8"), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: "", existed: false };
     throw Object.assign(new Error(`could not read ${file2}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file2 });
@@ -57145,7 +57160,7 @@ function jsonSnippet(key, entry) {
 }
 function installApplyCommand(client, opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path22.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path21.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("install", client);
   if (opts.scope !== void 0) words.push("--scope", opts.scope);
   else if (opts.project) words.push("--project");
@@ -57230,7 +57245,7 @@ lexicon: ${safeMessage(nextStep)}
 async function installText(client, opts, io, deps) {
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
-  const home = opts.home ? import_node_path22.default.resolve(opts.home) : homeDir();
+  const home = opts.home ? import_node_path21.default.resolve(opts.home) : homeDir();
   const cwd = resolveCwd(opts);
   const serverPath = resolveServerPath(deps.cliDir);
   const scope = opts.scope ?? (opts.project ? "project" : "user");
@@ -57270,7 +57285,7 @@ async function installText(client, opts, io, deps) {
       // `env`, the environment this install was given, not process.env, as
       // uninstall reads it: a CLAUDE_CONFIG_DIR only the process had sent the
       // hooks to a file the given environment (and uninstall) never names.
-      ...opts.home && !project ? { settingsPath: import_node_path22.default.join(claudeConfigDir(env, home), "settings.json") } : {},
+      ...opts.home && !project ? { settingsPath: import_node_path21.default.join(claudeConfigDir(env, home), "settings.json") } : {},
       ...opts.home ? { claudeUserConfig: claudeUserConfigPath(env, home) } : {},
       ...deps.onWritten ? { onWritten: deps.onWritten } : {},
       ...deps.exec ? { exec: deps.exec } : {},
@@ -57317,7 +57332,7 @@ async function installedLexiconPlugin(settingsPath, installedPluginsPath) {
   return findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
 }
 function claudeSettingsPathFor(scope, cwd, env = process.env) {
-  return scope === "project" ? import_node_path22.default.join(cwd, ".claude", "settings.json") : import_node_path22.default.join(claudeConfigDir(env), "settings.json");
+  return scope === "project" ? import_node_path21.default.join(cwd, ".claude", "settings.json") : import_node_path21.default.join(claudeConfigDir(env), "settings.json");
 }
 async function runInstallClaude(opts, io, deps = {}) {
   const scope = opts.scope ?? "user";
@@ -57328,7 +57343,7 @@ async function runInstallClaude(opts, io, deps = {}) {
   if (scope === "user") {
     const pluginId = await installedLexiconPlugin(
       settingsPath,
-      deps.installedPluginsPath ?? import_node_path22.default.join(import_node_path22.default.dirname(settingsPath), "plugins", "installed_plugins.json")
+      deps.installedPluginsPath ?? import_node_path21.default.join(import_node_path21.default.dirname(settingsPath), "plugins", "installed_plugins.json")
     );
     if (pluginId) {
       line(
@@ -57352,7 +57367,7 @@ async function runInstallClaude(opts, io, deps = {}) {
   if (serverLaunch.viaNpx) line(io, dim("   (run from an npx or Claude Code plugin cache, so the config calls npx rather than a path that may be deleted)"));
   else if (bundled) line(io, dim("   (self-contained bundle: no node_modules needed at runtime)"));
   if (opts.apply) {
-    if (!serverLaunch.viaNpx && !(0, import_node_fs23.existsSync)(serverPath)) {
+    if (!serverLaunch.viaNpx && !(0, import_node_fs22.existsSync)(serverPath)) {
       line(io, yellow(`   note: ${safePath(serverPath)} does not exist yet (run npm run build first)`));
     }
     try {
@@ -57506,11 +57521,11 @@ function badScope(scope) {
     "pass --scope user for your own config, or --scope project for the repo-level file"
   );
 }
-var import_node_fs23, import_node_path22, PASSTHROUGH_ENV, CODEX_TABLE, CLAUDE_MD_SNIPPET;
+var import_node_fs22, import_node_path21, PASSTHROUGH_ENV, CODEX_TABLE, CLAUDE_MD_SNIPPET;
 var init_cmd_install = __esm({
   "src/cli/cmd-install.ts"() {
-    import_node_fs23 = __toESM(require_node_fs());
-    import_node_path22 = __toESM(require_node_path());
+    import_node_fs22 = __toESM(require_node_fs());
+    import_node_path21 = __toESM(require_node_path());
     init_atomic();
     init_errors3();
     init_json();
@@ -57537,13 +57552,13 @@ function scheduledTaskName(env = process.env) {
   return override && /^[A-Za-z0-9._-]+$/.test(override) ? override : SCHEDULED_TASK_NAME;
 }
 function launchAgentPath(home, env = process.env) {
-  return import_node_path23.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
+  return import_node_path22.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
 }
 function launchAgentLogPath(home) {
-  return import_node_path23.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
+  return import_node_path22.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
 }
 function systemdUnitPath(home, env) {
-  return import_node_path23.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
+  return import_node_path22.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
 }
 function programPathFromPlist(plist) {
   const block = plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
@@ -57563,10 +57578,10 @@ function programPathFromUnit(unit) {
   const words = [...line2.slice("ExecStart=".length).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%"));
   return words[1]?.replace(/\$\$/g, "$");
 }
-var import_node_path23, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
+var import_node_path22, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
 var init_serve_paths = __esm({
   "src/cli/serve-paths.ts"() {
-    import_node_path23 = __toESM(require_node_path());
+    import_node_path22 = __toESM(require_node_path());
     init_xdg();
     init_xml();
     LAUNCH_AGENT_LABEL = "ai.ashlr.lexicon.serve";
@@ -57621,7 +57636,7 @@ async function stateFileWarnings(globalPath, opts) {
   const cache = await indexCacheProblem(globalPath);
   if (cache !== void 0) {
     out.push(
-      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path24.default.join(import_node_path24.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
+      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path23.default.join(import_node_path23.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
     );
   }
   return out;
@@ -57714,10 +57729,10 @@ function parsesAsJson(text) {
   }
 }
 function projectSettingsCandidates(cwd) {
-  const dirs = [import_node_path24.default.resolve(cwd)];
+  const dirs = [import_node_path23.default.resolve(cwd)];
   const root = findGitRoot(cwd);
-  if (root !== void 0 && import_node_path24.default.resolve(root) !== dirs[0]) dirs.push(import_node_path24.default.resolve(root));
-  return dirs.flatMap((dir) => [import_node_path24.default.join(dir, ".claude", "settings.json"), import_node_path24.default.join(dir, ".claude", "settings.local.json")]);
+  if (root !== void 0 && import_node_path23.default.resolve(root) !== dirs[0]) dirs.push(import_node_path23.default.resolve(root));
+  return dirs.flatMap((dir) => [import_node_path23.default.join(dir, ".claude", "settings.json"), import_node_path23.default.join(dir, ".claude", "settings.local.json")]);
 }
 async function checkLoginService(probe) {
   const { platform, env, exec, home } = probe;
@@ -57757,7 +57772,7 @@ async function checkLoginService(probe) {
     if (!loaded) {
       return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
     }
-    if (program2 !== void 0 && !(0, import_node_fs24.existsSync)(program2)) {
+    if (program2 !== void 0 && !(0, import_node_fs23.existsSync)(program2)) {
       return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
     }
     return { level: "ok", message: `${name} is registered and runs at logon` };
@@ -57767,7 +57782,7 @@ async function checkLoginService(probe) {
   let fileExists = false;
   let unreadable;
   try {
-    const text = await import_node_fs24.promises.readFile(file2, "utf8");
+    const text = await import_node_fs23.promises.readFile(file2, "utf8");
     fileExists = true;
     program2 = platform === "darwin" ? programPathFromPlist(text) : programPathFromUnit(text);
   } catch (err) {
@@ -57784,7 +57799,7 @@ async function checkLoginService(probe) {
   if (!loaded && !fileExists) {
     return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
   }
-  if (program2 !== void 0 && !(0, import_node_fs24.existsSync)(program2)) {
+  if (program2 !== void 0 && !(0, import_node_fs23.existsSync)(program2)) {
     return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
   }
   if (!loaded) {
@@ -58088,11 +58103,11 @@ async function runDoctorReport(opts, deps = {}) {
   if (allTerms.length > 0 && aliasCanonicalConflicts === 0) {
     push2("ok", "no alias/canonical conflicts");
   }
-  const settingsPath = deps.settingsPath ?? import_node_path24.default.join(claudeConfigDir(env, home), "settings.json");
-  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path24.default.join(cwd, ".claude", "settings.json");
+  const settingsPath = deps.settingsPath ?? import_node_path23.default.join(claudeConfigDir(env, home), "settings.json");
+  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path23.default.join(cwd, ".claude", "settings.json");
   const projectSettingsFiles = deps.projectSettingsPath !== void 0 ? [projectSettingsPath] : projectSettingsCandidates(cwd);
-  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path24.default.resolve(file2) !== import_node_path24.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
-  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path24.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
+  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path23.default.resolve(file2) !== import_node_path23.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
+  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path23.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
@@ -58183,11 +58198,11 @@ async function runDoctorReport(opts, deps = {}) {
     push2("warn", `no clipboard backend found (${errorMessage(err)})`);
   }
   const whisperOverride = env.LEXICON_WHISPER_BIN;
-  const whisperCli = whisperOverride ? (0, import_node_fs24.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
+  const whisperCli = whisperOverride ? (0, import_node_fs23.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
   if (whisperCli) push2("ok", `whisper-cli found: ${whisperCli}`);
   else push2("warn", `whisper-cli not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: false, whisper: true })})`);
   const ffmpegOverride = env.LEXICON_FFMPEG_BIN;
-  const ffmpegBin = ffmpegOverride ? (0, import_node_fs24.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
+  const ffmpegBin = ffmpegOverride ? (0, import_node_fs23.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
   if (ffmpegBin) push2("ok", `ffmpeg found: ${ffmpegBin}`);
   else push2("warn", `ffmpeg not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: true, whisper: false })})`);
   let model;
@@ -58241,13 +58256,13 @@ async function runDoctorReport(opts, deps = {}) {
     companions
   };
 }
-var import_node_fs24, import_node_path24, COMMON_WORDS, FILE_CLIENTS, UNCONFIRMED_FIX, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
+var import_node_fs23, import_node_path23, COMMON_WORDS, FILE_CLIENTS, UNCONFIRMED_FIX, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
 var init_cmd_doctor = __esm({
   "src/cli/cmd-doctor.ts"() {
     init_companions();
-    import_node_fs24 = __toESM(require_node_fs());
+    import_node_fs23 = __toESM(require_node_fs());
     init_xdg();
-    import_node_path24 = __toESM(require_node_path());
+    import_node_path23 = __toESM(require_node_path());
     init_clipboard_backends();
     init_models();
     init_process();
@@ -58436,7 +58451,7 @@ function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
 }
 function uninstallCommand(client, opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path25.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path24.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("uninstall", client);
   if (opts.scope !== void 0) words.push("--scope", opts.scope);
   else if (opts.project) words.push("--project");
@@ -58474,7 +58489,7 @@ async function uninstallToml(ctx, target) {
   const entry = `[${CODEX_TABLE}]`;
   let text;
   try {
-    text = await import_node_fs25.promises.readFile(target.file, "utf8");
+    text = await import_node_fs24.promises.readFile(target.file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
     throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
@@ -58621,12 +58636,12 @@ async function uninstallText(client, opts, io, deps, changes) {
   }
   const project = scope === "project";
   const env = deps.env ?? process.env;
-  const home = opts.home ? import_node_path25.default.resolve(opts.home) : homeDir();
+  const home = opts.home ? import_node_path24.default.resolve(opts.home) : homeDir();
   const cwd = resolveCwd(opts);
   const ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
   if (name === "claude") {
-    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path25.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
+    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path24.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
     const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd }));
     ok = await uninstallClaude(ctx, scope, settingsPath, exec, {
       userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(env, home),
@@ -58634,7 +58649,7 @@ async function uninstallText(client, opts, io, deps, changes) {
     });
     if (!project) {
       const settings = await readJsonFile(settingsPath);
-      const installed = await readJsonFile(import_node_path25.default.join(import_node_path25.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
+      const installed = await readJsonFile(import_node_path24.default.join(import_node_path24.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
       const pluginId = findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
       if (pluginId) line(io, dim(`   note: the lexicon Claude Code plugin (${safe(pluginId)}) is installed and still runs lexicon; to remove it: claude plugin uninstall ${safe(pluginId)}`));
     }
@@ -58660,11 +58675,11 @@ async function uninstallText(client, opts, io, deps, changes) {
   }
   return ok ? 0 : 1;
 }
-var import_node_fs25, import_node_path25, isLexiconTable, isLexiconAnyTable, TABLE_RE;
+var import_node_fs24, import_node_path24, isLexiconTable, isLexiconAnyTable, TABLE_RE;
 var init_cmd_uninstall = __esm({
   "src/cli/cmd-uninstall.ts"() {
-    import_node_fs25 = __toESM(require_node_fs());
-    import_node_path25 = __toESM(require_node_path());
+    import_node_fs24 = __toESM(require_node_fs());
+    import_node_path24 = __toESM(require_node_path());
     init_errors3();
     init_json();
     init_record();
@@ -58791,7 +58806,7 @@ function suggestCompany(packageName, remoteUrl, author) {
 }
 async function readPackageIdentity(cwd) {
   try {
-    const raw = await import_node_fs26.promises.readFile(import_node_path26.default.join(cwd, "package.json"), "utf8");
+    const raw = await import_node_fs25.promises.readFile(import_node_path25.default.join(cwd, "package.json"), "utf8");
     const pkg = JSON.parse(raw);
     if (!pkg || typeof pkg !== "object") return {};
     const name = "name" in pkg ? pkg.name : void 0;
@@ -58816,7 +58831,7 @@ function tryExec2(exec, file2, args) {
 function configDirFor(client, ctx) {
   if (client === "claude") return claudeConfigDir(ctx.env, ctx.home);
   const file2 = configPathFor(client, { home: ctx.home, cwd: ctx.cwd, platform: ctx.platform, env: ctx.env, project: false });
-  return client === "vscode" ? import_node_path26.default.dirname(import_node_path26.default.dirname(file2)) : import_node_path26.default.dirname(file2);
+  return client === "vscode" ? import_node_path25.default.dirname(import_node_path25.default.dirname(file2)) : import_node_path25.default.dirname(file2);
 }
 async function detectClients(deps = {}, cwd = process.cwd()) {
   const ctx = {
@@ -58824,7 +58839,7 @@ async function detectClients(deps = {}, cwd = process.cwd()) {
     cwd,
     platform: deps.platform ?? process.platform,
     env: deps.env ?? process.env,
-    exists: deps.exists ?? import_node_fs26.existsSync
+    exists: deps.exists ?? import_node_fs25.existsSync
   };
   const out = [];
   for (const name of SETUP_CLIENTS) {
@@ -58832,7 +58847,7 @@ async function detectClients(deps = {}, cwd = process.cwd()) {
     const dir = configDirFor(name, ctx);
     if (ctx.exists(dir)) evidence = dir;
     if (!evidence && ctx.platform === "darwin" && APP_BUNDLES[name]) {
-      const bundle = import_node_path26.default.join("/Applications", APP_BUNDLES[name]);
+      const bundle = import_node_path25.default.join("/Applications", APP_BUNDLES[name]);
       if (ctx.exists(bundle)) evidence = bundle;
     }
     if (!evidence && CLI_NAMES[name]) {
@@ -58847,13 +58862,13 @@ async function detectClients(deps = {}, cwd = process.cwd()) {
   }
   return out;
 }
-var import_node_child_process6, import_node_fs26, import_node_path26, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
+var import_node_child_process6, import_node_fs25, import_node_path25, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
 var init_detect = __esm({
   "src/cli/setup/detect.ts"() {
     import_node_child_process6 = __toESM(require_node_child_process());
-    import_node_fs26 = __toESM(require_node_fs());
+    import_node_fs25 = __toESM(require_node_fs());
     init_xdg();
-    import_node_path26 = __toESM(require_node_path());
+    import_node_path25 = __toESM(require_node_path());
     init_core3();
     init_which();
     init_args();
@@ -59257,8 +59272,8 @@ async function readJson(req, cap, route, optional2 = false) {
   }
   return parsed;
 }
-function canonicalFile(filePath, platform = process.platform, realpath = import_node_fs27.realpathSync) {
-  const resolved = platform === "win32" ? import_node_path27.default.win32.resolve(filePath) : import_node_path27.default.resolve(filePath);
+function canonicalFile(filePath, platform = process.platform, realpath = import_node_fs26.realpathSync) {
+  const resolved = platform === "win32" ? import_node_path26.default.win32.resolve(filePath) : import_node_path26.default.resolve(filePath);
   let real;
   try {
     real = realpath(resolved);
@@ -59383,7 +59398,7 @@ function pairPageHtml(input2) {
 function createServer(opts = {}) {
   const host = opts.host ?? DEFAULT_HOST;
   const requestedPort = opts.port ?? DEFAULT_PORT;
-  const defaultCwd = import_node_path27.default.resolve(opts.cwd ?? process.cwd());
+  const defaultCwd = import_node_path26.default.resolve(opts.cwd ?? process.cwd());
   const globalPath = opts.globalPath;
   const storeOpts2 = globalPath !== void 0 ? { globalPath } : {};
   const log2 = opts.log ?? ((line2) => process.stderr.write(`${line2}
@@ -59404,10 +59419,10 @@ function createServer(opts = {}) {
   async function resolveCwd2(given) {
     if (given === null || given === void 0) return defaultCwd;
     if (given.trim() === "") throw new HttpError(400, "cwd must not be empty (omit it to use the server's directory)");
-    const resolved = import_node_path27.default.resolve(given);
+    const resolved = import_node_path26.default.resolve(given);
     let isDir = false;
     try {
-      isDir = (await import_node_fs27.promises.stat(resolved)).isDirectory();
+      isDir = (await import_node_fs26.promises.stat(resolved)).isDirectory();
     } catch {
     }
     if (!isDir) throw new HttpError(400, `cwd is not an existing directory: ${sanitizeForDisplay(resolved)}`);
@@ -59643,7 +59658,7 @@ function createServer(opts = {}) {
     if (!config2) return Promise.resolve();
     refreshing ??= (async () => {
       try {
-        const st = await import_node_fs27.promises.stat(getServePath(storeOpts2));
+        const st = await import_node_fs26.promises.stat(getServePath(storeOpts2));
         const stamp = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
         if (stamp === configStamp || !st.isFile() || st.size > MAX_SERVE_CONFIG_BYTES) return;
         const fresh = await readServeConfig(storeOpts2);
@@ -59955,15 +59970,15 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto3, import_node_fs27, import_node_http, import_node_net2, import_node_path27, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto3, import_node_fs26, import_node_http, import_node_net2, import_node_path26, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
     import_node_crypto3 = __toESM(require_node_crypto());
-    import_node_fs27 = __toESM(require_node_fs());
+    import_node_fs26 = __toESM(require_node_fs());
     import_node_http = __toESM(require_node_http());
     import_node_net2 = __toESM(require_node_net());
-    import_node_path27 = __toESM(require_node_path());
+    import_node_path26 = __toESM(require_node_path());
     init_zod();
     init_core3();
     init_core3();
@@ -60082,6 +60097,45 @@ var init_serve = __esm({
     init_config();
     init_server();
     init_info();
+  }
+});
+
+// src/cli/cli-entry.ts
+function resolveCliEntry(opts = {}) {
+  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path27.default.resolve(opts.cliPath);
+  const env = opts.env ?? process.env;
+  const override = env[CLI_ENV_VAR];
+  if (override !== void 0 && override.trim() !== "") return import_node_path27.default.resolve(override.trim());
+  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
+  const built2 = root ? import_node_path27.default.join(root, "dist", "cli", "index.js") : void 0;
+  if (built2 && (0, import_node_fs27.existsSync)(built2)) return built2;
+  const onPath = findOnPathSync("lexicon", { env });
+  if (onPath) {
+    let real = onPath;
+    try {
+      real = (0, import_node_fs27.realpathSync)(onPath);
+    } catch {
+    }
+    if (/\.(?:[cm]?js)$/i.test(real)) return real;
+    throw actionableError(
+      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
+      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
+    );
+  }
+  throw actionableError(
+    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
+    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
+  );
+}
+var import_node_fs27, import_node_path27, CLI_ENV_VAR;
+var init_cli_entry = __esm({
+  "src/cli/cli-entry.ts"() {
+    import_node_fs27 = __toESM(require_node_fs());
+    import_node_path27 = __toESM(require_node_path());
+    init_errors3();
+    init_which();
+    init_package();
+    CLI_ENV_VAR = "LEXICON_CLI";
   }
 });
 
@@ -71192,6 +71246,15 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
+    if (options?.capabilities?.tools) {
+      this.setToolRequestHandlers();
+    }
+    if (options?.capabilities?.resources) {
+      this.setResourceRequestHandlers();
+    }
+    if (options?.capabilities?.prompts) {
+      this.setPromptRequestHandlers();
+    }
   }
   /**
    * Access experimental features.
