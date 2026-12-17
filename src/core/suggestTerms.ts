@@ -39,7 +39,7 @@ import { POSSESSIVE_RE, rawTokenMatches, trimTrailingPunct } from './matcher/tok
 import { FUNCTION_WORDS } from './matcher/tuning.js';
 import { sanitizeForDisplay } from './schema.js';
 import { compareText } from './collate.js';
-import { resolvePaths, spellingKey } from './store.js';
+import { resolveGlobalPath, spellingKey } from './store.js';
 import { suggestAliases } from './suggest.js';
 import { readRegularFileTail } from '../util/bounded-read.js';
 import { isRecord } from '../util/record.js';
@@ -169,7 +169,7 @@ export function voiceHistoryPath(globalPath: string): string {
  * 1000 entries are returned.
  */
 export async function loadVoiceHistory(globalPath?: string): Promise<VoiceHistoryEntry[]> {
-  const resolved = globalPath ?? resolvePaths().global;
+  const resolved = globalPath ?? resolveGlobalPath();
   const text = await readHistoryTail(voiceHistoryPath(resolved), VOICE_HISTORY_READ_MAX_BYTES);
   if (text === undefined) return [];
   const out: VoiceHistoryEntry[] = [];

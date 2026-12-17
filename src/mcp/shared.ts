@@ -72,9 +72,10 @@ export interface ToolContext {
   /**
    * The merged lexicon for `cwd`, re-read from disk. `parseSkipped: false`
    * (LoadOptions) for a caller that names a skipped project file by path only:
-   * an untrusted or changed file is then never parsed.
+   * an untrusted or changed file is then never parsed. `hydrateHits: false`
+   * skips the hits.json read on a path that never reports a count.
    */
-  load(opts?: Pick<LoadOptions, 'parseSkipped'>): Promise<LoadedLexicon>;
+  load(opts?: Pick<LoadOptions, 'parseSkipped' | 'hydrateHits'>): Promise<LoadedLexicon>;
   /** normalize_transcript's matching budget in ms (MCP_NORMALIZE_BUDGET_MS unless overridden). */
   readonly normalizeBudgetMs: number;
   /** Characters of `text` normalize_transcript matches (MCP_NORMALIZE_MAX_CHARS unless overridden). */

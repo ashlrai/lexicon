@@ -27,7 +27,7 @@
 import { promises as fs, readSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
+import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHitsInBackground, resolveGlobalPath, sanitizeForDisplayMax, similarity } from '../core/index.js';
 import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Replacement } from '../core/index.js';
 import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
@@ -122,7 +122,7 @@ export async function refreshHookCaches(cwd: string): Promise<void> {
   } catch {
     // a file that does not parse is recorded by loadLexicon; anything else is retried by a later prompt
   } finally {
-    await releaseCacheRefresh(globalPath ?? resolvePaths({ cwd }).global);
+    await releaseCacheRefresh(globalPath ?? resolveGlobalPath({ cwd }));
   }
 }
 

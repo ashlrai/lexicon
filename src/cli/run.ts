@@ -21,8 +21,8 @@ if (versioned && invocation.version !== 'v1') {
 
 // Companion handshake (docs/ashlr-handshake.md): before commander, one JSON line.
 if (wantsHandshake(process.argv.slice(2))) {
-  const { resolvePaths } = await import('../core/store.js');
-  const found = { globalLexicon: existsSync(resolvePaths().global) };
+  const { resolveGlobalPath } = await import('../core/store.js');
+  const found = { globalLexicon: existsSync(resolveGlobalPath()) };
   process.stdout.write(`${JSON.stringify(buildHandshake(packageVersion(import.meta.url), found))}\n`);
   process.exit(0);
 }

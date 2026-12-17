@@ -34,7 +34,7 @@ import { HARVEST_STOPLIST } from './harvest.js';
 import { compareText } from './collate.js';
 import { PACK_NAME_RE, installLoadedPack, parsePackText, uninstallLoadedPack } from './packs.js';
 import type { InstallPackResult, Pack, UninstallPackResult } from './packs.js';
-import { defaultProjectPath, MAX_LEXICON_BYTES, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
+import { defaultProjectPath, MAX_LEXICON_BYTES, resolveGlobalPath, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
 import { restoreTrustEntry, trustEntryOf } from './trust.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { sha256Hex } from '../util/hash.js';
@@ -466,7 +466,7 @@ function registryIdentity(opts: RegistryStoreOptions): string {
 
 /** User-owned sidecars; project packs never overwrite global or another project's records. */
 export function registryDir(opts: RegistryStoreOptions = {}): string {
-  const base = path.join(path.dirname(resolvePaths(opts).global), 'registry');
+  const base = path.join(path.dirname(resolveGlobalPath(opts)), 'registry');
   return opts.scope === 'project' ? path.join(base, 'projects', sha256Hex(registryIdentity(opts))) : base;
 }
 
@@ -718,7 +718,7 @@ async function commitPack(
   pack: Pack, bytes: Buffer, entry: RegistryIndexEntry, indexSource: string,
   opts: InstallRegistryOptions, expectedInstalledChecksum?: string, expectedInstalledStateDigest?: string,
 ): Promise<InstallPackResult> {
-  opts = { ...opts, globalPath: resolvePaths(opts).global };
+  opts = { ...opts, globalPath: resolveGlobalPath(opts) };
   const target = await resolveScopeWritePath(opts.scope ?? 'global', opts);
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(opts);
@@ -975,7 +975,7 @@ export async function uninstallRegistryPack(
   deps: RegistryDeps = {},
 ): Promise<UninstallPackResult> {
   const parsed = parseRegistryRef(ref);
-  const scoped = { ...opts, globalPath: resolvePaths(opts).global, scope: opts.scope ?? 'global' as const };
+  const scoped = { ...opts, globalPath: resolveGlobalPath(opts), scope: opts.scope ?? 'global' as const };
   const target = await resolveScopeWritePath(scoped.scope, scoped);
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(scoped);

@@ -263,7 +263,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   // model-chosen path (harvest_repo, suggest_terms, trust_project, import_dictionary) may read inside these.
   let clientRoots: string[] = [];
   let rootsPending: Promise<void> | undefined;
-  const load = async (loadOpts: Pick<LoadOptions, 'parseSkipped'> = {}): Promise<LoadedLexicon> => {
+  const load = async (loadOpts: Pick<LoadOptions, 'parseSkipped' | 'hydrateHits'> = {}): Promise<LoadedLexicon> => {
     // A call that races the first roots/list answer waits for it (bounded by the timeout).
     if (rootsPending) await rootsPending;
     const { loadLexicon } = await loadCore();

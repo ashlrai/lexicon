@@ -17,7 +17,7 @@ import { parse, stringify } from 'yaml';
 import { writeFileAtomic } from '../util/atomic.js';
 import { MAX_CORRECTION_LENGTH, learnCorrection } from './learn.js';
 import type { LearnResult } from './learn.js';
-import { resolvePaths, withLexiconLock } from './store.js';
+import { resolveGlobalPath, resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { Lexicon } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
@@ -68,7 +68,7 @@ export function pendingPathFor(globalLexiconPath: string): string {
 }
 
 export function pendingPath(opts: StoreOptions = {}): string {
-  return pendingPathFor(resolvePaths(opts).global);
+  return pendingPathFor(resolveGlobalPath(opts));
 }
 
 function norm(s: string): string {
