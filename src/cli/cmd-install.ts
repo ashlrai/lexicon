@@ -135,8 +135,6 @@ export interface InstallTarget {
   key: 'mcpServers' | 'servers';
   /** The `lexicon` entry to merge under `key`. */
   entry: StdioServerEntry | VsCodeServerEntry;
-  /** Where that client reads its standing instructions from (for the export hint). */
-  rulesFile: string;
 }
 
 /** Result of one merge, used by both the JSON and TOML writers. */
@@ -341,7 +339,7 @@ export function targetFor(
   const env = lexiconServerEnv(ctx.env, ctx.cwd);
   const base: StdioServerEntry = { command: launch.command, args: launch.args, ...(env ? { env } : {}) };
   const file = configPathFor(client, ctx);
-  const common = { client, label: labelFor(client), file, rulesFile: rulesFileFor(client) };
+  const common = { client, label: labelFor(client), file };
   switch (client) {
     case 'codex':
       return { ...common, format: 'toml', key: 'mcpServers', entry: base };
