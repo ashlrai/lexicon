@@ -34,7 +34,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { buildIndex, loadLexicon, normalizeWithIndex, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon, MatcherIndex } from '../core/index.js';
-import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, lexiconFilesStamp, runClipboardOnce } from './clipboard.js';
+import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, daemonSinks, lexiconFilesStamp, onStopRequest, runClipboardOnce } from './clipboard.js';
 import type { ClipboardCommonOptions, ClipboardDaemonStop, ClipboardOnceResult } from './clipboard.js';
 import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
@@ -283,8 +283,7 @@ export function createExpanderSession(ctx: ConnectionContext): (req: unknown) =>
 export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promise<ClipboardDaemonStop> {
   const cwd = opts.cwd ?? process.cwd();
   const quiet = opts.quiet ?? false;
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const platform = opts.platform ?? process.platform;
   const socketPath = opts.socketPath ?? defaultExpanderSocketPath(opts.env ?? process.env, platform);
   const load = opts.load ?? ((dir: string) => loadLexicon({ cwd: dir, parseSkipped: false }));
@@ -391,15 +390,10 @@ export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promi
 
   return await new Promise<ClipboardDaemonStop>((resolve) => {
     let stopped = false;
-    const onAbort = (): void => stop('abort');
-    const onInt = (): void => stop('SIGINT');
-    const onTerm = (): void => stop('SIGTERM');
     const stop = (by: ClipboardDaemonStop): void => {
       if (stopped) return;
       stopped = true;
-      opts.signal?.removeEventListener('abort', onAbort);
-      process.removeListener('SIGINT', onInt);
-      process.removeListener('SIGTERM', onTerm);
+      unlisten();
       for (const s of sockets) s.destroy();
       server.close(() => {
         // net removes its own socket file on close; this covers one it did not.
@@ -410,9 +404,7 @@ export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promi
         void fs.unlink(socketPath).catch(() => undefined).finally(() => resolve(by));
       });
     };
-    opts.signal?.addEventListener('abort', onAbort, { once: true });
-    process.on('SIGINT', onInt);
-    process.on('SIGTERM', onTerm);
+    const unlisten = onStopRequest(opts.signal, stop);
     // Aborted while the socket was being set up (or by the listening message).
     if (opts.signal?.aborted) stop('abort');
   });

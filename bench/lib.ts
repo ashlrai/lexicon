@@ -511,3 +511,18 @@ export function sweep(cases: BenchCase[], lexicon: Lexicon, base: Omit<BenchOpti
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Report rendering shared by bench/run.ts and the audio benchmarks
+// ---------------------------------------------------------------------------
+
+/** A 0..1 rate as a percentage with one decimal: 0.9234 is "92.3%". */
+export function pct(n: number): string {
+  return `${(n * 100).toFixed(1)}%`;
+}
+
+/** A GitHub-flavored markdown table. Cells are written as given. */
+export function table(header: string[], rows: string[][]): string {
+  const line = (cells: string[]): string => `| ${cells.join(' | ')} |`;
+  return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
+}
