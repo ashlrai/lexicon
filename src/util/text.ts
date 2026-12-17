@@ -26,6 +26,24 @@ export function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Where to cut `text` so at most `max` UTF-16 code units are kept: after the
+ * last whitespace within `lookback` code units of the cap (so a word is not
+ * split), and never between the halves of a surrogate pair.
+ */
+export function cutAtWordBoundary(text: string, max: number, lookback: number): number {
+  if (text.length <= max) return text.length;
+  let cut = Math.max(0, max);
+  if (cut > 0) {
+    const code = text.charCodeAt(cut - 1);
+    if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+  }
+  for (let i = cut; i > 0 && i > cut - lookback; i--) {
+    if (/\s/.test(text.charAt(i - 1))) return i;
+  }
+  return cut;
+}
+
 /** `2 terms` / `1 term`. */
 export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;

@@ -36,7 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export const UNION = 'union';
 export const OURS_PLUS = 'ours+theirs-hunks';
@@ -239,9 +239,7 @@ function resolveLockfile(root, rel, stages, pending, dry, offline) {
   return { ok: true, note: regen.note };
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMain) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log('usage: node scripts/resolve-merge-conflicts.mjs [--offline] [--dry-run]');

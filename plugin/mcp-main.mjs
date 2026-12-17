@@ -14532,6 +14532,18 @@ function escapeRegExp(value) {
 function collapseWhitespace(value) {
   return value.replace(/\s+/g, " ").trim();
 }
+function cutAtWordBoundary(text, max, lookback) {
+  if (text.length <= max) return text.length;
+  let cut = Math.max(0, max);
+  if (cut > 0) {
+    const code = text.charCodeAt(cut - 1);
+    if (code >= 55296 && code <= 56319) cut -= 1;
+  }
+  for (let i = cut; i > 0 && i > cut - lookback; i--) {
+    if (/\s/.test(text.charAt(i - 1))) return i;
+  }
+  return cut;
+}
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -20825,7 +20837,7 @@ function isTransientWindowsError(err, platform = process.platform) {
   const code = errorCode(err);
   return code === "EPERM" || code === "EACCES" || code === "EBUSY";
 }
-async function renameReplacing(from, to) {
+async function renameReplacing(from, to, opts = {}) {
   const deadline = Date.now() + WINDOWS_RENAME_RETRY_MS;
   let wait = 5;
   for (; ; ) {
@@ -20833,7 +20845,7 @@ async function renameReplacing(from, to) {
       await import_node_fs3.promises.rename(from, to);
       return;
     } catch (err) {
-      if (!isTransientWindowsError(err) || Date.now() >= deadline) throw err;
+      if (!isTransientWindowsError(err, opts.platform) || Date.now() >= deadline) throw err;
     }
     await sleep(wait);
     wait = Math.min(wait * 2, 100);
@@ -20930,14 +20942,17 @@ function startHeartbeat(lockPath, token, staleMs) {
   timer.unref?.();
   return () => clearInterval(timer);
 }
-async function blockingFile(dir) {
+async function findBlockingFile(dir) {
   for (let p = dir; ; p = import_node_path3.default.dirname(p)) {
     try {
-      if (!(await import_node_fs3.promises.stat(p)).isDirectory()) return p;
+      return (await import_node_fs3.promises.stat(p)).isDirectory() ? void 0 : p;
     } catch {
     }
-    if (import_node_path3.default.dirname(p) === p) return dir;
+    if (import_node_path3.default.dirname(p) === p) return void 0;
   }
+}
+async function blockingFile(dir) {
+  return await findBlockingFile(dir) ?? dir;
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
   const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
@@ -29457,7 +29472,7 @@ async function readLexiconText(filePath) {
     return { text: bytes.toString("utf8"), mode, bytes };
   } catch (err) {
     if (isEnoent(err)) {
-      const inTheWay = await fileInTheWay(import_node_path6.default.dirname(filePath));
+      const inTheWay = await findBlockingFile(import_node_path6.default.dirname(filePath));
       if (inTheWay === void 0) return void 0;
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: "ENOTDIR" });
     }
@@ -29475,15 +29490,6 @@ async function unreadableLexiconError(filePath, err) {
   if (code === void 0) return err instanceof Error ? err : new Error(errorMessage(err));
   const detail = code === "ENOTDIR" ? `${await blockingFile(import_node_path6.default.dirname(filePath))} is not a directory, so no lexicon file can be there` : code === "EACCES" || code === "EPERM" ? `permission denied (${code})` : errorMessage(err);
   return Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${detail}`, { cause: err }), { code });
-}
-async function fileInTheWay(dir) {
-  for (let p = dir; ; p = import_node_path6.default.dirname(p)) {
-    try {
-      return (await import_node_fs7.promises.stat(p)).isDirectory() ? void 0 : p;
-    } catch {
-    }
-    if (import_node_path6.default.dirname(p) === p) return void 0;
-  }
 }
 function schemaProblems(message) {
   const detail = message.replace(/^Invalid lexicon:\s*/, "");
@@ -43268,6 +43274,7 @@ __export(cmd_install_exports, {
   isTomlTableHeader: () => isTomlTableHeader,
   lexiconServerEnv: () => lexiconServerEnv,
   mergeServerIntoJson: () => mergeServerIntoJson,
+  readText: () => readText2,
   reloadStepFor: () => reloadStepFor,
   resolveServerPath: () => resolveServerPath,
   runInstall: () => runInstall,
@@ -58850,14 +58857,7 @@ var MCP_NORMALIZE_MAX_CHARS = 1e5;
 var MCP_NORMALIZE_INPUT_MAX_CHARS = 1e6;
 var CUT_LOOKBACK_CHARS = 64;
 function normalizeCut(text, max) {
-  if (text.length <= max) return text.length;
-  let cut = Math.max(0, max);
-  const code = text.charCodeAt(cut - 1);
-  if (cut > 0 && code >= 55296 && code <= 56319) cut -= 1;
-  for (let i = cut; i > 0 && i > cut - CUT_LOOKBACK_CHARS; i--) {
-    if (/\s/.test(text.charAt(i - 1))) return i;
-  }
-  return cut;
+  return cutAtWordBoundary(text, max, CUT_LOOKBACK_CHARS);
 }
 function storedCanonical(file, canonical) {
   const key = spellingKey2(canonical);
