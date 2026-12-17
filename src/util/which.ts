@@ -190,3 +190,10 @@ export function locateToolSync(
   }
   return undefined;
 }
+
+/** An env lookup that ignores case, as Windows does (`Path`, `PATHEXT`). `name` is upper case. */
+export function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  if (env[name] !== undefined) return env[name];
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+}

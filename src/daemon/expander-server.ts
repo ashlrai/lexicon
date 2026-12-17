@@ -40,7 +40,7 @@ import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
-import { actionableError, errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
 export { defaultExpanderSocketPath } from './fast-client.js';
@@ -112,7 +112,7 @@ export async function prepareSocketPath(socketPath: string): Promise<void> {
   try {
     existing = await fs.lstat(socketPath);
   } catch (e) {
-    if (errorCode(e) === 'ENOENT') return;
+    if (isEnoent(e)) return;
     throw e;
   }
   if (!existing.isSocket()) {
