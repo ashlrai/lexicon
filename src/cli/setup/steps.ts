@@ -42,7 +42,7 @@ import type { InstallOptions } from '../cmd-install.js';
 import { runServeInstall, serveInstallBlocker } from '../cmd-serve.js';
 import type { ServeDeps } from '../cmd-serve.js';
 import { runInit } from '../commands.js';
-import type { InstallOutcome } from '../commands.js';
+import type { InstallOutcome } from '../cmd-install.js';
 import { HARVEST_LIMIT, HARVEST_MIN_COUNT, SEEDED_TERMS, SETUP_CLIENTS } from './types.js';
 import type { Ctx, SetupApp, SetupClient } from './types.js';
 import {

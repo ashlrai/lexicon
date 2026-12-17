@@ -1,9 +1,10 @@
 import { dryRunPlan } from './dry-run-plan.js';
 /**
  * The term-management commands -- init, add, remove, list, normalize, harvest,
- * export, path. The larger commands live in their own `cmd-*.ts` modules and
- * are re-exported from here, because commands.js is the import path index.ts,
- * the MCP server and the tests already use.
+ * export, path. The other commands live in their own `cmd-*.ts` modules and
+ * are imported from there: every command here loads this module, so a static
+ * import of another command's handler is startup time `list` and `add` pay
+ * (tests/cli-commands-static-imports.test.ts keeps them out).
  *
  * ---------------------------------------------------------------------------
  * Conventions
@@ -61,6 +62,7 @@ import {
   EXPORT_FORMAT_INFO,
   addTerm,
   addTerms,
+  buildIndex,
   conflictNote,
   unchangedTermNote,
   diffSummary,
@@ -77,7 +79,8 @@ import {
   harvestReport,
   harvestTruncatedNote,
   loadLexicon,
-  normalize,
+  loadMatcherIndex,
+  normalizeWithIndex,
   isProjectTrustError,
   isTrusted,
   ProjectTrustError,
@@ -157,23 +160,6 @@ import type { CommonOptions, IO } from './io.js';
  */
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
-/**
- * `doctor`, `install claude` and the Claude-settings knowledge they share live
- * in their own modules; re-exported here because commands.js is the import
- * path index.ts, the MCP server and the tests already use.
- */
-export {
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  mergeHookIntoSettings,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-} from './claude-settings.js';
-export { checkLoginService, renderDoctorReport, runDoctor, runDoctorReport, withDoctorEnvelope } from './cmd-doctor.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export { runInstallClaude } from './cmd-install.js';
-export type { InstallOutcome } from './cmd-install.js';
-import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
 import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
@@ -942,7 +928,17 @@ export async function runNormalize(
               'lexicon: run `lexicon setup` to build your own; nothing was written.\n',
       );
     }
-    const result = normalize(text, useExample ? DEMO_LEXICON : loaded.merged, normalizeOpts);
+    // The matcher index of a large lexicon comes from index-cache.json, the
+    // entry the prompt hook, `lexicon serve` and the MCP tool already share
+    // (see loadMatcherIndex), instead of a rebuild on every call: 40 ms down
+    // to 15 for 2000 terms. The built-in example and an --include-untrusted
+    // merge are one-off lexicons no other surface matches against, so they
+    // are built in memory and never cached; --dry-run writes nothing at all.
+    const index =
+      useExample || opts.includeUntrusted === true
+        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true });
+    const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the
     // replacements, and stdout (the unchanged input) reports nothing. Before,
@@ -1094,6 +1090,9 @@ export async function runHarvest(
     const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
     try {
       if (truncatedLine) line(io, safeMessage(truncatedLine));
+      // The walkthrough (and the editor spawn it shares a module with) loads
+      // only here: list, add and normalize start without it.
+      const { runHarvestInteractive } = await import('./cmd-review.js');
       return await runHarvestInteractive(
         candidates,
         { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
@@ -1111,6 +1110,7 @@ export async function runHarvest(
   } else if (opts.json) {
     line(io, JSON.stringify(candidates));
   } else if (candidates.length === 0) {
+    const { noHarvestCandidatesLine } = await import('./cmd-review.js');
     line(io, dim(noHarvestCandidatesLine(scan)));
   } else {
     const rows = candidates.map((c) => [
