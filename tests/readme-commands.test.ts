@@ -130,7 +130,7 @@ const NOT_COMMAND_DOCS = new Set([
   'docs/BENCHMARKS.md', // same
 ]);
 
-/** Every root, docs/, bench/ and examples/ markdown or text file that documents shipped commands. */
+/** Every root, docs/, bench/ and examples/ markdown or text file, plus the plugin and app docs, that documents shipped commands. */
 export function scannedDocs(): string[] {
   const files = readdirSync(root)
     .filter((f) => f.endsWith('.md') || f.endsWith('.txt'))
@@ -141,6 +141,14 @@ export function scannedDocs(): string[] {
           .map((f) => `${dir}/${f}`),
       ),
     );
+  // Shipped plugin text and app READMEs that also tell a reader to run `lexicon`.
+  files.push(
+    'commands/lexicon.md',
+    'skills/lexicon/SKILL.md',
+    'apps/macos/LexiconBar/MANUAL-FIX-EVERYWHERE.md',
+    'apps/windows/README.md',
+    'scripts/bench/README.md',
+  );
   return files.filter((f) => !NOT_COMMAND_DOCS.has(f)).sort();
 }
 
