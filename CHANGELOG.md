@@ -63,6 +63,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
 - Add contract tests for the readline prompter, the `lexicon pending` output and failures, and the `lexicon doctor --fix` output, exit codes, backup names and manual items.
 - Verify that harvest excludes `FIXME` markers from the count and evidence for a package named `fixme`.
+- Add a regression test that voice transcript cleanup removes a three-word `*annotation*` split across Whisper JSON segments. No behavior change. (#1417)
 
 ## 0.5.14 (2026-12-14)
 
