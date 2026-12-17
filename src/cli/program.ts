@@ -40,6 +40,7 @@ import type { SetupOptions } from './setup/types.js';
 import type { SuggestCliOptions } from './cmd-suggest.js';
 import type { TrustDeps } from './cmd-trust.js';
 import type { UninstallOptions } from './cmd-uninstall.js';
+import type { VoiceCliOptions } from './cmd-voice.js';
 import { errorMessage } from '../util/errors.js';
 
 interface DaemonCliOptions {
@@ -53,23 +54,6 @@ interface DaemonCliOptions {
   backend?: ClipboardBackendName;
   expander?: boolean;
   socket?: string;
-}
-
-interface VoiceCliOptions {
-  toggle?: boolean;
-  status?: boolean;
-  listDevices?: boolean;
-  seconds?: number;
-  device?: string;
-  model: string;
-  lang: string;
-  translate?: boolean;
-  prompt: boolean;
-  history: boolean;
-  copy?: boolean;
-  paste?: boolean;
-  json?: boolean;
-  quiet?: boolean;
 }
 
 function done(code: number): void {
