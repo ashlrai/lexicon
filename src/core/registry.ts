@@ -46,6 +46,7 @@ import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { shellWord } from '../util/shell.js';
+import { formatJson } from '../util/text.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;

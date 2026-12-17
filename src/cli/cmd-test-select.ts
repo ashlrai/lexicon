@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliRefusal, line, type IO } from './args.js';
 import { isEnoent } from '../util/errors.js';
+import { printJson } from './args.js';
 
 type Runner = 'vitest' | 'node';
 type Test = { runner: Runner; path: string };

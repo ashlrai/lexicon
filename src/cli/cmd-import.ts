@@ -26,6 +26,7 @@ import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
 import { errorCode } from '../util/errors.js';
+import { printJson } from './args.js';
 
 export interface ImportCliOptions extends CommonOptions {
   /** Import format; `auto` (default) sniffs the content. */

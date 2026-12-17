@@ -23,6 +23,7 @@ export {
   CliRefusal,
   jsonError,
   line,
+  printJson,
   printJsonError,
   wholeNumber,
   type IO,

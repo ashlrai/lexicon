@@ -14,6 +14,7 @@ import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
 import { collapseWhitespace, plural } from '../../util/text.js';
+import { formatJson } from '../../util/text.js';
 
 export const SPEECHMATICS_VOCAB_MAX = 1000;
 

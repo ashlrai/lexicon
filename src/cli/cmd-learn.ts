@@ -9,6 +9,7 @@ import type { Correction, LexiconStats, TermScope } from '../core/index.js';
 import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { collapseWhitespace } from '../util/text.js';
+import { printJson } from './args.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
 function usageHint(io: IO): void {

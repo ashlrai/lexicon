@@ -49,6 +49,7 @@ import type { ClaudeMcpRegistration, ClaudeRegistrationFiles } from './claude-se
 export { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
 import { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
 import { stripSgr } from '../util/text.js';
+import { printJson } from './args.js';
 
 export interface InstallOptions extends CommonOptions {
   /** Write the change instead of printing it. */
@@ -860,7 +861,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
     const message = errorMessage(e);
     const nextStep =
       errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     // On stderr too, as every other --json refusal (`fail`, `refuse`) is.
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
     debugStack(io, e);

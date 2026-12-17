@@ -23,6 +23,7 @@ import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
 import { collapseWhitespace, plural } from '../../util/text.js';
+import { formatJson } from '../../util/text.js';
 
 export const DEEPGRAM_KEYTERM_MAX = 100;
 

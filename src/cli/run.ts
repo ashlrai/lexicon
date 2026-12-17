@@ -10,6 +10,7 @@ import { argvRequestsJson, CliRefusal, commandPath, jsonError, jsonFlagsOf, line
 import { EXIT_USAGE } from './exit-codes.js';
 import { buildProgram } from './program.js';
 import { jsonInvocation, versionedIO } from './json-output.js';
+import { printJson } from './args.js';
 
 const invocation = jsonInvocation(process.argv.slice(2));
 const versioned = invocation.version !== undefined;

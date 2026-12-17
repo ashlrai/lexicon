@@ -32,6 +32,7 @@ import {
   systemdUnitPath,
 } from './serve-paths.js';
 import { stripSgr } from '../util/text.js';
+import { printJson } from './args.js';
 
 /** How long `--status` waits for /health. */
 export const STATUS_TIMEOUT_MS = 1_500;

@@ -20,6 +20,7 @@ import { isRecord } from '../util/record.js';
 import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { posixShellWord } from '../util/shell.js';
 import { stripBom } from '../util/text.js';
+import { formatJson } from '../util/text.js';
 
 /** serve.json holds the API token, so it is owner-only. */
 const SERVE_FILE_MODE = 0o600;

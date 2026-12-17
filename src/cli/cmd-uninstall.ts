@@ -37,6 +37,7 @@ import type { ClaudeRegistrationFiles } from './claude-settings.js';
 import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isBlankOrComment, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
 import type { InstallClient, InstallTarget } from './cmd-install.js';
 import { stripSgr } from '../util/text.js';
+import { printJson } from './args.js';
 
 export interface UninstallOptions extends CommonOptions {
   /** Print what would be removed; write nothing. */
@@ -400,7 +401,7 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
   } catch (e) {
     const message = errorMessage(e);
     const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon uninstall ${name} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
     debugStack(io, e);
     return 1;

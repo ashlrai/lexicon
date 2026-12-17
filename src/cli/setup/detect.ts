@@ -16,6 +16,7 @@ import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
+import { stripSgr } from '../../util/text.js';
 
 export function lastLine(text: string): string {
   const lines = text

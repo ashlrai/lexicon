@@ -47,6 +47,7 @@ import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
+import { printJson } from './args.js';
 
 export interface PackCliOptions extends CommonOptions {
   json?: boolean;

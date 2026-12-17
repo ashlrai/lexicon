@@ -9,6 +9,7 @@
  */
 import { isRecord } from './record.js';
 import { lineStart } from './text.js';
+import { formatJson } from './text.js';
 
 /** A parsed value with the span of text it came from. */
 type Node =

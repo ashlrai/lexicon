@@ -31,6 +31,7 @@ import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
 import { plural } from '../util/text.js';
+import { formatJson } from '../util/text.js';
 
 export interface ServerOptions {
   /**

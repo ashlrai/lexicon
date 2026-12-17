@@ -59,6 +59,7 @@ import {
   stepPacks,
   stepServe,
 } from './setup/steps.js';
+import { printJson } from './args.js';
 
 /**
  * The wizard's vocabulary, its machine detection and its seven steps live under

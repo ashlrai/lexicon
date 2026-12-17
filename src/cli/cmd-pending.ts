@@ -8,6 +8,7 @@ import { acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } 
 import type { PendingAlias } from '../core/index.js';
 import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { printJson } from './args.js';
 
 export interface PendingOptions extends CommonOptions {
   json?: boolean;

@@ -40,6 +40,7 @@ import { bold, dim, fail, jsonOk, line, plural, refuse, resolveCwd, safe, storeO
 import type { CommonOptions, IO } from './io.js';
 import { askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
+import { printJson } from './args.js';
 
 export interface ImportGuidedOptions extends CommonOptions {
   /** Set by --guided on the import command: run the wizard instead of reading a file. */
