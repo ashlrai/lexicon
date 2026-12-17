@@ -20,7 +20,10 @@ vi.mock('../src/core/index.js', async () => {
     };
   };
   const recordHits = vi.fn(async (_canonicals: string[], _opts?: unknown) => undefined);
+  // cli/io.ts (the daemon's shown helper) needs the rest of core as is.
+  const actual = await vi.importActual<typeof import('../src/core/index.js')>('../src/core/index.js');
   return {
+    ...actual,
     ...notes,
     sanitizeForDisplayMax,
     normalize: vi.fn(normalize),
@@ -43,7 +46,7 @@ vi.mock('../src/core/index.js', async () => {
 const watched = vi.hoisted(() => ({ global: '/nonexistent/lexicon.yaml', trust: '/nonexistent/trust.json' }));
 
 import * as core from '../src/core/index.js';
-import { runClipboardDaemon, runClipboardOnce, runDaemonCommand } from '../src/daemon/clipboard.js';
+import { daemonSinks, onStopRequest, runClipboardDaemon, runClipboardOnce, runDaemonCommand } from '../src/daemon/clipboard.js';
 import {
   ExecError,
   createClipboardBackend,
@@ -51,6 +54,7 @@ import {
   powershellBackend,
 } from '../src/daemon/clipboard-backends.js';
 import * as backends from '../src/daemon/clipboard-backends.js';
+import { nextStepOf } from '../src/util/errors.js';
 import type { ClipboardExec } from '../src/daemon/clipboard-backends.js';
 
 interface Harness {
@@ -914,7 +918,9 @@ describe('detectClipboardBackend', () => {
 
   it('darwin -> pbcopy', async () => {
     expect((await detectClipboardBackend('darwin', {}, which('pbpaste', 'pbcopy'))).name).toBe('pbcopy');
-    await expect(detectClipboardBackend('darwin', {}, which())).rejects.toThrow(/pbpaste/);
+    const missing = await detectClipboardBackend('darwin', {}, which()).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
+    expect(missing.message).toMatch(/pbpaste/);
+    expect(nextStepOf(missing)).toContain('lexicon daemon --which');
   });
 
   it('linux + WAYLAND_DISPLAY + wl-paste/wl-copy -> wl', async () => {
@@ -1150,5 +1156,53 @@ describe('pbcopy locale', () => {
   it('defaultClipboardExec runs the child with the env it is given', async () => {
     const out = await backends.defaultClipboardExec(process.execPath, ['-e', 'process.stdout.write(String(process.env.LEXICON_PB_PROBE))'], undefined, { env: { ...process.env, LEXICON_PB_PROBE: 'yes' } });
     expect(out).toBe('yes');
+  });
+});
+
+describe('daemon helpers shared with the expander', () => {
+  it('daemonSinks prefers the injected sinks and falls back to the process streams', () => {
+    const seen: string[] = [];
+    const injected = daemonSinks({ out: (s) => seen.push(`out:${s}`), err: (s) => seen.push(`err:${s}`) });
+    injected.out('a');
+    injected.err('b');
+    expect(seen).toEqual(['out:a', 'err:b']);
+
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      const fallback = daemonSinks({});
+      fallback.out('to stdout');
+      fallback.err('to stderr');
+      expect(stdout).toHaveBeenCalledWith('to stdout');
+      expect(stderr).toHaveBeenCalledWith('to stderr');
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+  });
+
+  it('onStopRequest reports what asked to stop, and its return value removes every listener', () => {
+    const before = { int: process.listenerCount('SIGINT'), term: process.listenerCount('SIGTERM') };
+    const controller = new AbortController();
+    const stops: string[] = [];
+    const unlisten = onStopRequest(controller.signal, (by) => stops.push(by));
+    expect(process.listenerCount('SIGINT')).toBe(before.int + 1);
+    expect(process.listenerCount('SIGTERM')).toBe(before.term + 1);
+
+    process.listeners('SIGINT').at(-1)?.('SIGINT');
+    process.listeners('SIGTERM').at(-1)?.('SIGTERM');
+    controller.abort();
+    expect(stops).toEqual(['SIGINT', 'SIGTERM', 'abort']);
+
+    unlisten();
+    expect(process.listenerCount('SIGINT')).toBe(before.int);
+    expect(process.listenerCount('SIGTERM')).toBe(before.term);
+
+    // No signal to watch is fine, and a removed abort listener stays quiet.
+    const late = new AbortController();
+    onStopRequest(late.signal, (by) => stops.push(by))();
+    late.abort();
+    onStopRequest(undefined, (by) => stops.push(by))();
+    expect(stops).toHaveLength(3);
   });
 });

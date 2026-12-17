@@ -1,9 +1,10 @@
 import { dryRunPlan } from './dry-run-plan.js';
 /**
  * The term-management commands -- init, add, remove, list, normalize, harvest,
- * export, path. The larger commands live in their own `cmd-*.ts` modules and
- * are re-exported from here, because commands.js is the import path index.ts,
- * the MCP server and the tests already use.
+ * export, path. The other commands live in their own `cmd-*.ts` modules and
+ * are imported from there: every command here loads this module, so a static
+ * import of another command's handler is startup time `list` and `add` pay
+ * (tests/cli-commands-static-imports.test.ts keeps them out).
  *
  * ---------------------------------------------------------------------------
  * Conventions
@@ -58,10 +59,10 @@ import {
   commandLine,
   EXPORT_ALIAS_ROW_FORMATS,
   EXPORT_FORMATS,
-  TERM_CATEGORIES,
   EXPORT_FORMAT_INFO,
   addTerm,
   addTerms,
+  buildIndex,
   conflictNote,
   unchangedTermNote,
   diffSummary,
@@ -78,7 +79,8 @@ import {
   harvestReport,
   harvestTruncatedNote,
   loadLexicon,
-  normalize,
+  loadMatcherIndex,
+  normalizeWithIndex,
   isProjectTrustError,
   isTrusted,
   ProjectTrustError,
@@ -121,9 +123,11 @@ import {
   bold,
   CliRefusal,
   conflictLine,
+  debugStack,
   dim,
   emptyCanonical,
   ensureNewline,
+  errorNextStep,
   green,
   jsonError,
   jsonOk,
@@ -135,6 +139,7 @@ import {
   renderTable,
   resolveCwd,
   safe,
+  readStdin,
   safeLines,
   safeMessage,
   shownCommand,
@@ -142,7 +147,7 @@ import {
   skippedProjectJson,
   wholeNumber,
   stillInLine,
-  unreadableLexiconHint,
+  storeOpts,
   untrustedAliasLine,
   untrustedLine,
   warnSkippedProject,
@@ -154,27 +159,12 @@ import type { CommonOptions, IO } from './io.js';
  */
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
-/**
- * `doctor`, `install claude` and the Claude-settings knowledge they share live
- * in their own modules; re-exported here because commands.js is the import
- * path index.ts, the MCP server and the tests already use.
- */
-export {
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  mergeHookIntoSettings,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-} from './claude-settings.js';
-export { checkLoginService, renderDoctorReport, runDoctor, runDoctorReport, withDoctorEnvelope } from './cmd-doctor.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export { runInstallClaude } from './cmd-install.js';
-export type { InstallOutcome } from './cmd-install.js';
-import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
-import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
+import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
+import { TERM_CATEGORIES } from '../core/types.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { canonicalPathDeep } from '../util/repo-path.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 
 // ---------------------------------------------------------------------------
@@ -203,32 +193,6 @@ function parseOffsetOption(value: string | number | undefined, flag: string): nu
   if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
 }
-
-/** Like parseCategory but returns undefined instead of throwing (interactive re-ask loops). */
-function parseCategoryLoose(value: string): TermCategory | undefined {
-  const lower = value.trim().toLowerCase();
-  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
-}
-
-/**
- * Read all of stdin as UTF-8. Unbounded on purpose: `lexicon normalize` is a
- * filter whose stdout round-trips the whole input, so there is no size it
- * could refuse without breaking `cat notes.md | lexicon normalize`.
- */
-export async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) {
-    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-// ---------------------------------------------------------------------------
-// Table rendering
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // init
@@ -448,21 +412,13 @@ export async function runAdd(
 
   const term: Term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, 'lexicon add <canonical> <alias>');
   if (p) {
     try {
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      for (;;) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: category ?? 'other' })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"\n`);
-      }
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -477,9 +433,7 @@ export async function runAdd(
 
   const result = await addTerm(term, {
     scope,
-    cwd,
-    ...(opts.globalPath ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun ? { dryRun: true } : {}),
+    ...storeOpts(opts, cwd, opts.dryRun === true),
     ...(fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}),
   });
   // An alias another term already holds may keep being corrected to that
@@ -487,7 +441,7 @@ export async function runAdd(
   // effort: a lexicon that will not load just loses the report.
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
-  const conflicts = await loadLexicon({ cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), parseSkipped: false }).then(
+  const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false }).then(
     (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
@@ -586,6 +540,7 @@ export async function runRemove(canonical: string, opts: RemoveOptions, io: IO):
     }
     io.stderr(`lexicon: ${safeMessage(errorMessage(err))}\n`);
     if (global) io.stderr(`lexicon: to remove only the global copy (${safeMessage(global.path)}): ${shownCommand(['lexicon', 'remove', canonical, '--global'])}\n`);
+    else io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
     return EXIT_FAILURE;
   }
   const from = removed ? (scope ? holders.find((h) => h.scope === scope) : holders[0]) : undefined;
@@ -699,22 +654,34 @@ async function runRemoveAlias(
     // alias while the other (loaded) file's copy has it: name that file and
     // the flag, as `remove` without --alias does.
     const other = scope === 'project' ? loaded?.global : scope === 'global' ? loaded?.project : undefined;
-    const elsewhere =
-      isInputError(err) && other && holdsAlias(other)
+    const globalHasAlias = isProjectTrustError(err) && holdsAlias(loaded?.global);
+    const elsewhere = isProjectTrustError(err)
+      ? undefined
+      : isInputError(err) && other && holdsAlias(other)
         ? `it is an alias of "${canonical}" in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it there, or with neither flag to remove it from every file whose copy has it`
         : isInputError(err) && !untrusted
           ? (emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical))
-          : undefined;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, elsewhere), canonical, alias, removed: false, ...extra }));
+          : !isInputError(err)
+            ? errorNextStep(err)
+            : undefined;
+    const jsonNextStep = isProjectTrustError(err)
+      ? globalHasAlias
+        ? `run ${commandLine(['lexicon', 'remove', canonical, '--alias', alias, '--global'])} to remove it only from the global copy, or ${PROJECT_TRUST_NEXT_STEP}`
+        : PROJECT_TRUST_NEXT_STEP
+      : elsewhere;
+    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, jsonNextStep), canonical, alias, removed: false, ...extra }));
     io.stderr(`lexicon: ${safeMessage(message)}\n`);
     if (elsewhere) io.stderr(`lexicon: ${safeMessage(elsewhere)}\n`);
     if (isProjectTrustError(err)) {
-      if (holdsAlias(loaded?.global)) {
+      if (globalHasAlias) {
         io.stderr(`lexicon: to remove it only from the global copy (${safeMessage(loaded!.global.path)}): ${shownCommand(['lexicon', 'remove', canonical, '--alias', alias, '--global'])}\n`);
+      } else {
+        io.stderr(`lexicon: ${PROJECT_TRUST_NEXT_STEP}\n`);
       }
     } else if (untrusted) {
       io.stderr(`lexicon: ${untrustedAliasLine(canonical, alias, untrusted).replace(/^warn: /, '')}\n`);
     }
+    if (!isInputError(err)) debugStack(io, err);
     return code;
   }
   const paths = result.files.map((f) => f.path);
@@ -757,7 +724,7 @@ export async function runList(opts: ListOptions, io: IO): Promise<number> {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon list');
   // A term without a category is an `other` one, as for export --category.
   if (category) terms = terms.filter((t) => (t.category ?? 'other') === category);
   // Trimmed, as MCP list_terms trims it: a pasted " Ashler" matched nothing
@@ -961,7 +928,17 @@ export async function runNormalize(
               'lexicon: run `lexicon setup` to build your own; nothing was written.\n',
       );
     }
-    const result = normalize(text, useExample ? DEMO_LEXICON : loaded.merged, normalizeOpts);
+    // The matcher index of a large lexicon comes from index-cache.json, the
+    // entry the prompt hook, `lexicon serve` and the MCP tool already share
+    // (see loadMatcherIndex), instead of a rebuild on every call: 40 ms down
+    // to 15 for 2000 terms. The built-in example and an --include-untrusted
+    // merge are one-off lexicons no other surface matches against, so they
+    // are built in memory and never cached; --dry-run writes nothing at all.
+    const index =
+      useExample || opts.includeUntrusted === true
+        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true });
+    const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the
     // replacements, and stdout (the unchanged input) reports nothing. Before,
@@ -989,12 +966,15 @@ export async function runNormalize(
     // different answers and exit 0 made them indistinguishable: a script, a
     // watcher or a person saw silence and concluded it was working.
     const message = errorMessage(err);
+    const hint = errorNextStep(err);
     io.stderr(`lexicon: ${safeMessage(message)}\n`);
-    io.stderr('lexicon: no corrections were applied and the text is unchanged (run: lexicon doctor)\n');
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
+    io.stderr(`lexicon: no corrections were applied and the text is unchanged${hint ? '' : ' (run: lexicon doctor)'}\n`);
+    debugStack(io, err);
     if (opts.json) {
       // `{ ok: false, error, nextStep }` and then the unchanged NormalizeResult,
       // so a script reading `output` still gets the input back.
-      const nextStep = unreadableLexiconHint(message) ?? 'no corrections were applied and the text is unchanged; run: lexicon doctor';
+      const nextStep = hint ?? 'no corrections were applied and the text is unchanged; run: lexicon doctor';
       line(io, JSON.stringify({ ...jsonError(message, nextStep), input: text, output: text, replacements: [], changed: false }));
     } else {
       emit(text);
@@ -1083,15 +1063,17 @@ export async function runHarvest(
   // `--add` writes to the project file, which refuses an untrusted one. Check
   // up front, as the interactive walk does: the table (or the --json array)
   // used to print first, so the output read as a success right before exit 1.
-  const store = { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}) };
+  const store = storeOpts(opts, target);
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
     if (projectPath && existsSync(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, store);
       if (status !== 'trusted') {
         const message = new ProjectTrustError(projectPath, status).message;
-        if (json) line(io, JSON.stringify({ ...jsonError(message, `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`), added: false, path: projectPath, projectTrust: status }));
+        const nextStep = `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`;
+        if (json) line(io, JSON.stringify({ ...jsonError(message, nextStep), added: false, path: projectPath, projectTrust: status }));
         io.stderr(`lexicon: ${safeMessage(message)}\n`);
+        io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);
         return EXIT_FAILURE;
       }
     }
@@ -1108,9 +1090,12 @@ export async function runHarvest(
     const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
     try {
       if (truncatedLine) line(io, safeMessage(truncatedLine));
+      // The walkthrough (and the editor spawn it shares a module with) loads
+      // only here: list, add and normalize start without it.
+      const { runHarvestInteractive } = await import('./cmd-review.js');
       return await runHarvestInteractive(
         candidates,
-        { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), harvest: scan },
+        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
         io,
         prompter,
       );
@@ -1125,6 +1110,7 @@ export async function runHarvest(
   } else if (opts.json) {
     line(io, JSON.stringify(candidates));
   } else if (candidates.length === 0) {
+    const { noHarvestCandidatesLine } = await import('./cmd-review.js');
     line(io, dim(noHarvestCandidatesLine(scan)));
   } else {
     const rows = candidates.map((c) => [
@@ -1169,7 +1155,7 @@ export async function runHarvest(
       // whether part of the batch was written.
       if (!json && isProjectTrustError(err)) throw err;
       const message = errorMessage(err);
-      const hint = unreadableLexiconHint(message);
+      const hint = errorNextStep(err);
       const code = EXIT_FAILURE;
       if (json) {
         // The one --json document for a write that failed: the error and the
@@ -1178,14 +1164,15 @@ export async function runHarvest(
         line(io, JSON.stringify({ ...jsonError(message, hint), added: created + merged, created, merged, ...where }));
       }
       io.stderr(`lexicon: ${safeMessage(message)}\n`);
-      if (hint) io.stderr(`lexicon: ${hint}\n`);
+      if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
       io.stderr('lexicon: nothing was added: the candidates are written together, so none of them are in the project lexicon\n');
+      debugStack(io, err);
       return code;
     }
     const where = filePath ? ` in ${safe(filePath)}` : '';
     const summary = opts.dryRun
-      ? `would add ${created} new term${created === 1 ? '' : 's'}, merge ${merged}${where}; nothing was written`
-      : `added ${created} new term${created === 1 ? '' : 's'}, merged ${merged}${where}`;
+      ? `would add ${plural(created, 'new term')}, merge ${merged}${where}; nothing was written`
+      : `added ${plural(created, 'new term')}, merged ${merged}${where}`;
     if (json) io.stderr(`${summary}\n`);
     else line(io, opts.dryRun ? summary : green(summary));
     // addTerm(scope: 'project') registers the file as trusted at its new content.
@@ -1290,7 +1277,7 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
     for (const value of opts.category) {
       const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece);
+        const category = parseCategory(piece, 'lexicon export <format>');
         if (category && !categories.includes(category)) categories.push(category);
       }
     }
@@ -1364,24 +1351,10 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
 
 /** `p` resolved through links when it exists, case-folded where the filesystem usually ignores case. */
 async function samePathKey(p: string): Promise<string> {
-  const resolved = path.resolve(p);
-  // Not there yet: resolve the nearest ancestor that exists and keep the rest
-  // as given, so an --out reaching a lexicon path that does not exist yet
-  // through a symlinked directory (`link/lexicon.yaml`, `link` -> its
-  // directory) still compares equal. The path as given missed it.
-  let real = resolved;
-  const rest: string[] = [];
-  for (let dir = resolved; ; ) {
-    try {
-      real = path.join(await fs.realpath(dir), ...rest);
-      break;
-    } catch {
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      rest.unshift(path.basename(dir));
-      dir = parent;
-    }
-  }
+  // The deep walk, not plain canonicalPath: an --out reaching a lexicon path
+  // that does not exist yet through a symlinked directory (`link/lexicon.yaml`,
+  // `link` -> its directory) still compares equal. The path as given missed it.
+  const real = await canonicalPathDeep(p);
   return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase().normalize('NFC') : real;
 }
 

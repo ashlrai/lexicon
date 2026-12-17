@@ -5,6 +5,11 @@ import path from 'node:path';
 import { xdgStateHome } from '../util/xdg.js';
 import { packageVersion } from '../util/package.js';
 import { isRecord } from '../util/record.js';
+import { isFastRead } from './fast-read.js';
+
+// The dep-free argv check lives in fast-read.ts so src/cli/index.ts can gate
+// this module's import on it; importers keep one entry point.
+export { isFastRead } from './fast-read.js';
 
 /** Where `lexicon daemon --expander` listens unless `--socket` says otherwise. */
 export function defaultExpanderSocketPath(
@@ -26,14 +31,6 @@ export function defaultExpanderSocketPath(
   return path.join(base, 'lexicon', 'expander.sock');
 }
 
-
-/** Only commands without stdin, interactive input or intentional writes. */
-export function isFastRead(argv: readonly string[]): boolean {
-  // The direct CLI owns debug output, so neither process can inherit the
-  // other's stack trace settings.
-  return process.env.LEXICON_DEBUG !== '1' && ['list', 'ls', 'stats', 'path', 'export'].includes(argv[0]) &&
-    !argv.some((a) => ['--help', '-h', '--version', '-V', '--out', '--debug'].includes(a) || a.startsWith('--out='));
-}
 
 /** Compare only configuration that affects these handlers; never change daemon env. */
 export function cliReadContext(): string {

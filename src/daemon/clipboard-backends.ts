@@ -9,7 +9,7 @@
  */
 import { spawn } from 'node:child_process';
 import { findOnPath } from '../util/which.js';
-import { isEnoent } from '../util/errors.js';
+import { actionableError, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
 
 export interface ClipboardBackend {
@@ -355,6 +355,10 @@ export function powershellBackend(exec: ClipboardExec = defaultClipboardExec, sh
   };
 }
 
+/** What to do when no clipboard tool can be used (the `nextStep` of those errors). */
+const NO_CLIPBOARD_NEXT_STEP =
+  'once the tool is on PATH, confirm with lexicon daemon --which; until then correct text without the clipboard: echo "ping ashler" | lexicon normalize';
+
 export const LINUX_INSTALL_HINT =
   'install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)';
 
@@ -404,7 +408,10 @@ export async function checkClipboardBackend(
   if (missing.length === 0) return;
   if (name === 'powershell') missing.push('pwsh');
   const hint = backendInstallHint(name);
-  throw new Error(`--backend ${name}: ${missing.join(' and ')} not found on PATH${hint ? ` (${hint})` : ''}`);
+  throw actionableError(
+    `--backend ${name}: ${missing.join(' and ')} not found on PATH${hint ? ` (${hint})` : ''}`,
+    'install it, or drop --backend so lexicon picks a clipboard tool that is already installed: lexicon daemon --which shows the one it finds',
+  );
 }
 
 /**
@@ -465,14 +472,14 @@ export async function detectClipboardBackend(
   switch (platform) {
     case 'darwin': {
       if (!(await has('pbpaste')) || !(await has('pbcopy'))) {
-        throw new Error('pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)');
+        throw actionableError('pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)', NO_CLIPBOARD_NEXT_STEP);
       }
       return pbcopyBackend(exec, env);
     }
     case 'win32': {
       if (await has('powershell')) return powershellBackend(exec, 'powershell');
       if (await has('pwsh')) return powershellBackend(exec, 'pwsh');
-      throw new Error('powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)');
+      throw actionableError('powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)', NO_CLIPBOARD_NEXT_STEP);
     }
     case 'linux':
     case 'freebsd':
@@ -484,7 +491,7 @@ export async function detectClipboardBackend(
       if (await has('xclip')) return xclipBackend(exec);
       if (await has('xsel')) return xselBackend(exec);
       const session = env.WAYLAND_DISPLAY ? 'Wayland session' : env.DISPLAY ? 'X11 session' : 'no DISPLAY or WAYLAND_DISPLAY set';
-      throw new Error(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`);
+      throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
     }
     default:
       throw new Error(

@@ -87,10 +87,12 @@ describe('runImportGuided', () => {
     expect(JSON.parse(io.out)).toEqual({ ok: false, error: expect.stringContaining('--json needs --sources'), nextStep: expect.stringContaining('--sources <list> --json') });
     const bad = makeIO();
     expect(await runImportGuided({ json: true, sources: 'carrier-pigeon', globalPath }, bad, fakeDeps())).toBe(1);
-    expect(JSON.parse(bad.out)).toEqual({ ok: false, error: expect.stringContaining('unknown import source'), nextStep: expect.any(String) });
+    expect(JSON.parse(bad.out)).toEqual({ ok: false, error: expect.stringContaining('unknown import source'), nextStep: expect.stringContaining('--sources') });
     const limit = makeIO();
     expect(await runImportGuided({ json: true, sources: 'github', limit: '-1', globalPath }, limit, fakeDeps())).toBe(1);
-    expect(JSON.parse(limit.out)).toEqual({ ok: false, error: '--limit must be a non-negative integer, got "-1"', nextStep: expect.any(String) });
+    expect(JSON.parse(limit.out)).toEqual({ ok: false, error: '--limit must be a non-negative integer, got "-1"', nextStep: expect.stringContaining('--limit 50') });
+    // Every guided refusal also prints the step on a second `lexicon:` line, not only under --json.
+    expect(limit.err.split('\n')[1]).toBe('lexicon: pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json');
   });
 
   it('rejects an unknown source', async () => {
@@ -164,6 +166,7 @@ describe('runImportGuided', () => {
     expect(await runImportGuided({ yes: true, sources: 'github', globalPath,
       previewId: preview.previewId, accept: preview.candidates[0].id }, applied, changed)).toBe(1);
     expect(applied.err).toMatch(/changed since preview/);
+    expect(applied.err).toContain('lexicon: run the preview again for the new digest');
     expect(existsSync(globalPath)).toBe(false);
   });
 
@@ -370,5 +373,115 @@ describe('runImportGuided', () => {
     expect(code).toBe(0);
     expect(io.out).toContain('skipped');
     expect(io.out).toContain('no usable import source');
+  });
+});
+
+/**
+ * The review screen's edit keys, the --project trust gate and the refusals
+ * that keep a non-interactive run explicit. Each pins what the user sees and
+ * what lands on disk, never how the handler gets there.
+ */
+describe('runImportGuided review and guard rails', () => {
+  const interactive = (answers: Parameters<typeof scripted>[0], overrides: Partial<ImportSourceDeps & ImportGuidedDeps> = {}) => {
+    const p = scripted(answers);
+    return { p, deps: fakeDeps({ isInteractive: () => true, createPrompter: () => p, ...overrides }) };
+  };
+
+  const oneCandidate = (): void => {
+    vi.spyOn(getImportSource('github'), 'harvest').mockResolvedValue([
+      { canonical: 'Mason Wyatt', category: 'person', source: 'import:github', count: 1, evidence: ['GitHub profile name'], suggestedAliases: ['Mason Wyat'] },
+    ]);
+  };
+
+  it('e replaces the suggested aliases with the edited list and drops one that repeats the canonical', async () => {
+    oneCandidate();
+    const { p, deps } = interactive([[3], 'e', 'Mason Whyatt, mason wyatt, Mayson Wyatt', 'y']);
+    const io = makeIO();
+    expect(await runImportGuided({ globalPath }, io, deps)).toBe(0);
+    // The edit prompt offers the current suggestions as its default.
+    expect(p.defaults[p.asked.findIndex((q) => q.includes('aliases (comma-separated'))]).toBe('Mason Wyat');
+    expect(io.out).toContain('aliases:  Mason Whyatt, Mayson Wyatt');
+    const text = readFileSync(globalPath, 'utf8');
+    expect(text).toContain('canonical: Mason Wyatt');
+    expect(text).toContain('Mason Whyatt');
+    expect(text).toContain('Mayson Wyatt');
+    expect(text).not.toMatch(/- mason wyatt$/m);
+    expect(text).not.toMatch(/- Mason Wyat$/m);
+    expect(io.out).toContain('1 new');
+  });
+
+  it('c changes the category, asking again until the answer is a real category', async () => {
+    oneCandidate();
+    const { p, deps } = interactive([[3], 'c', 'spaceship', 'brand', 'y']);
+    const io = makeIO();
+    expect(await runImportGuided({ globalPath }, io, deps)).toBe(0);
+    expect(p.asked.filter((q) => q.includes('category ('))).toHaveLength(2);
+    expect(io.out).toContain('category: brand');
+    const text = readFileSync(globalPath, 'utf8');
+    expect(text).toMatch(/canonical: Mason Wyatt[\s\S]*?category: brand/);
+  });
+
+  it('--project refuses an untrusted project lexicon before any candidate is reviewed or harvested', async () => {
+    const repo = path.join(dir, 'repo');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const projectFile = path.join(repo, '.lexicon.yaml');
+    const original = 'version: 1\nterms: []\n';
+    writeFileSync(projectFile, original);
+    const harvest = vi.spyOn(getImportSource('github'), 'harvest');
+    const { p, deps } = interactive([[3]]);
+    const io = makeIO();
+    expect(await runImportGuided({ globalPath, project: true, cwd: repo }, io, deps)).toBe(1);
+    expect(io.err).toMatch(/lexicon trust/);
+    expect(io.err).toContain(`lexicon: review the file, then run: lexicon trust "${projectFile}"`);
+    expect(harvest).not.toHaveBeenCalled();
+    expect(p.asked.filter((q) => q.includes('add?'))).toEqual([]);
+    expect(readFileSync(projectFile, 'utf8')).toBe(original);
+    expect(existsSync(globalPath)).toBe(false);
+  });
+
+  it('refuses a --preview-id that is not a preview digest, before reading any source', async () => {
+    const exec = vi.fn(githubExec);
+    const io = makeIO();
+    expect(await runImportGuided({ yes: true, json: true, sources: 'github', previewId: 'abc', accept: 'x', globalPath }, io, fakeDeps({ exec }))).toBe(1);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: '--preview-id must be the digest from the candidate preview.', nextStep: expect.stringContaining('lexicon import --guided --sources <list> --json') });
+    expect(exec).not.toHaveBeenCalled();
+    expect(existsSync(globalPath)).toBe(false);
+  });
+
+  it('off a terminal with --sources but no --dry-run, --json or --yes, refuses and says how to preview', async () => {
+    const exec = vi.fn(githubExec);
+    const io = makeIO();
+    expect(await runImportGuided({ sources: 'github', globalPath }, io, fakeDeps({ exec }))).toBe(1);
+    expect(io.err).toContain('not a terminal');
+    expect(io.err).toContain('--json');
+    expect(io.err).toContain('lexicon: run: lexicon import --guided --sources <list> --json');
+    expect(exec).not.toHaveBeenCalled();
+    expect(existsSync(globalPath)).toBe(false);
+  });
+
+  it('--json still prints a report naming why each chosen source was unusable', async () => {
+    const io = makeIO();
+    expect(await runImportGuided({ json: true, sources: 'contacts,calendar', globalPath }, io, fakeDeps())).toBe(0);
+    const report = JSON.parse(io.out);
+    expect(report.candidates).toEqual([]);
+    const chosen = report.sources.filter((s: { id: string }) => s.id === 'contacts' || s.id === 'calendar');
+    expect(chosen).toHaveLength(2);
+    for (const s of chosen) expect(s).toMatchObject({ available: false, chosen: false, reason: expect.any(String) });
+    const github = report.sources.find((s: { id: string }) => s.id === 'github');
+    expect(github.reason).toContain('not selected');
+    expect(existsSync(globalPath)).toBe(false);
+  });
+
+  it('a lexicon that does not parse fails the approved write with exit 1 and leaves the file as it was', async () => {
+    const broken = 'version: 1\nterms: [\n';
+    writeFileSync(globalPath, broken);
+    const preview = makeIO();
+    expect(await runImportGuided({ json: true, sources: 'github', globalPath }, preview, fakeDeps())).toBe(0);
+    const { previewId, candidates } = JSON.parse(preview.out);
+    const io = makeIO();
+    expect(await runImportGuided({ yes: true, json: true, sources: 'github', globalPath, previewId, accept: candidates[0].id }, io, fakeDeps())).toBe(1);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(readFileSync(globalPath, 'utf8')).toBe(broken);
   });
 });

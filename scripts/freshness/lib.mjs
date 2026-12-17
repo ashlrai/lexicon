@@ -258,23 +258,29 @@ export function applyMarkers(text, truth) {
 // Scanning
 // ---------------------------------------------------------------------------
 
-function walk(root, rel, out) {
+/**
+ * Push onto `out` every file at or under `root/rel` whose path matches
+ * `textFile`, as a path relative to `root`, without entering a directory
+ * whose name matches `skipDir`. A path that does not exist adds nothing.
+ * `check:facts` walks its own roots with this.
+ */
+export function walkFiles(root, rel, out, textFile = TEXT_FILE, skipDir = SKIP_DIR) {
   const abs = path.join(root, rel);
   if (!existsSync(abs)) return;
   if (statSync(abs).isFile()) {
-    if (TEXT_FILE.test(rel)) out.push(rel);
+    if (textFile.test(rel)) out.push(rel);
     return;
   }
   for (const entry of readdirSync(abs, { withFileTypes: true })) {
-    if (entry.isDirectory() && SKIP_DIR.test(entry.name)) continue;
-    walk(root, path.join(rel, entry.name), out);
+    if (entry.isDirectory() && skipDir.test(entry.name)) continue;
+    walkFiles(root, path.join(rel, entry.name), out, textFile, skipDir);
   }
 }
 
 /** Forward-slash relative paths of every marked file, sorted in UTF-16 order. */
 export function markedFiles(root = repoRoot) {
   const all = [];
-  for (const rel of SCAN_ROOTS) walk(root, rel, all);
+  for (const rel of SCAN_ROOTS) walkFiles(root, rel, all);
   return all
     .filter((rel) => {
       try {
@@ -326,6 +332,30 @@ export function parseArgs(argv, extraFlags = []) {
     } else {
       throw new Error(`unknown argument '${arg}'`);
     }
+  }
+  return opts;
+}
+
+/**
+ * `parseArgs` over this process's own arguments for `fresh:<script>`, with
+ * the answers both scripts give before doing any work: a bad argument exits
+ * 2, `--help` prints the usage line and `--list` the block names (exit 0).
+ */
+export function cliOptions(script, extraFlags) {
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2), [...extraFlags, '--list']);
+  } catch (err) {
+    console.error(`fresh:${script}: ${err.message}`);
+    process.exit(2);
+  }
+  if (opts.help) {
+    console.log(`usage: node scripts/freshness/${script}.mjs [--root DIR] ${[...extraFlags, '--list'].map((f) => `[${f}]`).join(' ')}`);
+    process.exit(0);
+  }
+  if (opts.flags.has('--list')) {
+    for (const name of blockNames()) console.log(name);
+    process.exit(0);
   }
   return opts;
 }

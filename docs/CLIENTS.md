@@ -32,6 +32,8 @@ The plugin is self-contained. `.claude-plugin/plugin.json` and `hooks/hooks.json
 
 ### b. Manual
 
+Run these commands with the `claude` CLI on `PATH`.
+
 ```bash
 lexicon install claude          # print what would change
 lexicon install claude --apply  # do it

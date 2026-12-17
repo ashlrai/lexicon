@@ -13,6 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FROM_DIST = process.env.LEXICON_E2E_DIST === '1';
 const CLI = FROM_DIST ? path.join(ROOT, 'dist/cli/index.js') : path.join(ROOT, 'src/cli/index.ts');
 const MCP = FROM_DIST ? path.join(ROOT, 'dist/mcp/server.js') : path.join(ROOT, 'src/mcp/server.ts');
+const MCP_BIN = FROM_DIST ? path.join(ROOT, 'dist/mcp/npm-entry.js') : path.join(ROOT, 'src/mcp/npm-entry.ts');
 const TRACE = path.join(ROOT, 'tests/helpers/import-trace.mjs');
 const HELP = readFileSync(path.join(ROOT, 'tests/fixtures/cli-help.txt'), 'utf8');
 const VERSION = `${JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version as string}\n`;
@@ -154,5 +155,31 @@ describe('CLI startup', () => {
     expect(r.urls).not.toContain('/dist/cli/commands.js');
     expect(r.urls).not.toContain('/src/cli/cmd-import.ts');
     expect(r.urls).not.toContain('/dist/cli/cmd-import.js');
+  });
+
+  it('answers --version and --help through the npm bin entry', () => {
+    for (const flag of ['--version', '--help']) {
+      const r = run(MCP_BIN, [flag]);
+      expect(r.code, `${flag}\n${r.stderr}`).toBe(0);
+      expect(r.stdout, flag).toBe(flag === '--version' ? VERSION : 'Usage: lexicon-mcp [--version] [--help]  (stdio MCP server for the personal lexicon; run it from an MCP client)\n');
+      expect(r.stderr, flag).toBe('');
+    }
+  });
+
+  it('answers MCP initialize through the npm bin entry', () => {
+    const r = run(
+      MCP_BIN,
+      [],
+      undefined,
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'startup-test', version: '0' } },
+      })}\n`,
+    );
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('"protocolVersion":"2025-06-18"');
+    expect(r.stdout).toContain('"name":"lexicon"');
   });
 });

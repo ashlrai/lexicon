@@ -123,6 +123,7 @@ describe('trust_project with a path that does not exist', () => {
       const res = await call('trust_project', { action, path: 'no-such-dir/.lexicon.yaml' });
       expect(res.isError, action).toBe(true);
       expect(res.text, action).toContain(`"no-such-dir/.lexicon.yaml" does not exist (resolved from ${repo}); nothing was read.`);
+      expect(res.text, action).toContain('Check the path');
       expect(res.text, action).not.toContain(`"${path.join(repo, 'no-such-dir')}"`);
     }
     // A missing file in a directory that exists is still 'missing' for status.
@@ -204,10 +205,13 @@ describe('remove_term', () => {
     expect(lacking.text).toMatch(/^"kube cuddle" is not an alias of "kubectl" in the project lexicon\. It is an alias of "kubectl" in the global lexicon/);
     expect(lacking.text).toMatch(/scope "global"/);
 
-    // An alias no file has keeps the plain error.
+    // An alias no file has keeps the plain error, plus the next step.
     const nowhere = await call('remove_term', { canonical: 'kubectl', alias: 'nope', scope: 'global' });
     expect(nowhere.isError).toBe(true);
-    expect(nowhere.text).toBe('"nope" is not an alias of "kubectl" in the global lexicon');
+    expect(nowhere.text).toBe(
+      '"nope" is not an alias of "kubectl" in the global lexicon\n' +
+        'Next step: lexicon list --query "kubectl" shows its aliases; pass one of those, or remove the whole term: lexicon remove "kubectl"',
+    );
 
     const ok = JSON.parse((await call('remove_term', { canonical: 'kubectl', alias: 'cube control', scope: 'global' })).text) as Record<string, unknown>;
     expect(ok).toMatchObject({ removed: true, aliases: ['kube cuddle'] });
@@ -822,9 +826,16 @@ describe('apply_suggestion without an alias', () => {
     expect(alias.isError).toBe(true);
     expect(alias.text).toContain('an "alias" suggestion needs an alias');
     expect(alias.text).not.toContain('a "alias"');
+    // The missing field is named and the retry spelled out, not just refused.
+    expect(alias.text).toContain('Call apply_suggestion again with `alias` set');
+    expect(alias.text).toContain('nothing was written');
     const never = await call('apply_suggestion', { suggestion: { kind: 'never', canonical: 'Kubernetes' } });
     expect(never.isError).toBe(true);
     expect(never.text).toContain('a "never" suggestion needs an alias');
+    expect(never.text).toContain('Call apply_suggestion again with `alias` set');
+    const phonetic = await call('apply_suggestion', { suggestion: { kind: 'phonetic', canonical: 'Kubernetes' } });
+    expect(phonetic.isError).toBe(true);
+    expect(phonetic.text).toContain('Call apply_suggestion again with `phonetic` set');
   });
 });
 

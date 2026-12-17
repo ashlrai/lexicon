@@ -24,7 +24,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, listItem, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
-import { collapseWhitespace } from '../../util/text.js';
+import { collapseWhitespace, plural } from '../../util/text.js';
 
 export const WHISPER_PROMPT_DEFAULT_LIMIT = 100;
 
@@ -109,17 +109,17 @@ export function exportWhisperPrompt(lexicon: Lexicon, opts: ExportOptions = {}, 
   }
   if (repeats.length > 0) {
     sink?.notes.push(
-      `left out ${repeats.length} name${repeats.length === 1 ? '' : 's'} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`,
+      `left out ${plural(repeats.length, 'name')} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`,
     );
   }
   if (pastDefault.length > 0) {
     sink?.notes.push(
-      `left out ${pastDefault.length} name${pastDefault.length === 1 ? '' : 's'} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`,
+      `left out ${plural(pastDefault.length, 'name')} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`,
     );
   }
   if (dropped.length > 0) {
     sink?.notes.push(
-      `left out ${dropped.length} name${dropped.length === 1 ? '' : 's'} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`,
+      `left out ${plural(dropped.length, 'name')} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`,
     );
   }
   if (sink) sink.names = kept.length;

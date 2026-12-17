@@ -8,6 +8,8 @@ The same text, for a model that wants one fetch: [llms.txt](../llms.txt) and [ll
 
 ## Install
 
+To try the built-in example before setup, start with `npm i -g @ashlr/lexicon`. The installer script and the `npx ... setup` command can start setup immediately.
+
 ```bash
 curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh
 ```
@@ -22,25 +24,17 @@ npm i -g @ashlr/lexicon
 
 Plain `brew install lexicon` is a different project. Use the tap name above.
 
-## Preview, then apply
+## Try a correction before setup
 
-```bash
-lexicon setup --dry-run --json
-lexicon setup --yes --packs developer,ai --json
-```
-
-## Correct, add, learn, check
+With an empty lexicon, these commands use the built-in example. The JSON result has `example: true`.
 
 ```bash
 lexicon normalize "ask ashler to deploy kuber netties with post gressql" --json
 lexicon normalize --diff "ask ashler to deploy kuber netties with post gressql"
 lexicon normalize "ask ashler to deploy kuber netties with post gressql" --json=v1
-lexicon add Ashlr.AI Ashler Ashlar "Ashler AI" --phonetic ASH-ler --json
-lexicon learn --from "it's Ashlr.AI not Ashler" --dry-run --json
-lexicon doctor --json
 ```
 
-`normalize --json` on an empty lexicon sets `example` to true and writes nothing. `--diff` prints the replacements on stderr:
+`--diff` prints the replacements on stderr:
 
 ```text
 "ashler" -> "Ashlr.AI" (alias, 1.00)
@@ -49,6 +43,21 @@ lexicon doctor --json
 ```
 
 Stdout is `ask Ashlr.AI to deploy Kubernetes with PostgreSQL`.
+
+## Preview, then apply
+
+```bash
+lexicon setup --yes --packs developer,ai --dry-run --json
+lexicon setup --yes --packs developer,ai --json
+```
+
+## Add, learn, check
+
+```bash
+lexicon add Ashlr.AI Ashler Ashlar "Ashler AI" --phonetic ASH-ler --json
+lexicon learn --from "it's Ashlr.AI not Ashler" --dry-run --json
+lexicon doctor --json
+```
 
 `add` with no aliases fills in suggested ones. For a scripted add that writes only the spellings you pass and answers `"unchanged":true` on a repeat run:
 

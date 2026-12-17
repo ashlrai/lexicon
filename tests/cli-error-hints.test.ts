@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { debugRequested, fail, systemErrorHint } from '../src/cli/io.js';
+import { debugRequested, fail, systemErrorHint, systemErrorMessage } from '../src/cli/io.js';
 import type { IO } from '../src/cli/args.js';
 import { MAX_IMPORT_BYTES } from '../src/cli/import-limit.js';
 import { bundleChildEntry } from './helpers.js';
@@ -44,15 +44,50 @@ describe('system error hints', () => {
     expect(systemErrorHint({ code: 'EEXIST', path: 'word\nlist' })).toContain('(rm <file>)');
   });
 
-  it('puts the failing path and port in the command it names', () => {
-    const open = Object.assign(sysErr('EACCES', "EACCES: permission denied, open '/tmp/a b/x.md'"), { path: '/tmp/a b/x.md', syscall: 'open' });
-    expect(systemErrorHint(open)).toContain("chmod u+rw '/tmp/a b/x.md'");
+  it('puts the failing path and port in the command it names', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon a b '));
+    const existing = path.join(dir, 'x.md');
+    await fs.writeFile(existing, '');
+    const open = Object.assign(sysErr('EACCES', `EACCES: permission denied, open '${existing}'`), { path: existing, syscall: 'open' });
+    expect(systemErrorHint(open)).toContain(`chmod u+rw '${existing}'`);
+    await fs.rm(dir, { recursive: true, force: true });
     const gone = Object.assign(sysErr('ENOENT', "ENOENT: no such file or directory, open '/tmp/nope/x.md'"), { path: '/tmp/nope/x.md', syscall: 'open' });
     expect(systemErrorHint(gone)).toContain('mkdir -p /tmp/nope');
     const taken = Object.assign(sysErr('EADDRINUSE', 'EADDRINUSE: address already in use'), { port: 41733, syscall: 'listen' });
     expect(systemErrorHint(taken)).toContain('lsof -i :41733');
     // Without a path the placeholder stays, as before.
     expect(systemErrorHint(sysErr('EACCES', 'EACCES: boom'))).toContain('chmod u+rw <file>');
+  });
+
+  // Catches: a refused lock file beside the lexicon (unwritable folder) was
+  // told to `chmod u+rw <lock file>`, a file that does not exist.
+  it('points a refused create at the folder, not the missing file', () => {
+    const lock = '/tmp/lexicon-missing-dir-for-test/lexicon.yaml.lock';
+    for (const code of ['EACCES', 'EPERM']) {
+      const hint = systemErrorHint(Object.assign(sysErr(code, `${code}: permission denied, open '${lock}'`), { path: lock, syscall: 'open' })) ?? '';
+      expect(hint).toContain('chmod u+w /tmp/lexicon-missing-dir-for-test');
+      expect(hint).not.toContain('.lock');
+    }
+  });
+
+  it('turns a bare fs error message into what lexicon was doing', () => {
+    const msg = (code: string, message: string): string | undefined => systemErrorMessage(sysErr(code, message));
+    expect(msg('ENOENT', "ENOENT: no such file or directory, mkdir '/nonexistent'")).toBe('could not create folder /nonexistent: no such file or directory (ENOENT)');
+    expect(msg('EACCES', "EACCES: permission denied, open '/x/a.md'")).toBe('could not open /x/a.md: permission denied (EACCES)');
+    expect(msg('EXDEV', "EXDEV: cross-device link not permitted, rename '/a' -> '/b'")).toBe('could not move /a to /b: cross-device link not permitted (EXDEV)');
+    // Left alone: no path, a code that does not match, an unknown syscall, a lexicon message, no code.
+    expect(msg('ENOSPC', 'ENOSPC: no space left on device, write')).toBeUndefined();
+    expect(msg('EACCES', "ENOENT: no such file or directory, open '/x'")).toBeUndefined();
+    expect(msg('ENOENT', "ENOENT: no such file or directory, frobnicate '/x'")).toBeUndefined();
+    expect(msg('ENOENT', 'file not found: /x')).toBeUndefined();
+    expect(systemErrorMessage(new Error("ENOENT: no such file or directory, open '/x'"))).toBeUndefined();
+  });
+
+  it('fail prints the rewritten message on stderr and in --json', () => {
+    const { io, out, err } = capture();
+    fail(io, Object.assign(sysErr('ENOENT', "ENOENT: no such file or directory, mkdir '/nonexistent'"), { path: '/nonexistent', syscall: 'mkdir' }), true);
+    expect(JSON.parse(out.join(''))).toMatchObject({ ok: false, error: 'could not create folder /nonexistent: no such file or directory (ENOENT)' });
+    expect(err[0]).toBe('lexicon: could not create folder /nonexistent: no such file or directory (ENOENT)\n');
   });
 
   it('does not suggest a mkdir that would fail the same way', () => {
@@ -137,6 +172,10 @@ describe('CLI recovery commands', () => {
   it.each([
     { args: ['list', '--cwd', 'missing directory'], reason: 'is not an accessible directory', command: 'lexicon --cwd . path' },
     { args: ['list', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon list --category brand' },
+    // Catches: add, export and import all suggested `lexicon list --category brand`.
+    { args: ['add', 'Foo', 'bar', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon add <canonical> <alias> --category brand' },
+    { args: ['export', 'wispr', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon export <format> --category brand' },
+    { args: ['import', 'terms.csv', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon import <file> --category brand' },
     { args: ['harvest', 'missing directory'], reason: 'path does not exist', command: 'lexicon harvest' },
     { args: ['harvest', 'terms.csv'], reason: 'not a directory', command: 'lexicon harvest' },
     { args: ['import'], reason: 'import needs an input file', command: 'lexicon import ./terms.csv --dry-run' },
@@ -156,6 +195,26 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
   });
 
+  // Catches: Node's bare `ENOENT: no such file or directory, mkdir '/...'` as the message.
+  it('says which folder --out could not create, without the raw errno text', () => {
+    const result = run(['export', 'wispr', '--out', '/nonexistent-lexicon-dir/d/x.csv', '--json']);
+    expect(result.status).toBe(1);
+    const doc = JSON.parse(result.stdout);
+    // The root folder is unwritable for a non-root user on Linux (EACCES) but the
+    // folder is simply missing elsewhere (ENOENT): either way the folder is named
+    // and the errno is spelled out in plain words with a next step.
+    expect(doc).toEqual({
+      ok: false,
+      error: expect.stringMatching(
+        /^could not create folder \/nonexistent-lexicon-dir: (no such file or directory \(ENOENT\)|permission denied \(EACCES\)|read-only file system \(EROFS\))$/,
+      ),
+      nextStep: expect.any(String),
+    });
+    expect(doc.nextStep.length).toBeGreaterThan(0);
+    expect(result.stderr).toContain(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
+    expect(result.stderr).not.toContain("ENOENT: no such file or directory, mkdir");
+  });
+
   it('opens no editor when the project lexicon is missing and gives the init command', () => {
     const result = run(['edit', '--project']);
     expect(result.status).toBe(1);
@@ -171,11 +230,43 @@ describe('CLI recovery commands', () => {
     { args: ['pack', 'info', 'x'], hint: 'Did you mean lexicon pack show? e.g. lexicon pack show developer; it takes a subcommand (list, add, remove, show, search, update, validate), not "info"; see: lexicon pack --help' },
     { args: ['pack', 'bogus'], hint: 'it takes a subcommand (list, add, remove, show, search, update, validate), not "bogus"; see: lexicon pack --help' },
     { args: ['pending', 'approve', 'x'], hint: 'it takes a subcommand (list, accept, reject), not "approve"; see: lexicon pending --help' },
+    { args: ['pending', 'ls'], hint: 'Did you mean lexicon pending list?; it takes a subcommand (list, accept, reject), not "ls"; see: lexicon pending --help' },
+    { args: ['terms', 'ls'], hint: 'Did you mean lexicon terms? Running lexicon terms with no subcommand lists the terms; it takes a subcommand (add), not "ls"; see: lexicon terms --help' },
+    { args: ['terms', 'rm', 'Foo'], hint: 'to remove a term, run: lexicon remove "Ashlr.AI"; it takes a subcommand (add), not "rm"; see: lexicon terms --help' },
+    { args: ['remove', 'Ashlr', 'AI'], hint: 'it takes [options] <canonical> (quote a value with spaces); see: lexicon remove --help' },
+    { args: ['export', 'wispr', 'extra'], hint: 'it takes [options] [format] (quote a value with spaces); see: lexicon export --help' },
     { args: ['suggest', 'foo'], hint: 'it takes no arguments, only options; see: lexicon suggest --help' },
   ])('$args: too many arguments says what the command takes', ({ args, hint }) => {
     const result = run(args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`(${hint})`);
+    expect(result.stderr).not.toContain('(use --help for usage)');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    { args: ['remove', '--canonical', 'Foo'], expected: '--canonical is an argument, not an option: lexicon remove <canonical> (e.g. lexicon remove "Ashlr.AI")' },
+    { args: ['install', '--client', 'cursor'], expected: '--client is an argument, not an option: lexicon install <client> (e.g. lexicon install cursor)' },
+    { args: ['import', '--file', 'terms.csv'], expected: '--file is an argument, not an option: lexicon import <file> (e.g. lexicon import ./terms.csv)' },
+    { args: ['add', '--canonical', 'Foo'], expected: '--canonical is an argument, not an option: lexicon add <canonical> (e.g. lexicon add "Ashlr.AI")' },
+  ])('$args: positional argument passed as a flag shows a matching example, never wispr', ({ args, expected }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(expected);
+    expect(result.stderr).not.toContain('wispr');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it.each([
+    { args: ['serve', '--port', 'abc'], example: 'e.g. --port 41733', help: '(use lexicon serve --help for usage)' },
+    { args: ['voice', '--seconds', 'abc'], example: 'e.g. --seconds 5', help: '(use lexicon voice --help for usage)' },
+    { args: ['list', '--limit', 'abc'], example: 'e.g. --limit 50', help: '(use lexicon list --help for usage)' },
+    { args: ['daemon', '--backend', 'bogus'], example: 'expected one of:', help: '(use lexicon daemon --help for usage)' },
+  ])('$args: invalid option value points at that subcommand help', ({ args, example, help }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(example);
+    expect(result.stderr).toContain(help);
     expect(result.stderr).not.toContain('(use --help for usage)');
     expect(result.stderr).not.toMatch(/\n\s+at /);
   });
@@ -242,6 +333,27 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).not.toMatch(/\n\s+at /);
   });
 
+  it('test-select in an initialized git repository with no commits says how to continue', async () => {
+    const freshRepo = await fs.mkdtemp(path.join(dir, 'empty-repo-'));
+    const init = spawnSync('git', ['init'], { cwd: freshRepo, encoding: 'utf8' });
+    expect(init.status).toBe(0);
+    const result = spawnSync(process.execPath, [cli, '--cwd', freshRepo, 'test-select', '--json'], {
+      cwd: freshRepo,
+      env: { ...process.env, HOME: dir, USERPROFILE: dir, LEXICON_PATH: path.join(dir, 'lexicon.yaml'), LEXICON_DEBUG: '' },
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(result.status).toBe(1);
+    const doc = JSON.parse(result.stdout) as { ok: boolean; error: string; nextStep: string };
+    expect(doc.ok).toBe(false);
+    expect(doc.error).toContain('no commits yet');
+    expect(doc.nextStep).toContain('git commit --allow-empty -m init');
+    expect(doc.nextStep).toContain('lexicon test-select <file...>');
+    expect(result.stderr).not.toContain('Command failed');
+    expect(result.stderr).not.toContain('bad revision');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
   it('prints a thrown refusal stack only when --debug is a flag', () => {
     const args = ['import', '--category', 'typo', '--json=v1'];
     const plain = run([...args, '--', '--debug']);
@@ -252,7 +364,7 @@ describe('CLI recovery commands', () => {
     expect(JSON.parse(plain.stdout)).toMatchObject({
       ok: false,
       schemaVersion: 1,
-      data: { ok: false, nextStep: expect.stringContaining('lexicon list --category brand') },
+      data: { ok: false, nextStep: expect.stringContaining('lexicon import <file> --category brand') },
     });
     expect(plain.stderr).not.toMatch(/\n\s+at /);
     expect(debug.stderr.startsWith(plain.stderr)).toBe(true);

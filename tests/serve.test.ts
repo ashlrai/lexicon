@@ -1329,7 +1329,7 @@ describe('GET /lexicon, /export/:format, /stats', () => {
     const cases: [string, unknown, string][] = [
       ['/normalize?cwd=/tmp', { text: 'ping ashler' }, 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }'],
       ['/learn?scope=project', { heard: 'Ashlur', meant: 'Ashlr.AI' }, 'POST /learn takes { heard, meant, scope?, cwd? }'],
-      ['/add?dryRun=1', { canonical: 'Querystringco' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }'],
+      ['/add?dryRun=1', { canonical: 'Querystringco' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, context?, scope?, cwd? }'],
       ['/packs/developer?scope=project', {}, 'POST /packs/:name takes { scope?, cwd? } or an empty body'],
     ];
     for (const [route, body, shape] of cases) {
@@ -1556,7 +1556,7 @@ describe('limits and errors', () => {
       ['/normalize', '{"text": ', 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }'],
       ['/learn', '[1]', 'POST /learn takes { heard, meant, scope?, cwd? }'],
       ['/learn', { heard: 'x' }, 'POST /learn takes { heard, meant, scope?, cwd? }'],
-      ['/add', { name: 'Zed' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }'],
+      ['/add', { name: 'Zed' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, context?, scope?, cwd? }'],
       ['/packs/developer', { scop: 'project' }, 'POST /packs/:name takes { scope?, cwd? } or an empty body'],
     ];
     for (const [route, body, takes] of cases) {

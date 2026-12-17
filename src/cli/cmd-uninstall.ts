@@ -19,7 +19,7 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, dim, green, jsonError, line, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -265,7 +265,7 @@ async function uninstallToml(ctx: Ctx, target: InstallTarget): Promise<void> {
     text = await fs.readFile(target.file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
-    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err) });
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
   }
   // The forms install refuses (an inline table or dotted keys defining the
   // server, an array of tables) are refused here too: removing only the
@@ -399,9 +399,10 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
     code = await uninstallText(client, { ...opts, json: false }, buffer, deps, changes);
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon uninstall ${name} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -436,7 +437,7 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   const project = scope === 'project';
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const ctx: Ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
 

@@ -34,7 +34,9 @@ import {
   countOccurrences,
   isHard,
   loadLexicon,
+  pct,
   runBench,
+  table,
   type BenchCase,
   type BenchCategory,
   type BenchReport,
@@ -605,14 +607,8 @@ function evaluateVariant(variant: Variant, clips: Clip[], heardFor: (c: Clip) =>
 // Rendering
 // ---------------------------------------------------------------------------
 
-const pct = (n: number): string => `${(n * 100).toFixed(1)}%`;
 const frac = (hit: number, total: number): string => `${pct(total === 0 ? 0 : hit / total)} (${hit}/${total})`;
 const code = (s: string): string => `\`${s.replace(/`/g, "'")}\``;
-
-function table(header: string[], rows: string[][]): string {
-  const line = (cells: string[]): string => `| ${cells.join(' | ')} |`;
-  return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
-}
 
 function describeHeard(ts: TermStats, max: number): string {
   const rows = [...ts.heard.entries()].filter(([w]) => w !== ts.canonical).sort((a, b) => b[1].n - a[1].n);

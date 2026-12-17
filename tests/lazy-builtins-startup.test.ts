@@ -76,13 +76,13 @@ describe('builtins the hot paths leave unloaded', () => {
     expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
   });
 
-  it('a prompt it corrects still corrects, and loads crypto only for the hits lock', async () => {
+  it('a prompt it corrects still corrects, and the hits lock stays crypto-free', async () => {
     const r = await run('hook.mjs', prompt('deploy ashler today'));
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('Ashlr.AI');
-    // Recording the hit takes hits.json's lock, whose token is crypto-random.
-    expect(r.loaded).toContain('crypto');
-    expect(r.loaded).not.toContain('child_process');
+    // Recording the hit takes hits.json's lock; its token uses the global
+    // WebCrypto (no `node:crypto` import), so neither builtin should load.
+    expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
   });
 
   it('the MCP server starts, initializes and lists its tools without either', async () => {

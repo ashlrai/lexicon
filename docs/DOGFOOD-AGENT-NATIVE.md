@@ -198,7 +198,7 @@ Tool calls: `ToolSearch`, `mcp__lexicon__lexicon_doctor {}` (3 turns,
 `duration_ms` 4657). Checks returned: 9 ok, 1 warn ("Dana Whitfield" is
 defined in both global and project lexicons), 3 info (4 unique terms across 2
 files; whisper model absent; microphone permission). `claude CLI found`,
-`lexicon MCP server is registered with claude` (the nested `claude mcp list`
+`lexicon MCP server is registered with claude` <!-- readme-commands:ignore --> (the nested `claude mcp list`
 read the scratch config) and both hooks found in the scratch `settings.json`.
 
 Answer:

@@ -6551,6 +6551,31 @@ var init_record = __esm({
   }
 });
 
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+function lineStart(text, at) {
+  return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
+}
+function lineEnd(text, at) {
+  const i = text.indexOf("\n", at);
+  return i === -1 ? text.length : i;
+}
+var init_text = __esm({
+  "src/util/text.ts"() {
+  }
+});
+
 // src/core/schema.ts
 function findUnencodableChar(s) {
   const m = UNENCODABLE_RE.exec(s);
@@ -6719,15 +6744,25 @@ function parseLexicon(raw) {
   if (raw === null || raw === void 0) {
     return emptyLexicon();
   }
-  if (typeof raw !== "object") {
-    throw new Error(`Invalid lexicon: expected an object, received ${typeof raw}`);
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `Invalid lexicon: expected an object, received ${Array.isArray(raw) ? "array" : typeof raw}; the file must be a mapping that starts with "version: 1" and holds a "terms:" list (one "- canonical: ..." entry per term)`
+    );
+  }
+  const version2 = raw.version;
+  if (version2 !== void 0 && version2 !== 1) {
+    const shown = typeof version2 === "number" ? String(version2) : `of type ${typeof version2}`;
+    throw new Error(
+      `Invalid lexicon:
+  - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
+    );
   }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? "" : "s"} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:
 ${lines.join("\n")}`);
   }
@@ -6744,6 +6779,7 @@ var init_schema = __esm({
     init_caps();
     init_types();
     init_record();
+    init_text();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
     CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
     CONTROL_RE_G = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
@@ -14104,6 +14140,37 @@ var require_dist = __commonJS({
   }
 });
 
+// src/util/repo-path.ts
+async function canonicalPath(filePath) {
+  const resolved = import_node_path.default.resolve(filePath);
+  try {
+    return await import_node_fs.promises.realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+async function canonicalPathDeep(filePath) {
+  const abs = import_node_path.default.resolve(filePath);
+  const suffix = [];
+  for (let dir = abs; ; ) {
+    try {
+      return import_node_path.default.join(await import_node_fs.promises.realpath(dir), ...suffix);
+    } catch {
+      const parent = import_node_path.default.dirname(dir);
+      if (parent === dir) return abs;
+      suffix.unshift(import_node_path.default.basename(dir));
+      dir = parent;
+    }
+  }
+}
+var import_node_fs, import_node_path;
+var init_repo_path = __esm({
+  "src/util/repo-path.ts"() {
+    import_node_fs = __toESM(require_node_fs());
+    import_node_path = __toESM(require_node_path());
+  }
+});
+
 // src/core/spellings.ts
 function spellingKey(spelling) {
   return spelling.trim().toLowerCase().normalize("NFC");
@@ -14127,9 +14194,6 @@ var init_spellings = __esm({
 });
 
 // src/core/edit-check.ts
-function lineStart(text, at) {
-  return text.lastIndexOf("\n", at - 1) + 1;
-}
 function lineNumber(text, at) {
   let n = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
@@ -14310,6 +14374,7 @@ var init_edit_check = __esm({
     init_spellings();
     init_errors3();
     init_record();
+    init_text();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -18586,7 +18651,7 @@ function similarity(a, b) {
   return 1 - d / max;
 }
 var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text = __esm({
+var init_text2 = __esm({
   "src/core/matcher/text.ts"() {
     init_double_metaphone();
     import_fastest_levenshtein = __toESM(require_mod());
@@ -18615,22 +18680,11 @@ var init_text = __esm({
   }
 });
 
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function collapseWhitespace(value) {
-  return value.replace(/\s+/g, " ").trim();
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
-  }
-});
-
 // src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
 function indentWidth(s) {
   let w = 0;
   for (const ch of s) {
@@ -18727,12 +18781,11 @@ function codeSpanRanges(text) {
   const out = [];
   let tick = text.indexOf("`");
   while (tick !== -1) {
-    let lineEnd2 = text.indexOf("\n", tick);
-    if (lineEnd2 === -1) lineEnd2 = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs = [];
-    while (tick !== -1 && tick < lineEnd2) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd2 && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf("`", end);
     }
@@ -18817,9 +18870,7 @@ function tokenize(text, skipCode) {
   const tokens = [];
   const draft = [];
   let rangeIdx = 0;
-  TOKEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);
@@ -18860,6 +18911,7 @@ function tokenize(text, skipCode) {
 var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
+    init_text2();
     init_text();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
@@ -19054,8 +19106,8 @@ var init_build = __esm({
   "src/core/matcher/build.ts"() {
     init_double_metaphone();
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
   }
@@ -19146,16 +19198,8 @@ function wordOccurrences(text, needle) {
   }
   return found;
 }
-function lineStart2(text, at) {
-  const i = text.lastIndexOf("\n", Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-function lineEnd(text, at) {
-  const i = text.indexOf("\n", at);
-  return i === -1 ? text.length : i;
-}
 function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart2(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
 }
 function isChainGap(gap, words) {
   if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
@@ -19182,7 +19226,7 @@ function linkBetween(text, a, b) {
   return "none";
 }
 function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart2(text, first.start));
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
   const leadWords = wordsOf(text.slice(leadFrom, first.start));
   if (!isSpellingPhrase(leadWords)) return false;
   if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
@@ -19343,7 +19387,7 @@ function declineCollapsedMentions(text, spans) {
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
-    init_text2();
+    init_text();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -19703,15 +19747,15 @@ var init_enumeration = __esm({
     ParagraphIndex = class {
       constructor(text) {
         this.text = text;
-        let lineStart3 = 0;
+        let lineStart2 = 0;
         let prevNewline = -1;
         for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart3, i)) {
+          if (isBlankLine(text, lineStart2, i)) {
             if (i > 0) this.blankEnds.push(i);
             if (prevNewline >= 0) this.breaks.push(prevNewline);
           }
           prevNewline = i;
-          lineStart3 = i + 1;
+          lineStart2 = i + 1;
         }
       }
       text;
@@ -20098,13 +20142,13 @@ var init_matcher = __esm({
     init_double_metaphone();
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
-    init_text();
     init_text2();
+    init_text();
     init_stoplist();
     init_tokenize();
     init_build();
     init_enumeration();
-    init_text();
+    init_text2();
     init_build();
     init_stoplist();
     REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
@@ -20330,23 +20374,6 @@ var init_sleep = __esm({
   }
 });
 
-// src/util/repo-path.ts
-async function canonicalPath(filePath) {
-  const resolved = import_node_path.default.resolve(filePath);
-  try {
-    return await import_node_fs.promises.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-var import_node_fs, import_node_path;
-var init_repo_path = __esm({
-  "src/util/repo-path.ts"() {
-    import_node_fs = __toESM(require_node_fs());
-    import_node_path = __toESM(require_node_path());
-  }
-});
-
 // builtin-cjs:node:module
 var require_node_module = __commonJS({
   "builtin-cjs:node:module"(exports, module) {
@@ -20367,21 +20394,6 @@ var init_builtins = __esm({
 });
 
 // src/util/atomic.ts
-async function resolveLockTarget(target) {
-  const abs = import_node_path2.default.resolve(target);
-  let candidate = abs;
-  const suffix = [];
-  for (; ; ) {
-    try {
-      return import_node_path2.default.join(await import_node_fs2.promises.realpath(candidate), ...suffix);
-    } catch {
-      const parent = import_node_path2.default.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(import_node_path2.default.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
 async function resolveMode(target, opts) {
   if (opts.mode !== void 0) return opts.mode;
   try {
@@ -20459,7 +20471,7 @@ async function isYoungerThan(file, ms) {
   }
 }
 async function withFileLock(target, fn, opts = {}) {
-  const lockPath = `${await resolveLockTarget(target)}${LOCK_SUFFIX}`;
+  const lockPath = `${await canonicalPathDeep(target)}${LOCK_SUFFIX}`;
   const held = heldLocks.getStore();
   if (held?.get(lockPath)?.live === true) return fn();
   const timeoutMs = opts.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
@@ -20483,7 +20495,7 @@ async function withFileLock(target, fn, opts = {}) {
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async () => {
-    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn");
+    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn", { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -20499,7 +20511,8 @@ async function withFileLock(target, fn, opts = {}) {
           new FileLockError(
             target,
             lockPath,
-            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`
+            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP }
           )
         );
       }, queueTimeoutMs);
@@ -20545,7 +20558,7 @@ async function blockingFile(dir) {
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -20555,7 +20568,10 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
       await import_node_fs2.promises.mkdir(import_node_path2.default.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
-        throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path2.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(import_node_path2.default.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`
+        });
       }
       throw err;
     }
@@ -20570,9 +20586,12 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
       if (transient !== void 0) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
+      });
     }
-    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -20649,7 +20668,7 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs2, import_node_async_hooks, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs2, import_node_async_hooks, import_node_os, import_node_path2, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs2 = __toESM(require_node_fs());
@@ -20659,7 +20678,6 @@ var init_atomic = __esm({
     init_errors3();
     init_sleep();
     init_repo_path();
-    init_builtins();
     BACKUP_SUFFIX = ".bak";
     OLDER_BACKUP_SUFFIX = ".1.bak";
     BACKUP_ROTATE_MS = 15 * 6e4;
@@ -20677,18 +20695,22 @@ var init_atomic = __esm({
        * created at all or an in-process ordering bug, which a retry repeats.
        */
       held;
+      /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+      nextStep;
       constructor(target, lockPath, detail, opts = {}) {
         super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
         this.name = "FileLockError";
         this.path = target;
         this.lockPath = lockPath;
         this.held = opts.held ?? false;
+        this.nextStep = opts.nextStep;
       }
     };
     ownedLocks = /* @__PURE__ */ new Set();
     exitHookInstalled = false;
     heldLocks = new import_node_async_hooks.AsyncLocalStorage();
     queues = /* @__PURE__ */ new Map();
+    LOCK_ORDERING_NEXT_STEP = "run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)";
   }
 });
 
@@ -20888,7 +20910,7 @@ var init_trust = __esm({
     init_hash();
     init_errors3();
     init_record();
-    init_text2();
+    init_text();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
@@ -20911,7 +20933,10 @@ function usableHome(home) {
   }
   if (fromUserDb && import_node_path4.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function xdgConfigHome(env = process.env, home = import_node_os2.default.homedir()) {
   return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path4.default.join(usableHome(home), ".config"));
@@ -20924,6 +20949,7 @@ var init_xdg = __esm({
   "src/util/xdg.ts"() {
     import_node_path4 = __toESM(require_node_path());
     import_node_os2 = __toESM(require_node_os());
+    init_errors3();
   }
 });
 
@@ -21394,6 +21420,7 @@ function validCounts(counts) {
   return entry;
 }
 async function hydrateHits(merged, project, opts) {
+  if (opts.hydrateHits === false) return;
   let registry2;
   try {
     registry2 = await readHitsRegistry(opts);
@@ -21596,7 +21623,7 @@ var init_store = __esm({
     init_repo_path();
     init_spellings();
     init_types();
-    init_text2();
+    init_text();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -21654,6 +21681,10 @@ function packageVersion(moduleUrl) {
   return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
 }
 function locatePackage(from) {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+function locatePackageUncached(from) {
   let dir = from.startsWith("file:") ? import_node_path8.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path8.default.resolve(from);
   for (; ; ) {
     try {
@@ -21668,7 +21699,7 @@ function locatePackage(from) {
     dir = parent;
   }
 }
-var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
+var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
     import_node_fs9 = __toESM(require_node_fs());
@@ -21677,6 +21708,7 @@ var init_package = __esm({
     init_record();
     PACKAGE_NAME = "@ashlr/lexicon";
     UNKNOWN_VERSION = "0.0.0";
+    located = /* @__PURE__ */ new Map();
   }
 });
 
@@ -21812,8 +21844,11 @@ function sortByCategory(terms) {
     (a, b) => categoryRank(a.category) - categoryRank(b.category) || compareText(a.canonical, b.canonical)
   );
 }
+function listItem(value) {
+  return value.includes(",") || value.trim().startsWith('"') ? `"${value.replace(/"/g, '""')}"` : value;
+}
 function joinAliasList(aliases) {
-  return aliases.map((a) => a.includes(",") || a.trim().startsWith('"') ? `"${a.replace(/"/g, '""')}"` : a).join(", ");
+  return aliases.map(listItem).join(", ");
 }
 function mdCell(value) {
   return value.replace(/\|/g, (_pipe, at) => at > 0 && value[at - 1] === "\\" ? "\u200B\\|" : "\\|").replace(/\r\n|[\n\r\u0085\u2028\u2029]/g, " ");
@@ -21882,7 +21917,7 @@ init_suggest();
 init_caps();
 init_matcher();
 init_spellings();
-init_text2();
+init_text();
 var MAX_BARE_WORDS = 4;
 var BARE_WORD = `(?!not\\b)(?:[^\\s"\u201C\u201D\`,;:!?.]|\\.(?=\\S))+`;
 var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
@@ -21967,7 +22002,10 @@ function spellingsAlike(heard, meant) {
   const a = h.join("");
   const b = m.join("");
   if (a === "" || b === "" || a === b) return true;
-  if (new RegExp("\\p{N}", "u").test(a) || new RegExp("\\p{N}", "u").test(b)) return true;
+  const aHasNumber = new RegExp("\\p{N}", "u").test(a);
+  const bHasNumber = new RegExp("\\p{N}", "u").test(b);
+  if (aHasNumber && bHasNumber && a.replace(new RegExp("\\p{N}+", "gu"), "") === b.replace(new RegExp("\\p{N}+", "gu"), "")) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);
@@ -22055,7 +22093,7 @@ init_store();
 init_errors3();
 init_hash();
 init_record();
-init_text2();
+init_text();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
@@ -22211,7 +22249,21 @@ function isMainModule(moduleUrl) {
 
 // src/hooks/user-prompt-submit.ts
 init_errors3();
-init_text2();
+init_text();
+
+// src/cli/lexicon-edit-hint.ts
+var LEXICON_PARSE_ERROR_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
+var LEXICON_PARSE_ERROR_FILE_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /;
+function lexiconParseErrorFile(message) {
+  return LEXICON_PARSE_ERROR_FILE_RE.exec(message)?.[1];
+}
+function unreadableLexiconEdit(message) {
+  const file = lexiconParseErrorFile(message);
+  if (file === void 0) return void 0;
+  return file.split(/[/\\]/).pop() === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
+}
+
+// src/hooks/user-prompt-submit.ts
 var REFRESH_CACHE_FLAG = "--refresh-cache";
 var REFRESH_LOCK_FILE = "index-refresh.lock";
 var REFRESH_LOCK_STALE_MS = 3e4;
@@ -22238,7 +22290,7 @@ async function releaseCacheRefresh(globalPath) {
 async function refreshHookCaches(cwd) {
   let globalPath;
   try {
-    const loaded = await loadLexicon({ cwd, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
   } catch {
@@ -22262,8 +22314,8 @@ var STALE_SESSION_NOTE = "Lexicon note: the lexicon file changed since it was la
 function formatStaleProblemNote(problem) {
   return `Lexicon note: the last edit to the lexicon file looks broken (${neutralizeForModel(problem)}), so the previous version is in use. Tell the user to run ${cliCommand("edit")} and fix it; the whole file is being checked in the background and the next prompt reports the result.`;
 }
-async function loadForHook(cwd, opts) {
-  let attempt = await loadOrExplain(cwd, opts.startRefresh !== void 0);
+async function loadForHook(cwd, opts, hydrateHits2 = true) {
+  let attempt = await loadOrExplain(cwd, opts.startRefresh !== void 0, hydrateHits2);
   if (!attempt.loaded?.globalStale || !opts.startRefresh) return { attempt, stale: false, problemNote: "" };
   const globalPath = attempt.loaded.global.path;
   let claim2 = await claimCacheRefresh(globalPath);
@@ -22278,7 +22330,7 @@ async function loadForHook(cwd, opts) {
     }
   }
   if (claim2 === "unavailable") {
-    attempt = await loadOrExplain(cwd);
+    attempt = await loadOrExplain(cwd, false, hydrateHits2);
     return { attempt, stale: false, problemNote: "" };
   }
   const problem = attempt.loaded.globalStaleProblem;
@@ -22323,7 +22375,7 @@ async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
     const parsed = JSON.parse(raw);
     const last = typeof parsed === "object" && parsed !== null ? parsed.lastNotedAt : void 0;
     const lastMs = typeof last === "string" ? Date.parse(last) : Number.NaN;
-    if (Number.isFinite(lastMs) && now - lastMs < ONBOARD_NOTE_INTERVAL_MS) return false;
+    if (Number.isFinite(lastMs) && Math.abs(now - lastMs) < ONBOARD_NOTE_INTERVAL_MS) return false;
   } catch {
   }
   const state = { lastNotedAt: new Date(now).toISOString() };
@@ -22344,7 +22396,7 @@ function capCorrectionList(summary, max = CORRECTION_LIST_MAX_CHARS) {
   if (summary.length <= max) return summary;
   const counts = /* @__PURE__ */ new Map();
   for (const l of summary.split("\n")) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const more = (n) => `... ${n} more correction${n === 1 ? "" : "s"} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+  const more = (n) => `... ${plural(n, "more correction")} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept = [];
   let used = 0;
   let left = 0;
@@ -22478,23 +22530,31 @@ function quotedIn(text, side) {
 function lettersOf(side) {
   return side.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
+function wordsOf2(side) {
+  return side.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
+}
 function isOrdinaryContrast(text, c) {
   const heard = c.heard.trim();
   const meant = c.meant.trim();
   if (quotedIn(text, heard) || quotedIn(text, meant)) return false;
   const nameLike = /[\p{Lu}\p{N}.-]/u;
   if (nameLike.test(heard) || nameLike.test(meant)) return false;
-  const a = lettersOf(heard);
-  const b = lettersOf(meant);
-  if (similarity(a, b) >= CORRECTION_MIN_SIMILARITY) return false;
-  const ka = phoneticKey(heard);
-  return ka === "" || ka !== phoneticKey(meant);
+  const heardWords = wordsOf2(heard);
+  const meantWords = wordsOf2(meant);
+  const heardRest = heardWords.filter((w) => !meantWords.includes(w));
+  const meantRest = meantWords.filter((w) => !heardWords.includes(w));
+  const differ = heardRest.length > 0 && meantRest.length > 0;
+  const a = differ ? heardRest.join(" ") : heard;
+  const b = differ ? meantRest.join(" ") : meant;
+  if (similarity(lettersOf(a), lettersOf(b)) >= CORRECTION_MIN_SIMILARITY) return false;
+  const ka = phoneticKey(a);
+  return ka === "" || ka !== phoneticKey(b);
 }
 function formatCorrectionNotes(corrections) {
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? "" : "s"} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, "more spelling correction")} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join("\n");
 }
@@ -22621,7 +22681,7 @@ function dropDataBlockSpans(result) {
   return dropReplacements(result, (r) => overlapsAny(r, spans));
 }
 function sessionMoreLine(n) {
-  return `... ${n} more term${n === 1 ? "" : "s"}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
+  return `... ${plural(n, "more term")}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 async function queueForReview(corrections, loaded) {
   if (process.env.LEXICON_QUEUE_CORRECTIONS === "0") return;
@@ -22683,13 +22743,13 @@ function shownValue(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   return JSON.stringify(sanitizeForDisplayMax(text, 60));
 }
-async function loadOrExplain(cwd, staleGlobal = false) {
+async function loadOrExplain(cwd, staleGlobal = false, hydrateHits2 = true) {
   try {
-    return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
+    return { loaded: await loadLexicon({ cwd, parseSkipped: false, ...staleGlobal ? { staleGlobal: true } : {}, ...hydrateHits2 ? {} : { hydrateHits: false } }) };
   } catch (err) {
     const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
-    if (!UNPARSEABLE_LEXICON_RE.test(raw)) {
+    if (!LEXICON_PARSE_ERROR_RE.test(raw)) {
       return {
         note: `Lexicon is installed but is correcting nothing, because its lexicon could not be read: ${message}
 Call the lexicon_doctor tool, or tell the user to run ` + cliCommand("doctor") + ", which names the file and what is wrong with it."
@@ -22703,14 +22763,12 @@ Tell the user to run ` + cliCommand(unparseableEditCommand(raw)) + " and fix the
 }
 var LOAD_ERROR_NOTE_MAX_CHARS = 1500;
 function loadErrorForModel(message) {
-  const shortened = message.replace(/^((?:Failed to parse lexicon YAML|Invalid lexicon) at )(.+?)(: )/, (_m, lead, file, sep) => `${lead}${pathForModel(file)}${sep}`);
+  const file = lexiconParseErrorFile(message);
+  const shortened = file === void 0 ? message : message.replace(` at ${file}: `, ` at ${pathForModel(file)}: `);
   return sanitizeForDisplayMax(shortened, LOAD_ERROR_NOTE_MAX_CHARS);
 }
-var UNPARSEABLE_LEXICON_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
 function unparseableEditCommand(message) {
-  const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
-  const file = m?.[1] ?? "";
-  return /(?:^|[\\/])\.lexicon\.yaml$/.test(file) ? "edit --project" : "edit";
+  return unreadableLexiconEdit(message)?.replace(/^lexicon /, "") ?? "edit";
 }
 function payloadCwd(payload) {
   const cwd = payload.cwd;
@@ -22737,7 +22795,7 @@ async function userPromptSubmit(payload, opts) {
   }
   if (typeof prompt !== "string" || prompt.trim() === "") return "";
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
-  const { attempt, stale, problemNote } = await loadForHook(cwd, opts);
+  const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : "";
   if (!attempt.loaded) return emit("UserPromptSubmit", [attempt.note ?? ""]);
   const loaded = attempt.loaded;

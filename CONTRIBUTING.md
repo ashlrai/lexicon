@@ -57,14 +57,16 @@ What happens next:
 
 ## Setup
 
-Use the latest Node.js 22 release for development to include the jsdom tests. From the root of your clone, install locked dependencies, build the CLI and plugin, and run the smoke test.
+Use the latest Node.js 22 release for development to include the jsdom tests. From a fresh clone, use the bootstrap that matches your machine:
 
 ```bash
-node scripts/setup.mjs
+bash scripts/setup.sh              # macOS and Linux; downloads Node 20+ if needed
+powershell -File scripts/setup.ps1 # Windows; downloads Node 20+ if needed
+node scripts/setup.mjs             # when Node 20+ is already on PATH
 node dist/cli/index.js --help
 ```
 
-The [dev container](.devcontainer/devcontainer.json) runs the same setup when it is created. The [macOS and Linux](scripts/setup.sh) and [Windows](scripts/setup.ps1) bootstrap scripts can download Node.js 20 when Node is missing or too old.
+`node scripts/setup.mjs` is the shared cross-platform setup: it runs `npm ci --ignore-scripts`, `npm run build`, `npm run build:bundle` and `npm run smoke`, then finishes with `setup complete`. The [dev container](.devcontainer/devcontainer.json) runs the same setup when it is created.
 
 After editing a module, rebuild to try the CLI and run the relevant test file. For example, after changing the matcher:
 
@@ -78,6 +80,12 @@ npx vitest run tests/matcher.test.ts
 ## Working in this repo with Lexicon installed
 
 Many contributors dictate to their agents, so two committed files are worth knowing about before your own Lexicon install meets them.
+
+This repo also commits a few things that are easy to mistake for generated clutter but are required on purpose:
+
+- **`plugin/`** holds the committed plugin bundles. They are build outputs, but they must stay tracked because Claude Code plugin installs clone the repo without `npm install` or a build.
+- **`package-lock.json`** and **`web/package-lock.json`** are both committed. The root lockfile pins the package build and tests; the web lockfile pins the marketing site.
+- **`dist/`**, **`site/dist/`**, **`extension/dist/`**, **`extension/dist-firefox/`**, **`web/.next/`**, **`web/lib/generated/`**, coverage output and bridge evidence files must stay untracked. `tests/contrib-hygiene.test.ts` guards that policy.
 
 - **`.lexicon.yaml`** at the root is this project's own lexicon. Like any project lexicon it is not applied until you trust it, so in this repo the CLI prints `lexicon: untrusted project lexicon skipped: <path> (run: lexicon trust)` and the Claude Code session note says the file was skipped. That is the [trust gate](docs/TRUST.md) working, not a bug. `lexicon trust --dry-run` shows the preview and pins nothing; `lexicon trust` asks before pinning (off a terminal it needs `--yes`). Trust pins the file's sha256, so after a `git pull` that changes it, it is skipped again until you re-run `lexicon trust`. An agent should show you the `trust_project` summary and ask rather than trust it on its own, and should not open the file itself.
 - **Adding a name to it:** trust it first (a project write refuses on an untrusted file), then `lexicon add <Canonical> <aliases...> --project` (add `--dry-run` to preview), committed with the pull request that needs it. Hit counts go to `hits.json` beside your global lexicon, never into this file, so dictating while you work does not dirty the tree.

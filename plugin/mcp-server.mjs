@@ -73,6 +73,16 @@ var import_node_path2 = __toESM(require_node_path());
 // src/util/xdg.ts
 var import_node_path = __toESM(require_node_path());
 var import_node_os = __toESM(require_node_os());
+
+// src/util/errors.ts
+function errorMessage(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+function actionableError(message, nextStep) {
+  return Object.assign(new Error(message), { nextStep });
+}
+
+// src/util/xdg.ts
 function absoluteOr(value, fallback) {
   const trimmed = value?.trim();
   if (!trimmed) return fallback();
@@ -88,7 +98,10 @@ function usableHome(home) {
   }
   if (fromUserDb && import_node_path.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function xdgConfigHome(env = process.env, home = import_node_os.default.homedir()) {
   return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path.default.join(usableHome(home), ".config"));
@@ -108,11 +121,6 @@ function enableCompileCache(opts = {}) {
     enable(import_node_path2.default.join(lexiconDir, COMPILE_CACHE_DIR_NAME));
   } catch {
   }
-}
-
-// src/util/errors.ts
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err);
 }
 
 // src/mcp/plugin-entry.ts

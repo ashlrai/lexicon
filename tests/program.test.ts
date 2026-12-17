@@ -54,8 +54,8 @@ vi.mock('../src/cli/commands.js', () => ({
   runHarvest: h.runHarvest,
   runExport: h.runExport,
   runPath: h.runPath,
-  runDoctor: h.runDoctor,
 }));
+vi.mock('../src/cli/cmd-doctor.js', () => ({ runDoctor: h.runDoctor }));
 vi.mock('../src/cli/cmd-terms.js', () => ({ runTermsAdd: h.runTermsAdd }));
 vi.mock('../src/cli/cmd-pending.js', () => ({
   runPendingList: h.runPendingList,

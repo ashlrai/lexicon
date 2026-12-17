@@ -12,24 +12,9 @@
  *   --verbose    also print the blocks that are in sync
  *   --list       print the known block names and exit
  */
-import { blockNames, parseArgs, planFreshness } from './lib.mjs';
+import { cliOptions, planFreshness } from './lib.mjs';
 
-let opts;
-try {
-  opts = parseArgs(process.argv.slice(2), ['--verbose', '--list']);
-} catch (err) {
-  console.error(`fresh:check: ${err.message}`);
-  process.exit(2);
-}
-
-if (opts.help) {
-  console.log('usage: node scripts/freshness/check.mjs [--root DIR] [--verbose] [--list]');
-  process.exit(0);
-}
-if (opts.flags.has('--list')) {
-  for (const name of blockNames()) console.log(name);
-  process.exit(0);
-}
+const opts = cliOptions('check', ['--verbose']);
 
 const verbose = opts.flags.has('--verbose');
 const { files, problems } = planFreshness(opts.root);

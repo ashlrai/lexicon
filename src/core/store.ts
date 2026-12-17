@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
+import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
 import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
 import { checkLexiconEdit } from './edit-check.js';
@@ -106,6 +107,13 @@ export interface LoadOptions extends StoreOptions {
    * a few milliseconds); a problem there is `globalStaleProblem` on the result.
    */
   staleGlobal?: boolean;
+  /**
+   * Add this user's `hits.json` counts to `merged.terms[].hits`. Default true.
+   * `false` skips reading that file and one pass over every term: for a caller
+   * that only matches text (the UserPromptSubmit hook), since counts feed
+   * orderings and `stats`, never the matcher or its index cache.
+   */
+  hydrateHits?: boolean;
 }
 
 export { PROJECT_FILE_NAME };
@@ -129,17 +137,6 @@ const HEADER_COMMENT = [
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-/** Walk up from `start` until a directory containing `.git` (inclusive) or the filesystem root. */
-function findGitRoot(start: string): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
 
 /**
  * True when a `.lexicon.yaml` found by the walk may be announced as this
@@ -1641,7 +1638,8 @@ async function dropGlobalHits(canonical: string, opts: StoreOptions): Promise<vo
  * the codebase writes back, and `mergeLexicons` shallow-copies every term, so
  * the two cannot alias each other.
  */
-async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: StoreOptions): Promise<void> {
+async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: LoadOptions): Promise<void> {
+  if (opts.hydrateHits === false) return;
   let registry: HitsRegistry;
   try {
     registry = await readHitsRegistry(opts);
@@ -1916,7 +1914,11 @@ export type AddTermOptions = StoreOptions & {
  */
 function prepareIncoming(term: Term): Term {
   const trimmed = term.canonical.trim();
-  if (!trimmed) throw new InputError('canonical must not be empty');
+  if (!trimmed) {
+    throw Object.assign(new InputError('canonical must not be empty'), {
+      nextStep: 'pass the intended spelling: lexicon add <canonical> [alias ...], or add_term { canonical } over MCP',
+    });
+  }
   assertNoBlankTermEntries(term);
   // Cleaned as the schema cleans them on the next read (stripInvisible, then
   // trim), so `Ash\u200bler` is a duplicate of `Ashler` and the file never
@@ -2257,7 +2259,9 @@ export async function removeAlias(
   if (!wanted) throw new InputError('canonical must not be empty');
   if (!drop) throw new InputError('alias must not be empty');
   if (sameCanonical(wanted, drop)) {
-    throw new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`);
+    throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
+      nextStep: 'remove the whole term instead: lexicon remove <canonical>',
+    });
   }
 
   let termFound = false;
@@ -2292,8 +2296,14 @@ export async function removeAlias(
   }
   if (firstTerm) return { term: firstTerm, files };
   const where = opts.scope ? `the ${opts.scope} lexicon` : 'the global or project lexicon';
-  if (!termFound) throw new InputError(`no term "${wanted}" in ${where}`);
-  throw new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`);
+  if (!termFound) {
+    throw Object.assign(new InputError(`no term "${wanted}" in ${where}`), {
+      nextStep: `check the exact canonical spelling: lexicon list --query "${wanted}" (over MCP: list_terms { query })`,
+    });
+  }
+  throw Object.assign(new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`), {
+    nextStep: `lexicon list --query "${wanted}" shows its aliases; pass one of those, or remove the whole term: lexicon remove "${wanted}"`,
+  });
 }
 
 /**

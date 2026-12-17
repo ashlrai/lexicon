@@ -146,6 +146,20 @@ describe('doctor --fix backups', () => {
     expect(await fs.readFile(`${hits}.bak-${STAMP}-2`, 'utf8')).toBe('{broken');
     await expect(fs.stat(hits)).rejects.toThrow();
   });
+
+  // Catches: with every name taken the failure said only "no free backup name",
+  // leaving the fix unmade and the cleanup unnamed.
+  it('with every backup name taken, skips the fix and says which files to remove', async () => {
+    const hits = path.join(dir, 'hits.json');
+    await fs.writeFile(hits, '{broken');
+    await fs.writeFile(`${hits}.bak-${STAMP}`, 'x');
+    for (let n = 1; n < 100; n++) await fs.writeFile(`${hits}.bak-${STAMP}-${n}`, 'x');
+    const r = await doctorFix({ apply: true });
+    expect(r.code).toBe(1);
+    expect(r.lines.join('\n')).toContain(`skipped: no free backup name beside ${hits} (100 backups made this second already exist); remove the ones you no longer need (ls ${hits}.bak-*), then run lexicon doctor --fix --apply again`);
+    expect(await fs.readFile(hits, 'utf8')).toBe('{broken');
+    expect((await fs.readdir(dir)).filter((f) => f.startsWith('hits.json.bak-'))).toHaveLength(100);
+  });
 });
 
 describe('doctor --fix manual items', () => {
