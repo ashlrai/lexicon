@@ -48218,7 +48218,7 @@ var init_csv2 = __esm({
 
 // src/core/importers/espanso.ts
 function looksLikeEspanso(content) {
-  return /^matches\s*:/m.test(stripBom(content));
+  return /^matches\s*:[ \t]*(?:\[|#|\r?$)/m.test(stripBom(content));
 }
 function parseEspansoImport(content) {
   const text = stripBom(content);
@@ -62387,10 +62387,10 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
   };
   if (dryRun) {
     const paths = resolvePaths({ cwd });
-    const target = scope === "project" ? paths.project : paths.global;
-    const blind = opts.leaveUntrusted === true && scope === "project" && target !== void 0 && (0, import_node_fs33.existsSync)(target);
-    const existing = target && !blind ? (await readLexiconFile(target, scope)).lexicon : void 0;
-    if (target) report2.path = target;
+    const target = scope === "project" ? paths.project ?? defaultProjectPath(cwd) : paths.global;
+    const blind = opts.leaveUntrusted === true && scope === "project" && (0, import_node_fs33.existsSync)(target);
+    const existing = blind ? void 0 : (await readLexiconFile(target, scope)).lexicon;
+    report2.path = target;
     if (blind) report2.untrustedTarget = true;
     for (const term of result.terms) {
       if (blind) {

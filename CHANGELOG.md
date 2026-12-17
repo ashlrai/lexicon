@@ -52,6 +52,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
+- `lexicon import --project --dry-run` names the project lexicon the real run would create. With no `.lexicon.yaml` yet, the preview left the destination out of the summary and of `path` under `--json`.
+- espanso import reports an entry that is not a mapping (a bare string in `matches:`) at its own line as `match is not a mapping`. It was reported at its position in the list, as a match with no `replace`.
+- A plain-text dictionary with a term named `matches` (`matches: maches`) imports as text. Format detection took the line for an espanso file and the import failed.
+- An imported term whose `never` or `context` list repeats a word in another case keeps one copy.
 - `lexicon import` merges rows the way the store compares spellings (any case, Unicode NFC). A file with `Café` written precomposed and decomposed previewed as two new terms, and an alias that only re-spelled the canonical was kept. Merging many rows into one canonical is now linear: 20,000 such rows took about 12 seconds.
 
 ### Internal

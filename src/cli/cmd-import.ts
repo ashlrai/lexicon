@@ -12,6 +12,7 @@ import {
   IMPORT_FORMAT_INFO,
   addTerm,
   decodeImportBytes,
+  defaultProjectPath,
   findTerm,
   importLexicon,
   isImportFormat,
@@ -190,13 +191,14 @@ export async function runImport(
   if (dryRun) {
     // Preview against the target file so "new" vs "merge" is accurate without writing.
     const paths = resolvePaths({ cwd });
-    const target = scope === 'project' ? paths.project : paths.global;
+    // No project file yet: the real run creates one, so the preview names it.
+    const target = scope === 'project' ? (paths.project ?? defaultProjectPath(cwd)) : paths.global;
     // An untrusted project file is not read, not even for one new-or-merged
     // bit per term (the MCP caller is a model, and those bits spell out
     // which of its names the file already holds).
-    const blind = opts.leaveUntrusted === true && scope === 'project' && target !== undefined && existsSync(target);
-    const existing = target && !blind ? (await readLexiconFile(target, scope)).lexicon : undefined;
-    if (target) report.path = target;
+    const blind = opts.leaveUntrusted === true && scope === 'project' && existsSync(target);
+    const existing = blind ? undefined : (await readLexiconFile(target, scope)).lexicon;
+    report.path = target;
     if (blind) report.untrustedTarget = true;
     for (const term of result.terms) {
       if (blind) {
