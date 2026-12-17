@@ -21,7 +21,7 @@ import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, mcpWriteOpts, nonBl
 import type { ToolRegistrar } from '../shared.js';
 import { errorMessage, isInputError } from '../../util/errors.js';
 import { cliCommand } from '../../util/cli-hint.js';
-import { collapseWhitespace } from '../../util/text.js';
+import { collapseWhitespace, cutAtWordBoundary } from '../../util/text.js';
 
 const addTerm = coreFn('addTerm');
 const computeStats = coreFn('computeStats');
@@ -95,14 +95,7 @@ const CUT_LOOKBACK_CHARS = 64;
  * never between the halves of a surrogate pair.
  */
 export function normalizeCut(text: string, max: number): number {
-  if (text.length <= max) return text.length;
-  let cut = Math.max(0, max);
-  const code = text.charCodeAt(cut - 1);
-  if (cut > 0 && code >= 0xd800 && code <= 0xdbff) cut -= 1;
-  for (let i = cut; i > 0 && i > cut - CUT_LOOKBACK_CHARS; i--) {
-    if (/\s/.test(text.charAt(i - 1))) return i;
-  }
-  return cut;
+  return cutAtWordBoundary(text, max, CUT_LOOKBACK_CHARS);
 }
 
 /** The canonical as `file` spells it, when it holds `canonical` (compared as the store compares). */

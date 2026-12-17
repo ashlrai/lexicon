@@ -21,8 +21,11 @@ import {
   DEFAULT_LOCK_STALE_MS,
   LOCK_SUFFIX,
   OLDER_BACKUP_SUFFIX,
+  blockingFile,
+  findBlockingFile,
   isFileLockError,
   isTransientWindowsError,
+  renameReplacing,
   withFileLock,
   writeFileAtomic,
 } from '../src/util/atomic.js';
@@ -942,5 +945,33 @@ describe('Windows sharing errors are contention, not failure', () => {
     }
     expect(isTransientWindowsError({ code: 'ENOENT' }, 'win32')).toBe(false);
     expect(isTransientWindowsError(undefined, 'win32')).toBe(false);
+  });
+
+  it('findBlockingFile reports a non-directory ancestor and undefined otherwise', async () => {
+    const dir = await scratch();
+    const blocker = path.join(dir, 'blocker');
+    await fs.writeFile(blocker, 'x');
+    expect(await findBlockingFile(path.join(blocker, 'sub', 'dir'))).toBe(blocker);
+    expect(await blockingFile(path.join(blocker, 'sub', 'dir'))).toBe(blocker);
+    expect(await findBlockingFile(path.join(dir, 'missing', 'dir'))).toBeUndefined();
+  });
+
+  it('renameReplacing honors an explicit platform override for transient retries', async () => {
+    const dir = await scratch();
+    const from = path.join(dir, 'from');
+    const to = path.join(dir, 'to');
+    await fs.writeFile(from, 'payload');
+    const real = fs.rename.bind(fs);
+    let refused = 0;
+    vi.spyOn(fs, 'rename').mockImplementation(async (a, b) => {
+      if (refused < 1) {
+        refused++;
+        throw errno('EPERM', 'rename', String(b));
+      }
+      return real(a, b);
+    });
+    await renameReplacing(from, to, { platform: 'win32' });
+    expect(refused).toBe(1);
+    expect(await fs.readFile(to, 'utf8')).toBe('payload');
   });
 });

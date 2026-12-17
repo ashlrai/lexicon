@@ -33,7 +33,7 @@ import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
 import { actionableError, errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
-import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
+import { blockingFile, findBlockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { formatJson } from '../util/json.js';
@@ -219,7 +219,7 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
       // Windows answers a path under a regular file (`notes.txt\lexicon.yaml`)
       // with ENOENT, not ENOTDIR, so the lexicon read as missing and a write
       // later failed. Name the file in the way there as well.
-      const inTheWay = await fileInTheWay(path.dirname(filePath));
+      const inTheWay = await findBlockingFile(path.dirname(filePath));
       if (inTheWay === undefined) return undefined;
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: 'ENOTDIR' });
     }
@@ -254,22 +254,6 @@ async function unreadableLexiconError(filePath: string, err: unknown): Promise<E
         ? `permission denied (${code})`
         : errorMessage(err);
   return Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${detail}`, { cause: err }), { code });
-}
-
-/**
- * The nearest existing ancestor of `dir` (itself included) when it is not a
- * directory, else undefined: a missing lexicon under a missing directory is
- * just missing.
- */
-async function fileInTheWay(dir: string): Promise<string | undefined> {
-  for (let p = dir; ; p = path.dirname(p)) {
-    try {
-      return (await fs.stat(p)).isDirectory() ? undefined : p;
-    } catch {
-      // missing (or unreadable): look further up
-    }
-    if (path.dirname(p) === p) return undefined;
-  }
 }
 
 /**
