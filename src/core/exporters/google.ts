@@ -13,6 +13,7 @@ import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import { plural } from '../../util/text.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 /** Characters a phrase may hold (Google documents 100). Counted in code points. */
 export const GOOGLE_PHRASE_MAX_CHARS = 100;
@@ -40,5 +41,5 @@ export function exportGoogle(lexicon: Lexicon, _opts: ExportOptions = {}, sink?:
   if (overCap.length > 0) {
     sink?.notes.push(`left out ${plural(overCap.length, 'phrase')} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
   }
-  return JSON.stringify({ adaptation: { phraseSets: [{ phrases }] } }, null, 2) + '\n';
+  return formatJson({ adaptation: { phraseSets: [{ phrases }] } });
 }

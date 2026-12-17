@@ -10,6 +10,7 @@ import { argvRequestsJson, CliRefusal, commandPath, jsonError, jsonFlagsOf, line
 import { EXIT_USAGE } from './exit-codes.js';
 import { buildProgram } from './program.js';
 import { jsonInvocation, versionedIO } from './json-output.js';
+import { printJson } from './args.js';
 
 const invocation = jsonInvocation(process.argv.slice(2));
 const versioned = invocation.version !== undefined;
@@ -106,7 +107,7 @@ try {
       // `voice --json` promises `code` (the exit code) on every failure, its
       // own refusals and commander's alike.
       const doc = where === 'lexicon voice' ? { ...usageErrorJson(err.message, where), code: err.exitCode } : usageErrorJson(err.message, where);
-      line(processIO, JSON.stringify(doc, null, 2));
+      printJson(processIO, doc);
     }
     process.exitCode = err.exitCode;
   } else {

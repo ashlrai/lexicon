@@ -119,7 +119,6 @@ The bottom layer: no imports from `src/core`, `src/cli` or anything else in the 
 - `lineStart(text: string, at: number): number` / `lineEnd(text: string, at: number): number`: the offsets of the first character and the line break of the line holding `at` (`lineEnd` is `text.length` on the last line). The `lastIndexOf('\n', at - 1) + 1` / `indexOf('\n', at)` idiom every line-aware reader used to re-derive: `edit-check`, `matcher/enumeration`, `matcher/tokenize` and `jsonc` call these.
 
 ### src/util/json.ts
-- `formatJson(value: unknown): string` the canonical 2-space encoding written to config files.
 - `JsonFileRead { exists; value?; error?; text? }`, `readJsonFile(file): Promise<JsonFileRead>` and `writeJsonFile(file, value, original?): Promise<void>`: read-modify-write of another tool's config (`~/.claude/settings.json`, `~/.cursor/mcp.json`, ...) without losing what was already there. `readJsonFile` parses with `parseJsonc` (comments and trailing commas accepted; a BOM is still an error) and returns the text read as `text`; `writeJsonFile` with that text as `original` writes `editJsonText(original, value)`, so only what changed is rewritten, and `formatJson(value)` without it, through `writeFileAtomic` (a link followed, the mode kept), so a write that fails partway leaves the old file.
 
 ### src/util/jsonc.ts

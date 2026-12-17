@@ -31,6 +31,8 @@ import {
   serveLabel,
   systemdUnitPath,
 } from './serve-paths.js';
+import { stripSgr } from '../util/text.js';
+import { printJson } from './args.js';
 
 /** How long `--status` waits for /health. */
 export const STATUS_TIMEOUT_MS = 1_500;
@@ -183,7 +185,7 @@ export async function runServeShow(opts: ServeOptions, io: IO, deps: ServeDeps =
   const url = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const configPath = getServePath(serveStoreOpts(opts));
   if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ url, port, token: config.token, configPath }), null, 2));
+    printJson(io, jsonOk({ url, port, token: config.token, configPath }));
     return 0;
   }
   line(io, `url:    ${url}`);
@@ -225,7 +227,7 @@ export async function runServeStatus(opts: ServeOptions, io: IO, deps: ServeDeps
     // `{ ok: false, error, nextStep }` found nothing here.
     if (typeof rest.hint === 'string') rest.nextStep = rest.hint;
     // `ok` equal to up (exit code 0) first, as every other --json document leads with it.
-    line(io, JSON.stringify({ ok: up, up, url, ...rest, ...notConfigured }, null, 2));
+    printJson(io, { ok: up, up, url, ...rest, ...notConfigured });
     return up ? 0 : 1;
   }
   if (!config) line(io, `serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}`);
@@ -292,7 +294,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
     const why = unusableServeConfigReason(configPath);
     const error = `serve is not configured: ${configPath} ${why}`;
     const nextStep = 'run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again';
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error, nextStep), up: false, configured: false, configPath }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error, nextStep), up: false, configured: false, configPath });
     io.stderr(`lexicon: serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}\n`);
     io.stderr(`lexicon: ${nextStep}\n`);
     return 1;
@@ -320,7 +322,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   }
   if (foreign) {
     const error = `${FOREIGN_HEALTH_ERROR} (${healthUrl})`;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error, SERVE_STATUS_HINTS.foreign), up: false, url, reason: 'unexpected /health response' }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error, SERVE_STATUS_HINTS.foreign), up: false, url, reason: 'unexpected /health response' });
     io.stderr(`lexicon: ${safeMessage(error)}\n`);
     io.stderr(`lexicon: ${SERVE_STATUS_HINTS.foreign}\n`);
     return 1;
@@ -329,7 +331,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
     if (opts.json) {
       const error = `lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${reason})` : ''}`;
       const nextStep = 'start it with `lexicon serve` or `lexicon serve --install` first, then run `lexicon serve --pair` again';
-      line(io, JSON.stringify({ ...jsonError(error, nextStep), up: false, url, reason }, null, 2));
+      printJson(io, { ...jsonError(error, nextStep), up: false, url, reason });
     } else {
       io.stderr(`lexicon: lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${safe(reason)})` : ''}\n`);
       io.stderr('lexicon: start it with `lexicon serve` or `lexicon serve --install` first, then run `lexicon serve --pair` again\n');
@@ -352,7 +354,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   // another port is paired from its Options.
   const note = port === DEFAULT_PORT ? undefined : pairPortNote(port);
   if (opts.json) {
-    line(io, JSON.stringify({ ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError }), ...(note ? { note } : {}) }, null, 2));
+    printJson(io, { ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError }), ...(note ? { note } : {}) });
     return opened ? 0 : 1;
   }
   if (opened) {
@@ -1118,7 +1120,7 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
-  const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
+  const plain = (s: string): string => stripSgr(s).trimEnd();
   const doc: ServeServiceJson = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
     if (failure) {
@@ -1131,7 +1133,7 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
       doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
     }
   }
-  line(io, JSON.stringify(doc, null, 2));
+  printJson(io, doc);
   return code;
 }
 

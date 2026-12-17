@@ -34,7 +34,6 @@ import { actionableError, errorCode, errorMessage, InputError, isEnoent } from '
 import { blockingFile, findBlockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
-import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
@@ -49,7 +48,7 @@ import type {
   Term,
   TermScope,
 } from './types.js';
-import { stripBom } from '../util/text.js';
+import { formatJson, stripBom } from '../util/text.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */

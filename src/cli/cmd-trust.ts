@@ -39,6 +39,7 @@ import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
+import { printJson } from './args.js';
 
 export interface TrustOptions extends CommonOptions {
   list?: boolean;
@@ -88,10 +89,6 @@ function renderPreview(file: LexiconFile, write: (s: string) => void): void {
   const rows = terms.slice(0, PREVIEW_ROWS).map((t) => [t.canonical, previewAliases(t), t.notes ? 'has notes' : '']);
   write(renderTable(rows, ['canonical', 'first alias', '']));
   if (terms.length > PREVIEW_ROWS) write(`... and ${terms.length - PREVIEW_ROWS} more\n`);
-}
-
-function printJson(io: IO, payload: unknown): void {
-  line(io, JSON.stringify(payload, null, 2));
 }
 
 /**

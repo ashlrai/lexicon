@@ -26,6 +26,7 @@ import type { Prompter } from './prompt.js';
 import { PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, line, plural, refuse, renderTable, resolveCwd, safe, safeLines, safeMessage, stillInLine, storeOpts, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage } from '../util/errors.js';
+import { printJson } from './args.js';
 
 export interface SuggestCliOptions extends CommonOptions {
   json?: boolean;
@@ -335,7 +336,7 @@ export async function runSuggest(opts: SuggestCliOptions, io: IO, deps: SuggestD
 
   if (opts.json && opts.yes) return applyAllJson(suggestions, loaded, opts, store, writers, io);
   if (opts.json) {
-    line(io, JSON.stringify(suggestions, null, 2));
+    printJson(io, suggestions);
     return 0;
   }
   if (suggestions.length === 0) {
@@ -504,9 +505,9 @@ async function applyAllJson(
     io.stderr(`lexicon: ${safeLines(error)}\n`);
     io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);
     debugStack(io, err);
-    line(io, JSON.stringify({ ok: false, error, nextStep, applied }, null, 2));
+    printJson(io, { ok: false, error, nextStep, applied });
     return 1;
   }
-  line(io, JSON.stringify({ ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped }, null, 2));
+  printJson(io, { ok: true, threshold: AUTO_APPLY_CONFIDENCE, applied, skipped });
   return 0;
 }

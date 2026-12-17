@@ -6681,6 +6681,10 @@ function lineEnd(text, at) {
   const i = text.indexOf("\n", at);
   return i === -1 ? text.length : i;
 }
+function formatJson(value) {
+  return `${JSON.stringify(value, null, 2)}
+`;
+}
 var init_text = __esm({
   "src/util/text.ts"() {
   }
@@ -13353,18 +13357,6 @@ var init_parsed_hash = __esm({
   }
 });
 
-// src/util/json.ts
-function formatJson(value) {
-  return `${JSON.stringify(value, null, 2)}
-`;
-}
-var import_node_fs4;
-var init_json = __esm({
-  "src/util/json.ts"() {
-    import_node_fs4 = __toESM(require_node_fs());
-  }
-});
-
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
   return import_node_path3.default.join(import_node_path3.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
@@ -13390,7 +13382,7 @@ function isTrustEntry(value) {
 async function loadTrustRegistry(opts) {
   let text;
   try {
-    text = await import_node_fs5.promises.readFile(getTrustPath(opts), "utf8");
+    text = await import_node_fs4.promises.readFile(getTrustPath(opts), "utf8");
   } catch (err) {
     if (isEnoent(err)) return { registry: emptyRegistry() };
     const code = errorCode(err);
@@ -13444,10 +13436,10 @@ async function untrustedByPath(filePath, opts = {}) {
   const registry2 = await readTrustRegistry(opts);
   return !registry2.trusted[await canonicalPath(filePath)];
 }
-var import_node_fs5, import_node_path3, TRUST_FILE_NAME, TRUST_ALL_ENV;
+var import_node_fs4, import_node_path3, TRUST_FILE_NAME, TRUST_ALL_ENV;
 var init_trust = __esm({
   "src/core/trust.ts"() {
-    import_node_fs5 = __toESM(require_node_fs());
+    import_node_fs4 = __toESM(require_node_fs());
     import_node_path3 = __toESM(require_node_path());
     init_store();
     init_bounded_read();
@@ -20406,14 +20398,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs12 = this.flowScalar(this.type);
+              const fs11 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs12, sep: [] });
+                map.items.push({ start, key: fs11, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs12);
+                this.stack.push(fs11);
               } else {
-                Object.assign(it, { key: fs12, sep: [] });
+                Object.assign(it, { key: fs11, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -20541,13 +20533,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs12 = this.flowScalar(this.type);
+              const fs11 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs12, sep: [] });
+                fc.items.push({ start: [], key: fs11, sep: [] });
               else if (it.sep)
-                this.stack.push(fs12);
+                this.stack.push(fs11);
               else
-                Object.assign(it, { key: fs12, sep: [] });
+                Object.assign(it, { key: fs11, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -21052,7 +21044,7 @@ function ownedByUserOrRoot(candidate) {
   if (uid === void 0) return true;
   try {
     const ok = (owner) => owner === uid || owner === 0;
-    return ok((0, import_node_fs6.lstatSync)(candidate).uid) && ok((0, import_node_fs6.statSync)(candidate).uid);
+    return ok((0, import_node_fs5.lstatSync)(candidate).uid) && ok((0, import_node_fs5.statSync)(candidate).uid);
   } catch {
     return false;
   }
@@ -21061,8 +21053,8 @@ function findProjectFile(start) {
   let dir = import_node_path5.default.resolve(start);
   for (; ; ) {
     const candidate = import_node_path5.default.join(dir, PROJECT_FILE_NAME);
-    if ((0, import_node_fs6.existsSync)(candidate) && ownedByUserOrRoot(candidate)) return candidate;
-    if ((0, import_node_fs6.existsSync)(import_node_path5.default.join(dir, ".git"))) return void 0;
+    if ((0, import_node_fs5.existsSync)(candidate) && ownedByUserOrRoot(candidate)) return candidate;
+    if ((0, import_node_fs5.existsSync)(import_node_path5.default.join(dir, ".git"))) return void 0;
     const parent = import_node_path5.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
@@ -21185,7 +21177,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   let previous;
   let previousText = "";
   try {
-    const cached2 = JSON.parse(await import_node_fs6.promises.readFile(cachePath, "utf8"));
+    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(cachePath, "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
       if (isCachedLexicon(lexicon)) {
@@ -21214,14 +21206,14 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   }
   if (opts.writeBack !== false) {
     await writeParseCache(filePath, read.text, file.lexicon, read.mode);
-    await import_node_fs6.promises.unlink(import_node_path5.default.join(import_node_path5.default.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => void 0);
+    await import_node_fs5.promises.unlink(import_node_path5.default.join(import_node_path5.default.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => void 0);
   }
   return { file };
 }
 async function readParseFailure(dir, key, text) {
   if (text.length < PARSE_CACHE_MIN_BYTES) return void 0;
   try {
-    const cached2 = JSON.parse(await import_node_fs6.promises.readFile(import_node_path5.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
+    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(import_node_path5.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
       return { kind: cached2.kind, reason: cached2.reason };
     }
@@ -21263,32 +21255,32 @@ function cacheSpillPath(mainPath, id) {
 async function spillCacheEntry(mainPath, mainId) {
   const spill = cacheSpillPath(mainPath, mainId);
   try {
-    await import_node_fs6.promises.rename(mainPath, spill);
+    await import_node_fs5.promises.rename(mainPath, spill);
     const now = /* @__PURE__ */ new Date();
-    await import_node_fs6.promises.utimes(spill, now, now);
+    await import_node_fs5.promises.utimes(spill, now, now);
   } catch {
     return;
   }
   try {
     const dir = import_node_path5.default.dirname(mainPath);
     const stem = import_node_path5.default.basename(mainPath).replace(/\.json$/, "");
-    const names = (await import_node_fs6.promises.readdir(dir)).filter((n) => n.length === stem.length + 14 && n.startsWith(`${stem}.`) && /\.[0-9a-f]{8}\.json$/.test(n));
+    const names = (await import_node_fs5.promises.readdir(dir)).filter((n) => n.length === stem.length + 14 && n.startsWith(`${stem}.`) && /\.[0-9a-f]{8}\.json$/.test(n));
     if (names.length <= CACHE_ENTRIES - 1) return;
     const aged = [];
     for (const name of names) {
-      const st = await import_node_fs6.promises.stat(import_node_path5.default.join(dir, name)).catch(() => void 0);
+      const st = await import_node_fs5.promises.stat(import_node_path5.default.join(dir, name)).catch(() => void 0);
       if (st) aged.push({ name, mtime: st.mtimeMs });
     }
     aged.sort((a, b) => a.mtime - b.mtime);
     for (const { name } of aged.slice(0, Math.max(0, aged.length - (CACHE_ENTRIES - 1)))) {
-      await import_node_fs6.promises.unlink(import_node_path5.default.join(dir, name)).catch(() => void 0);
+      await import_node_fs5.promises.unlink(import_node_path5.default.join(dir, name)).catch(() => void 0);
     }
   } catch {
   }
 }
 async function promoteCacheEntry(mainPath, id, mainId) {
   if (mainId !== void 0 && mainId !== id) await spillCacheEntry(mainPath, mainId);
-  await import_node_fs6.promises.rename(cacheSpillPath(mainPath, id), mainPath).catch(() => void 0);
+  await import_node_fs5.promises.rename(cacheSpillPath(mainPath, id), mainPath).catch(() => void 0);
 }
 async function readProjectBytes(filePath, globalPath) {
   const read = await readLexiconText(filePath);
@@ -21310,7 +21302,7 @@ async function readProjectBytes(filePath, globalPath) {
 }
 async function readProjectCacheEntry(cachePath, key, bytes, text) {
   try {
-    const cached2 = JSON.parse(await import_node_fs6.promises.readFile(cachePath, "utf8"));
+    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(cachePath, "utf8"));
     if (!isRecord(cached2) || cached2.version !== PROJECT_PARSE_CACHE_VERSION || typeof cached2.path !== "string") return {};
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
@@ -21328,7 +21320,7 @@ function rememberProjectBytes(file, read) {
 }
 async function projectFileExists(filePath) {
   try {
-    await import_node_fs6.promises.stat(filePath);
+    await import_node_fs5.promises.stat(filePath);
     return true;
   } catch (err) {
     return !isEnoent(err);
@@ -21365,7 +21357,7 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
       }),
       { mode: 384 }
     );
-    if (mainId !== key) await import_node_fs6.promises.unlink(cacheSpillPath(mainPath, key)).catch(() => void 0);
+    if (mainId !== key) await import_node_fs5.promises.unlink(cacheSpillPath(mainPath, key)).catch(() => void 0);
   } catch {
   }
 }
@@ -21379,7 +21371,7 @@ async function loadMatcherIndex(loaded, opts = {}) {
   const head = indexCacheHead(key, project);
   let mainId;
   try {
-    const text = await import_node_fs6.promises.readFile(cachePath, "utf8");
+    const text = await import_node_fs5.promises.readFile(cachePath, "utf8");
     const mainProject = indexHeadProject(text);
     mainId = mainProject === null ? "" : mainProject;
     const index2 = indexFromEntry(text, head, key, lexicon);
@@ -21389,7 +21381,7 @@ async function loadMatcherIndex(loaded, opts = {}) {
   const write = opts.write !== false;
   if (mainId !== id) {
     try {
-      const index2 = indexFromEntry(await import_node_fs6.promises.readFile(cacheSpillPath(cachePath, id), "utf8"), head, key, lexicon);
+      const index2 = indexFromEntry(await import_node_fs5.promises.readFile(cacheSpillPath(cachePath, id), "utf8"), head, key, lexicon);
       if (index2) {
         if (write) await promoteCacheEntry(cachePath, id, mainId);
         return index2;
@@ -21401,7 +21393,7 @@ async function loadMatcherIndex(loaded, opts = {}) {
   if (write) {
     if (mainId !== void 0 && mainId !== id) await spillCacheEntry(cachePath, mainId);
     await writeIndexCache(cachePath, key, index, project);
-    if (mainId !== id) await import_node_fs6.promises.unlink(cacheSpillPath(cachePath, id)).catch(() => void 0);
+    if (mainId !== id) await import_node_fs5.promises.unlink(cacheSpillPath(cachePath, id)).catch(() => void 0);
   }
   return index;
 }
@@ -21450,11 +21442,11 @@ async function loadHitsRegistry(opts) {
   });
   let text;
   try {
-    const st = await import_node_fs6.promises.stat(hitsPath);
+    const st = await import_node_fs5.promises.stat(hitsPath);
     if (st.isDirectory()) return { registry: emptyHitsRegistry(), problem: "cannot be read (EISDIR)" };
     if (!st.isFile()) return { registry: emptyHitsRegistry(), problem: "is not a regular file" };
     if (st.size > MAX_HITS_BYTES) return tooLarge(st.size);
-    text = await import_node_fs6.promises.readFile(hitsPath, "utf8");
+    text = await import_node_fs5.promises.readFile(hitsPath, "utf8");
   } catch (e) {
     const code = errorCode(e);
     if (code === "ENOENT") return { registry: emptyHitsRegistry() };
@@ -21632,7 +21624,7 @@ async function recordHits(canonicals, opts = {}) {
     let projectFile;
     if (opts.loaded) {
       if (opts.loaded.project && opts.loaded.projectTrust === "trusted") projectFile = opts.loaded.project;
-    } else if (paths.project && (0, import_node_fs6.existsSync)(paths.project)) {
+    } else if (paths.project && (0, import_node_fs5.existsSync)(paths.project)) {
       const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
       if (await isTrusted(probe, opts) === "trusted") {
         const file = await readLexiconFile(paths.project, "project");
@@ -21670,7 +21662,7 @@ async function recordHits(canonicals, opts = {}) {
         for (const [canonical, n] of counts) global[canonical] = (global[canonical] ?? 0) + n;
         registry2.global = global;
       }
-      await import_node_fs6.promises.mkdir(import_node_path5.default.dirname(hitsPath), { recursive: true });
+      await import_node_fs5.promises.mkdir(import_node_path5.default.dirname(hitsPath), { recursive: true });
       await writeFileAtomic(hitsPath, formatJson(registry2));
     }, opts.lockTimeoutMs !== void 0 ? { timeoutMs: opts.lockTimeoutMs } : void 0);
   } catch {
@@ -21685,10 +21677,10 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-var import_node_fs6, import_node_os3, import_node_path5, MAX_LEXICON_BYTES, HEADER_COMMENT, yamlModule, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, HITS_FILE_NAME, MAX_HITS_BYTES;
+var import_node_fs5, import_node_os3, import_node_path5, MAX_LEXICON_BYTES, HEADER_COMMENT, yamlModule, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, HITS_FILE_NAME, MAX_HITS_BYTES;
 var init_store = __esm({
   "src/core/store.ts"() {
-    import_node_fs6 = __toESM(require_node_fs());
+    import_node_fs5 = __toESM(require_node_fs());
     import_node_os3 = __toESM(require_node_os());
     import_node_path5 = __toESM(require_node_path());
     init_caps();
@@ -21699,7 +21691,6 @@ var init_store = __esm({
     init_errors3();
     init_atomic();
     init_bounded_read();
-    init_json();
     init_record();
     init_xdg();
     init_repo_path();
@@ -21744,10 +21735,10 @@ var init_suggest = __esm({
 });
 
 // src/core/harvest.ts
-var import_node_fs7, import_node_path6, MAX_FILE_BYTES;
+var import_node_fs6, import_node_path6, MAX_FILE_BYTES;
 var init_harvest = __esm({
   "src/core/harvest.ts"() {
-    import_node_fs7 = __toESM(require_node_fs());
+    import_node_fs6 = __toESM(require_node_fs());
     import_node_path6 = __toESM(require_node_path());
     MAX_FILE_BYTES = 512 * 1024;
   }
@@ -21772,7 +21763,7 @@ function locatePackageUncached(from) {
   let dir = from.startsWith("file:") ? import_node_path8.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path8.default.resolve(from);
   for (; ; ) {
     try {
-      const pkg = JSON.parse((0, import_node_fs9.readFileSync)(import_node_path8.default.join(dir, "package.json"), "utf8"));
+      const pkg = JSON.parse((0, import_node_fs8.readFileSync)(import_node_path8.default.join(dir, "package.json"), "utf8"));
       if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
         return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
       }
@@ -21783,10 +21774,10 @@ function locatePackageUncached(from) {
     dir = parent;
   }
 }
-var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
+var import_node_fs8, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
-    import_node_fs9 = __toESM(require_node_fs());
+    import_node_fs8 = __toESM(require_node_fs());
     import_node_path8 = __toESM(require_node_path());
     import_node_url = __toESM(require_node_url());
     init_record();
@@ -21797,10 +21788,10 @@ var init_package = __esm({
 });
 
 // src/core/packs.ts
-var import_node_fs10, import_node_path9, import_node_url2, import_yaml3, PACK_NAME_RE, PackFileSchema;
+var import_node_fs9, import_node_path9, import_node_url2, import_yaml3, PACK_NAME_RE, PackFileSchema;
 var init_packs = __esm({
   "src/core/packs.ts"() {
-    import_node_fs10 = __toESM(require_node_fs());
+    import_node_fs9 = __toESM(require_node_fs());
     import_node_path9 = __toESM(require_node_path());
     import_node_url2 = __toESM(require_node_url());
     import_yaml3 = __toESM(require_dist());
@@ -21820,10 +21811,10 @@ var init_packs = __esm({
 });
 
 // src/core/registry.ts
-var import_node_fs11, import_node_path10, import_yaml4, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
+var import_node_fs10, import_node_path10, import_yaml4, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, RegistryPackStateSchema, RegistryPacksSchema;
 var init_registry = __esm({
   "src/core/registry.ts"() {
-    import_node_fs11 = __toESM(require_node_fs());
+    import_node_fs10 = __toESM(require_node_fs());
     import_node_path10 = __toESM(require_node_path());
     import_yaml4 = __toESM(require_dist());
     init_zod();
@@ -21860,7 +21851,7 @@ var init_registry = __esm({
 });
 
 // src/hooks/user-prompt-submit.ts
-var import_node_fs13 = __toESM(require_node_fs(), 1);
+var import_node_fs12 = __toESM(require_node_fs(), 1);
 var import_node_path12 = __toESM(require_node_path(), 1);
 var import_node_url4 = __toESM(require_node_url(), 1);
 
@@ -22169,7 +22160,7 @@ function sameText(a, b) {
 }
 
 // src/core/pending.ts
-var import_node_fs8 = __toESM(require_node_fs());
+var import_node_fs7 = __toESM(require_node_fs());
 var import_node_path7 = __toESM(require_node_path());
 var import_yaml2 = __toESM(require_dist());
 init_atomic();
@@ -22223,9 +22214,9 @@ function isRejected(v) {
 async function readPendingFile(file) {
   let text;
   try {
-    const stat = await import_node_fs8.promises.stat(file);
+    const stat = await import_node_fs7.promises.stat(file);
     if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
-    text = await import_node_fs8.promises.readFile(file, "utf8");
+    text = await import_node_fs7.promises.readFile(file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { entries: [], rejected: [] };
     throw err;
@@ -22318,14 +22309,14 @@ function cliCommand(args) {
 }
 
 // src/util/entry.ts
-var import_node_fs12 = __toESM(require_node_fs());
+var import_node_fs11 = __toESM(require_node_fs());
 var import_node_path11 = __toESM(require_node_path());
 var import_node_url3 = __toESM(require_node_url());
 function isMainModule(moduleUrl) {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return (0, import_node_fs12.realpathSync)((0, import_node_path11.resolve)(entry)) === (0, import_node_fs12.realpathSync)((0, import_node_url3.fileURLToPath)(moduleUrl));
+    return (0, import_node_fs11.realpathSync)((0, import_node_path11.resolve)(entry)) === (0, import_node_fs11.realpathSync)((0, import_node_url3.fileURLToPath)(moduleUrl));
   } catch {
     return false;
   }
@@ -22354,22 +22345,22 @@ var REFRESH_LOCK_STALE_MS = 3e4;
 async function claimCacheRefresh(globalPath, now = Date.now()) {
   const lock = (0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE);
   try {
-    await import_node_fs13.promises.writeFile(lock, `${JSON.stringify({ pid: process.pid, at: new Date(now).toISOString() })}
+    await import_node_fs12.promises.writeFile(lock, `${JSON.stringify({ pid: process.pid, at: new Date(now).toISOString() })}
 `, { flag: "wx", mode: 384 });
     return "claimed";
   } catch (err) {
     if (errorCode(err) !== "EEXIST") return "unavailable";
   }
   try {
-    const st = await import_node_fs13.promises.stat(lock);
+    const st = await import_node_fs12.promises.stat(lock);
     if (now - st.mtimeMs < REFRESH_LOCK_STALE_MS) return "running";
-    await import_node_fs13.promises.unlink(lock);
+    await import_node_fs12.promises.unlink(lock);
   } catch {
   }
   return "unavailable";
 }
 async function releaseCacheRefresh(globalPath) {
-  await import_node_fs13.promises.unlink((0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
+  await import_node_fs12.promises.unlink((0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
 }
 async function refreshHookCaches(cwd) {
   let globalPath;
@@ -22446,7 +22437,7 @@ function onboardNotePath(globalPath) {
 async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
   const file = onboardNotePath(globalPath);
   try {
-    const raw = await import_node_fs13.promises.readFile(file, "utf8");
+    const raw = await import_node_fs12.promises.readFile(file, "utf8");
     const parsed = JSON.parse(raw);
     const last = typeof parsed === "object" && parsed !== null ? parsed.lastNotedAt : void 0;
     const lastMs = typeof last === "string" ? Date.parse(last) : Number.NaN;
@@ -22455,8 +22446,8 @@ async function shouldEmitOnboardNote(globalPath, now = Date.now()) {
   }
   const state = { lastNotedAt: new Date(now).toISOString() };
   try {
-    await import_node_fs13.promises.mkdir((0, import_node_path12.dirname)(file), { recursive: true });
-    await import_node_fs13.promises.writeFile(file, `${JSON.stringify(state)}
+    await import_node_fs12.promises.mkdir((0, import_node_path12.dirname)(file), { recursive: true });
+    await import_node_fs12.promises.writeFile(file, `${JSON.stringify(state)}
 `, "utf8");
   } catch (err) {
     const message = errorMessage(err);
@@ -22945,7 +22936,7 @@ async function runHook(input, opts = {}) {
 }
 var HOOK_STDIN_MAX_BYTES = 16 * 1024 * 1024;
 var processStdin = {
-  readSync: (buffer) => (0, import_node_fs13.readSync)(0, buffer, 0, buffer.length, null),
+  readSync: (buffer) => (0, import_node_fs12.readSync)(0, buffer, 0, buffer.length, null),
   stream: () => process.stdin
 };
 async function readStdin(max = HOOK_STDIN_MAX_BYTES, source = processStdin) {
@@ -22975,7 +22966,7 @@ function formatStdinOverflow(read, max = HOOK_STDIN_MAX_BYTES) {
 `;
 }
 var processSink = {
-  writeSync: (fd, buffer, offset, length) => (0, import_node_fs13.writeSync)(fd, buffer, offset, length),
+  writeSync: (fd, buffer, offset, length) => (0, import_node_fs12.writeSync)(fd, buffer, offset, length),
   get stream() {
     return process.stdout;
   },

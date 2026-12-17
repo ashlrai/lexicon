@@ -35,6 +35,7 @@ export {
   parseIntOption,
   parseOffsetOption,
   positiveIntOption,
+  printJson,
   printJsonError,
   wholeNumber,
   type IO,

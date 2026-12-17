@@ -47,6 +47,7 @@ import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
+import { printJson } from './args.js';
 
 export interface PackCliOptions extends CommonOptions {
   json?: boolean;
@@ -208,14 +209,14 @@ export async function runPackRemove(name: string, opts: PackRegistryCliOptions, 
       // not there; it now says so, as the text and `DELETE /packs/:name` do.
       if (opts.json) {
         const summary = `${result.pack.name} is not installed${opts.project ? ' in the project lexicon' : ''}; nothing was removed`;
-        line(io, JSON.stringify(jsonOk({ ...result, notInstalled: true, summary, ...(dry ? { dryRun: true } : {}) }), null, 2));
+        printJson(io, jsonOk({ ...result, notInstalled: true, summary, ...(dry ? { dryRun: true } : {}) }));
         return 0;
       }
       line(io, `${safe(name)} is not installed${opts.project ? ' in the project lexicon' : ''}; nothing was removed (lexicon pack list${opts.project ? ' --project' : ''} shows what is installed)`);
       return 0;
     }
     if (opts.json) {
-      line(io, JSON.stringify(jsonOk({ ...result, ...(dry ? { dryRun: true } : {}) }), null, 2));
+      printJson(io, jsonOk({ ...result, ...(dry ? { dryRun: true } : {}) }));
       return 0;
     }
     if (result.files.length > 0) {
@@ -252,7 +253,7 @@ export async function runPackShow(name: string, opts: PackRegistryCliOptions, io
         await fs.writeFile(file, bytes);
         const pack = await loadPackFile(file, entry.name);
         if (opts.json) {
-          line(io, JSON.stringify(jsonOk({ ref: entry.ref, author: entry.author, homepage: entry.homepage, version: entry.version, checksum: entry.checksum, pack }), null, 2));
+          printJson(io, jsonOk({ ref: entry.ref, author: entry.author, homepage: entry.homepage, version: entry.version, checksum: entry.checksum, pack }));
           return 0;
         }
         line(io, `${safe(entry.ref)} ${dim(`(community pack${entry.author ? ` by ${safe(entry.author)}` : ''}, version ${safe(entry.version || 'unversioned')}, checksum ${entry.checksum.slice(0, 12)}...)`)}`);
@@ -264,7 +265,7 @@ export async function runPackShow(name: string, opts: PackRegistryCliOptions, io
     }
     const pack = await loadPack(name, deps);
     if (opts.json) {
-      line(io, JSON.stringify(jsonOk(pack), null, 2));
+      printJson(io, jsonOk(pack));
       return 0;
     }
     printPackTerms(io, pack);
@@ -279,7 +280,7 @@ function printPackTerms(io: IO, pack: { name: string; title: string; description
   line(io, `${safe(pack.name)}: ${safe(pack.title)} (${plural(pack.lexicon.terms.length, 'term')})`);
   if (pack.description) line(io, safeMessage(pack.description));
   line(io);
-  line(io, JSON.stringify(pack.lexicon.terms, null, 2));
+  printJson(io, pack.lexicon.terms);
 }
 
 /** `lexicon pack search <query> --registry <index>`: search the community packs. */
@@ -606,7 +607,7 @@ export async function runPackAdd(names: readonly string[], opts: PackRegistryCli
   }
   if (opts.json) {
     const single = names.length === 1 && isRegistryRef(names[0]!) && results.length === 1;
-    line(io, JSON.stringify(single ? jsonOk(results[0] as CommunityInstallJson | CommunityPreviewJson) : results, null, 2));
+    printJson(io, single ? jsonOk(results[0] as CommunityInstallJson | CommunityPreviewJson) : results);
     return 0;
   }
   if (vendored > 0 && !dry) line(io, TERMS_LIVE);
@@ -644,7 +645,7 @@ function failPackAdd(
     const entry: PackAddFailureJson = { ref, ok, ...detail };
     // A single ref's object leads with `ok`, as every object-shaped document does.
     const doc = names.length === 1 ? { ok, ref, ...detail } : [...results, entry];
-    line(io, JSON.stringify(doc, null, 2));
+    printJson(io, doc);
   }
   io.stderr(`lexicon: ${safe(ref)}: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
@@ -676,7 +677,7 @@ export async function runPackUpdate(refs: readonly string[], opts: PackRegistryC
     }
     if (byIndex.size === 0) {
       if (!opts.json) line(io, dim('no community packs installed; nothing to update.'));
-      else line(io, JSON.stringify(jsonOk({ updates: [] }), null, 2));
+      else printJson(io, jsonOk({ updates: [] }));
       return 0;
     }
     const reports: { ref: string; status: string; from?: string; to?: string; added?: number | string[]; merged?: number; dropped?: string[]; error?: string; dryRun?: boolean }[] = [];
@@ -707,8 +708,8 @@ export async function runPackUpdate(refs: readonly string[], opts: PackRegistryC
           if (preview.removed.length > 0) line(io, `  dropped by the new file (kept in your lexicon): ${safe(preview.removed.join(', '))}`);
           if (preview.added.length === 0 && preview.removed.length === 0) line(io, dim('  (only aliases or metadata changed)'));
           line(io, '  complete incoming terms (notes are shown to agents):');
-          line(io, JSON.stringify(preview.terms, null, 2));
-          if (preview.changed?.length) line(io, JSON.stringify({ changed: preview.changed }, null, 2));
+          printJson(io, preview.terms);
+          if (preview.changed?.length) printJson(io, { changed: preview.changed });
         }
         // Under --json without --yes an 'available' update is reported as a
         // preview and nothing is attempted; a dry run goes one step further
@@ -741,7 +742,7 @@ export async function runPackUpdate(refs: readonly string[], opts: PackRegistryC
     }
     const failed = reports.some((report) => report.status === 'failed' || report.status === 'not-installed');
     // The report is the failure document too, so `ok` follows the exit code.
-    if (opts.json) line(io, JSON.stringify({ ok: !failed, updates: reports, ...(dry ? { dryRun: true } : {}) }, null, 2));
+    if (opts.json) printJson(io, { ok: !failed, updates: reports, ...(dry ? { dryRun: true } : {}) });
     return failed || unconfirmed > 0 ? 1 : 0;
   } catch (err) {
     return fail(io, err, opts.json);
@@ -770,7 +771,7 @@ export async function runPackValidate(file: string, opts: PackCliOptions, io: IO
     const { errors, warnings } = validateCommunityPack(pack);
     const failed = errors.length > 0 || (opts.strict === true && warnings.length > 0);
     if (opts.json) {
-      line(io, JSON.stringify({ ok: !failed, file: abs, pack: pack.name, errors, warnings, ...(opts.strict ? { strict: true } : {}) }, null, 2));
+      printJson(io, { ok: !failed, file: abs, pack: pack.name, errors, warnings, ...(opts.strict ? { strict: true } : {}) });
     } else {
       line(io, `${safe(pack.name)}: ${safe(pack.title)} (${plural(pack.lexicon.terms.length, 'term')}, ${pack.aliases === 1 ? '1 alias' : `${pack.aliases} aliases`})`);
       for (const w of warnings) line(io, `  warning: ${safe(w)}`);
