@@ -10,6 +10,7 @@ import {
   DEFAULT_PACKS,
   EXPORT_FORMAT_INFO,
   ProjectTrustError,
+  TERM_CATEGORIES,
   addTerm,
   addTerms,
   demonstrate,
@@ -30,19 +31,18 @@ import type {
   HarvestCandidate,
   PackInfo,
   Term,
-  TermCategory,
 } from '../../core/index.js';
 import { errorMessage } from '../../util/errors.js';
 import { writeFileAtomic } from '../../util/atomic.js';
 import { findGitRoot } from '../../util/repo-path.js';
-import { bold, dim, plural, renderTable, safe, safeLines, safeMessage, safePath, shownCommand, tildify } from '../io.js';
+import { bold, dim, parseCategoryLoose, plural, renderTable, safe, safeLines, safeMessage, safePath, shownCommand, tildify } from '../io.js';
 import type { IO } from '../io.js';
 import { runInstall } from '../cmd-install.js';
 import type { InstallOptions } from '../cmd-install.js';
 import { runServeInstall, serveInstallBlocker } from '../cmd-serve.js';
 import type { ServeDeps } from '../cmd-serve.js';
 import { runInit } from '../commands.js';
-import type { InstallOutcome } from '../commands.js';
+import type { InstallOutcome } from '../cmd-install.js';
 import { HARVEST_LIMIT, HARVEST_MIN_COUNT, SEEDED_TERMS, SETUP_CLIENTS } from './types.js';
 import type { Ctx, SetupApp, SetupClient } from './types.js';
 import {
@@ -305,12 +305,8 @@ export async function stepLexicon(ctx: Ctx): Promise<void> {
     const name = await askChecked(ctx, '   name (as you want it spelled; Enter to stop)', '', 'name', setupNameProblem);
     if (!name) break;
     const hint = await askChecked(ctx, '   phonetic hint (Enter for none)', '', 'hint', setupHintProblem);
-    const categoryAnswer = (await ctx.prompter.ask('   category (brand|person|product|acronym|identifier|place|other)', { default: 'brand' }))
-      .trim()
-      .toLowerCase();
-    const category = (['brand', 'person', 'product', 'acronym', 'identifier', 'place', 'other'] as TermCategory[]).find(
-      (c) => c === categoryAnswer,
-    );
+    const categoryAnswer = await ctx.prompter.ask(`   category (${TERM_CATEGORIES.join('|')})`, { default: 'brand' });
+    const category = parseCategoryLoose(categoryAnswer);
     const extra: Term = { canonical: name, aliases: suggestAliases(name), category: category ?? 'other', source: 'user' };
     if (hint) extra.phonetic = hint;
     await seedTerm(ctx, extra);

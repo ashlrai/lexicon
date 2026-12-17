@@ -23,7 +23,7 @@ import {
 import type { LoadedLexicon, PendingAlias, SuggestInput, Term, TermScope, TermSuggestion } from '../core/index.js';
 import { askKey, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, line, plural, refuse, renderTable, safe, safeLines, safeMessage, stillInLine, warnSkippedProject } from './io.js';
+import { PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, line, plural, refuse, renderTable, resolveCwd, safe, safeLines, safeMessage, stillInLine, storeOpts, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage } from '../util/errors.js';
 
@@ -271,8 +271,8 @@ async function applyInOrder(
 }
 
 export async function runSuggest(opts: SuggestCliOptions, io: IO, deps: SuggestDeps = {}): Promise<number> {
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
-  const store = opts.globalPath ? { cwd, globalPath: opts.globalPath } : { cwd };
+  const cwd = resolveCwd(opts);
+  const store = storeOpts(opts, cwd);
   const load = deps.loadLexicon ?? loadLexicon;
   const suggest = deps.suggest ?? suggestTerms;
   const writers: Writers = { addTerms: deps.addTerms ?? addTerms, removeTerm: deps.removeTerm ?? removeTerm };

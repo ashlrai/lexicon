@@ -200,11 +200,17 @@ describe('CLI recovery commands', () => {
     const result = run(['export', 'wispr', '--out', '/nonexistent-lexicon-dir/d/x.csv', '--json']);
     expect(result.status).toBe(1);
     const doc = JSON.parse(result.stdout);
+    // The root folder is unwritable for a non-root user on Linux (EACCES) but the
+    // folder is simply missing elsewhere (ENOENT): either way the folder is named
+    // and the errno is spelled out in plain words with a next step.
     expect(doc).toEqual({
       ok: false,
-      error: 'could not create folder /nonexistent-lexicon-dir: no such file or directory (ENOENT)',
-      nextStep: expect.stringContaining('choose a path under a folder you can write to'),
+      error: expect.stringMatching(
+        /^could not create folder \/nonexistent-lexicon-dir: (no such file or directory \(ENOENT\)|permission denied \(EACCES\)|read-only file system \(EROFS\))$/,
+      ),
+      nextStep: expect.any(String),
     });
+    expect(doc.nextStep.length).toBeGreaterThan(0);
     expect(result.stderr).toContain(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
     expect(result.stderr).not.toContain("ENOENT: no such file or directory, mkdir");
   });

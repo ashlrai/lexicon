@@ -35,6 +35,7 @@ import { STOPLIST, buildIndex, findReplacements, similarity } from './matcher.js
 import type { AliasEntry, MatcherIndex } from './matcher.js';
 import { push } from './matcher/build.js';
 import { alphaOnly, collapse, foldLower } from './matcher/text.js';
+import { POSSESSIVE_RE, rawTokenMatches, trimTrailingPunct } from './matcher/tokenize.js';
 import { FUNCTION_WORDS } from './matcher/tuning.js';
 import { sanitizeForDisplay } from './schema.js';
 import { compareText } from './collate.js';
@@ -272,9 +273,6 @@ interface Tok {
   readonly joinsNext: boolean;
 }
 
-const TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
-const TRAILING_PUNCT_RE = /[.'’\-]+$/u;
-const POSSESSIVE_RE = /['’][sS]$/u;
 const SKIP_RES: readonly RegExp[] = [
   /```[\s\S]*?(?:```|$)/g,
   /`[^`\n]*`/g,
@@ -300,10 +298,8 @@ function tokenize(text: string): Tok[] {
   // previous token once the next one is found, rather than copying every
   // token in a second pass.
   const toks: Array<{ -readonly [K in keyof Tok]: Tok[K] }> = [];
-  TOKEN_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = TOKEN_RE.exec(blanked)) !== null) {
-    const raw = m[0].replace(TRAILING_PUNCT_RE, '');
+  for (const m of rawTokenMatches(blanked)) {
+    const raw = trimTrailingPunct(m[0]);
     if (raw.length === 0) continue;
     const start = m.index;
     const end = start + raw.length;

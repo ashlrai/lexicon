@@ -254,8 +254,9 @@ function spellingWords(s: string): string[] {
  * Could `heard` be what speech-to-text wrote for `meant`? True when, after
  * the words both sides share are set aside ("the API" / "the UI" compares
  * "api" with "ui"), the rest is the same once squashed ("a w s" / "AWS"),
- * holds a digit (a numeronym such as k8s or a version, which neither measure
- * judges), is at least half the same by edit distance (`similarity`:
+ * holds a digit (a numeronym such as k8s, which neither measure judges;
+ * not two sides that differ only in their numbers, "port 8080" / "port
+ * 3000", which are two values), is at least half the same by edit distance (`similarity`:
  * "Versel" / "Vercel", "engine x" / "nginx", "cloud" / "Claude"), or has the
  * same double-metaphone key (`phoneticKey`: "Ashler" / "Ashlr.AI", "tory" /
  * "Tauri"), or opens with the same letter and is at least
@@ -276,7 +277,14 @@ export function spellingsAlike(heard: string, meant: string): boolean {
   const a = h.join('');
   const b = m.join('');
   if (a === '' || b === '' || a === b) return true;
-  if (/\p{N}/u.test(a) || /\p{N}/u.test(b)) return true;
+  const aHasNumber = /\p{N}/u.test(a);
+  const bHasNumber = /\p{N}/u.test(b);
+  // Two sides that differ only in their numbers name two different things:
+  // "it's port 8080 not port 3000", "it's node 22 not node 20", "p1" / "p2".
+  // The digit rule below took them for a numeronym, and the alias learned
+  // rewrote every later "port 3000" to "port 8080".
+  if (aHasNumber && bHasNumber && a.replace(/\p{N}+/gu, '') === b.replace(/\p{N}+/gu, '')) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);

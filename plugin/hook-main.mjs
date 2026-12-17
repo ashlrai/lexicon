@@ -6564,6 +6564,13 @@ function collapseWhitespace(value) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineStart(text, at) {
+  return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
+}
+function lineEnd(text, at) {
+  const i = text.indexOf("\n", at);
+  return i === -1 ? text.length : i;
+}
 var init_text = __esm({
   "src/util/text.ts"() {
   }
@@ -14187,9 +14194,6 @@ var init_spellings = __esm({
 });
 
 // src/core/edit-check.ts
-function lineStart(text, at) {
-  return text.lastIndexOf("\n", at - 1) + 1;
-}
 function lineNumber(text, at) {
   let n = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
@@ -14370,6 +14374,7 @@ var init_edit_check = __esm({
     init_spellings();
     init_errors3();
     init_record();
+    init_text();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -18676,6 +18681,10 @@ var init_text2 = __esm({
 });
 
 // src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
 function indentWidth(s) {
   let w = 0;
   for (const ch of s) {
@@ -18772,12 +18781,11 @@ function codeSpanRanges(text) {
   const out = [];
   let tick = text.indexOf("`");
   while (tick !== -1) {
-    let lineEnd2 = text.indexOf("\n", tick);
-    if (lineEnd2 === -1) lineEnd2 = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs = [];
-    while (tick !== -1 && tick < lineEnd2) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd2 && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf("`", end);
     }
@@ -18862,9 +18870,7 @@ function tokenize(text, skipCode) {
   const tokens = [];
   const draft = [];
   let rangeIdx = 0;
-  TOKEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);
@@ -18906,6 +18912,7 @@ var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, W
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
     init_text2();
+    init_text();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
     POSSESSIVE_RE = /['’][sS]$/u;
@@ -19191,16 +19198,8 @@ function wordOccurrences(text, needle) {
   }
   return found;
 }
-function lineStart2(text, at) {
-  const i = text.lastIndexOf("\n", Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-function lineEnd(text, at) {
-  const i = text.indexOf("\n", at);
-  return i === -1 ? text.length : i;
-}
 function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart2(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
 }
 function isChainGap(gap, words) {
   if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
@@ -19227,7 +19226,7 @@ function linkBetween(text, a, b) {
   return "none";
 }
 function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart2(text, first.start));
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
   const leadWords = wordsOf(text.slice(leadFrom, first.start));
   if (!isSpellingPhrase(leadWords)) return false;
   if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
@@ -19748,15 +19747,15 @@ var init_enumeration = __esm({
     ParagraphIndex = class {
       constructor(text) {
         this.text = text;
-        let lineStart3 = 0;
+        let lineStart2 = 0;
         let prevNewline = -1;
         for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart3, i)) {
+          if (isBlankLine(text, lineStart2, i)) {
             if (i > 0) this.blankEnds.push(i);
             if (prevNewline >= 0) this.breaks.push(prevNewline);
           }
           prevNewline = i;
-          lineStart3 = i + 1;
+          lineStart2 = i + 1;
         }
       }
       text;
@@ -21683,6 +21682,10 @@ function packageVersion(moduleUrl) {
   return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
 }
 function locatePackage(from) {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+function locatePackageUncached(from) {
   let dir = from.startsWith("file:") ? import_node_path8.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path8.default.resolve(from);
   for (; ; ) {
     try {
@@ -21697,7 +21700,7 @@ function locatePackage(from) {
     dir = parent;
   }
 }
-var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
+var import_node_fs9, import_node_path8, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
     import_node_fs9 = __toESM(require_node_fs());
@@ -21706,6 +21709,7 @@ var init_package = __esm({
     init_record();
     PACKAGE_NAME = "@ashlr/lexicon";
     UNKNOWN_VERSION = "0.0.0";
+    located = /* @__PURE__ */ new Map();
   }
 });
 
@@ -21999,7 +22003,10 @@ function spellingsAlike(heard, meant) {
   const a = h.join("");
   const b = m.join("");
   if (a === "" || b === "" || a === b) return true;
-  if (new RegExp("\\p{N}", "u").test(a) || new RegExp("\\p{N}", "u").test(b)) return true;
+  const aHasNumber = new RegExp("\\p{N}", "u").test(a);
+  const bHasNumber = new RegExp("\\p{N}", "u").test(b);
+  if (aHasNumber && bHasNumber && a.replace(new RegExp("\\p{N}+", "gu"), "") === b.replace(new RegExp("\\p{N}+", "gu"), "")) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);
@@ -22524,17 +22531,25 @@ function quotedIn(text, side) {
 function lettersOf(side) {
   return side.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
+function wordsOf2(side) {
+  return side.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
+}
 function isOrdinaryContrast(text, c) {
   const heard = c.heard.trim();
   const meant = c.meant.trim();
   if (quotedIn(text, heard) || quotedIn(text, meant)) return false;
   const nameLike = /[\p{Lu}\p{N}.-]/u;
   if (nameLike.test(heard) || nameLike.test(meant)) return false;
-  const a = lettersOf(heard);
-  const b = lettersOf(meant);
-  if (similarity(a, b) >= CORRECTION_MIN_SIMILARITY) return false;
-  const ka = phoneticKey(heard);
-  return ka === "" || ka !== phoneticKey(meant);
+  const heardWords = wordsOf2(heard);
+  const meantWords = wordsOf2(meant);
+  const heardRest = heardWords.filter((w) => !meantWords.includes(w));
+  const meantRest = meantWords.filter((w) => !heardWords.includes(w));
+  const differ = heardRest.length > 0 && meantRest.length > 0;
+  const a = differ ? heardRest.join(" ") : heard;
+  const b = differ ? meantRest.join(" ") : meant;
+  if (similarity(lettersOf(a), lettersOf(b)) >= CORRECTION_MIN_SIMILARITY) return false;
+  const ka = phoneticKey(a);
+  return ka === "" || ka !== phoneticKey(b);
 }
 function formatCorrectionNotes(corrections) {
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);

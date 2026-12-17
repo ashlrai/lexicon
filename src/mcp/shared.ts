@@ -10,7 +10,6 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
-import type { IO } from '../cli/commands.js';
 import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';

@@ -485,14 +485,18 @@ describe('add --interactive', () => {
     expect(p.closed).toBe(false);
   });
 
-  it('with aliases given it skips the checklist, re-asks an unknown category and defaults to other', async () => {
-    const p = scripted(['', 'bogus', '']);
+  it.each([
+    ['brand', 'brand'],
+    ['', 'other'],
+  ])('re-asks an unknown category and accepts "%s" as %s', async (answer, category) => {
+    const p = scripted(['', 'bogus', answer]);
     const io = makeIO();
     expect(await runAdd('Kubernetes', ['cooper netties'], { interactive: true, globalPath }, io, p)).toBe(0);
     expect(p.asked.filter((q) => q.startsWith('category'))).toHaveLength(2);
     expect(io.err).toContain('unknown category "bogus"');
+    expect(io.err).toContain('(expected one of: brand, person, product, acronym, identifier, place, other)');
     const written = await readYaml(globalPath);
-    expect(written.terms[0]).toMatchObject({ canonical: 'Kubernetes', aliases: ['cooper netties'], category: 'other' });
+    expect(written.terms[0]).toMatchObject({ canonical: 'Kubernetes', aliases: ['cooper netties'], category });
     expect(written.terms[0].phonetic).toBeUndefined();
   });
 

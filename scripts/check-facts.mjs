@@ -49,10 +49,11 @@
  * in markdown, `// check-facts:ignore` elsewhere).
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from './freshness/lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -547,19 +548,7 @@ function scanTargets() {
   ];
   const ok = /\.(md|mdx|html|txt|ts|tsx|js|mjs|json|yaml|yml)$/i;
   const skipDir = /^(node_modules|dist|\.next|\.build|\.git|assets)$/;
-  const walk = (rel) => {
-    const abs = path.join(root, rel);
-    if (!existsSync(abs)) return;
-    if (statSync(abs).isFile()) {
-      if (ok.test(rel)) out.push(rel);
-      return;
-    }
-    for (const entry of readdirSync(abs, { withFileTypes: true })) {
-      if (entry.isDirectory() && skipDir.test(entry.name)) continue;
-      walk(path.join(rel, entry.name));
-    }
-  };
-  for (const r of roots) walk(r);
+  for (const r of roots) walkFiles(root, r, out, ok, skipDir);
   return [...new Set(out)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 

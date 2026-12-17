@@ -10,7 +10,7 @@
  * change cannot quietly regress one slice while the other holds.
  */
 import { describe, expect, it } from 'vitest';
-import { isHard, isNegative, loadCorpus, loadLexicon, runBench } from './lib.js';
+import { isHard, isNegative, loadCorpus, loadLexicon, pct, runBench, table } from './lib.js';
 
 const lexicon = loadLexicon();
 const corpus = loadCorpus();
@@ -184,5 +184,18 @@ describe('benchmark language ordering', () => {
     const report = runBench(cases, lexicon, { timing: false });
     expect(Object.keys(report.lang!.byLang)).toEqual(['Z', 'a', 'z', 'é']);
     expect(report.lang!.byLang.a.cases).toBe(2);
+  });
+});
+
+describe('report rendering helpers', () => {
+  it('pct writes a rate with one decimal', () => {
+    expect(pct(0.9234)).toBe('92.3%');
+    expect(pct(0)).toBe('0.0%');
+    expect(pct(1)).toBe('100.0%');
+  });
+
+  it('table writes a markdown table with a separator row', () => {
+    expect(table(['a', 'b'], [['1', '2'], ['3', '4']])).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    expect(table(['only'], [])).toBe('| only |\n| --- |');
   });
 });

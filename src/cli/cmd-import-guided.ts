@@ -15,7 +15,6 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import {
   IMPLEMENTED_IMPORT_SOURCES,
-  TERM_CATEGORIES,
   applyImportCandidates,
   emptyLexicon,
   getImportSource,
@@ -37,9 +36,9 @@ import type {
   TermCategory,
 } from '../core/index.js';
 import { ProjectTrustError } from '../core/index.js';
-import { bold, dim, fail, jsonOk, line, plural, refuse, resolveCwd, safe } from './io.js';
+import { bold, dim, fail, jsonOk, line, plural, refuse, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-import { askKey, createPrompter, isInteractive, splitList } from './prompt.js';
+import { askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 
 export interface ImportGuidedOptions extends CommonOptions {
@@ -113,13 +112,6 @@ function showImportPreview(io: IO, candidates: readonly HarvestCandidate[]): voi
   }
 }
 
-async function askCategory(prompter: Prompter, def: TermCategory): Promise<TermCategory> {
-  for (;;) {
-    const answer = (await prompter.ask(`  category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim().toLowerCase();
-    if ((TERM_CATEGORIES as readonly string[]).includes(answer)) return answer as TermCategory;
-  }
-}
-
 function sourceDeps(opts: ImportGuidedOptions, deps: ImportGuidedDeps): Required<ImportSourceDeps> {
   const home = opts.home ? opts.home : (deps.home ?? os.homedir());
   return resolveImportSourceDeps({ ...deps, home });
@@ -135,7 +127,7 @@ export async function runImportGuided(
   deps: ImportGuidedDeps = {},
 ): Promise<number> {
   const cwd = resolveCwd(opts);
-  const storeOpts = { cwd, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}) };
+  const so = storeOpts(opts, cwd);
   const sdeps = sourceDeps(opts, deps);
   let wanted: ImportSourceId[];
   try {
@@ -273,7 +265,7 @@ export async function runImportGuided(
     ...importCandidatePreview(c),
   }));
 
-  const paths = resolvePaths(storeOpts);
+  const paths = resolvePaths(so);
   report.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report.previewId !== opts.previewId) {
     return refuse(
@@ -347,7 +339,7 @@ export async function runImportGuided(
               break;
             }
             case 'c':
-              c.category = await askCategory(p, c.category);
+              c.category = await askCategory(p, c.category, { indent: '  ' });
               line(io, `  category: ${c.category}`);
               break;
             case 'a':
@@ -379,7 +371,7 @@ export async function runImportGuided(
 
   let result;
   try {
-    result = await applyImportCandidates(accepted, { ...storeOpts, scope });
+    result = await applyImportCandidates(accepted, { ...so, scope });
   } catch (err) {
     return fail(io, err, opts.json);
   }

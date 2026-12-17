@@ -12,7 +12,7 @@
  * injectable so the loop can be tested without touching a real clipboard.
  */
 import { statSync } from 'node:fs';
-import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
+import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
   checkClipboardBackend,
@@ -25,6 +25,7 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
+import { safeMessage as shown } from '../cli/io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import { commandLine } from '../util/shell.js';
 import { plural } from '../util/text.js';
@@ -114,22 +115,11 @@ function hasLetters(s: string): boolean {
   return /\p{L}/u.test(s);
 }
 
-/** Longest line of an error or summary the daemon prints: PATH_MAX, so a path in it is never cut. */
-const SHOWN_LINE_MAX_CHARS = 4096;
-
-/**
- * `s` safe for the terminal, line by line: an error names a lexicon path (a
- * repository can sit in a directory named after an escape sequence) or
- * quotes a clipboard tool's stderr, and a correction summary quotes the
- * copied text. They were written as they came.
- */
-function shown(s: string): string {
-  return s
-    .split('\n')
-    .map((l) => sanitizeForDisplayMax(l, SHOWN_LINE_MAX_CHARS))
-    .join('\n');
-}
-
+// `shown` is io.ts's `safeMessage` (imported above): line-by-line sanitizing
+// capped at 4096, so an error naming a lexicon path (a repository can sit in
+// a directory named after an escape sequence) or a correction summary quoting
+// the copied text is printed whole rather than cut at the 200-character
+// `safe` cap.
 function message(e: unknown): string {
   return shown(errorMessage(e));
 }
@@ -227,6 +217,33 @@ function hitsFailed(e: unknown, err: (s: string) => void): void {
  */
 export type ClipboardDaemonStop = 'SIGINT' | 'SIGTERM' | 'abort';
 
+/** The sinks a daemon entry point writes to: the injected `out` and `err`, else the process streams. */
+export function daemonSinks(opts: Pick<ClipboardCommonOptions, 'out' | 'err'>): { out: (s: string) => void; err: (s: string) => void } {
+  return {
+    out: opts.out ?? ((s: string) => void process.stdout.write(s)),
+    err: opts.err ?? ((s: string) => void process.stderr.write(s)),
+  };
+}
+
+/**
+ * Call `stop` with what asked for it: SIGINT, SIGTERM, or `signal` aborting.
+ * Returns the function that removes all three listeners; a daemon calls it
+ * first thing in `stop`, so a second signal is not answered by the same code.
+ */
+export function onStopRequest(signal: AbortSignal | undefined, stop: (by: ClipboardDaemonStop) => void): () => void {
+  const onAbort = (): void => stop('abort');
+  const onInt = (): void => stop('SIGINT');
+  const onTerm = (): void => stop('SIGTERM');
+  signal?.addEventListener('abort', onAbort, { once: true });
+  process.on('SIGINT', onInt);
+  process.on('SIGTERM', onTerm);
+  return () => {
+    signal?.removeEventListener('abort', onAbort);
+    process.removeListener('SIGINT', onInt);
+    process.removeListener('SIGTERM', onTerm);
+  };
+}
+
 /** The exit status for how the daemon stopped: 128 plus the signal number, as a forced stop exits, and 0 for an abort. */
 export function daemonStopExitCode(stop: ClipboardDaemonStop): number {
   return stop === 'SIGINT' ? 130 : stop === 'SIGTERM' ? 143 : 0;
@@ -239,8 +256,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
   const dryRun = opts.dryRun ?? false;
   const quiet = opts.quiet ?? false;
   const cwd = opts.cwd ?? process.cwd();
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const requestedMs = opts.intervalMs ?? 250;
   const intervalMs = Math.max(MIN_DAEMON_INTERVAL_MS, requestedMs);
   // Raised without a word, `--interval 5` looked like it polled every 5 ms.
@@ -374,17 +390,12 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       resolve(stoppedBy);
     };
 
-    const onAbort = (): void => stop('abort');
-    const onInt = (): void => stop('SIGINT');
-    const onTerm = (): void => stop('SIGTERM');
     const stop = (by: ClipboardDaemonStop): void => {
       if (stopped) return;
       stopped = true;
       stoppedBy = by;
       if (timer) clearTimeout(timer);
-      opts.signal?.removeEventListener('abort', onAbort);
-      process.removeListener('SIGINT', onInt);
-      process.removeListener('SIGTERM', onTerm);
+      unlisten();
       if (!inFlight) {
         resolve(stoppedBy);
         return;
@@ -419,9 +430,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       timer = setTimeout(() => void tick(), intervalMs);
     };
 
-    opts.signal?.addEventListener('abort', onAbort, { once: true });
-    process.on('SIGINT', onInt);
-    process.on('SIGTERM', onTerm);
+    const unlisten = onStopRequest(opts.signal, stop);
 
     if (!quiet) {
       out(
@@ -476,8 +485,7 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
   const quiet = opts.quiet ?? false;
   const cwd = opts.cwd ?? process.cwd();
   const platform = opts.platform ?? process.platform;
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
 
   // A dry run leaves the clipboard as it was, so the paste that followed sent
   // the uncorrected text to the frontmost app, with nothing saying so.
@@ -599,8 +607,7 @@ export interface DaemonCommandOptions extends ClipboardDaemonOptions, ClipboardO
 
 /** Dispatch for the `daemon` command. Returns the process exit code. */
 export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise<number> {
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
 

@@ -33,6 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { commandLine, diffSummary, loadLexicon, recordHits, resolvePaths, sanitizeForDisplay, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon } from '../core/index.js';
+import { debugRequested } from '../cli/io.js';
 import { PASTE_APPLESCRIPT, emptyLexiconHint } from '../daemon/clipboard.js';
 import { ExecError, detectClipboardBackend } from '../daemon/clipboard-backends.js';
 import type { ClipboardExec } from '../daemon/clipboard-backends.js';
@@ -266,11 +267,6 @@ function jsonFailure(code: number, error: string, nextStep?: string): VoiceJsonF
  * nothing, the recorded failure (or an unexpected exception, reported on
  * stderr as well) becomes the `VoiceJsonFailure`.
  */
-function voiceDebugRequested(env: NodeJS.ProcessEnv, argv: readonly string[] = process.argv): boolean {
-  const end = argv.indexOf('--', 2);
-  return env.LEXICON_DEBUG === '1' || argv.slice(2, end === -1 ? undefined : end).includes('--debug');
-}
-
 async function runReported(
   opts: VoiceOptions,
   io: VoiceIO,
@@ -292,7 +288,7 @@ async function runReported(
     const msg = errorMessage(e);
     const step = nextStepOf(e);
     io.stderr(`lexicon voice: ${msg}\n${step ? `  ${step}\n` : ''}`);
-    if (voiceDebugRequested(r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
+    if (debugRequested(process.argv, r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
     code = failed(r, EXIT_ERROR, msg, step);
   }
   if (opts.json && code !== EXIT_OK && !r.printed) {
@@ -828,7 +824,7 @@ function transcribeFailed(r: Resolved, io: VoiceIO, e: unknown, wav: string, opt
       ? whisperExitStep(e, wav, opts.model ?? DEFAULT_MODEL, r.platform)
       : nextStepOf(e);
   io.stderr(`lexicon voice: ${errorMessage(e)} (audio kept at ${wav})\n${step && !missing ? `  ${step}\n` : ''}`);
-  if (voiceDebugRequested(r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
+  if (debugRequested(process.argv, r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
   return failed(r, missing ? EXIT_MISSING_TOOL : EXIT_ERROR, `${errorMessage(e)} (audio kept at ${wav})`, step);
 }
 

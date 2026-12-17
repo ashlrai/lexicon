@@ -32,6 +32,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Changed
 
+- `lexicon doctor --help` now lists the MCP client, clipboard, voice and login service checks. (#1170)
 - Usage and file errors name the next step: an unknown option lists what the command takes and its flags, `alias`, `unalias`, `match`, `rewrite`, `ls` and `rm` point at the command that does that job, a failed file write names the real path in its `chmod`/`mkdir`/`lsof` fix, a small binary file is called binary instead of a cut-off UTF-16 export, and `lexicon doctor` names the unreadable Claude config file and how to fix it.
 - More refusals say what to run next, on a second `lexicon:` line and as `nextStep` under `--json` (which used to carry the generic one): an empty canonical for `add` and `terms add`; `add --interactive` and `harvest --interactive` off a terminal or with `--json`; `import` of a missing file, a directory or an unknown `--source`; `install` with an unknown client, a bad `--scope`, `--project` for a client that has no project config, or a config file that is not valid JSON; `review --project --global`; `setup` with an unknown `--app`, `--clients` or `--packs` name; and `pack add` / `pack remove` with a missing registry index, an unknown ref, a version the registry does not have, or a pack that is not installed. `setup --json` and `install --json` now print the same next step on stdout as on stderr.
 - The fix an error carries now reaches the MCP server and the local API, not only the CLI: a tool or resource error adds a `Next step:` line (an unknown export format, a pack with no terms, a harvest path that is not a folder, an import that does not parse or is not UTF-8, a `LEXICON_PATH` that is not a regular file, a broken hits file, an unreadable project file to trust, a registry that cannot be fetched), and a `lexicon serve` error body adds `nextStep` (never on an anonymous 500). A refused write to an untrusted project lexicon prints `run lexicon trust ...` on stderr too, not only under `--json`, and `lexicon serve` on a taken port names `lexicon serve --port 0`.
@@ -43,6 +44,9 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- `lexicon add -i` lists the valid categories when it asks again after an unknown category. (#1171)
+- `lexicon pack update` no longer points at a flag it does not have. When an update approval no longer matched the installed pack, the next step said to run `lexicon pack update --preview`, which fails with `unknown option`; it now names `lexicon pack update --dry-run`. A test checks the flags of every `lexicon` command the source prints against the CLI, as the docs are already checked.
+- "it's port 8080 not port 3000" (also "version 2 not version 3", "node 22 not node 20", "p1 not p2") is no longer read as a spelling correction: two unquoted sides that differ only in their numbers are two values. The prompt hook asked the agent to call `learn_correction` for them and queued a pending alias, and the alias learned rewrote every later "port 3000". A name written with a digit ("it's k8s not kates") is still caught, and quoting both sides still records the pair. The hook's own check for two ordinary words now sets aside the words both sides share, so "it's the handler not the helper" is left alone the way "it's handler not helper" was.
 - Local API: a 400 for a `POST /add` body now lists `context?` among the fields the route takes, as the endpoint accepts it and docs/LOCAL-API.md says. The field lists in every body 400 are now derived from the request schemas, so they cannot drift again.
 - The once-a-day onboarding note (`SessionStart` with an empty lexicon) is no longer silenced by a `lastNotedAt` in the future in `onboard-note.json`. A clock that was wrong when the note was recorded, or a config directory synced from a machine ahead of this one, kept the note away until that time came; a time a day or more ahead is now read as never noted and rewritten.
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.
@@ -62,6 +66,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - Run atomic-write tests in the serial timing project to reduce disk contention on Windows CI.
 - Add contract tests for the readline prompter, the `lexicon pending` output and failures, and the `lexicon doctor --fix` output, exit codes, backup names and manual items.
 - Verify that harvest excludes `FIXME` markers from the count and evidence for a package named `fixme`.
+- Add a regression test that voice transcript cleanup removes a three-word `*annotation*` split across Whisper JSON segments. No behavior change. (#1417)
 
 ## 0.5.14 (2026-12-14)
 

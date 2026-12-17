@@ -17,6 +17,7 @@
  * Only `--ashlr-handshake --json` is ever run; nothing reads a secret.
  */
 import { spawn } from "node:child_process";
+import { envValue } from "../util/which.js";
 
 export interface Companion {
 	name: string;
@@ -89,19 +90,13 @@ const COMPANION_ENV_NAMES = [
 	"HOMEPATH",
 ] as const;
 
-function envByName(env: NodeJS.ProcessEnv, name: string): string | undefined {
-	if (env[name] !== undefined) return env[name];
-	const key = Object.keys(env).find((k) => k.toUpperCase() === name);
-	return key === undefined ? undefined : env[key];
-}
-
 /** PATH, home, user, locale and the Windows path variables. No secrets. */
 export function companionEnv(
 	env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
 	const out: NodeJS.ProcessEnv = {};
 	for (const name of COMPANION_ENV_NAMES) {
-		const value = envByName(env, name);
+		const value = envValue(env, name);
 		if (value !== undefined) out[name] = value;
 	}
 	out["NO_COLOR"] = "1";
