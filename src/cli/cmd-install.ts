@@ -610,7 +610,7 @@ export function upsertTomlTable(text: string, header: string, block: string): Me
 // File IO
 // ---------------------------------------------------------------------------
 
-async function readText(file: string): Promise<{ text: string; existed: boolean }> {
+export async function readText(file: string): Promise<{ text: string; existed: boolean }> {
   try {
     return { text: await fs.readFile(file, 'utf8'), existed: true };
   } catch (err) {

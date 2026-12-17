@@ -17,6 +17,7 @@ import { normalize } from '../src/core/normalize.js';
 import { emptyLexicon, parseLexicon } from '../src/core/schema.js';
 import { suggestAliases } from '../src/core/suggest.js';
 import type { ExportFormat, Lexicon, NormalizeResult } from '../src/core/types.js';
+import { errorMessage } from '../src/util/errors.js';
 import exampleYaml from '../examples/lexicon.example.yaml';
 
 // ---------------------------------------------------------------------------
@@ -221,7 +222,7 @@ function compileLexicon(text: string): Compiled {
     const raw: unknown = parseYaml(text, { prettyErrors: true });
     return { lexicon: parseLexicon(raw), error: null };
   } catch (err) {
-    return { lexicon: null, error: err instanceof Error ? err.message : String(err) };
+    return { lexicon: null, error: errorMessage(err) };
   }
 }
 
@@ -376,7 +377,7 @@ function refreshExport(): void {
   try {
     ui.exportPreview.textContent = exportLexicon(state.lexicon, format);
   } catch (err) {
-    ui.exportPreview.textContent = `Export failed: ${err instanceof Error ? err.message : String(err)}`;
+    ui.exportPreview.textContent = `Export failed: ${errorMessage(err)}`;
   }
 }
 
@@ -441,7 +442,7 @@ function addTerm(canonical: string, aliases: string[]): string | null {
   try {
     parseLexicon({ version: 1, terms: [{ canonical, aliases }] });
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 
   // An empty pane parses to a null document; start from a minimal file instead.
@@ -564,7 +565,7 @@ function setupDictation(): void {
     try {
       r.start();
     } catch (err) {
-      ui.speechNote.textContent = `Could not start dictation: ${err instanceof Error ? err.message : String(err)}`;
+      ui.speechNote.textContent = `Could not start dictation: ${errorMessage(err)}`;
       recognizer = null;
       setListening(false);
     }

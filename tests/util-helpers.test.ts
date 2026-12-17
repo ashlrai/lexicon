@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, escapeRegExp, formatJson, lineEnd, lineStart, plural, stripBom, stripSgr } from '../src/util/text.js';
+import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, formatJson, lineEnd, lineStart, plural, stripBom, stripSgr } from '../src/util/text.js';
 import { printJson } from '../src/cli/args.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
@@ -162,5 +162,15 @@ describe('stripSgr', () => {
 
   it('leaves non-SGR escapes alone, as the inline regex it replaced did', () => {
     expect(stripSgr('\x1b[2K\x1b[1mx')).toBe('\x1b[2Kx');
+  });
+});
+
+describe('cutAtWordBoundary', () => {
+  it('cuts after the last whitespace inside lookback without splitting a surrogate pair', () => {
+    expect(cutAtWordBoundary('hello world', 20, 10)).toBe(11);
+    expect(cutAtWordBoundary('alpha beta gamma', 12, 8)).toBe(11);
+    expect(cutAtWordBoundary('abcdefghijkl', 6, 4)).toBe(6);
+    expect(cutAtWordBoundary('ab😀cd', 3, 0)).toBe(2);
+    expect(cutAtWordBoundary('hello', 0, 10)).toBe(0);
   });
 });

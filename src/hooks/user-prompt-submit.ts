@@ -32,8 +32,8 @@ import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Rep
 import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
-import { errorMessage } from '../util/errors.js';
-import { collapseWhitespace, plural } from '../util/text.js';
+import { errorCode, errorMessage } from '../util/errors.js';
+import { collapseWhitespace, cutAtWordBoundary, plural } from '../util/text.js';
 import { LEXICON_PARSE_ERROR_RE, lexiconParseErrorFile, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 
 export interface HookOptions {
@@ -90,7 +90,7 @@ export async function claimCacheRefresh(globalPath: string, now: number = Date.n
     await fs.writeFile(lock, `${JSON.stringify({ pid: process.pid, at: new Date(now).toISOString() })}\n`, { flag: 'wx', mode: 0o600 });
     return 'claimed';
   } catch (err) {
-    if ((err as NodeJS.ErrnoException | undefined)?.code !== 'EEXIST') return 'unavailable';
+    if (errorCode(err) !== 'EEXIST') return 'unavailable';
   }
   try {
     const st = await fs.stat(lock);
@@ -276,21 +276,8 @@ export const HOOK_PROMPT_MAX_CHARS = 50_000;
  */
 export const HOOK_LOCK_TIMEOUT_MS = 50;
 
-/**
- * Where to cut `text` to at most `max` characters: after the last whitespace
- * in the final 200 (so a word is not split), and never between the halves of
- * a surrogate pair.
- */
-function promptCut(text: string, max: number): number {
-  if (text.length <= max) return text.length;
-  let cut = max;
-  const code = text.charCodeAt(cut - 1);
-  if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
-  for (let i = cut; i > 0 && i > cut - 200; i--) {
-    if (/\s/.test(text.charAt(i - 1))) return i;
-  }
-  return cut;
-}
+/** How far back from HOOK_PROMPT_MAX_CHARS a cut looks for whitespace, so a word is not split. */
+const PROMPT_CUT_LOOKBACK_CHARS = 200;
 
 /**
  * One line for a prompt longer than HOOK_PROMPT_MAX_CHARS, so the agent knows
@@ -1158,7 +1145,7 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // Everything below works on `head`; past the cap the tail is passed through
   // unchecked (appended to the output so the offsets and the corrected
   // prompt still describe the whole prompt).
-  const cut = promptCut(prompt, HOOK_PROMPT_MAX_CHARS);
+  const cut = cutAtWordBoundary(prompt, HOOK_PROMPT_MAX_CHARS, PROMPT_CUT_LOOKBACK_CHARS);
   const head = cut < prompt.length ? prompt.slice(0, cut) : prompt;
   const tail = prompt.slice(head.length);
   const lengthNote = tail ? formatLengthNote(head.length, prompt.length) : '';
@@ -1383,7 +1370,7 @@ export function writeStdout(text: string, sink: StdoutSink = processSink): void 
     while (off < bytes.length) off += sink.writeSync(1, bytes, off, bytes.length - off);
     return;
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    const code = errorCode(err);
     if (code !== 'EAGAIN') {
       sink.stderr(`[lexicon hook] could not write the hook output (${code ?? errorMessage(err)}); the prompt goes through without it\n`);
       return;
@@ -1392,7 +1379,7 @@ export function writeStdout(text: string, sink: StdoutSink = processSink): void 
   }
   const stream = sink.stream;
   stream.once('error', (err: unknown) => {
-    sink.stderr(`[lexicon hook] could not write the hook output (${(err as NodeJS.ErrnoException | undefined)?.code ?? errorMessage(err)}); the prompt goes through without it\n`);
+    sink.stderr(`[lexicon hook] could not write the hook output (${errorCode(err) ?? errorMessage(err)}); the prompt goes through without it\n`);
   });
   stream.write(bytes.subarray(off));
 }

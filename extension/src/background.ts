@@ -10,6 +10,7 @@ import { chromeStore } from './chrome-store.js';
 import defaultYaml from '../../examples/lexicon.example.yaml';
 import { prunePairPorts, registerPairPort } from './pair-port.js';
 import type { PairPortApi } from './pair-port.js';
+import { errorMessage } from './shared.js';
 
 /** `chrome.scripting` and `chrome.permissions` as any-site.ts takes them, with storage to remember a refused key in. */
 const anySiteApi: AnySiteApi = { scripting: chrome.scripting, permissions: chrome.permissions, store: chromeStore, browser: navigator.userAgent };
@@ -45,7 +46,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
   background
     .handleMessage(msg, { url: sender.tab?.url ?? sender.url })
     .then(sendResponse)
-    .catch((err: unknown) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+    .catch((err: unknown) => sendResponse({ ok: false, error: errorMessage(err) }));
   return true;
 });
 
