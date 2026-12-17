@@ -41,6 +41,7 @@ describe('cleanTranscript one-word asterisk annotation', () => {
     ['in all caps', 'Please *LAUGHS* continue.', 'Please continue.'],
     ['with an arbitrary word, not a noise', 'Please *banana* continue.', 'Please continue.'],
     ['twice', 'One *laughs* two *sighs* three.', 'One two three.'],
+    ['at two separate word boundaries', 'She laughs*coughs*when he sighs*laughs*on cue.', 'She laughs when he sighs on cue.'],
     ['adjacent to a second tag', 'One *laughs**sighs* two.', 'One two.'],
     ['beside a parenthesised noise tag', 'Please (applause) *laughs* continue.', 'Please continue.'],
     ['as the whole transcript', '*laughs*', ''],
