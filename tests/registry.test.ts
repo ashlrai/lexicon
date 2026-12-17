@@ -527,7 +527,7 @@ describe('install / update / remove round trip', () => {
     // Catches: the report's error line used to stop at the refusal; it now
     // carries the next step the actionable error holds.
     expect(legacy.error).toContain('preview and approve it again');
-    expect(legacy.error).toContain('lexicon pack update --preview');
+    expect(legacy.error).toContain('lexicon pack update --dry-run');
     const state = await readRegistryState({ globalPath });
     state.packs[entry.ref].pinnedVersion = '1';
     await writeRegistryState(state, { globalPath });
