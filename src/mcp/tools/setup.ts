@@ -66,7 +66,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
     },
     async () =>
       guarded(async () => {
-        const { runDoctorReport } = await import('../../cli/commands.js');
+        const { runDoctorReport } = await import('../../cli/cmd-doctor.js');
         return textResult(await runDoctorReport({ cwd: ctx.cwd, audience: 'mcp' }));
       }),
   );

@@ -9,7 +9,7 @@ import type { InstallOptions } from '../cmd-install.js';
 import type { ServeDeps, ServeOptions } from '../cmd-serve.js';
 import type { Prompter } from '../prompt.js';
 import type { CommonOptions, IO } from '../io.js';
-import type { InstallOutcome } from '../commands.js';
+import type { InstallOutcome } from '../cmd-install.js';
 import type {
   ExportFormat,
   HarvestCandidate,
