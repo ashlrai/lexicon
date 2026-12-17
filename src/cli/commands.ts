@@ -130,7 +130,6 @@ import {
   jsonOk,
   line,
   parseCategory,
-  parseCategoryLoose,
   plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
