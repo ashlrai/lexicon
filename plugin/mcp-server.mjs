@@ -27719,6 +27719,10 @@ function packageVersion(moduleUrl) {
   return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
 }
 function locatePackage(from) {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+function locatePackageUncached(from) {
   let dir = from.startsWith("file:") ? import_node_path.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path.default.resolve(from);
   for (; ; ) {
     try {
@@ -27733,7 +27737,7 @@ function locatePackage(from) {
     dir = parent;
   }
 }
-var import_node_fs, import_node_path, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
+var import_node_fs, import_node_path, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
     import_node_fs = __toESM(require_node_fs());
@@ -27742,6 +27746,7 @@ var init_package = __esm({
     init_record();
     PACKAGE_NAME = "@ashlr/lexicon";
     UNKNOWN_VERSION = "0.0.0";
+    located = /* @__PURE__ */ new Map();
   }
 });
 
