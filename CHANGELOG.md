@@ -44,6 +44,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- `lexicon add -i` lists the valid categories when it asks again after an unknown category. (#1171)
 - `lexicon pack update` no longer points at a flag it does not have. When an update approval no longer matched the installed pack, the next step said to run `lexicon pack update --preview`, which fails with `unknown option`; it now names `lexicon pack update --dry-run`. A test checks the flags of every `lexicon` command the source prints against the CLI, as the docs are already checked.
 - "it's port 8080 not port 3000" (also "version 2 not version 3", "node 22 not node 20", "p1 not p2") is no longer read as a spelling correction: two unquoted sides that differ only in their numbers are two values. The prompt hook asked the agent to call `learn_correction` for them and queued a pending alias, and the alias learned rewrote every later "port 3000". A name written with a digit ("it's k8s not kates") is still caught, and quoting both sides still records the pair. The hook's own check for two ordinary words now sets aside the words both sides share, so "it's the handler not the helper" is left alone the way "it's handler not helper" was.
 - Local API: a 400 for a `POST /add` body now lists `context?` among the fields the route takes, as the endpoint accepts it and docs/LOCAL-API.md says. The field lists in every body 400 are now derived from the request schemas, so they cannot drift again.

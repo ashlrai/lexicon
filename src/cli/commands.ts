@@ -160,6 +160,7 @@ import type { CommonOptions, IO } from './io.js';
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
 import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
+import { TERM_CATEGORIES } from '../core/types.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
@@ -417,7 +418,7 @@ export async function runAdd(
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}"\n`) });
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
