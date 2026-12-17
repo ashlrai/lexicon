@@ -56870,7 +56870,7 @@ function targetFor(client, serverPath, ctx) {
   const env = lexiconServerEnv(ctx.env, ctx.cwd);
   const base = { command: launch.command, args: launch.args, ...env ? { env } : {} };
   const file2 = configPathFor(client, ctx);
-  const common = { client, label: labelFor(client), file: file2, rulesFile: rulesFileFor(client) };
+  const common = { client, label: labelFor(client), file: file2 };
   switch (client) {
     case "codex":
       return { ...common, format: "toml", key: "mcpServers", entry: base };

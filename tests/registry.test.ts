@@ -39,7 +39,6 @@ import {
   writeRegistryState,
 } from '../src/core/index.js';
 import type { RegistryIndex, RegistryIndexEntry } from '../src/core/index.js';
-import { nextStepOf } from '../src/util/errors.js';
 import { runPackRemove } from '../src/cli/cmd-pack.js';
 import { makeIO } from './helpers.js';
 
