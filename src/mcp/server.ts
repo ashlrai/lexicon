@@ -67,25 +67,23 @@ export function withAnnotations<Config extends object>(name: string, config: Con
 }
 
 /**
- * A prompt's `argsSchema`: strict, so an undeclared argument is refused with
- * -32602 (the SDK's InvalidParams) and a message naming it and the arguments
- * the prompt does take, the way a tool refuses an unknown key. Without one the
- * SDK passed nothing through and never looked, so `voice-context` with
- * `{ "scope": "project" }` answered as if the argument had been applied.
- * Omitted arguments and `{}` still pass.
+ * A prompt's `argsSchema`: strict and empty, since neither prompt takes an
+ * argument, so one that is passed is refused with -32602 (the SDK's
+ * InvalidParams) and a message naming it, the way a tool refuses an unknown
+ * key. Without a schema the SDK passed nothing through and never looked, so
+ * `voice-context` with `{ "scope": "project" }` answered as if the argument
+ * had been applied. Omitted arguments and `{}` still pass.
  */
-export function strictPromptArgs(name: string, shape: z.ZodRawShape = {}): z.ZodObject {
-  const declared = Object.keys(shape);
-  const takes =
-    declared.length > 0
-      ? `it takes only ${declared.map((k) => JSON.stringify(k)).join(', ')}`
-      : 'it takes no arguments; omit arguments or pass {}';
-  return z.strictObject(shape, {
-    error: (iss) =>
-      iss.code === 'unrecognized_keys'
-        ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: ${takes}`
-        : undefined,
-  });
+export function strictPromptArgs(name: string): z.ZodObject {
+  return z.strictObject(
+    {},
+    {
+      error: (iss) =>
+        iss.code === 'unrecognized_keys'
+          ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: it takes no arguments; omit arguments or pass {}`
+          : undefined,
+    },
+  );
 }
 
 /** Upper bound on one `roots/list` round trip; past it the server keeps the directory it has. */

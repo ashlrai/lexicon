@@ -701,6 +701,11 @@ function lettersOf(side: string): string {
   return side.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/** The lowercased words of `side`, split at anything that is not a letter or digit. */
+function wordsOf(side: string): string[] {
+  return side.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
+}
+
 /**
  * True for "it's X not Y" that contrasts two ordinary words rather than
  * correcting a spelling: "it's flaky not broken", "it's prod not staging",
@@ -720,11 +725,19 @@ function isOrdinaryContrast(text: string, c: Correction): boolean {
   if (quotedIn(text, heard) || quotedIn(text, meant)) return false;
   const nameLike = /[\p{Lu}\p{N}.-]/u;
   if (nameLike.test(heard) || nameLike.test(meant)) return false;
-  const a = lettersOf(heard);
-  const b = lettersOf(meant);
-  if (similarity(a, b) >= CORRECTION_MIN_SIMILARITY) return false;
-  const ka = phoneticKey(heard);
-  return ka === '' || ka !== phoneticKey(meant);
+  // The words both sides share are set aside first, as core's spellingsAlike
+  // does: "the" made "the handler" / "the helper" alike enough to be flagged
+  // when "handler" / "helper" was not.
+  const heardWords = wordsOf(heard);
+  const meantWords = wordsOf(meant);
+  const heardRest = heardWords.filter((w) => !meantWords.includes(w));
+  const meantRest = meantWords.filter((w) => !heardWords.includes(w));
+  const differ = heardRest.length > 0 && meantRest.length > 0;
+  const a = differ ? heardRest.join(' ') : heard;
+  const b = differ ? meantRest.join(' ') : meant;
+  if (similarity(lettersOf(a), lettersOf(b)) >= CORRECTION_MIN_SIMILARITY) return false;
+  const ka = phoneticKey(a);
+  return ka === '' || ka !== phoneticKey(b);
 }
 
 /**

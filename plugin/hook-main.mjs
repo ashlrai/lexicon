@@ -21998,7 +21998,10 @@ function spellingsAlike(heard, meant) {
   const a = h.join("");
   const b = m.join("");
   if (a === "" || b === "" || a === b) return true;
-  if (new RegExp("\\p{N}", "u").test(a) || new RegExp("\\p{N}", "u").test(b)) return true;
+  const aHasNumber = new RegExp("\\p{N}", "u").test(a);
+  const bHasNumber = new RegExp("\\p{N}", "u").test(b);
+  if (aHasNumber && bHasNumber && a.replace(new RegExp("\\p{N}+", "gu"), "") === b.replace(new RegExp("\\p{N}+", "gu"), "")) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);
@@ -22523,17 +22526,25 @@ function quotedIn(text, side) {
 function lettersOf(side) {
   return side.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
+function wordsOf2(side) {
+  return side.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
+}
 function isOrdinaryContrast(text, c) {
   const heard = c.heard.trim();
   const meant = c.meant.trim();
   if (quotedIn(text, heard) || quotedIn(text, meant)) return false;
   const nameLike = /[\p{Lu}\p{N}.-]/u;
   if (nameLike.test(heard) || nameLike.test(meant)) return false;
-  const a = lettersOf(heard);
-  const b = lettersOf(meant);
-  if (similarity(a, b) >= CORRECTION_MIN_SIMILARITY) return false;
-  const ka = phoneticKey(heard);
-  return ka === "" || ka !== phoneticKey(meant);
+  const heardWords = wordsOf2(heard);
+  const meantWords = wordsOf2(meant);
+  const heardRest = heardWords.filter((w) => !meantWords.includes(w));
+  const meantRest = meantWords.filter((w) => !heardWords.includes(w));
+  const differ = heardRest.length > 0 && meantRest.length > 0;
+  const a = differ ? heardRest.join(" ") : heard;
+  const b = differ ? meantRest.join(" ") : meant;
+  if (similarity(lettersOf(a), lettersOf(b)) >= CORRECTION_MIN_SIMILARITY) return false;
+  const ka = phoneticKey(a);
+  return ka === "" || ka !== phoneticKey(b);
 }
 function formatCorrectionNotes(corrections) {
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);

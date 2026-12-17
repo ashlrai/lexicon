@@ -44,6 +44,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- "it's port 8080 not port 3000" (also "version 2 not version 3", "node 22 not node 20", "p1 not p2") is no longer read as a spelling correction: two unquoted sides that differ only in their numbers are two values. The prompt hook asked the agent to call `learn_correction` for them and queued a pending alias, and the alias learned rewrote every later "port 3000". A name written with a digit ("it's k8s not kates") is still caught, and quoting both sides still records the pair. The hook's own check for two ordinary words now sets aside the words both sides share, so "it's the handler not the helper" is left alone the way "it's handler not helper" was.
 - Local API: a 400 for a `POST /add` body now lists `context?` among the fields the route takes, as the endpoint accepts it and docs/LOCAL-API.md says. The field lists in every body 400 are now derived from the request schemas, so they cannot drift again.
 - The once-a-day onboarding note (`SessionStart` with an empty lexicon) is no longer silenced by a `lastNotedAt` in the future in `onboard-note.json`. A clock that was wrong when the note was recorded, or a config directory synced from a machine ahead of this one, kept the note away until that time came; a time a day or more ahead is now read as never noted and rewritten.
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.

@@ -73,6 +73,23 @@ describe('parseCorrection', () => {
     expect(parseCorrection("it's GPT-4 not GPT for")).toEqual({ heard: 'GPT for', meant: 'GPT-4' });
   });
 
+  // Catches: the same fact correction with a word in front of the number
+  // ("it's port 8080 not port 3000") passed as a numeronym, since a side
+  // holding a digit counted as a spelling of the other whatever it said.
+  it('takes no correction between two bare sides that differ only in their numbers', () => {
+    for (const t of ["it's port 8080 not port 3000", "it's version 2 not version 3", "it's node 22 not node 20", "it's p1 not p2", "it's 3 retries not 5 retries", 'k8s -> k9s']) {
+      expect(parseCorrection(t), t).toBeUndefined();
+    }
+    expect(spellingsAlike('port 3000', 'port 8080')).toBe(false);
+    // A digit on one side, or the same digits spaced differently, is still a spelling.
+    expect(spellingsAlike('auth zero', 'Auth0')).toBe(true);
+    expect(spellingsAlike('v 2', 'v2')).toBe(true);
+    expect(spellingsAlike('i eighteen n', 'i18n')).toBe(true);
+    // Quoting is explicit, and the CLI can still be told why nothing was learned.
+    expect(parseCorrection('it\'s "port 8080" not "port 3000"')).toEqual({ heard: 'port 3000', meant: 'port 8080' });
+    expect(parseCorrection("it's port 8080 not port 3000", { allowUnrelated: true })).toEqual({ heard: 'port 3000', meant: 'port 8080' });
+  });
+
   // LEAD writes the em dash as an escape (tests/no-dashes.test.ts); it still leads a correction.
   it('takes an em dash before the correction as a lead, as a comma is', () => {
     expect(parseCorrection("ok\u2014it's Ashlr.AI not Ashler")).toEqual(ashlr);
