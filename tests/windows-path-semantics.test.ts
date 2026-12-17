@@ -51,7 +51,7 @@ describe('npm bin entries are node programs', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { bin: Record<string, string> };
     const sourceFor: Record<string, string> = {
       './dist/cli/index.js': '../src/cli/index.ts',
-      './dist/mcp/server.js': '../src/mcp/server.ts',
+      './dist/mcp/npm-entry.js': '../src/mcp/npm-entry.ts',
     };
     expect(Object.keys(pkg.bin).sort()).toEqual(['lexicon', 'lexicon-mcp']);
     for (const rel of Object.values(pkg.bin)) {

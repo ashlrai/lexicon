@@ -29,17 +29,18 @@ import {
   jsonOk,
   line,
   parseIntOption,
+  plural,
   refuse,
   renderTable,
   resolveCwd,
   safe,
   safeMessage,
   shownCommand,
+  storeOpts,
 } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
 import { errorMessage } from '../util/errors.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND } from './exit-codes.js';
 
@@ -118,7 +119,7 @@ export async function runHarvest(
   // `--add` writes to the project file, which refuses an untrusted one. Check
   // up front, as the interactive walk does: the table (or the --json array)
   // used to print first, so the output read as a success right before exit 1.
-  const store = { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}) };
+  const store = storeOpts(opts, target);
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
     if (projectPath && existsSync(projectPath)) {
@@ -145,9 +146,12 @@ export async function runHarvest(
     const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
     try {
       if (truncatedLine) line(io, safeMessage(truncatedLine));
+      // The walkthrough (and the editor spawn it shares a module with) loads
+      // only here: list, add and normalize start without it.
+      const { runHarvestInteractive } = await import('./cmd-review.js');
       return await runHarvestInteractive(
         candidates,
-        { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), harvest: scan },
+        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
         io,
         prompter,
       );
@@ -162,6 +166,7 @@ export async function runHarvest(
   } else if (opts.json) {
     line(io, JSON.stringify(candidates));
   } else if (candidates.length === 0) {
+    const { noHarvestCandidatesLine } = await import('./cmd-review.js');
     line(io, dim(noHarvestCandidatesLine(scan)));
   } else {
     const rows = candidates.map((c) => [
@@ -222,8 +227,8 @@ export async function runHarvest(
     }
     const where = filePath ? ` in ${safe(filePath)}` : '';
     const summary = opts.dryRun
-      ? `would add ${created} new term${created === 1 ? '' : 's'}, merge ${merged}${where}; nothing was written`
-      : `added ${created} new term${created === 1 ? '' : 's'}, merged ${merged}${where}`;
+      ? `would add ${plural(created, 'new term')}, merge ${merged}${where}; nothing was written`
+      : `added ${plural(created, 'new term')}, merged ${merged}${where}`;
     if (json) io.stderr(`${summary}\n`);
     else line(io, opts.dryRun ? summary : green(summary));
     // addTerm(scope: 'project') registers the file as trusted at its new content.

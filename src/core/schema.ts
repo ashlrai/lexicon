@@ -29,6 +29,7 @@ import {
   stripInvisible,
   unencodableMessage,
 } from './sanitize.js';
+import { plural } from '../util/text.js';
 
 export { LIMITS } from './caps.js';
 export { emptyLexicon } from './types.js';
@@ -278,15 +279,31 @@ export function parseLexicon(raw: unknown): Lexicon {
     // An empty YAML file parses to null; treat it as an empty lexicon.
     return emptyLexicon();
   }
-  if (typeof raw !== 'object') {
-    throw new Error(`Invalid lexicon: expected an object, received ${typeof raw}`);
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    // A bare list used to surface zod's "(root): expected object, received array".
+    throw new Error(
+      `Invalid lexicon: expected an object, received ${Array.isArray(raw) ? 'array' : typeof raw}; ` +
+        'the file must be a mapping that starts with "version: 1" and holds a "terms:" list (one "- canonical: ..." entry per term)',
+    );
+  }
+  // `version: Invalid input: expected 1` left the user to guess whether the
+  // file or this install was wrong. A higher number means a newer lexicon
+  // wrote it; anything else is a typo.
+  const version = (raw as { version?: unknown }).version;
+  if (version !== undefined && version !== 1) {
+    // Only a number is echoed: a project .lexicon.yaml is untrusted text that an agent may read.
+    const shown = typeof version === 'number' ? String(version) : `of type ${typeof version}`;
+    throw new Error(
+      `Invalid lexicon:\n  - version: ${shown} is not supported (this lexicon reads version 1); ` +
+        'if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1',
+    );
   }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `  - ${formatPath(issue.path)}: ${issue.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? '' : 's'} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural(rest, 'more problem')} like these`);
     throw new Error(`Invalid lexicon:\n${lines.join('\n')}`);
   }
   const lexicon: Lexicon = result.data;

@@ -12,6 +12,7 @@ import {
   IMPORT_FORMAT_INFO,
   addTerm,
   decodeImportBytes,
+  defaultProjectPath,
   findTerm,
   importLexicon,
   isImportFormat,
@@ -20,7 +21,7 @@ import {
 } from '../core/index.js';
 import type { ImportFormat, ImportResult, Term, TermScope, TermSource } from '../core/index.js';
 import { TERM_SOURCES } from '../core/index.js';
-import { CliRefusal, jsonOk, parseCategory, printJsonError, refuse, renderTable, safe } from './io.js';
+import { CliRefusal, jsonOk, parseCategory, printJsonError, readStdinBytes, refuse, renderTable, resolveCwd, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
@@ -104,22 +105,6 @@ function tooLarge(what: string, bytes?: number): CliRefusal {
   );
 }
 
-/** Stdin as bytes, so the encoding is decided the same way for `-` as for a file. Mirrors readStdin's cap. */
-async function readStdinBytes(maxBytes: number): Promise<Buffer> {
-  if (process.stdin.isTTY) {
-    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
-  }
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for await (const chunk of process.stdin) {
-    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
-    total += buf.length;
-    if (total > maxBytes) throw tooLarge('stdin');
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks);
-}
-
 /** `import` reads one export file; a folder of them is the guided import's job. */
 function importIsDirectory(resolved: string): CliRefusal {
   return new CliRefusal(
@@ -130,7 +115,7 @@ function importIsDirectory(resolved: string): CliRefusal {
 
 /** Read the file (or stdin) as bytes. Refuses inputs over MAX_IMPORT_BYTES before reading them whole. */
 async function readInputBytes(file: string, cwd: string): Promise<{ bytes: Buffer; path?: string }> {
-  if (file === '-') return { bytes: await readStdinBytes(MAX_IMPORT_BYTES) };
+  if (file === '-') return { bytes: await readStdinBytes({ maxBytes: MAX_IMPORT_BYTES, tooLarge: () => tooLarge('stdin') }) };
   const resolved = path.resolve(cwd, file);
   try {
     const stat = await fs.stat(resolved);
@@ -176,8 +161,8 @@ export async function runImport(
     return 1;
   }
   const source = parseSource(opts.source);
-  const category = parseCategory(opts.category);
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const category = parseCategory(opts.category, 'lexicon import <file>');
+  const cwd = resolveCwd(opts);
   const scope: TermScope = opts.project ? 'project' : 'global';
   const dryRun = opts.dryRun ?? false;
 
@@ -206,13 +191,14 @@ export async function runImport(
   if (dryRun) {
     // Preview against the target file so "new" vs "merge" is accurate without writing.
     const paths = resolvePaths({ cwd });
-    const target = scope === 'project' ? paths.project : paths.global;
+    // No project file yet: the real run creates one, so the preview names it.
+    const target = scope === 'project' ? (paths.project ?? defaultProjectPath(cwd)) : paths.global;
     // An untrusted project file is not read, not even for one new-or-merged
     // bit per term (the MCP caller is a model, and those bits spell out
     // which of its names the file already holds).
-    const blind = opts.leaveUntrusted === true && scope === 'project' && target !== undefined && existsSync(target);
-    const existing = target && !blind ? (await readLexiconFile(target, scope)).lexicon : undefined;
-    if (target) report.path = target;
+    const blind = opts.leaveUntrusted === true && scope === 'project' && existsSync(target);
+    const existing = blind ? undefined : (await readLexiconFile(target, scope)).lexicon;
+    report.path = target;
     if (blind) report.untrustedTarget = true;
     for (const term of result.terms) {
       if (blind) {

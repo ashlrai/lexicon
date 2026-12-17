@@ -8,6 +8,7 @@
 import { EXPORT_ALIAS_ROW_FORMATS } from './caps.js';
 import { selectExportTerms } from './exporters/shared.js';
 import type { ExportFormat, ExportOptions, LoadedLexicon } from './types.js';
+import { plural } from '../util/text.js';
 
 /**
  * The opening every note on a lexicon with no terms shares: `The lexicon has
@@ -96,7 +97,7 @@ const CLI_TERM_LISTER: TermLister = { name: 'lexicon list', verb: 'shows' };
  */
 export function noTermMatchesNote(context: { filter: string; filters: number; total: number; lister?: TermLister }): string {
   const lister = context.lister ?? CLI_TERM_LISTER;
-  const terms = `${context.total} term${context.total === 1 ? '' : 's'}`;
+  const terms = plural(context.total, 'term');
   return `No term matches ${context.filter}; the lexicon has ${terms} in all, which ${lister.name} without ${context.filters === 1 ? 'it' : 'them'} ${lister.verb}.`;
 }
 

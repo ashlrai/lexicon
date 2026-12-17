@@ -1,9 +1,10 @@
 import { dryRunPlan } from './dry-run-plan.js';
 /**
  * The term-management commands -- init, add, remove, list, normalize, harvest,
- * export, path. The larger commands live in their own `cmd-*.ts` modules and
- * are re-exported from here, because commands.js is the import path index.ts,
- * the MCP server and the tests already use.
+ * export, path. The other commands live in their own `cmd-*.ts` modules and
+ * are imported from there: every command here loads this module, so a static
+ * import of another command's handler is startup time `list` and `add` pay
+ * (tests/cli-commands-static-imports.test.ts keeps them out).
  *
  * ---------------------------------------------------------------------------
  * Conventions
@@ -73,9 +74,11 @@ import {
   untrustedTermHolder,
   withLexiconLock,
   writeLexiconFile,
+  loadMatcherIndex,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalize } from '../core/normalize.js';
+import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
+import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
   noTermMatchesNote,
@@ -118,12 +121,14 @@ import {
   renderTable,
   resolveCwd,
   safe,
+  readStdin,
   safeLines,
   safeMessage,
   shownCommand,
   shownWord,
   skippedProjectJson,
   stillInLine,
+  storeOpts,
   untrustedAliasLine,
   untrustedLine,
   warnSkippedProject,
@@ -183,7 +188,7 @@ export function runHarvest(root: string | undefined, opts: HarvestCliOptions, io
 export function runExport(requested: string | undefined, opts: ExportCliOptions, io: IO): Promise<number> {
   return import('./cmd-export.js').then((m) => m.runExport(requested, opts, io));
 }
-import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
+import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
@@ -192,31 +197,6 @@ import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 // IO + shared helpers
 // ---------------------------------------------------------------------------
 
-/** Like parseCategory but returns undefined instead of throwing (interactive re-ask loops). */
-function parseCategoryLoose(value: string): TermCategory | undefined {
-  const lower = value.trim().toLowerCase();
-  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
-}
-
-/**
- * Read all of stdin as UTF-8. Unbounded on purpose: `lexicon normalize` is a
- * filter whose stdout round-trips the whole input, so there is no size it
- * could refuse without breaking `cat notes.md | lexicon normalize`.
- */
-export async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) {
-    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-// ---------------------------------------------------------------------------
-// Table rendering
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // init
@@ -436,21 +416,13 @@ export async function runAdd(
 
   const term: Term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, 'lexicon add <canonical> <alias>');
   if (p) {
     try {
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      for (;;) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: category ?? 'other' })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"\n`);
-      }
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -465,9 +437,7 @@ export async function runAdd(
 
   const result = await addTerm(term, {
     scope,
-    cwd,
-    ...(opts.globalPath ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun ? { dryRun: true } : {}),
+    ...storeOpts(opts, cwd, opts.dryRun === true),
     ...(fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}),
   });
   // An alias another term already holds may keep being corrected to that
@@ -475,7 +445,7 @@ export async function runAdd(
   // effort: a lexicon that will not load just loses the report.
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
-  const conflicts = await loadLexicon({ cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), parseSkipped: false }).then(
+  const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false }).then(
     (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
@@ -758,7 +728,7 @@ export async function runList(opts: ListOptions, io: IO): Promise<number> {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon list');
   // A term without a category is an `other` one, as for export --category.
   if (category) terms = terms.filter((t) => (t.category ?? 'other') === category);
   // Trimmed, as MCP list_terms trims it: a pasted " Ashler" matched nothing
@@ -962,7 +932,17 @@ export async function runNormalize(
               'lexicon: run `lexicon setup` to build your own; nothing was written.\n',
       );
     }
-    const result = normalize(text, useExample ? DEMO_LEXICON : loaded.merged, normalizeOpts);
+    // The matcher index of a large lexicon comes from index-cache.json, the
+    // entry the prompt hook, `lexicon serve` and the MCP tool already share
+    // (see loadMatcherIndex), instead of a rebuild on every call: 40 ms down
+    // to 15 for 2000 terms. The built-in example and an --include-untrusted
+    // merge are one-off lexicons no other surface matches against, so they
+    // are built in memory and never cached; --dry-run writes nothing at all.
+    const index =
+      useExample || opts.includeUntrusted === true
+        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true });
+    const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the
     // replacements, and stdout (the unchanged input) reports nothing. Before,

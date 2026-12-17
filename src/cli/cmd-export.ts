@@ -37,6 +37,7 @@ import {
 } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { canonicalPathDeep } from '../util/repo-path.js';
 
 export interface ExportCliOptions extends CommonOptions {
   out?: string;
@@ -124,7 +125,7 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
     for (const value of opts.category) {
       const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece);
+        const category = parseCategory(piece, 'lexicon export <format>');
         if (category && !categories.includes(category)) categories.push(category);
       }
     }
@@ -198,24 +199,10 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
 
 /** `p` resolved through links when it exists, case-folded where the filesystem usually ignores case. */
 async function samePathKey(p: string): Promise<string> {
-  const resolved = path.resolve(p);
-  // Not there yet: resolve the nearest ancestor that exists and keep the rest
-  // as given, so an --out reaching a lexicon path that does not exist yet
-  // through a symlinked directory (`link/lexicon.yaml`, `link` -> its
-  // directory) still compares equal. The path as given missed it.
-  let real = resolved;
-  const rest: string[] = [];
-  for (let dir = resolved; ; ) {
-    try {
-      real = path.join(await fs.realpath(dir), ...rest);
-      break;
-    } catch {
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      rest.unshift(path.basename(dir));
-      dir = parent;
-    }
-  }
+  // The deep walk, not plain canonicalPath: an --out reaching a lexicon path
+  // that does not exist yet through a symlinked directory (`link/lexicon.yaml`,
+  // `link` -> its directory) still compares equal. The path as given missed it.
+  const real = await canonicalPathDeep(p);
   return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase().normalize('NFC') : real;
 }
 

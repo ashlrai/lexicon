@@ -19,8 +19,9 @@ import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
 import { xmlEscape } from '../util/xml.js';
-import { errorNextStep, fail, jsonError, jsonOk, line, refuse, safe, safeError, safeLines, safeMessage, tildify } from './io.js';
+import { errorNextStep, fail, jsonError, jsonOk, line, plural, refuse, resolveCwd, safe, safeError, safeLines, safeMessage, storeOpts, tildify } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import type { StoreOptions } from '../core/index.js';
 import {
   LAUNCH_AGENT_LABEL,
   SYSTEMD_UNIT_NAME,
@@ -31,7 +32,6 @@ import {
   systemdUnitPath,
 } from './serve-paths.js';
 
-export { LAUNCH_AGENT_LABEL, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR, SYSTEMD_UNIT_NAME, launchAgentLogPath, launchAgentPath, programPathFromTaskXml, scheduledTaskName, systemdUnitPath } from './serve-paths.js';
 /** How long `--status` waits for /health. */
 export const STATUS_TIMEOUT_MS = 1_500;
 
@@ -144,8 +144,10 @@ function red(s: string, env: NodeJS.ProcessEnv): string {
   return process.stderr.isTTY && !env.NO_COLOR ? `\x1b[31m${s}\x1b[0m` : s;
 }
 
-function storeOpts(opts: ServeOptions): { globalPath?: string } {
-  return opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {};
+function serveStoreOpts(opts: ServeOptions): StoreOptions {
+  // serve.json sits next to the global lexicon; getServePath ignores .project,
+  // so passing the resolved cwd changes nothing but keeps one storeOpts.
+  return storeOpts(opts, resolveCwd(opts));
 }
 
 /** Default process runner: no shell, collects stdout/stderr. */
@@ -176,10 +178,10 @@ export const defaultServeExec: ServeExec = (cmd, args) =>
 
 export async function runServeShow(opts: ServeOptions, io: IO, deps: ServeDeps = {}): Promise<number> {
   const home = deps.home ?? homeDir();
-  const config = await ensureServeConfig(storeOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}\n`) });
+  const config = await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}\n`) });
   const port = opts.port ?? config.port;
   const url = serveUrl(port, opts.host ?? DEFAULT_HOST);
-  const configPath = getServePath(storeOpts(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   if (opts.json) {
     line(io, JSON.stringify(jsonOk({ url, port, token: config.token, configPath }), null, 2));
     return 0;
@@ -194,8 +196,8 @@ export async function runServeStatus(opts: ServeOptions, io: IO, deps: ServeDeps
   // A status query is read-only: it used to create serve.json (and a token)
   // when none existed. Without one, the default port is probed with no token
   // and the result says serve is not configured.
-  const config = await readServeConfig(storeOpts(opts));
-  const configPath = getServePath(storeOpts(opts));
+  const config = await readServeConfig(serveStoreOpts(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   const port = opts.port ?? config?.port ?? DEFAULT_PORT;
   const url = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const probe = await probeHealth(url, {
@@ -230,7 +232,7 @@ export async function runServeStatus(opts: ServeOptions, io: IO, deps: ServeDeps
   if (up) {
     const version = typeof health?.version === 'string' ? health.version : '?';
     const terms = typeof health?.terms === 'number' ? health.terms : 0;
-    line(io, `lexicon serve is up at ${url} (version ${safe(version)}, ${terms} term${terms === 1 ? '' : 's'})`);
+    line(io, `lexicon serve is up at ${url} (version ${safe(version)}, ${plural(terms, 'term')})`);
     return 0;
   }
   if (probe.state === 'failing') {
@@ -284,9 +286,9 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   // Read-only, like --status: pairing used to create serve.json (and mint a
   // token) when none existed, which configured serve as a side effect of
   // asking to pair with it. Without one there is no server to pair with.
-  const config = await readServeConfig(storeOpts(opts));
+  const config = await readServeConfig(serveStoreOpts(opts));
   if (!config) {
-    const configPath = getServePath(storeOpts(opts));
+    const configPath = getServePath(serveStoreOpts(opts));
     const why = unusableServeConfigReason(configPath);
     const error = `serve is not configured: ${configPath} ${why}`;
     const nextStep = 'run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again';
@@ -700,9 +702,9 @@ async function serveInstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, on
     return 1;
   }
   // Make sure the token exists before the service starts, so `--show` right after works.
-  await ensureServeConfig(storeOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}\n`) });
+  await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}\n`) });
   // The service must read the lexicon and serve.json this shell does (see SERVE_PASSTHROUGH_ENV).
-  const serviceEnv = lexiconServerEnv(env, path.resolve(opts.cwd ?? process.cwd()), SERVE_PASSTHROUGH_ENV);
+  const serviceEnv = lexiconServerEnv(env, resolveCwd(opts), SERVE_PASSTHROUGH_ENV);
 
   if (platform === 'darwin') {
     const label = serveLabel(env);
@@ -894,7 +896,7 @@ export async function schtasksTaskState(exec: ServeExec, taskName: string): Prom
 
 /** The serve.env the Windows Scheduled Task loads with --env-file, beside serve.json. */
 function serveEnvPath(opts: ServeOptions): string {
-  return path.join(path.dirname(getServePath(storeOpts(opts))), SERVE_ENV_FILE_NAME);
+  return path.join(path.dirname(getServePath(serveStoreOpts(opts))), SERVE_ENV_FILE_NAME);
 }
 
 /** True when a failed schtasks command means the task does not exist (the English message; see schtasksTaskState). */
@@ -1032,8 +1034,7 @@ export async function runServeForeground(opts: ServeOptions, io: IO, deps: Serve
   const server = createServer({
     host,
     ...(opts.port !== undefined ? { port: opts.port } : {}),
-    ...(opts.cwd !== undefined ? { cwd: path.resolve(opts.cwd) } : {}),
-    ...storeOpts(opts),
+    ...serveStoreOpts(opts),
     quiet: opts.quiet ?? false,
     log: (l) => io.stderr(`${l}\n`),
   });

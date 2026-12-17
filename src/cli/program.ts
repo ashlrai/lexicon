@@ -17,7 +17,6 @@ import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePo
 import type { IO } from './args.js';
 import type {
   AddOptions,
-  DoctorCliOptions,
   ExportCliOptions,
   HarvestCliOptions,
   InitOptions,
@@ -26,6 +25,7 @@ import type {
   PathOptions,
   RemoveOptions,
 } from './commands.js';
+import type { DoctorCliOptions } from './cmd-doctor.js';
 import type { InstallOptions } from './cmd-install.js';
 import type { DoctorFixOptions } from './doctor-fix.js';
 import type { ImportCliOptions } from './cmd-import.js';
@@ -40,6 +40,7 @@ import type { SetupOptions } from './setup/types.js';
 import type { SuggestCliOptions } from './cmd-suggest.js';
 import type { TrustDeps } from './cmd-trust.js';
 import type { UninstallOptions } from './cmd-uninstall.js';
+import type { VoiceCliOptions } from './cmd-voice.js';
 import { errorMessage } from '../util/errors.js';
 
 interface DaemonCliOptions {
@@ -53,23 +54,6 @@ interface DaemonCliOptions {
   backend?: ClipboardBackendName;
   expander?: boolean;
   socket?: string;
-}
-
-interface VoiceCliOptions {
-  toggle?: boolean;
-  status?: boolean;
-  listDevices?: boolean;
-  seconds?: number;
-  device?: string;
-  model: string;
-  lang: string;
-  translate?: boolean;
-  prompt: boolean;
-  history: boolean;
-  copy?: boolean;
-  paste?: boolean;
-  json?: boolean;
-  quiet?: boolean;
 }
 
 function done(code: number): void {
@@ -325,7 +309,7 @@ export function buildProgram(io: IO): Command {
 
   program
     .command('doctor')
-    .description('check lexicon files, term conflicts and the Claude Code integration')
+    .description('check lexicon files, term conflicts, Claude Code, MCP settings for other clients, the clipboard, voice tools (ffmpeg and whisper-cli) and the lexicon serve login service')
     .option('--json', 'print the report as JSON ({ ok, ready, summary, nextStep, checks, ... } plus error, the first failing check, when ok is false; as the lexicon_doctor MCP tool returns it). With --fix: { mode, plan, outcome }')
     .option('--fix', 'preview safe repairs (writes nothing): create a missing global lexicon, move aside an unusable trust, hits, pending or index cache file')
     .option('--apply', 'with --fix: make the repairs, backing up each file first (exit 1 if one was skipped)')
@@ -339,7 +323,7 @@ export function buildProgram(io: IO): Command {
         const { runDoctorFix } = await import('./doctor-fix.js');
         return done(await runDoctorFix(o, io));
       }
-      const { runDoctor } = await import('./commands.js');
+      const { runDoctor } = await import('./cmd-doctor.js');
       return done(await runDoctor(o, io));
     });
 

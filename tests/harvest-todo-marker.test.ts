@@ -38,6 +38,15 @@ describe('harvest TODO marker', () => {
     expect(candidates.map((c) => c.canonical)).not.toContain('TODO');
   });
 
+  it('excludes repeated TODO markers before applying the candidate limit', async () => {
+    const dir = await repoWith('// TODO: repair WidgetRelay\n// TODO: check again\n');
+    const options = { git: false, minCount: 1, symbols: true };
+    const candidates = await harvestRepo(dir, options);
+
+    expect(candidates.map(({ canonical }) => canonical)).toEqual(['WidgetRelay']);
+    expect(await harvestRepo(dir, { ...options, limit: 1 })).toEqual(candidates);
+  });
+
   it('scans a file containing only a standalone TODO comment without finding a name', async () => {
     const dir = await repoWith('// TODO');
     const report = await harvestReport(dir, { git: false, minCount: 1, symbols: true });

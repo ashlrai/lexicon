@@ -112,7 +112,7 @@ describe('runHook (UserPromptSubmit)', () => {
     expect(parsed.hookSpecificOutput.additionalContext).toContain('"Ashler" -> "Ashlr.AI" (alias, 1.00)');
     expect(parsed.hookSpecificOutput.additionalContext).toContain('Corrected prompt:\ndeploy Ashlr.AI tonight');
     expect(parsed.decision).toBeUndefined();
-    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false });
+    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false, hydrateHits: false });
   });
 
   it('returns an empty string when nothing changed', async () => {
@@ -131,7 +131,7 @@ describe('runHook (UserPromptSubmit)', () => {
   it('prefers an explicit cwd option over the payload cwd', async () => {
     const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     await runHook(payload('Ashler'), { cwd: '/override' });
-    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/override', parseSkipped: false });
+    expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/override', parseSkipped: false, hydrateHits: false });
   });
 
   describe('usage counters', () => {
@@ -734,6 +734,44 @@ describe('runHook', () => {
     expect(ctx).toContain(`Lexicon checked only the first ${seen.length} of this prompt's ${prompt.length} characters`);
   });
 
+  // The cut prefers the last whitespace in the final 200 characters; a prompt
+  // with none there (a pasted token, a minified line) still has to be cut.
+  it('cuts a prompt with no whitespace near the cap at the cap itself', async () => {
+    const { runHook, HOOK_PROMPT_MAX_CHARS } = await import('../src/hooks/user-prompt-submit.js');
+    const prompt = 'hi Ashler ' + 'x'.repeat(HOOK_PROMPT_MAX_CHARS + 500);
+    const out = await runHook(payload(prompt));
+    const seen = String(mocks.normalize.mock.calls.at(-1)?.[0]);
+    expect(seen).toBe(prompt.slice(0, HOOK_PROMPT_MAX_CHARS));
+    expect(context(out)).toContain(`Lexicon checked only the first ${HOOK_PROMPT_MAX_CHARS} of this prompt's ${prompt.length} characters`);
+  });
+
+  it('takes whitespace anywhere in the last 200 characters before the cap, and none further back', async () => {
+    const { runHook, HOOK_PROMPT_MAX_CHARS } = await import('../src/hooks/user-prompt-submit.js');
+    const at = (spaceAt: number): string => 'x'.repeat(spaceAt) + ' ' + 'y'.repeat(HOOK_PROMPT_MAX_CHARS);
+    await runHook(payload(at(HOOK_PROMPT_MAX_CHARS - 200)));
+    expect(String(mocks.normalize.mock.calls.at(-1)?.[0])).toBe('x'.repeat(HOOK_PROMPT_MAX_CHARS - 200) + ' ');
+    const far = at(HOOK_PROMPT_MAX_CHARS - 201);
+    await runHook(payload(far));
+    expect(String(mocks.normalize.mock.calls.at(-1)?.[0])).toBe(far.slice(0, HOOK_PROMPT_MAX_CHARS));
+  });
+
+  // Half an emoji is an unpaired surrogate: it reaches the matcher as U+FFFD
+  // once encoded, and the checked and unchecked parts no longer add up to the prompt.
+  it('never cuts between the halves of a surrogate pair', async () => {
+    const { runHook, HOOK_PROMPT_MAX_CHARS } = await import('../src/hooks/user-prompt-submit.js');
+    const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    for (const lead of ['hi Ashler', 'hi Ashler!']) {
+      const prompt = lead + '\u{1F600}'.repeat(HOOK_PROMPT_MAX_CHARS);
+      const out = await runHook(payload(prompt));
+      const seen = String(mocks.normalize.mock.calls.at(-1)?.[0]);
+      expect(seen).not.toMatch(LONE_SURROGATE);
+      expect(prompt.slice(seen.length)).not.toMatch(LONE_SURROGATE);
+      expect(prompt.startsWith(seen)).toBe(true);
+      expect(HOOK_PROMPT_MAX_CHARS - seen.length).toBeLessThanOrEqual(1);
+      expect(context(out)).toContain(`Lexicon checked only the first ${seen.length} of this prompt's ${prompt.length} characters`);
+    }
+  });
+
   it('adds no length note to a prompt within HOOK_PROMPT_MAX_CHARS', async () => {
     const { runHook } = await import('../src/hooks/user-prompt-submit.js');
     const ctx = context(await runHook(payload('hi Ashler')));
@@ -960,6 +998,41 @@ describe('runHook', () => {
         await fs.writeFile(blocker, '');
         expect(await shouldEmitOnboardNote(path.join(blocker, 'nope', 'lexicon.yaml'), t0)).toBe(false);
         expect(await shouldEmitOnboardNote(path.join(blocker, 'nope', 'lexicon.yaml'), t0 + ONBOARD_NOTE_INTERVAL_MS * 2)).toBe(false);
+      });
+
+      // The state file sits in the user's config directory, where a sync tool,
+      // an editor or an older build can leave anything. Whatever it holds, the
+      // note is still due, and the file is put right for the next session.
+      it.each([
+        ['null', 'null'],
+        ['an array', '[]'],
+        ['a number for the time', '{"lastNotedAt": 1789812000000}'],
+        ['text that is not a date', '{"lastNotedAt": "yesterday"}'],
+        ['no lastNotedAt', '{"version": 2}'],
+        ['an empty file', ''],
+      ])('shouldEmitOnboardNote treats a state file holding %s as never noted, and rewrites it', async (_label, content) => {
+        const { globalPath, dir } = await emptyLexiconIn();
+        const { shouldEmitOnboardNote, ONBOARD_NOTE_INTERVAL_MS } = await import('../src/hooks/user-prompt-submit.js');
+        await fs.writeFile(path.join(dir, 'onboard-note.json'), content);
+        const t0 = Date.parse('2026-09-19T10:00:00Z');
+        expect(await shouldEmitOnboardNote(globalPath, t0)).toBe(true);
+        expect(JSON.parse(await fs.readFile(path.join(dir, 'onboard-note.json'), 'utf8'))).toEqual({ lastNotedAt: '2026-09-19T10:00:00.000Z' });
+        expect(await shouldEmitOnboardNote(globalPath, t0 + ONBOARD_NOTE_INTERVAL_MS - 1)).toBe(false);
+      });
+
+      // Catches: a time in the future (a clock that was wrong when the note
+      // was recorded, or a config directory synced from a machine ahead of
+      // this one) counted as "noted less than a day ago" until that time
+      // came, so one bad timestamp silenced the note for as long as it was off.
+      it('shouldEmitOnboardNote does not let a time in the future silence the note', async () => {
+        const { globalPath, dir } = await emptyLexiconIn();
+        const { shouldEmitOnboardNote, ONBOARD_NOTE_INTERVAL_MS } = await import('../src/hooks/user-prompt-submit.js');
+        const t0 = Date.parse('2026-09-19T10:00:00Z');
+        await fs.writeFile(path.join(dir, 'onboard-note.json'), JSON.stringify({ lastNotedAt: new Date(t0 + 400 * ONBOARD_NOTE_INTERVAL_MS).toISOString() }));
+        expect(await shouldEmitOnboardNote(globalPath, t0)).toBe(true);
+        // Recorded at the real time now, so the once-a-day interval holds again.
+        expect(await shouldEmitOnboardNote(globalPath, t0 + ONBOARD_NOTE_INTERVAL_MS - 1)).toBe(false);
+        expect(await shouldEmitOnboardNote(globalPath, t0 + ONBOARD_NOTE_INTERVAL_MS)).toBe(true);
       });
     });
 
@@ -1313,7 +1386,9 @@ describe('a payload cwd that is not a path, and a load error that is not a parse
         mocks.loadLexicon.mockClear();
         for (const event of ['UserPromptSubmit', 'SessionStart']) {
           const out = await runHook(JSON.stringify({ hook_event_name: event, prompt: 'ping Ashler', cwd }));
-          expect(mocks.loadLexicon).toHaveBeenLastCalledWith({ cwd: process.cwd(), parseSkipped: false });
+          expect(mocks.loadLexicon).toHaveBeenLastCalledWith(
+            event === 'SessionStart' ? { cwd: process.cwd(), parseSkipped: false } : { cwd: process.cwd(), parseSkipped: false, hydrateHits: false },
+          );
           expect(context(out)).not.toContain('does not parse');
         }
       }

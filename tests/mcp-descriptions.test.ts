@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer } from '../src/mcp/server.js';
 import { pathForModel } from '../src/core/schema.js';
 import { addTerm } from '../src/core/store.js';
-import { runDoctorReport } from '../src/cli/commands.js';
+import { runDoctorReport } from '../src/cli/cmd-doctor.js';
 
 let repo: string;
 let home: string;

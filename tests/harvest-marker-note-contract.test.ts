@@ -134,6 +134,29 @@ describe('NOTE marker contract', () => {
     });
   });
 
+  it('keeps NOTE comment occurrences out of the evidence for a crate named NOTE', async () => {
+    await withRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'Cargo.toml'), '[package]\nname = "NOTE"\n');
+      await fs.writeFile(path.join(repo, 'lib.rs'), [
+        '// NOTE: retry QuasarWidget',
+        'struct QuasarWidget; // NOTE: revisit after profiling',
+      ].join('\n'));
+
+      const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
+      expect(candidates).toHaveLength(2);
+      expect(candidates).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          canonical: 'NOTE', category: 'product', source: 'harvest:package',
+          count: 1, evidence: ['Cargo.toml#package.name'],
+        }),
+        expect.objectContaining({
+          canonical: 'QuasarWidget', category: 'identifier', source: 'harvest:repo',
+          count: 2, evidence: ['lib.rs'],
+        }),
+      ]));
+    });
+  });
+
   it('is not a global ban: manifest names, directory names and dot-TLD brands keep their own paths', async () => {
     // A crate literally named NOTE: manifest extraction does not consult the
     // generic identifier set.

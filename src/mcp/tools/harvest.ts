@@ -3,11 +3,12 @@
  * what the lexicon should learn next, and applying one of those proposals.
  */
 import { dirname, resolve } from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import { HARVEST_MAX_LIMIT, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from '../../core/caps.js';
 import { TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { LexiconFile, LoadedLexicon, Term, TermScope, VoiceHistoryEntry } from '../../core/index.js';
 import { errorMessage } from '../../util/errors.js';
+import { plural } from '../../util/text.js';
 import { HARVEST_ROOTS_ENV, SUGGESTION_KINDS, containedPath, coreFn, guarded, log, mcpWriteOpts, nonBlank, readableRoots, shellWord, textResult, untrustedWriteFields, writableProjectFile } from '../shared.js';
 import { cliCommand } from '../../util/cli-hint.js';
 import type { ToolRegistrar } from '../shared.js';
@@ -335,10 +336,16 @@ export const registerHarvestTools: ToolRegistrar = (server, ctx) => {
     }
     const storeOpts: StoreWriteOpts = { cwd: ctx.cwd, ...(target !== undefined ? { scope: target } : {}) };
     if (kind === 'stale') return { kind, canonical, target, storeOpts };
-    if (kind === 'alias' && !alias) throw new Error('an "alias" suggestion needs an alias');
+    if (kind === 'alias' && !alias) {
+      throw new Error('an "alias" suggestion needs an alias; nothing was written. Call apply_suggestion again with `alias` set to the spelling to add.');
+    }
     const phonetic = suggestion.phonetic?.trim();
-    if (kind === 'phonetic' && !phonetic) throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written');
-    if (kind === 'never' && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written)');
+    if (kind === 'phonetic' && !phonetic) {
+      throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written. Call apply_suggestion again with `phonetic` set.');
+    }
+    if (kind === 'never' && !alias) {
+      throw new Error('a "never" suggestion needs an alias (the word to keep as written); nothing was written. Call apply_suggestion again with `alias` set.');
+    }
     const listed = suggestion.aliases?.map((a) => a.trim()).filter((a) => a !== '') ?? [];
     const aliases = kind === 'never' || kind === 'phonetic' ? [] : kind === 'alias' && alias ? [alias] : listed.length > 0 ? listed : alias ? [alias] : suggestAliases(canonical);
     const term: Term = {
@@ -468,7 +475,7 @@ export const registerHarvestTools: ToolRegistrar = (server, ctx) => {
     applied.sort((a, b) => a.index - b.index);
     failures.sort((a, b) => a.index - b.index);
     const summary =
-      `applied ${applied.length} of ${list.length} suggestion${list.length === 1 ? '' : 's'}` +
+      `applied ${applied.length} of ${plural(list.length, 'suggestion')}` +
       (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : '');
     const payload = { count: list.length, applied, failures, summary };
     // Nothing applied: not a success the agent should report as done.

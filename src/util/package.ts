@@ -34,7 +34,21 @@ export function packageVersion(moduleUrl: string): string {
   return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
 }
 
+/**
+ * The package root and version found for a start path, memoized: a process
+ * holds a handful of callers (the version flag, the program, the daemon's
+ * context line), and each call used to re-walk the tree and re-read
+ * package.json. The start path is the key because where the walk ends still
+ * depends on where it starts.
+ */
+const located = new Map<string, { root: string; version: string } | undefined>();
+
 function locatePackage(from: string): { root: string; version: string } | undefined {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+
+function locatePackageUncached(from: string): { root: string; version: string } | undefined {
   let dir = from.startsWith('file:') ? path.dirname(fileURLToPath(from)) : path.resolve(from);
   for (;;) {
     try {
