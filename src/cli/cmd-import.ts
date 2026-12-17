@@ -20,7 +20,7 @@ import {
 } from '../core/index.js';
 import type { ImportFormat, ImportResult, Term, TermScope, TermSource } from '../core/index.js';
 import { TERM_SOURCES } from '../core/index.js';
-import { CliRefusal, jsonOk, parseCategory, printJsonError, readStdinBytes, refuse, renderTable, safe } from './io.js';
+import { CliRefusal, jsonOk, parseCategory, printJsonError, readStdinBytes, refuse, renderTable, resolveCwd, safe } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
@@ -161,7 +161,7 @@ export async function runImport(
   }
   const source = parseSource(opts.source);
   const category = parseCategory(opts.category);
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const scope: TermScope = opts.project ? 'project' : 'global';
   const dryRun = opts.dryRun ?? false;
 

@@ -124,6 +124,26 @@ describe('FIXME marker contract', () => {
     });
   });
 
+  it('keeps FIXME markers out of the count and evidence for a package named fixme', async () => {
+    await withRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'package.json'), '{"name":"fixme"}\n');
+      await fs.writeFile(path.join(repo, 'worker.ts'), '// FIXME: retry QuasarWorker\nclass QuasarWorker {}\n');
+      await fs.writeFile(path.join(repo, 'README.md'), 'We use FIXME for repair notes.\n');
+
+      const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
+      expect(candidates).toEqual([
+        expect.objectContaining({
+          canonical: 'QuasarWorker', category: 'identifier', source: 'harvest:repo',
+          count: 2, evidence: ['worker.ts'],
+        }),
+        expect.objectContaining({
+          canonical: 'fixme', category: 'product', source: 'harvest:package',
+          count: 1, evidence: ['package.json#name'],
+        }),
+      ]);
+    });
+  });
+
   it('is not a global ban: manifest names, directory names and dot-TLD brands keep their own paths', async () => {
     // A crate literally named FIXME: manifest extraction does not consult
     // the generic identifier set.

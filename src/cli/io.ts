@@ -11,7 +11,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
-import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../core/index.js';
+import type { LearnConflict, LoadedLexicon, StoreOptions, TermCategory, TermHolder } from '../core/index.js';
 import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
@@ -42,6 +42,22 @@ export interface CommonOptions {
 
 export function resolveCwd(opts: CommonOptions): string {
   return path.resolve(opts.cwd ?? process.cwd());
+}
+
+/**
+ * The store options every command builds the same way: the resolved cwd, the
+ * explicit global lexicon path when the run was given one (`globalPath` is a
+ * test seam, not a flag), and `dryRun: true` only when the caller asks for it:
+ * a dry run reads without leaving cache or lock-file writes, so callers that
+ * handle `--dry-run` at their own write sites do not pass it. Each `cmd-*.ts`
+ * carried its own copy.
+ */
+export function storeOpts(opts: { globalPath?: string }, cwd: string, dryRun = false): StoreOptions & { cwd: string } {
+  return {
+    cwd,
+    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -192,10 +208,11 @@ export async function readStdin(): Promise<string> {
 // Formatting
 // ---------------------------------------------------------------------------
 
-/** `2 terms` / `1 term`. */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+// The string helper lives in util/text.ts so the core, hooks and importers can
+// use it without this file's core import. Re-exported so existing
+// `from './io.js'` imports stay.
+import { plural } from '../util/text.js';
+export { plural };
 
 export function indent(s: string, prefix: string): string {
   return s
@@ -402,6 +419,12 @@ export function parseCategory(value: string | undefined): TermCategory | undefin
     );
   }
   return lower as TermCategory;
+}
+
+/** `parseCategory` without the throw, for the interactive re-ask loops and setup's 'other' fallback. */
+export function parseCategoryLoose(value: string): TermCategory | undefined {
+  const lower = value.trim().toLowerCase();
+  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
 }
 
 /**

@@ -6,7 +6,9 @@
  */
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
-import { styler } from './io.js';
+import { TERM_CATEGORIES } from '../core/types.js';
+import type { TermCategory } from '../core/types.js';
+import { parseCategoryLoose, styler } from './io.js';
 
 export interface PromptChoice<T> {
   label: string;
@@ -95,6 +97,23 @@ export async function askKey(
     const key = raw.charAt(0);
     if (key && keys.includes(key)) return key;
     onUnknown?.(raw);
+  }
+}
+
+/**
+ * Ask which category a term belongs in, defaulting to `def` on Enter, until a
+ * `TermCategory` name comes back; the prompter shows the list each time, so a
+ * wrong word is simply asked again. `opts.indent` prefixes the question when
+ * it is asked under a numbered item rather than on its own line, and
+ * `opts.onUnknown` gets the trimmed answer before each re-ask (review and
+ * `import --guided` re-ask silently; `add -i` prints the unknown word).
+ */
+export async function askCategory(prompter: Prompter, def: TermCategory, opts: { indent?: string; onUnknown?: (answer: string) => void } = {}): Promise<TermCategory> {
+  for (;;) {
+    const answer = (await prompter.ask(`${opts.indent ?? ''}category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim();
+    const category = parseCategoryLoose(answer);
+    if (category) return category;
+    opts.onUnknown?.(answer);
   }
 }
 

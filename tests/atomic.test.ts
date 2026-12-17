@@ -84,7 +84,7 @@ describe('physical target aliases share one lock', () => {
     const first = await held(target);
     let entered = false;
     try {
-      await expect(withFileLock(alias, async () => { entered = true; }, opts)).rejects.toMatchObject({ name: 'FileLockError' });
+      await expect(withFileLock(alias, async () => { entered = true; }, opts)).rejects.toMatchObject({ name: 'FileLockError', nextStep: expect.stringContaining('run the command again') });
       expect(entered).toBe(false);
     } finally { first.release(); await first.first; }
   });
@@ -166,13 +166,13 @@ describe('a path that cannot hold a lock', () => {
       let entered = false;
       const started = Date.now();
       const failure = withFileLock(path.join(blocker, 'lexicon.yaml'), async () => { entered = true; }, { timeoutMs: 5_000, queueTimeoutMs: 5_000 });
-      await expect(failure).rejects.toMatchObject({ name: 'FileLockError', message: expect.stringContaining(`${blocker} is not a directory`) });
+      await expect(failure).rejects.toMatchObject({ name: 'FileLockError', message: expect.stringContaining(`${blocker} is not a directory`), nextStep: expect.stringContaining(`${blocker} is a file where a directory has to be`) });
       await expect(failure).rejects.not.toMatchObject({ message: expect.stringContaining('still held') });
       expect(Date.now() - started).toBeLessThan(2_000);
       expect(entered).toBe(false);
       // Deeper too: the file is a parent of the lock's directory.
       await expect(withFileLock(path.join(blocker, 'sub', 'lexicon.yaml'), async () => undefined, { timeoutMs: 5_000, queueTimeoutMs: 5_000 }))
-        .rejects.toMatchObject({ name: 'FileLockError', message: expect.stringContaining(`${blocker} is not a directory`) });
+        .rejects.toMatchObject({ name: 'FileLockError', message: expect.stringContaining(`${blocker} is not a directory`), nextStep: expect.stringContaining('LEXICON_PATH') });
     } finally {
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
@@ -349,6 +349,9 @@ describe('the in-process queue is bounded', () => {
     expect(rejected.length).toBeGreaterThanOrEqual(1);
     for (const outcome of rejected) {
       expect(isFileLockError((outcome as PromiseRejectedResult).reason)).toBe(true);
+      // An ordering bug is not something the user did: the step says to retry
+      // and to report it, not to fix a file.
+      expect((outcome as PromiseRejectedResult).reason).toMatchObject({ nextStep: expect.stringContaining('lexicon bug, not something you did') });
     }
   });
 
@@ -625,7 +628,7 @@ describe('work that outlives its hold cannot borrow the lock', () => {
     await fs.writeFile(lockPath, lockPayload(livePid()));
     escaped.fire();
 
-    await expect(escaped.result).rejects.toMatchObject({ name: 'FileLockError', held: true });
+    await expect(escaped.result).rejects.toMatchObject({ name: 'FileLockError', held: true, nextStep: expect.stringContaining('run the same command again') });
     await expect(fs.readFile(lockPath, 'utf8')).resolves.toContain('not-ours');
   });
 });

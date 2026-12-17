@@ -1,29 +1,28 @@
 #!/usr/bin/env node
 /**
- * Replaces dist/cli/run.js and dist/mcp/server.js (tsc's output) with esbuild
- * bundles of src/cli/run.ts and src/mcp/server.ts.
+ * Replaces dist/cli/run.js (tsc's output) with one esbuild bundle of src/cli/run.ts,
+ * and dist/cli/index.js with one of src/cli/index.ts.
  *
  * `lexicon` loaded about 200 separate files per run (95 of them zod's, 64 of
  * those its locales) and spent most of its CPU time resolving and compiling
- * them. Bundled, `lexicon list` takes about 45% less CPU. dist/cli/index.js
- * stays tsc output: it answers `--version` and the daemon fast path before
- * loading run.js. Code splitting keeps each lazy `import()` of a command handler
- * a separate chunk under dist/cli/chunks, so `--help` does not parse all of it.
+ * them. Bundled, `lexicon list` takes about 45% less CPU. Code splitting keeps
+ * each lazy `import()` of a command handler a separate chunk under
+ * dist/cli/chunks, so `--help` does not parse all of it.
  *
- * `lexicon-mcp` had the same loader churn: one file, with the plugin bundle's
- * builtins-via-require and lazy-Ajv rewrites, starts about 25% faster and,
- * behind dist/mcp/npm-entry.js (the bin, which enables the compile cache
- * first), reuses the compiled code across client restarts. The server bundle
- * gets no splitting: with one entry there is nothing to split off, and the
- * tools' lazy core imports stay lazy through esbuild's deferred inits.
+ * index.js is bundled too, without splitting: its few static imports (the
+ * compile-cache helper, the XDG path it needs, tiny util leaves) plus the
+ * small modules it loads lazily (the fast-read check, the JSON flag parser,
+ * package.json's version, the daemon client) used to be eight separate
+ * uncached files ahead of every command. Inlined they are one read, and the
+ * lazy `import()`s still defer to first use -- `./run.js` stays external so
+ * the command bundle is not duplicated inside it. `bin/lexicon` still points
+ * at dist/cli/index.js, so the shebang has to survive (esbuild keeps it).
  *
- * Because neither bundle is its entry file (run.js loads under index.js, the
- * server bundle under npm-entry.js), the `isMainModule()` guards of the MCP
- * server and the hook, which compare `process.argv[1]` with their own
- * `import.meta.url`, stay false inside them -- except that dist/mcp/server.js
- * is also still runnable directly (`node dist/mcp/server.js`, `npm run mcp`),
- * where the guard is true and it starts the server itself. Run after `tsc`
- * (`npm run build`).
+ * Bundling also rewrites `import.meta.url`: the `isMainModule()` guards of
+ * the MCP server and the hook compare `process.argv[1]` with their own URL,
+ * and stay false inside either bundle because `bin/lexicon` still enters
+ * through dist/cli/index.js, not the file a guarded module got inlined into.
+ * Run after `tsc` (`npm run build`).
  */
 import { build } from 'esbuild';
 import { readdirSync, statSync } from 'node:fs';
@@ -58,6 +57,27 @@ await build({
 });
 const chunks = readdirSync(resolve(root, 'dist/cli/chunks')).length;
 process.stdout.write(`dist/cli/run.js  ${(statSync(outfile).size / 1024).toFixed(0)} KB + ${chunks} chunks\n`);
+
+// The entry point: every import stays inside the bundle except ./run.js,
+// which is the bundle built above (and chunks/*, reached only through it).
+await build({
+  absWorkingDir: root,
+  entryPoints: [resolve(root, 'src/cli/index.ts')],
+  outfile: resolve(root, 'dist/cli/index.js'),
+  allowOverwrite: true,
+  bundle: true,
+  platform: 'node',
+  target: 'node20',
+  format: 'esm',
+  banner: { js: banner },
+  legalComments: 'none',
+  minify: false,
+  sourcemap: false,
+  logLevel: 'warning',
+  external: ['./run.js'],
+  plugins: [sideEffectFreeSrc],
+});
+process.stdout.write(`dist/cli/index.js  ${(statSync(resolve(root, 'dist/cli/index.js')).size / 1024).toFixed(0)} KB\n`);
 
 const mcpOutfile = resolve(root, 'dist/mcp/server.js');
 await build({

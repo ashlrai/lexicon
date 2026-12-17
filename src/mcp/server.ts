@@ -30,6 +30,7 @@ import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { plural } from '../util/text.js';
 
 export interface ServerOptions {
   /**
@@ -66,25 +67,23 @@ export function withAnnotations<Config extends object>(name: string, config: Con
 }
 
 /**
- * A prompt's `argsSchema`: strict, so an undeclared argument is refused with
- * -32602 (the SDK's InvalidParams) and a message naming it and the arguments
- * the prompt does take, the way a tool refuses an unknown key. Without one the
- * SDK passed nothing through and never looked, so `voice-context` with
- * `{ "scope": "project" }` answered as if the argument had been applied.
- * Omitted arguments and `{}` still pass.
+ * A prompt's `argsSchema`: strict and empty, since neither prompt takes an
+ * argument, so one that is passed is refused with -32602 (the SDK's
+ * InvalidParams) and a message naming it, the way a tool refuses an unknown
+ * key. Without a schema the SDK passed nothing through and never looked, so
+ * `voice-context` with `{ "scope": "project" }` answered as if the argument
+ * had been applied. Omitted arguments and `{}` still pass.
  */
-export function strictPromptArgs(name: string, shape: z.ZodRawShape = {}): z.ZodObject {
-  const declared = Object.keys(shape);
-  const takes =
-    declared.length > 0
-      ? `it takes only ${declared.map((k) => JSON.stringify(k)).join(', ')}`
-      : 'it takes no arguments; omit arguments or pass {}';
-  return z.strictObject(shape, {
-    error: (iss) =>
-      iss.code === 'unrecognized_keys'
-        ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: ${takes}`
-        : undefined,
-  });
+export function strictPromptArgs(name: string): z.ZodObject {
+  return z.strictObject(
+    {},
+    {
+      error: (iss) =>
+        iss.code === 'unrecognized_keys'
+          ? `unknown argument${iss.keys.length === 1 ? '' : 's'} ${iss.keys.map((k) => JSON.stringify(k)).join(', ')} for prompt ${name}: it takes no arguments; omit arguments or pass {}`
+          : undefined,
+    },
+  );
 }
 
 /** Upper bound on one `roots/list` round trip; past it the server keeps the directory it has. */
@@ -129,7 +128,7 @@ export const MODEL_CONTEXT_MAX_CHARS = 16_000;
 /** The line after the kept rows when `MODEL_CONTEXT_MAX_CHARS` left some out. */
 function moreTermsLine(omitted: number): string {
   return (
-    `... ${omitted} more term${omitted === 1 ? '' : 's'} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
+    `... ${plural(omitted, 'more term')} left out to keep this short (the most used, then brand, person and product names, are kept). ` +
     'Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.'
   );
 }
@@ -159,7 +158,7 @@ export const LEXICON_JSON_MAX_CHARS = MODEL_CONTEXT_MAX_CHARS * 4;
 /** The `note` sentence when LEXICON_JSON_MAX_CHARS left terms out of lexicon://json. */
 function jsonOmittedNote(omitted: number, total: number): string {
   return (
-    `${omitted} of ${total} term${total === 1 ? '' : 's'} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
+    `${omitted} of ${plural(total, 'term')} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). ` +
     'Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.'
   );
 }

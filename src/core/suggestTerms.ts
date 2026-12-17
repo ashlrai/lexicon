@@ -35,6 +35,7 @@ import { STOPLIST, buildIndex, findReplacements, similarity } from './matcher.js
 import type { AliasEntry, MatcherIndex } from './matcher.js';
 import { push } from './matcher/build.js';
 import { alphaOnly, collapse, foldLower } from './matcher/text.js';
+import { POSSESSIVE_RE, rawTokenMatches, trimTrailingPunct } from './matcher/tokenize.js';
 import { FUNCTION_WORDS } from './matcher/tuning.js';
 import { sanitizeForDisplay } from './schema.js';
 import { compareText } from './collate.js';
@@ -42,6 +43,7 @@ import { resolvePaths, spellingKey } from './store.js';
 import { suggestAliases } from './suggest.js';
 import { readRegularFileTail } from '../util/bounded-read.js';
 import { isRecord } from '../util/record.js';
+import { plural } from '../util/text.js';
 import type { LoadedLexicon, Replacement, Term, TermCategory, TermScope } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -271,9 +273,6 @@ interface Tok {
   readonly joinsNext: boolean;
 }
 
-const TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
-const TRAILING_PUNCT_RE = /[.'’\-]+$/u;
-const POSSESSIVE_RE = /['’][sS]$/u;
 const SKIP_RES: readonly RegExp[] = [
   /```[\s\S]*?(?:```|$)/g,
   /`[^`\n]*`/g,
@@ -299,10 +298,8 @@ function tokenize(text: string): Tok[] {
   // previous token once the next one is found, rather than copying every
   // token in a second pass.
   const toks: Array<{ -readonly [K in keyof Tok]: Tok[K] }> = [];
-  TOKEN_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = TOKEN_RE.exec(blanked)) !== null) {
-    const raw = m[0].replace(TRAILING_PUNCT_RE, '');
+  for (const m of rawTokenMatches(blanked)) {
+    const raw = trimTrailingPunct(m[0]);
     if (raw.length === 0) continue;
     const start = m.index;
     const end = start + raw.length;
@@ -857,7 +854,7 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
       kind: 'alias',
       canonical: b.canonical,
       alias: b.word,
-      reason: `rewritten to ${b.canonical} ${b.count} time${b.count === 1 ? '' : 's'} before; the current rules no longer match it`,
+      reason: `rewritten to ${b.canonical} ${plural(b.count, 'time')} before; the current rules no longer match it`,
       confidence: round(Math.min(0.75, 0.5 + 0.1 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count,
@@ -871,8 +868,8 @@ export async function suggestTerms(input: SuggestInput): Promise<TermSuggestion[
       canonical: b.canonical,
       alias: b.word,
       reason: b.still
-        ? `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? '' : 's'}; the current rules still do it`
-        : `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? '' : 's'} under earlier rules`,
+        ? `ordinary word rewritten by guess ${plural(b.count, 'time')}; the current rules still do it`
+        : `ordinary word rewritten by guess ${plural(b.count, 'time')} under earlier rules`,
       confidence: round(b.still ? 0.7 : Math.min(0.65, 0.5 + 0.05 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count,

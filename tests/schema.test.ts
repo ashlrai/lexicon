@@ -597,6 +597,23 @@ describe('hardening (lexicon content reaches model context)', () => {
     expect(Buffer.from(name!, 'utf8').toString('utf8')).toBe(name);
   });
 
+  it.each([
+    [31, '🚀…'],
+    [32, '…'],
+  ])('escapes a lone surrogate before truncating a label with %i letters and a rocket', (padding, ending) => {
+    const letters = 'a'.repeat(padding);
+    // The escape adds five characters, moving the rocket to the truncation boundary.
+    const canonical = `\uD800${letters}🚀tail`;
+    const result = TermSchema.safeParse({ canonical });
+
+    if (result.success) throw new Error('Expected the unpaired surrogate to be rejected');
+    const [issue] = result.error.issues;
+    expect(issue.path).toEqual(['canonical']);
+    const label = /in term "([^"]*)"$/.exec(issue.message)?.[1] ?? '';
+    expect(label).toBe(`\\uD800${letters}${ending}`);
+    expect(label.length).toBeLessThanOrEqual(40);
+  });
+
   it('bounds and escapes a long invalid term in the parse error', () => {
     const canonical = `prefix\uDC00${'x'.repeat(10_000)}`;
     let message = '';

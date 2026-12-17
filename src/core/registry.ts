@@ -41,7 +41,7 @@ import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
-import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent, nextStepOf } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -143,7 +143,10 @@ export const MAX_REGISTRY_FILE_BYTES = 2 * 1024 * 1024;
 export const REGISTRY_FETCH_TIMEOUT_MS = 30_000;
 
 function tooLargeError(what: string): Error {
-  return new Error(`registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`);
+  return actionableError(
+    `registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`,
+    `pass --registry a smaller index or pack file, or ask its publisher to trim it under ${MAX_REGISTRY_FILE_BYTES} bytes; lexicon pack list shows the packs that need none`,
+  );
 }
 
 /**
@@ -236,7 +239,12 @@ async function readLocalRegistryFile(file: string, what: string): Promise<Buffer
     return (await readBoundedRegularFile(file, MAX_REGISTRY_FILE_BYTES)).bytes;
   } catch (err) {
     if (isBoundedReadError(err)) {
-      if (err.reason === 'not-regular') throw new Error(`registry: ${what} at ${file} is not a regular file (refusing to read it)`);
+      if (err.reason === 'not-regular') {
+        throw actionableError(
+          `registry: ${what} at ${file} is not a regular file (refusing to read it)`,
+          'pass --registry the index or pack file itself (a JSON or YAML file), not a directory, device or FIFO',
+        );
+      }
       throw tooLargeError(`${what} at ${file}`);
     }
     throw err;
@@ -570,11 +578,12 @@ export async function assertUserRegistry(source: string, opts: StoreOptions = {}
   const allowed = await userRegistrySources(opts);
   const c = canonicalRegistrySource(source);
   if (c && allowed.includes(c)) return;
-  const shown = JSON.stringify(source.length > 200 ? `${source.slice(0, 200)}...` : source);
-  throw new Error(
-    `registry ${shown} is not one the user registered, so it was not read. ` +
+  const shownSource = source.length > 200 ? `${source.slice(0, 200)}...` : source;
+  throw actionableError(
+    `registry ${JSON.stringify(shownSource)} is not one the user registered, so it was not read. ` +
       (allowed.length > 0 ? `Registered: ${allowed.join(', ')}. ` : 'No registry is registered. ') +
       `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`,
+    `ask the user to register it: lexicon pack add <author>/<name> --registry ${shownSource || '<index>'}, or list it in ${REGISTRIES_ENV} in the MCP server's environment`,
   );
 }
 
@@ -718,7 +727,10 @@ async function commitPack(
       || !expectedInstalledStateDigest
       || installedStateDigest(state.packs[entry.ref]) !== expectedInstalledStateDigest
     )) {
-      throw new Error('installed pack changed after preview; preview and approve it again');
+      throw actionableError(
+        'installed pack changed after preview; preview and approve it again',
+        'run the preview again to get a fresh approval: lexicon pack update (the record it showed is out of date)',
+      );
     }
     const files = [target, cachedPackPath(entry.ref, opts), stateFile(opts)];
     if (opts.dryRun) {
@@ -928,7 +940,10 @@ export async function applyRegistryUpdate(
   }
   try {
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? '')) {
-      throw new Error('update approval does not match this scope or content; preview and approve it again');
+      throw actionableError(
+        'update approval does not match this scope or content; preview and approve it again',
+        'run the preview again and approve from its fresh output: lexicon pack update --dry-run',
+      );
     }
     const bytes = await downloadPack(entry, base, deps);
     const pack = validatedPack(bytes, entry);
@@ -943,7 +958,9 @@ export async function applyRegistryUpdate(
       dropped: preview.removed,
     };
   } catch (err) {
-    return { ref, status: 'failed', error: errorMessage(err) };
+    // The fix an actionable error carries rides in `error`: the report's
+    // failure line is all the CLI or MCP caller shows for a failed update.
+    return { ref, status: 'failed', error: [errorMessage(err), nextStepOf(err)].filter((s): s is string => s !== undefined).join('; ') };
   }
 }
 /**

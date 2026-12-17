@@ -15,9 +15,6 @@ import { actionableError } from '../util/errors.js';
 import { findOnPathSync } from '../util/which.js';
 import { findPackageRoot } from '../util/package.js';
 
-/** Re-exported from util/package.ts, which does the package.json walk. */
-export { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
-
 /** Environment variable that overrides every other CLI location. */
 export const CLI_ENV_VAR = 'LEXICON_CLI';
 

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import {
   INSTALL_CLIENT_VALUES,
   INSTALL_SCOPES,
-  bufferIO,
+  captureIO,
   cliDirForInstall,
   guarded,
   textResult,
@@ -66,7 +66,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
     },
     async () =>
       guarded(async () => {
-        const { runDoctorReport } = await import('../../cli/commands.js');
+        const { runDoctorReport } = await import('../../cli/cmd-doctor.js');
         return textResult(await runDoctorReport({ cwd: ctx.cwd, audience: 'mcp' }));
       }),
   );
@@ -94,7 +94,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
     async ({ client, apply, scope }) =>
       guarded(async () => {
         const { reloadStepFor, runInstall } = await import('../../cli/cmd-install.js');
-        const io = bufferIO();
+        const io = captureIO();
         const cliDir = cliDirForInstall();
         // The same `written` list `lexicon install --json` returns, so an agent
         // reads which files changed without parsing `output`.
@@ -117,7 +117,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
           }
           throw err;
         }
-        const stderr = io.err().trim();
+        const stderr = io.err.trim();
         const ok = code === 0;
         return textResult({
           client,
@@ -125,7 +125,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
           applied: apply === true,
           ok,
           written,
-          output: io.out().trimEnd(),
+          output: io.out.trimEnd(),
           ...(stderr ? { stderr } : {}),
           // A failed preview is not one to confirm: `next` said to apply it anyway.
           // What the user does so the client loads the server (also the output's `then:` line).
@@ -165,7 +165,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
     async ({ client, apply, scope }) =>
       guarded(async () => {
         const { runUninstall } = await import('../../cli/cmd-uninstall.js');
-        const io = bufferIO();
+        const io = captureIO();
         const applied = apply === true;
         const code = await runUninstall(
           client,
@@ -174,12 +174,12 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
         );
         let doc: Record<string, unknown>;
         try {
-          const parsed: unknown = JSON.parse(io.out());
+          const parsed: unknown = JSON.parse(io.out);
           doc = isRecord(parsed) ? parsed : {};
         } catch {
           doc = {};
         }
-        const stderr = io.err().trim();
+        const stderr = io.err.trim();
         const output = typeof doc.output === 'string' ? doc.output : '';
         const changes = Array.isArray(doc.changes) ? doc.changes : [];
         if (doc.ok !== true && !Array.isArray(doc.changes)) {
@@ -279,7 +279,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
             throw new Error(`${field} ${problem}; nothing was written. Pass only the name, spelled as the user writes it, or omit ${field}.`);
           }
         }
-        const io = bufferIO();
+        const io = captureIO();
         const cliDir = cliDirForInstall();
         const applied = apply === true;
         const options: SetupOptions = {
@@ -311,7 +311,7 @@ export const registerSetupTools: ToolRegistrar = (server, ctx) => {
           ...(applied ? {} : { dryRun: true }),
         };
         const { code, summary, plan } = await runSetup(options, io, cliDir !== undefined ? { cliDir } : {});
-        const stderr = io.err().trim();
+        const stderr = io.err.trim();
         if (!applied) {
           return textResult({
             ...plan,

@@ -32,14 +32,10 @@ import { spellingKey } from './spellings.js';
 import type { Lexicon, Term } from './types.js';
 import { errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
+import { lineStart } from '../util/text.js';
 
 /** Largest edited region (characters, whole list items) the check parses; a bigger edit is left to the background refresh. */
 export const EDIT_CHECK_MAX_CHARS = 32 * 1024;
-
-/** Offset of the start of the line holding `at`. */
-function lineStart(text: string, at: number): number {
-  return text.lastIndexOf('\n', at - 1) + 1;
-}
 
 /** 1-based line number of offset `at`. */
 function lineNumber(text: string, at: number): number {
