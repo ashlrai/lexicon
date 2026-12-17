@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { applyMarkers, blockNames, loadTruth, markedFiles, planFreshness, renderBlock, repoRoot } from '../scripts/freshness/lib.mjs';
+import { applyMarkers, blockNames, loadTruth, markedFiles, planFreshness, renderBlock, repoRoot, walkFiles } from '../scripts/freshness/lib.mjs';
 import { suggestTerms } from '../src/core/index.js';
 
 const syncScript = fileURLToPath(new URL('../scripts/freshness/sync.mjs', import.meta.url));
@@ -186,6 +186,33 @@ describe('freshness sync/check lifecycle', () => {
     const listed = run(checkScript, ['--list']);
     expect(listed.status).toBe(0);
     for (const name of blockNames()) expect(listed.stdout).toContain(name);
+  });
+
+  it('both scripts answer --help, --list and a bad argument the same way', () => {
+    for (const [script, name, flag] of [[checkScript, 'check', '--verbose'], [syncScript, 'sync', '--quiet']] as const) {
+      const help = run(script, ['--help']);
+      expect(help.status).toBe(0);
+      expect(help.stdout).toBe(`usage: node scripts/freshness/${name}.mjs [--root DIR] [${flag}] [--list]\n`);
+      expect(run(script, ['--list']).stdout).toBe(`${blockNames().join('\n')}\n`);
+      const bad = run(script, ['--nope']);
+      expect(bad.status).toBe(2);
+      expect(bad.stderr).toBe(`fresh:${name}: unknown argument '--nope'\n`);
+    }
+  });
+
+  it('walkFiles takes the caller\'s file and directory filters', () => {
+    const dir = fixture({ 'docs/a.md': 'a', 'docs/b.png': 'b', 'docs/assets/c.md': 'c', 'docs/dist/d.md': 'd', 'one.md': '1' });
+    const sorted = (out: string[]): string[] => out.map((f) => f.split(path.sep).join('/')).sort();
+    const defaults: string[] = [];
+    walkFiles(dir, 'docs', defaults);
+    expect(sorted(defaults)).toEqual(['docs/a.md', 'docs/assets/c.md']);
+    const custom: string[] = [];
+    walkFiles(dir, 'docs', custom, /\.(md|png)$/, /^assets$/);
+    expect(sorted(custom)).toEqual(['docs/a.md', 'docs/b.png', 'docs/dist/d.md']);
+    const single: string[] = [];
+    walkFiles(dir, 'one.md', single);
+    walkFiles(dir, 'missing', single);
+    expect(single).toEqual(['one.md']);
   });
 });
 

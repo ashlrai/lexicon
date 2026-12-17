@@ -6,9 +6,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Lexicon, LexiconFile, LoadedLexicon, NormalizeResult, Term } from '../src/core/types.js';
-import type { IO } from '../src/cli/args.js';
+import type { IO } from '../src/cli/commands.js';
 import type { DoctorReport } from '../src/cli/cmd-doctor.js';
-import type { SetupOptions, SetupPlan, SetupSummary } from '../src/cli/setup/types.js';
+import type { SetupOptions, SetupPlan, SetupSummary } from '../src/cli/cmd-setup.js';
 import type { TermSuggestion } from '../src/core/suggestTerms.js';
 
 // The server is tested against a fake core: these assertions are about the tool
@@ -99,7 +99,7 @@ vi.mock('../src/core/index.js', async (importOriginal) => ({
   // harvest_repo reads the report; the candidates still come from the harvestRepo mock.
   harvestReport: async (...args: unknown[]) => ({ candidates: await (mocks.harvestRepo as (...a: unknown[]) => Promise<unknown>)(...args), truncated: false, filesScanned: 0, belowMinCount: 0, symbolsOnly: 0 }),
 }));
-vi.mock('../src/cli/commands.js', () => ({ runDoctorReport: cli.runDoctorReport }));
+vi.mock('../src/cli/cmd-doctor.js', () => ({ runDoctorReport: cli.runDoctorReport }));
 vi.mock('../src/cli/cmd-import.js', () => ({ MAX_IMPORT_BYTES: 8 * 1024 * 1024, runImport: cli.runImport }));
 vi.mock('../src/cli/cmd-install.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

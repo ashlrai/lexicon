@@ -117,6 +117,15 @@ describe('unknownCommandHint', () => {
     expect(unknownCommandHint('match')).toContain('normalize');
     expect(unknownCommandHint('ls')).toContain('list');
   });
+  it('points guessed undo, backup and rename words at the command that does the job', () => {
+    expect(unknownCommandHint('undo')).toContain('lexicon add');
+    expect(unknownCommandHint('restore')).toContain('lexicon import');
+    expect(unknownCommandHint('backup')).toContain('lexicon export json');
+    expect(unknownCommandHint('rename')).toContain('lexicon remove');
+    expect(unknownCommandHint('diff')).toContain('normalize --diff');
+    expect(unknownCommandHint('category')).toContain('--category brand');
+    for (const word of ['history', 'sync', 'merge', 'apply']) expect(unknownCommandHint(word)).toMatch(/^(there is no|terms merge)/);
+  });
   it('is undefined for anything else, including Object.prototype names', () => {
     expect(unknownCommandHint('lisst')).toBeUndefined();
     expect(unknownCommandHint('constructor')).toBeUndefined();

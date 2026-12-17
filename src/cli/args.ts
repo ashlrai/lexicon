@@ -132,6 +132,16 @@ const OTHER_COMMAND_NAMES: Readonly<Record<string, string>> = {
   new: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
   create: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
   update: 'Did you mean add? It merges aliases into an existing term, e.g. lexicon add "Ashlr.AI" Ashler; lexicon pack update refreshes community packs',
+  rename: 'there is no rename: add the new spelling with lexicon add "<new>" <alias...>, then drop the old term with lexicon remove "<old>"',
+  undo: 'there is no undo: re-add a removed term with lexicon add "<canonical>" <alias...>; lexicon edit opens the file so you can fix it by hand',
+  restore: 'there is no restore: re-add a removed term with lexicon add "<canonical>" <alias...>, or re-import a backup with lexicon import <file>',
+  history: 'there is no history command: lexicon stats shows hits and unused terms; lexicon suggest reads your voice history',
+  backup: 'Did you mean export? e.g. lexicon export json --out lexicon-backup.json; lexicon import <file> brings it back',
+  sync: 'there is no sync: lexicon export <format> writes the terms for another tool, lexicon import <file> reads them in',
+  diff: 'Did you mean normalize --diff? It shows what your terms rewrite, e.g. lexicon normalize "ping ashler" --diff',
+  merge: 'terms merge on their own: lexicon add "<canonical>" <alias> folds an alias into an existing term; lexicon import <file> merges a whole dictionary',
+  category: 'a category is set when you add a term: lexicon add "<canonical>" <alias> --category brand (brand, person, product, acronym, identifier, place or other); lexicon list --category <name> filters by it',
+  apply: 'there is no apply command: lexicon normalize "<text>" rewrites text; lexicon pending accept <id> applies a queued correction',
 };
 
 /**

@@ -104,7 +104,7 @@ src/
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json
     serve-paths.ts          launchd plist and systemd unit paths for lexicon serve --install
-    commands.ts             init/add/remove/list/normalize/harvest/export/path, plus the doctor entry points re-exported
+    commands.ts             init/add/remove/list/normalize/harvest/export/path
     cmd-doctor.ts           doctor
     doctor-fix.ts           doctor --fix: preview by default, --apply with a backup of every file
     doctor-config-read.ts   the bounded reads doctor uses on other clients' MCP configs
@@ -130,7 +130,10 @@ src/
     user-prompt-submit.ts   Claude Code hook for SessionStart and UserPromptSubmit (lexicon hook)
     plugin-entry.ts         the plugin's hook entry: enables Node's compile cache, then loads the hook bundle
   mcp/
-    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (bin: lexicon-mcp)
+    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (npm run build replaces
+                            dist/mcp/server.js with an esbuild bundle of it; `node dist/mcp/server.js` still runs)
+    npm-entry.ts            the lexicon-mcp bin (dist/mcp/npm-entry.js): enables Node's compile cache, then
+                            imports the server bundle, the same shape plugin/hook.mjs has
     shared.ts               per-server context, result wrappers, guarded(), the lazy loadCore()
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:

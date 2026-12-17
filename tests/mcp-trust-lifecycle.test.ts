@@ -154,6 +154,8 @@ describe('trust_project lifecycle', () => {
     });
     expect(res.isError).toBe(true);
     expect(res.text).toContain(`${projectFile} changed while waiting for approval; nothing was trusted`);
+    // The refusal names the retry, so the agent knows what comes next.
+    expect(res.text).toContain('call trust_project again');
     expect(await trust({ action: 'status' })).toMatchObject({ status: 'untrusted', trusted: [] });
     expect(await normalized()).toBe('ask Fantom');
   });

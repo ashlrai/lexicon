@@ -1,9 +1,10 @@
 import { dryRunPlan } from './dry-run-plan.js';
 /**
  * The term-management commands -- init, add, remove, list, normalize, harvest,
- * export, path. The larger commands live in their own `cmd-*.ts` modules and
- * are re-exported from here, because commands.js is the import path index.ts,
- * the MCP server and the tests already use.
+ * export, path. The other commands live in their own `cmd-*.ts` modules and
+ * are imported from there: every command here loads this module, so a static
+ * import of another command's handler is startup time `list` and `add` pay
+ * (tests/cli-commands-static-imports.test.ts keeps them out).
  *
  * ---------------------------------------------------------------------------
  * Conventions
@@ -58,10 +59,10 @@ import {
   commandLine,
   EXPORT_ALIAS_ROW_FORMATS,
   EXPORT_FORMATS,
-  TERM_CATEGORIES,
   EXPORT_FORMAT_INFO,
   addTerm,
   addTerms,
+  buildIndex,
   conflictNote,
   unchangedTermNote,
   diffSummary,
@@ -78,7 +79,8 @@ import {
   harvestReport,
   harvestTruncatedNote,
   loadLexicon,
-  normalize,
+  loadMatcherIndex,
+  normalizeWithIndex,
   isProjectTrustError,
   isTrusted,
   ProjectTrustError,
@@ -145,20 +147,20 @@ import {
   skippedProjectJson,
   wholeNumber,
   stillInLine,
+  storeOpts,
   untrustedAliasLine,
   untrustedLine,
   warnSkippedProject,
 } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 /**
- * `doctor` and `install claude` live in their own modules; these are the names
- * program.ts, the setup steps and the MCP server import through commands.js.
+ * The CLI's terminal surface lives in io.ts; re-exported here because
+ * commands.js is the import path the other command modules and the tests use.
  */
-export { runDoctor, runDoctorReport } from './cmd-doctor.js';
-export type { DoctorCliOptions } from './cmd-doctor.js';
-export type { InstallOutcome } from './cmd-install.js';
-import { noHarvestCandidatesLine, runHarvestInteractive } from './cmd-review.js';
-import { PromptClosedError, createPrompter, isInteractive, splitList } from './prompt.js';
+export { renderTable } from './io.js';
+export type { IO } from './io.js';
+import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
+import { TERM_CATEGORIES } from '../core/types.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage, isInputError } from '../util/errors.js';
 import { writeFileAtomic } from '../util/atomic.js';
@@ -190,12 +192,6 @@ function parseOffsetOption(value: string | number | undefined, flag: string): nu
   const n = typeof value === 'number' ? value : wholeNumber(value);
   if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
   return n;
-}
-
-/** Like parseCategory but returns undefined instead of throwing (interactive re-ask loops). */
-function parseCategoryLoose(value: string): TermCategory | undefined {
-  const lower = value.trim().toLowerCase();
-  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -416,21 +412,13 @@ export async function runAdd(
 
   const term: Term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, 'lexicon add <canonical> <alias>');
   if (p) {
     try {
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      for (;;) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join('|')})`, { default: category ?? 'other' })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"\n`);
-      }
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -445,9 +433,7 @@ export async function runAdd(
 
   const result = await addTerm(term, {
     scope,
-    cwd,
-    ...(opts.globalPath ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun ? { dryRun: true } : {}),
+    ...storeOpts(opts, cwd, opts.dryRun === true),
     ...(fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}),
   });
   // An alias another term already holds may keep being corrected to that
@@ -455,7 +441,7 @@ export async function runAdd(
   // effort: a lexicon that will not load just loses the report.
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
-  const conflicts = await loadLexicon({ cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), parseSkipped: false }).then(
+  const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false }).then(
     (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
@@ -738,7 +724,7 @@ export async function runList(opts: ListOptions, io: IO): Promise<number> {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon list');
   // A term without a category is an `other` one, as for export --category.
   if (category) terms = terms.filter((t) => (t.category ?? 'other') === category);
   // Trimmed, as MCP list_terms trims it: a pasted " Ashler" matched nothing
@@ -942,7 +928,17 @@ export async function runNormalize(
               'lexicon: run `lexicon setup` to build your own; nothing was written.\n',
       );
     }
-    const result = normalize(text, useExample ? DEMO_LEXICON : loaded.merged, normalizeOpts);
+    // The matcher index of a large lexicon comes from index-cache.json, the
+    // entry the prompt hook, `lexicon serve` and the MCP tool already share
+    // (see loadMatcherIndex), instead of a rebuild on every call: 40 ms down
+    // to 15 for 2000 terms. The built-in example and an --include-untrusted
+    // merge are one-off lexicons no other surface matches against, so they
+    // are built in memory and never cached; --dry-run writes nothing at all.
+    const index =
+      useExample || opts.includeUntrusted === true
+        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true });
+    const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the
     // replacements, and stdout (the unchanged input) reports nothing. Before,
@@ -1067,7 +1063,7 @@ export async function runHarvest(
   // `--add` writes to the project file, which refuses an untrusted one. Check
   // up front, as the interactive walk does: the table (or the --json array)
   // used to print first, so the output read as a success right before exit 1.
-  const store = { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}) };
+  const store = storeOpts(opts, target);
   if (opts.add && !interactive) {
     const projectPath = resolvePaths(store).project;
     if (projectPath && existsSync(projectPath)) {
@@ -1094,9 +1090,12 @@ export async function runHarvest(
     const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
     try {
       if (truncatedLine) line(io, safeMessage(truncatedLine));
+      // The walkthrough (and the editor spawn it shares a module with) loads
+      // only here: list, add and normalize start without it.
+      const { runHarvestInteractive } = await import('./cmd-review.js');
       return await runHarvestInteractive(
         candidates,
-        { cwd: target, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}), harvest: scan },
+        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
         io,
         prompter,
       );
@@ -1111,6 +1110,7 @@ export async function runHarvest(
   } else if (opts.json) {
     line(io, JSON.stringify(candidates));
   } else if (candidates.length === 0) {
+    const { noHarvestCandidatesLine } = await import('./cmd-review.js');
     line(io, dim(noHarvestCandidatesLine(scan)));
   } else {
     const rows = candidates.map((c) => [
@@ -1277,7 +1277,7 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
     for (const value of opts.category) {
       const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece);
+        const category = parseCategory(piece, 'lexicon export <format>');
         if (category && !categories.includes(category)) categories.push(category);
       }
     }

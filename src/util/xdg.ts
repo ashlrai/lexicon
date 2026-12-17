@@ -20,6 +20,7 @@
  */
 import path from 'node:path';
 import os from 'node:os';
+import { actionableError } from './errors.js';
 
 /** Honour `value` only when it is set, non-blank and absolute; else `fallback()`. */
 function absoluteOr(value: string | undefined, fallback: () => string): string {
@@ -52,7 +53,10 @@ export function usableHome(home: string): string {
   }
   if (fromUserDb && path.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : 'empty';
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    'export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again',
+  );
 }
 
 /**

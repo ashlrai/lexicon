@@ -15,24 +15,9 @@
  * inline marker holding a multi-line block): nothing is written in that case.
  */
 import { writeFileSync } from 'node:fs';
-import { blockNames, parseArgs, planFreshness } from './lib.mjs';
+import { cliOptions, planFreshness } from './lib.mjs';
 
-let opts;
-try {
-  opts = parseArgs(process.argv.slice(2), ['--quiet', '--list']);
-} catch (err) {
-  console.error(`fresh:sync: ${err.message}`);
-  process.exit(2);
-}
-
-if (opts.help) {
-  console.log('usage: node scripts/freshness/sync.mjs [--root DIR] [--quiet] [--list]');
-  process.exit(0);
-}
-if (opts.flags.has('--list')) {
-  for (const name of blockNames()) console.log(name);
-  process.exit(0);
-}
+const opts = cliOptions('sync', ['--quiet']);
 
 const quiet = opts.flags.has('--quiet');
 const { files, problems } = planFreshness(opts.root);

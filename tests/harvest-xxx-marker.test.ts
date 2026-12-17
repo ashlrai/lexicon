@@ -45,6 +45,34 @@ describe('harvest XXX marker', () => {
     expect(candidates).toEqual([]);
   });
 
+  it('keeps names on both sides of an inline XXX marker and in unrelated prose', async () => {
+    const dir = await repoWith('// CedarRelay handles retries (XXX: recheck with QuartzQueue).\n');
+    await fs.writeFile(path.join(dir, 'README.md'), 'We use MarbleConsole for dashboards.\n');
+
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+
+    expect(candidates).toMatchObject([
+      { canonical: 'CedarRelay', category: 'identifier', count: 1, evidence: ['marker.ts'] },
+      { canonical: 'MarbleConsole', category: 'brand', count: 1, evidence: ['README.md'] },
+      { canonical: 'QuartzQueue', category: 'identifier', count: 1, evidence: ['marker.ts'] },
+    ]);
+  });
+
+  it('counts an XXX package name once even when source and prose use the marker', async () => {
+    const dir = await repoWith('// XXX: retry in QuasarWidget\nclass QuasarWidget {}\n');
+    await fs.writeFile(path.join(dir, 'Cargo.toml'), '[package]\nname = "XXX"\n');
+    await fs.writeFile(path.join(dir, 'README.md'), 'We use XXX to flag follow-ups.\n');
+
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+    expect(candidates).toHaveLength(2);
+    expect(candidates.find(({ canonical }) => canonical === 'XXX')).toMatchObject({
+      category: 'product', source: 'harvest:package', count: 1, evidence: ['Cargo.toml#package.name'],
+    });
+    expect(candidates.find(({ canonical }) => canonical === 'QuasarWidget')).toMatchObject({
+      category: 'identifier', count: 2, evidence: ['marker.ts'],
+    });
+  });
+
   it('preserves nested source evidence around a standalone XXX comment', async () => {
     const dir = await repoWith('');
     await fs.mkdir(path.join(dir, 'src'));

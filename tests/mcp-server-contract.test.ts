@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CallToolResultSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cliFlagOutput, createServer } from '../src/mcp/server.js';
 import { readPackageVersion } from '../src/mcp/shared.js';
@@ -80,6 +81,30 @@ describe('MCP server over a lexicon file that does not parse', () => {
       (e: unknown) => e as Error,
     );
     expect(err?.message).toContain('Nothing was read or changed');
+  });
+
+  // A client that sends the envelope wrong (no tool name) gets JSON-RPC
+  // -32602 back, not a tool result it would hand to the model as output.
+  it('a tools/call request with no tool name is refused as invalid params', async () => {
+    const err = await withClient((c) => c.request({ method: 'tools/call', params: { arguments: { text: 'hello' } } } as never, CallToolResultSchema)).then(
+      () => undefined,
+      (e: unknown) => e as McpError,
+    );
+    expect(err).toBeInstanceOf(McpError);
+    expect(err?.code).toBe(ErrorCode.InvalidParams);
+    expect(err?.message).toContain('Invalid tools/call request');
+    expect(err?.message).toContain('name');
+  });
+
+  it('a prompt given an argument is refused by name, since neither prompt takes any', async () => {
+    for (const name of ['voice-context', 'onboard']) {
+      const err = await withClient((c) => c.getPrompt({ name, arguments: { scope: 'project' } })).then(
+        () => undefined,
+        (e: unknown) => e as McpError,
+      );
+      expect(err?.code, name).toBe(ErrorCode.InvalidParams);
+      expect(err?.message, name).toContain(`unknown argument "scope" for prompt ${name}: it takes no arguments`);
+    }
   });
 
   it('calling a tool that is not registered is a protocol error naming the tool', async () => {

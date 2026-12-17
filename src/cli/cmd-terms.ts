@@ -9,7 +9,7 @@
 import { addTerm, unchangedTermNote } from '../core/index.js';
 import type { Term, TermScope } from '../core/index.js';
 import { dryRunPlan } from './dry-run-plan.js';
-import { bold, dim, emptyCanonical, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage } from './io.js';
+import { bold, dim, emptyCanonical, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 export interface TermsAddOptions extends CommonOptions {
@@ -46,9 +46,7 @@ export async function runTermsAdd(canonical: string, opts: TermsAddOptions, io: 
   try {
     const result = await addTerm(term, {
       scope,
-      cwd,
-      ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
-      ...(opts.dryRun === true ? { dryRun: true } : {}),
+      ...storeOpts(opts, cwd, opts.dryRun === true),
     });
     const saved = result.term;
     if (opts.json) {

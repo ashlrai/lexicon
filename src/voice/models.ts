@@ -13,7 +13,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
-import { actionableError, errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { sleep } from '../util/sleep.js';
 import { uniqueSuffix } from '../util/atomic.js';
 
@@ -452,10 +452,18 @@ export async function defaultDownloader(url: string, dest: string, onProgress: (
   try {
     await pipeline(source, createWriteStream(tmp), ...(signal ? [{ signal }] : []));
     const bad = checkDownloadedModel(head, received, total);
-    if (bad !== undefined) throw new Error(`${bad} (${url})`);
+    if (bad !== undefined) {
+      throw actionableError(
+        `${bad} (${url})`,
+        'run lexicon voice again to retry the download (the unusable file was removed), or pass --model <file> with a ggml model you have',
+      );
+    }
     const sha256 = hash.digest('hex');
     if (claimed !== undefined && claimed !== sha256) {
-      throw new Error(`the file downloaded does not match the sha256 the server gave for it (${claimed}; the download's is ${sha256}) (${url})`);
+      throw actionableError(
+        `the file downloaded does not match the sha256 the server gave for it (${claimed}; the download's is ${sha256}) (${url})`,
+        'run lexicon voice again to fetch a clean copy; if it repeats the published hash is stale, so pass --model <file> with the ggml file yourself',
+      );
     }
     const { ino } = await fs.stat(tmp);
     await renameOver(tmp, dest);
@@ -521,6 +529,9 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
         `run lexicon voice --model ${resolved.name} again to download it`,
       );
     }
+    // A failure that already names its fix (a bad or mismatched download)
+    // keeps it; the generic wrap below would send it to "check the network".
+    if (nextStepOf(e) !== undefined) throw e;
     // "Check the network" was the advice for every failure: a misspelt model
     // name (a 404) and a full disk were sent to look at their network.
     const status = (e as { status?: unknown } | null)?.status;

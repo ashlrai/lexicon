@@ -54,7 +54,8 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
   const harvestRepo = vi.fn(async () => []);
   return {
     ...actual,
-    normalize: vi.fn(normalize),
+    // runNormalize matches through an index (loadMatcherIndex, the real one: two terms are built in memory).
+    normalizeWithIndex: vi.fn((text: string) => normalize(text)),
     diffSummary: vi.fn((r: NormalizeResult) =>
       r.replacements.map((x) => `"${x.original}" -> "${x.replacement}" (${x.reason}, ${x.confidence.toFixed(2)})`).join('\n'),
     ),
@@ -110,19 +111,21 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
 });
 
 import * as core from '../src/core/index.js';
-import { findPackageRoot, resolveCliEntry } from '../src/cli/cli-entry.js';
+import { resolveCliEntry } from '../src/cli/cli-entry.js';
+import { findPackageRoot } from '../src/util/package.js';
 import { launchAgentPlist, scheduledTaskXml, systemdUnit } from '../src/cli/cmd-serve.js';
+import { HOOK_EVENTS, findInstalledLexiconPlugin, mergeHookIntoSettings, resolveIntegrationPaths, settingsHasLexiconHook } from '../src/cli/claude-settings.js';
 import {
-  mergeHookIntoSettings,
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-} from '../src/cli/claude-settings.js';
-import {
-  runAdd,
+  checkLoginService,
   runDoctor as runDoctorRaw,
   runDoctorReport as runDoctorReportRaw,
+  withDoctorEnvelope,
+  renderDoctorReport,
+} from '../src/cli/cmd-doctor.js';
+import { runInstallClaude } from '../src/cli/cmd-install.js';
+import {
+  renderTable,
+  runAdd,
   runExport,
   runList,
   runNormalize,
@@ -130,12 +133,11 @@ import {
   runRemove,
   runHarvest,
 } from '../src/cli/commands.js';
-import { DEFAULT_NEXT_STEP, positiveIntOption } from '../src/cli/args.js';
-import { PROJECT_TRUST_NEXT_STEP, fail, renderTable } from '../src/cli/io.js';
+import { DEFAULT_NEXT_STEP, PROJECT_TRUST_NEXT_STEP, fail, positiveIntOption } from '../src/cli/io.js';
 import { InputError } from '../src/util/errors.js';
-import { checkLoginService, registersLexicon, renderDoctorReport, withDoctorEnvelope } from '../src/cli/cmd-doctor.js';
+import { registersLexicon } from '../src/cli/cmd-doctor.js';
 import type { DoctorDeps } from '../src/cli/cmd-doctor.js';
-import { codexBlock, runInstallClaude, targetFor } from '../src/cli/cmd-install.js';
+import { codexBlock, targetFor } from '../src/cli/cmd-install.js';
 import { makeIO } from './helpers.js';
 
 let doctorHome: string;
@@ -307,10 +309,10 @@ describe('normalize', () => {
     expect(text.err).toContain('e.g. --min-confidence 0.8');
   });
 
-  it('forwards only explicit disables and parsed min-confidence to normalize()', async () => {
+  it('forwards only explicit disables and parsed min-confidence to normalizeWithIndex()', async () => {
     const io = makeIO();
     await runNormalize(['x Ashler'], { phonetic: false, fuzzy: true, minConfidence: '0.9', dryRun: true }, io);
-    expect(core.normalize).toHaveBeenCalledWith('x Ashler', expect.anything(), {
+    expect(core.normalizeWithIndex).toHaveBeenCalledWith('x Ashler', expect.anything(), {
       minConfidence: 0.9,
       phonetic: false,
       dryRun: true,

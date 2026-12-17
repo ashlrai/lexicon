@@ -522,7 +522,12 @@ describe('install / update / remove round trip', () => {
     expect(preview.status).toBe('available');
     const legacyPreview = { ...preview };
     delete legacyPreview.installedStateDigest;
-    expect((await applyRegistryUpdate(legacyPreview, index2, { globalPath })).status).toBe('failed');
+    const legacy = await applyRegistryUpdate(legacyPreview, index2, { globalPath });
+    expect(legacy.status).toBe('failed');
+    // Catches: the report's error line used to stop at the refusal; it now
+    // carries the next step the actionable error holds.
+    expect(legacy.error).toContain('preview and approve it again');
+    expect(legacy.error).toContain('lexicon pack update --dry-run');
     const state = await readRegistryState({ globalPath });
     state.packs[entry.ref].pinnedVersion = '1';
     await writeRegistryState(state, { globalPath });
@@ -531,6 +536,7 @@ describe('install / update / remove round trip', () => {
     const applied = await applyRegistryUpdate(preview, index2, { globalPath });
     expect(applied.status).toBe('failed');
     expect(applied.error).toContain('preview and approve it again');
+    expect(applied.error).toContain('lexicon pack update');
     expect(readFileSync(globalPath, 'utf8')).toBe(previous);
     expect(readFileSync(cachedPackPath(entry.ref, { globalPath }), 'utf8')).toBe(cache);
     expect(await readRegistryState({ globalPath })).toEqual(state);
