@@ -3,7 +3,7 @@
  * adding/removing/listing terms, exporting, and the two lookup helpers a model
  * reaches for when a dictated word looks garbled.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   DEFAULT_MIN_CONFIDENCE,
   EXPORT_ALIAS_ROW_FORMATS,

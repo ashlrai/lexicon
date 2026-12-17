@@ -28,7 +28,7 @@ import { promises as fs, realpathSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   EXPORT_FORMATS,
   EXPORT_FORMAT_INFO,

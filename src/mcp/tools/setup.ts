@@ -2,7 +2,7 @@
  * First-run setup and health: the doctor report, installing into an agent
  * client, the guided `setup_lexicon` flow, and whether `lexicon serve` is up.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   INSTALL_CLIENT_VALUES,
   INSTALL_SCOPES,
