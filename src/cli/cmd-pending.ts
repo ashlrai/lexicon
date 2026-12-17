@@ -6,7 +6,7 @@
  */
 import { acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } from '../core/index.js';
 import type { PendingAlias } from '../core/index.js';
-import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe } from './io.js';
+import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 export interface PendingOptions extends CommonOptions {
@@ -18,12 +18,8 @@ export interface PendingOptions extends CommonOptions {
   globalPath?: string;
 }
 
-function storeOpts(opts: PendingOptions): { cwd: string; globalPath?: string; dryRun?: boolean } {
-  return { cwd: resolveCwd(opts), ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}) };
-}
-
 export async function runPendingList(opts: PendingOptions, io: IO): Promise<number> {
-  const so = storeOpts(opts);
+  const so = storeOpts(opts, resolveCwd(opts), opts.dryRun === true);
   let file: string;
   let entries: PendingAlias[];
   try {
@@ -66,7 +62,7 @@ export async function runPendingAccept(ids: readonly string[], opts: PendingOpti
   if (ids.length === 0 && !opts.all) return missingSelection(io, opts, 'accept');
   let res: Awaited<ReturnType<typeof acceptPending>>;
   try {
-    res = await acceptPending({ ids, all: opts.all }, storeOpts(opts));
+    res = await acceptPending({ ids, all: opts.all }, storeOpts(opts, resolveCwd(opts), opts.dryRun === true));
   } catch (err) {
     return fail(io, err, opts.json);
   }
@@ -134,7 +130,7 @@ export async function runPendingReject(ids: readonly string[], opts: PendingOpti
   if (ids.length === 0 && !opts.all) return missingSelection(io, opts, 'reject');
   let res: Awaited<ReturnType<typeof rejectPending>>;
   try {
-    res = await rejectPending({ ids, all: opts.all }, storeOpts(opts));
+    res = await rejectPending({ ids, all: opts.all }, storeOpts(opts, resolveCwd(opts), opts.dryRun === true));
   } catch (err) {
     return fail(io, err, opts.json);
   }

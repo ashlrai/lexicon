@@ -107,6 +107,13 @@ export interface LoadOptions extends StoreOptions {
    * a few milliseconds); a problem there is `globalStaleProblem` on the result.
    */
   staleGlobal?: boolean;
+  /**
+   * Add this user's `hits.json` counts to `merged.terms[].hits`. Default true.
+   * `false` skips reading that file and one pass over every term: for a caller
+   * that only matches text (the UserPromptSubmit hook), since counts feed
+   * orderings and `stats`, never the matcher or its index cache.
+   */
+  hydrateHits?: boolean;
 }
 
 export { PROJECT_FILE_NAME };
@@ -1615,7 +1622,8 @@ async function dropGlobalHits(canonical: string, opts: StoreOptions): Promise<vo
  * the codebase writes back, and `mergeLexicons` shallow-copies every term, so
  * the two cannot alias each other.
  */
-async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: StoreOptions): Promise<void> {
+async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: LoadOptions): Promise<void> {
+  if (opts.hydrateHits === false) return;
   let registry: HitsRegistry;
   try {
     registry = await readHitsRegistry(opts);

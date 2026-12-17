@@ -44,15 +44,15 @@ This is the same precision rule the benchmark measures: zero of 95 clean synthet
 
 ## Community packs
 
-The nine above are curated and ship with the package. Everything else lives in community registries: an index file anyone can host (a YAML file in a git repo is enough), listing packs as `<author>/<name>`. `registry/index.example.yaml` in this repo documents the index format.
+The nine above are curated and ship with the package. Community registries list packs as `<author>/<name>` in a YAML index. Run these examples from the repository root using the [sample registry](../registry/index.example.yaml). For another registry, pass its local index path or HTTPS URL to `--registry`.
 
 ```bash
-lexicon pack search cardiology --registry https://example.com/packs/index.yaml
-lexicon pack add example/cardiology --registry https://example.com/packs/index.yaml
-lexicon pack add example/cardiology@2 --registry ./packs/index.yaml  # pin a version
-lexicon pack update --registry https://example.com/packs/index.yaml  # re-check every installed community pack
-lexicon pack remove example/cardiology                               # no --registry needed; the pack file is cached
-lexicon pack validate ./my-pack.yaml                                 # the publish bar, before you list it
+lexicon pack search cardiology --registry registry/index.example.yaml
+lexicon pack add example/cardiology@1 --registry registry/index.example.yaml --dry-run
+lexicon pack add example/cardiology@1 --registry registry/index.example.yaml --yes
+lexicon pack update --dry-run
+lexicon pack remove example/cardiology
+lexicon pack validate registry/packs/cardiology.yaml
 ```
 
 A community pack installs through the same merge rules as the built-in packs, with the following guarantees, because installed terms reach model context on every hooked prompt:

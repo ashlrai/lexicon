@@ -11,11 +11,9 @@
  */
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { actionableError } from '../util/errors.js';
 import { findOnPathSync } from '../util/which.js';
 import { findPackageRoot } from '../util/package.js';
-
-/** Re-exported from util/package.ts, which does the package.json walk. */
-export { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
 
 /** Environment variable that overrides every other CLI location. */
 export const CLI_ENV_VAR = 'LEXICON_CLI';
@@ -63,14 +61,16 @@ export function resolveCliEntry(opts: CliEntryOptions = {}): string {
       // keep the PATH entry
     }
     if (/\.(?:[cm]?js)$/i.test(real)) return real;
-    throw new Error(
+    throw actionableError(
       `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); ` +
         `set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
+      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`,
     );
   }
 
-  throw new Error(
+  throw actionableError(
     `could not locate the lexicon CLI: ${built ?? 'no @ashlr/lexicon package.json above ' + (opts.moduleUrl ?? import.meta.url)}` +
       `${built ? ' does not exist' : ''} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
+    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
   );
 }

@@ -12,13 +12,14 @@
  * editJsonText, Codex's TOML as text). `--dry-run` prints what would go and
  * writes nothing.
  */
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, dim, green, jsonError, line, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -33,7 +34,7 @@ import {
   readClaudeRegistrationAt,
 } from './claude-settings.js';
 import type { ClaudeRegistrationFiles } from './claude-settings.js';
-import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isBlankOrComment, isTomlTableHeader, readText, resolveServerPath, targetFor } from './cmd-install.js';
+import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isBlankOrComment, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
 import type { InstallClient, InstallTarget } from './cmd-install.js';
 
 export interface UninstallOptions extends CommonOptions {
@@ -259,8 +260,13 @@ async function uninstallJson(ctx: Ctx, target: InstallTarget): Promise<void> {
 
 async function uninstallToml(ctx: Ctx, target: InstallTarget): Promise<void> {
   const entry = `[${CODEX_TABLE}]`;
-  const { text, existed } = await readText(target.file);
-  if (!existed) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
+  let text: string;
+  try {
+    text = await fs.readFile(target.file, 'utf8');
+  } catch (err) {
+    if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
+  }
   // The forms install refuses (an inline table or dotted keys defining the
   // server, an array of tables) are refused here too: removing only the
   // table, or reporting the server absent, would leave lexicon configured.
@@ -393,9 +399,10 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
     code = await uninstallText(client, { ...opts, json: false }, buffer, deps, changes);
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon uninstall ${name} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -430,7 +437,7 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   const project = scope === 'project';
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const ctx: Ctx = { io, dryRun: opts.dryRun === true, changes };
   let ok = true;
 

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
-import { unreadableLexiconEdit } from '../src/util/cli-hint.js';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, stripBom } from '../src/util/text.js';
+import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, lineEnd, lineStart, plural, stripBom } from '../src/util/text.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -108,6 +107,32 @@ describe('collapseWhitespace', () => {
   });
 });
 
+describe('plural', () => {
+  it('appends s unless the count is exactly 1', () => {
+    expect(plural(1, 'term')).toBe('1 term');
+    expect(plural(0, 'term')).toBe('0 terms');
+    expect(plural(2, 'term')).toBe('2 terms');
+    expect(plural(-1, 'line')).toBe('-1 lines');
+  });
+});
+
+describe('lineStart / lineEnd', () => {
+  const text = 'ab\ncd\nef';
+
+  it('brackets the line holding `at`, first and last lines included', () => {
+    expect([lineStart(text, 0), lineEnd(text, 0)]).toEqual([0, 2]);
+    expect([lineStart(text, 4), lineEnd(text, 4)]).toEqual([3, 5]);
+    expect([lineStart(text, 7), lineEnd(text, 7)]).toEqual([6, 8]);
+  });
+
+  it('counts a line break and empty input without going negative', () => {
+    expect(lineStart(text, 3)).toBe(3);
+    expect(lineStart('x', 0)).toBe(0);
+    expect(lineEnd('x', 0)).toBe(1);
+    expect(lineEnd('', 0)).toBe(0);
+  });
+});
+
 describe('cutAtWordBoundary', () => {
   it('cuts after the last whitespace inside lookback without splitting a surrogate pair', () => {
     expect(cutAtWordBoundary('hello world', 20, 10)).toBe(11);
@@ -115,14 +140,5 @@ describe('cutAtWordBoundary', () => {
     expect(cutAtWordBoundary('abcdefghijkl', 6, 4)).toBe(6);
     expect(cutAtWordBoundary('ab😀cd', 3, 0)).toBe(2);
     expect(cutAtWordBoundary('hello', 0, 10)).toBe(0);
-  });
-});
-
-describe('unreadableLexiconEdit', () => {
-  it('picks project edit for .lexicon.yaml on POSIX and Windows paths, global edit otherwise, and undefined for non-parse errors', () => {
-    expect(unreadableLexiconEdit('Failed to parse lexicon YAML at /repo/.lexicon.yaml: bad')).toBe('lexicon edit --project');
-    expect(unreadableLexiconEdit('Invalid lexicon at C:\\Users\\me\\repo\\.lexicon.yaml: bad')).toBe('lexicon edit --project');
-    expect(unreadableLexiconEdit('Invalid lexicon at /home/me/.config/lexicon/lexicon.yaml: bad')).toBe('lexicon edit');
-    expect(unreadableLexiconEdit('Cannot read lexicon at /repo/.lexicon.yaml: permission denied')).toBeUndefined();
   });
 });

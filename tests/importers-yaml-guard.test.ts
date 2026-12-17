@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { guardYamlImport } from '../src/core/importers/yaml-guard.js';
 import { importLexicon } from '../src/core/importers/index.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 describe('YAML import complexity guard', () => {
-  it('rejects excessive flow nesting before building a syntax tree', () => {
-    expect(() => guardYamlImport('['.repeat(129))).toThrow(/nesting depth/);
-    expect(() => guardYamlImport('{ a: '.repeat(129))).toThrow(/nesting depth/);
+  it('rejects excessive flow nesting before building a syntax tree, with the fix', () => {
+    for (const content of ['['.repeat(129), '{ a: '.repeat(129)]) {
+      let caught: unknown;
+      try { guardYamlImport(content); } catch (e) { caught = e; }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).message).toMatch(/nesting depth/);
+      expect(nextStepOf(caught)).toContain('lexicon import <file> --dry-run');
+    }
     expect(() => guardYamlImport('['.repeat(128) + ']'.repeat(128))).not.toThrow();
   });
 
@@ -31,6 +37,10 @@ describe('YAML import complexity guard', () => {
 
   it('rejects adjacent quoted scalars but allows escapes and separators', () => {
     expect(() => guardYamlImport('""""')).toThrow(/adjacent quoted scalars/);
+    let caught: unknown;
+    try { guardYamlImport('""""'); } catch (e) { caught = e; }
+    expect(nextStepOf(caught)).toContain('comma or colon');
+    expect(nextStepOf(caught)).toContain('lexicon import <file> --dry-run');
     for (const value of ['["a", "b"]', "['a''b', 'c']", '"a\\"b"', '"a": "b"']) {
       expect(() => guardYamlImport(value)).not.toThrow();
     }

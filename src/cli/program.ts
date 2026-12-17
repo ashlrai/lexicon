@@ -13,11 +13,10 @@ import { parseBackendName } from '../daemon/clipboard-backends.js';
 import type { ClipboardBackendName } from '../daemon/clipboard-backends.js';
 import { INSTALL_CLIENTS, SETUP_APPS, SETUP_CLIENTS } from './client-names.js';
 import { DEFAULT_PORT } from '../serve/defaults.js';
-import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, packVerbHint, positiveIntOption, unknownCommandHint } from './args.js';
+import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePort, positionalArgExample, positiveIntOption, subcommandVerbHint, unknownCommandHint } from './args.js';
 import type { IO } from './args.js';
 import type {
   AddOptions,
-  DoctorCliOptions,
   ExportCliOptions,
   HarvestCliOptions,
   InitOptions,
@@ -26,6 +25,7 @@ import type {
   PathOptions,
   RemoveOptions,
 } from './commands.js';
+import type { DoctorCliOptions } from './cmd-doctor.js';
 import type { InstallOptions } from './cmd-install.js';
 import type { DoctorFixOptions } from './doctor-fix.js';
 import type { ImportCliOptions } from './cmd-import.js';
@@ -40,6 +40,7 @@ import type { SetupOptions } from './setup/types.js';
 import type { SuggestCliOptions } from './cmd-suggest.js';
 import type { TrustDeps } from './cmd-trust.js';
 import type { UninstallOptions } from './cmd-uninstall.js';
+import type { VoiceCliOptions } from './cmd-voice.js';
 import { errorMessage } from '../util/errors.js';
 
 interface DaemonCliOptions {
@@ -55,30 +56,13 @@ interface DaemonCliOptions {
   socket?: string;
 }
 
-interface VoiceCliOptions {
-  toggle?: boolean;
-  status?: boolean;
-  listDevices?: boolean;
-  seconds?: number;
-  device?: string;
-  model: string;
-  lang: string;
-  translate?: boolean;
-  prompt: boolean;
-  history: boolean;
-  copy?: boolean;
-  paste?: boolean;
-  json?: boolean;
-  quiet?: boolean;
-}
-
 function done(code: number): void {
   if (code !== 0) process.exitCode = code;
 }
 
 function positiveNumber(value: string): number {
   const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) throw new InvalidArgumentError('expected a positive number of seconds');
+  if (!Number.isFinite(n) || n <= 0) throw new InvalidArgumentError('expected a positive number of seconds, e.g. --seconds 5');
   return n;
 }
 
@@ -104,29 +88,36 @@ class LexiconCommand extends Command {
     if (options?.code === 'commander.unknownOption') {
       // Bare "unknown option '--format'" leaves a guess to make: name what
       // the command takes and the flags it has.
+      const where = commandPath(this);
       const flags = this.options.filter((o) => !o.hidden && o.long).map((o) => o.long);
       const takes = [this.usage(), flags.length > 0 ? `options: ${flags.join(', ')}` : 'no options'].filter(Boolean).join('; ');
-      // `export --format wispr`: the name is one of the command's arguments, so say that.
+      // `export --format wispr`, `remove --canonical Foo`: the flag names a positional argument.
       const flag = /unknown option '--([^'=]+)/.exec(message)?.[1];
       const positional = flag === undefined ? undefined : this.registeredArguments.find((a) => a.name() === flag);
-      const asArgument = positional ? `--${flag} is an argument, not an option: ${commandPath(this)} <${flag}> (e.g. ${commandPath(this)} wispr); ` : '';
-      message = `${message}\n(${asArgument}${commandPath(this)} takes ${takes}; see: ${commandPath(this)} --help)`;
+      const sample = positional && flag !== undefined ? positionalArgExample(where, flag) : undefined;
+      const asArgument = positional ? `--${flag} is an argument, not an option: ${where} <${flag}>${sample ? ` (e.g. ${sample})` : ''}; ` : '';
+      message = `${message}\n(${asArgument}${where} takes ${takes}; see: ${where} --help)`;
       this.showHelpAfterError(false);
-    }
-    if (options?.code === 'commander.excessArguments') {
+    } else if (options?.code === 'commander.excessArguments') {
       // Bare "too many arguments for 'pack'" names no way out: say what the
       // command takes instead, and the command that shows the rest.
       const where = commandPath(this);
       const subs = this.commands.map((c) => c.name());
-      const takes = subs.length > 0 ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"` : 'it takes no arguments, only options';
-      const verb = packVerbHint(this.args[0] ?? '');
-      message = `${message}\n(${verb && subs.length > 0 ? `${verb}; ` : ''}${takes}; see: ${where} --help)`;
+      const takes =
+        subs.length > 0
+          ? `it takes a subcommand (${subs.join(', ')}), not "${this.args[0] ?? ''}"`
+          : this.registeredArguments.length > 0
+            ? `it takes ${this.usage()} (quote a value with spaces)`
+            : 'it takes no arguments, only options';
+      const verb = subs.length > 0 ? subcommandVerbHint(this.name(), this.args[0] ?? '') : undefined;
+      message = `${message}\n(${verb ? `${verb}; ` : ''}${takes}; see: ${where} --help)`;
       this.showHelpAfterError(false);
-    }
-    if (options?.code === 'commander.optionMissingArgument') {
+    } else if (options?.code === 'commander.optionMissingArgument') {
       // Bare "option '--out <file>' argument missing" leaves the value to guess.
       message = `${message}\n(put the value right after the flag, e.g. ${/'(--[^ ']+ <[^>]+>)'/.exec(message)?.[1] ?? 'the flag'}; see: ${commandPath(this)} --help)`;
       this.showHelpAfterError(false);
+    } else if (this.parent !== null && options?.code !== 'commander.missingArgument') {
+      this.showHelpAfterError(`(use ${commandPath(this)} --help for usage)`);
     }
     return super.error(message, options);
   }
@@ -318,7 +309,7 @@ export function buildProgram(io: IO): Command {
 
   program
     .command('doctor')
-    .description('check lexicon files, term conflicts and the Claude Code integration')
+    .description('check lexicon files, term conflicts, Claude Code, MCP settings for other clients, the clipboard, voice tools (ffmpeg and whisper-cli) and the lexicon serve login service')
     .option('--json', 'print the report as JSON ({ ok, ready, summary, nextStep, checks, ... } plus error, the first failing check, when ok is false; as the lexicon_doctor MCP tool returns it). With --fix: { mode, plan, outcome }')
     .option('--fix', 'preview safe repairs (writes nothing): create a missing global lexicon, move aside an unusable trust, hits, pending or index cache file')
     .option('--apply', 'with --fix: make the repairs, backing up each file first (exit 1 if one was skipped)')
@@ -332,7 +323,7 @@ export function buildProgram(io: IO): Command {
         const { runDoctorFix } = await import('./doctor-fix.js');
         return done(await runDoctorFix(o, io));
       }
-      const { runDoctor } = await import('./commands.js');
+      const { runDoctor } = await import('./cmd-doctor.js');
       return done(await runDoctor(o, io));
     });
 

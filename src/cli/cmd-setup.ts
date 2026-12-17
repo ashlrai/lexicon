@@ -44,7 +44,7 @@ import { homeDir } from '../util/xdg.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { listPacks } from '../core/index.js';
-import { bold, dim, fail, jsonError, ownNextStep, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
+import { bold, dim, fail, jsonError, ownNextStep, plural, resolveCwd, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import type { IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive, onlyStdoutRedirected } from './prompt.js';
@@ -62,12 +62,10 @@ import {
 
 /**
  * The wizard's vocabulary, its machine detection and its seven steps live under
- * ./setup/; re-exported here because cmd-setup.js is the import path the MCP
- * `setup_lexicon` tool, index.ts and the tests already use.
+ * ./setup/; the options type is re-exported because cmd-setup.js is the import
+ * path the MCP `setup_lexicon` tool uses.
  */
-export { SETUP_CLIENTS } from './setup/types.js';
-export type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
-export { detectClients, parseClientList, suggestCompany } from './setup/detect.js';
+export type { SetupOptions } from './setup/types.js';
 
 /**
  * Step h (dry run): the plan card.
@@ -103,7 +101,7 @@ function printPlan(ctx: Ctx, p: SetupPlan): void {
           : `   starter packs: ${dim('none')}`,
   );
   const names = p.wouldHarvest.length > 0 ? safe(p.wouldHarvest.join(', ')) : dim('nothing');
-  const onOffer = `${p.wouldHarvest.length} name${p.wouldHarvest.length === 1 ? '' : 's'} on offer: ${names}`;
+  const onOffer = `${plural(p.wouldHarvest.length, 'name')} on offer: ${names}`;
   ctx.say(
     ctx.opts.harvest === false
       ? `   repo harvest: ${dim('skipped')} (--no-harvest)`
@@ -276,7 +274,7 @@ export async function runSetup(
   io: IO,
   deps: SetupDeps = {},
 ): Promise<{ code: number; summary: SetupSummary; plan?: SetupPlan }> {
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const home = opts.home ? path.resolve(opts.home) : (deps.home ?? homeDir());
   // Validate the flags before any step writes anything.
   if (opts.clients !== undefined) parseClientList(opts.clients);

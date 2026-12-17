@@ -849,3 +849,80 @@ describe('printed pack commands', () => {
     expect(odd.out).not.toContain('@2 beta');
   });
 });
+
+describe('pack add --dry-run and update states, as printed', () => {
+  it('a text dry-run shows the pack and what it would write, and writes nothing', async () => {
+    const before = snapshotFiles();
+    const io = makeIO();
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), dryRun: true }, io), io.err).toBe(0);
+    expect(io.out).toContain('community pack example/cardiology');
+    expect(io.out).toContain('Cardiology terms by example (https://example.com/cardiology)');
+    expect(io.out).toContain('Metoprolol');
+    expect(io.out).toMatch(/would install example\/cardiology \(Cardiology terms\): 1 added, 0 merged into .*; nothing was written/);
+    expect(snapshotFiles()).toEqual(before);
+  });
+
+  it('a pack installed at a pinned version is reported as pinned, not updated, with the command that moves it', async () => {
+    expect(await runPackAdd(['example/cardiology@1'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const index2 = writeIndex('2', `${PACK}  - canonical: Stent\n    aliases: [stent]\n    category: product\n`);
+    const before = readFileSync(globalPath, 'utf8');
+    const io = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2, yes: true }, io, { isInteractive: () => false }), io.err).toBe(0);
+    expect(io.out).toContain('example/cardiology: pinned at version 1 (index has 2)');
+    expect(io.out).toContain('lexicon pack add example/cardiology@2');
+    expect(readFileSync(globalPath, 'utf8')).toBe(before);
+    const json = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2, yes: true, json: true }, json)).toBe(0);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: true, updates: [{ ref: 'example/cardiology', status: 'pinned', from: '1', to: '2' }] });
+  });
+
+  it('naming a pack that was never installed reports it and fails, without touching the lexicon', async () => {
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const before = readFileSync(globalPath, 'utf8');
+    const io = makeIO();
+    expect(await runPackUpdate(['example/neurology'], { ...baseOpts(), yes: true }, io)).toBe(1);
+    expect(io.out + io.err).toContain('example/neurology');
+    expect(readFileSync(globalPath, 'utf8')).toBe(before);
+  });
+});
+
+describe('pack update messages', () => {
+  it('says so when no community pack is installed, in text and in JSON, and exits 0', async () => {
+    const text = makeIO();
+    expect(await runPackUpdate([], baseOpts(), text)).toBe(0);
+    expect(text.out).toContain('no community packs installed; nothing to update.');
+    const json = makeIO();
+    expect(await runPackUpdate([], { ...baseOpts(), json: true }, json)).toBe(0);
+    expect(JSON.parse(json.out).updates).toEqual([]);
+  });
+
+  it('names a pack that was not installed from a registry and tells the user to pass --registry', async () => {
+    const io = makeIO();
+    expect(await runPackUpdate(['example/cardiology'], { globalPath }, io)).toBe(0);
+    expect(io.err).toContain('example/cardiology was not installed from a registry index; pass --registry <index> to check it');
+    expect(readdirSync(dir)).not.toContain('lexicon.yaml');
+  });
+
+  it('lists terms the new file dropped and says they stay in the lexicon', async () => {
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const v2 = PACK.replace('Metoprolol', 'Atenolol').replace('[metoprolol, metropolol]', '[atenolol]');
+    const index2 = writeIndex('2', v2);
+    const io = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2, yes: true }, io)).toBe(0);
+    expect(io.out).toContain('new terms: Atenolol');
+    expect(io.out).toContain('dropped by the new file (kept in your lexicon): Metoprolol');
+    const lexicon = readFileSync(globalPath, 'utf8');
+    expect(lexicon).toContain('Metoprolol');
+    expect(lexicon).toContain('Atenolol');
+  });
+
+  it('flags an alias-only change as such instead of listing new terms', async () => {
+    expect(await runPackAdd(['example/cardiology'], { ...baseOpts(), yes: true }, makeIO())).toBe(0);
+    const index2 = writeIndex('2', PACK.replace('metropolol]', 'metropolol, metoprolal]'));
+    const io = makeIO();
+    expect(await runPackUpdate([], { globalPath, registry: index2 }, io, { isInteractive: () => false })).toBe(1);
+    expect(io.out).toContain('(only aliases or metadata changed)');
+    expect(io.out).not.toContain('new terms:');
+    expect(readFileSync(globalPath, 'utf8')).not.toContain('metoprolal');
+  });
+});

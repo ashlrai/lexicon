@@ -43,3 +43,19 @@ export function cutAtWordBoundary(text: string, max: number, lookback: number): 
   }
   return cut;
 }
+
+/** `2 terms` / `1 term`. */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** Offset of the first character of the line holding `at`. */
+export function lineStart(text: string, at: number): number {
+  return text.lastIndexOf('\n', Math.max(at - 1, 0)) + 1;
+}
+
+/** Offset of the line break ending the line holding `at` (`text.length` when it is the last line). */
+export function lineEnd(text: string, at: number): number {
+  const i = text.indexOf('\n', at);
+  return i === -1 ? text.length : i;
+}

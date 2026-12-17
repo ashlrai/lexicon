@@ -12,25 +12,10 @@ import path from 'node:path';
 import { LIMITS, UNENCODABLE_NOTE, findUnencodableChar, hasControlChars, stripInvisible } from '../../core/index.js';
 import { findOnPath, findRunnableSync } from '../../util/which.js';
 import { CliRefusal } from '../args.js';
-import type { IO } from '../io.js';
 import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
-/** An IO that collects everything, so an installer's multi-line report becomes one line here. */
-export function captureIO(): IO & { out: string; err: string } {
-  const sink = {
-    out: '',
-    err: '',
-    stdout(s: string) {
-      sink.out += s;
-    },
-    stderr(s: string) {
-      sink.err += s;
-    },
-  };
-  return sink;
-}
 
 export function lastLine(text: string): string {
   const lines = text

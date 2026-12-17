@@ -15,7 +15,7 @@ src/
     atomic.ts               write a temp sibling, then rename over the target
     package.ts              findPackageRoot(), readPackageVersion()
     xdg.ts                  XDG Base Directory resolution, in one place
-    cli-hint.ts             cliCommand() and unreadableLexiconEdit(): `lexicon` commands for agent-relayed hints and parse-error fixes
+    cli-hint.ts             cliCommand(): a `lexicon` command named with its `npx @ashlr/lexicon` form, for text an agent relays
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
@@ -99,11 +99,12 @@ src/
     dry-run-plan.ts         marks successful --dry-run previews with plan: true
     client-names.ts         client and dictation-app names for --help, without loading the installers
     import-limit.ts         the largest input lexicon import reads, without loading the importers
+    lexicon-edit-hint.ts    the `lexicon edit` command a parse error names
     handshake.ts            lexicon --ashlr-handshake: the Ashlr companion handshake v1
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json
     serve-paths.ts          launchd plist and systemd unit paths for lexicon serve --install
-    commands.ts             a facade: init/add/remove/list/normalize/harvest/export/path, and re-exports of the rest
+    commands.ts             init/add/remove/list/normalize/harvest/export/path
     cmd-doctor.ts           doctor
     doctor-fix.ts           doctor --fix: preview by default, --apply with a backup of every file
     doctor-config-read.ts   the bounded reads doctor uses on other clients' MCP configs
@@ -129,14 +130,18 @@ src/
     user-prompt-submit.ts   Claude Code hook for SessionStart and UserPromptSubmit (lexicon hook)
     plugin-entry.ts         the plugin's hook entry: enables Node's compile cache, then loads the hook bundle
   mcp/
-    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (bin: lexicon-mcp)
+    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (npm run build replaces
+                            dist/mcp/server.js with an esbuild bundle of it; `node dist/mcp/server.js` still runs)
+    npm-entry.ts            the lexicon-mcp bin (dist/mcp/npm-entry.js): enables Node's compile cache, then
+                            imports the server bundle, the same shape plugin/hook.mjs has
     shared.ts               per-server context, result wrappers, guarded(), the lazy loadCore()
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:
                             terms, harvest, packs, setup, trust
 
 plugin/
-  mcp-server.mjs            esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
+  mcp-server.mjs            esbuild bundle of src/mcp/plugin-entry.ts: enables Node's compile cache, imports mcp-main.mjs (committed)
+  mcp-main.mjs              esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
   hook.mjs                  esbuild bundle of src/hooks/plugin-entry.ts: enables Node's compile cache, imports hook-main.mjs (committed)
   hook-main.mjs             esbuild bundle of src/hooks/user-prompt-submit.ts (committed)
 extension/

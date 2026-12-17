@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { Command, InvalidArgumentError } from 'commander';
 import {
   argvRequestsJson,
+  CliRefusal,
+  commandPath,
+  line,
+  packVerbHint,
+  positionalArgExample,
+  subcommandVerbHint,
   DEFAULT_NEXT_STEP,
   exampleAfterMissingArgument,
   jsonError,
@@ -111,6 +117,15 @@ describe('unknownCommandHint', () => {
     expect(unknownCommandHint('match')).toContain('normalize');
     expect(unknownCommandHint('ls')).toContain('list');
   });
+  it('points guessed undo, backup and rename words at the command that does the job', () => {
+    expect(unknownCommandHint('undo')).toContain('lexicon add');
+    expect(unknownCommandHint('restore')).toContain('lexicon import');
+    expect(unknownCommandHint('backup')).toContain('lexicon export json');
+    expect(unknownCommandHint('rename')).toContain('lexicon remove');
+    expect(unknownCommandHint('diff')).toContain('normalize --diff');
+    expect(unknownCommandHint('category')).toContain('--category brand');
+    for (const word of ['history', 'sync', 'merge', 'apply']) expect(unknownCommandHint(word)).toMatch(/^(there is no|terms merge)/);
+  });
   it('is undefined for anything else, including Object.prototype names', () => {
     expect(unknownCommandHint('lisst')).toBeUndefined();
     expect(unknownCommandHint('constructor')).toBeUndefined();
@@ -139,5 +154,75 @@ describe('exampleAfterMissingArgument', () => {
     const err = run(['remove', 'x', '--bogus']);
     expect(err).toContain('(use lexicon remove --help for usage)');
     expect(err).not.toContain('e.g. lexicon remove');
+  });
+});
+
+describe('borrowed-verb hints', () => {
+  it('packVerbHint maps other tools verbs to the pack subcommand with a runnable example', () => {
+    expect(packVerbHint('install')).toBe('Did you mean lexicon pack add? e.g. lexicon pack add developer');
+    expect(packVerbHint('uninstall')).toBe('Did you mean lexicon pack remove? e.g. lexicon pack remove developer');
+    expect(packVerbHint('info')).toContain('lexicon pack show developer');
+    expect(packVerbHint('ls')).toBe('Did you mean lexicon pack list? e.g. lexicon pack list');
+    expect(packVerbHint('find')).toBe('Did you mean lexicon pack search? e.g. lexicon pack search <query>');
+  });
+
+  it('packVerbHint is undefined for real subcommands, unknown words and Object.prototype names', () => {
+    for (const verb of ['add', 'list', 'nonsense', 'constructor', 'toString', '__proto__']) expect(packVerbHint(verb)).toBeUndefined();
+  });
+
+  it('subcommandVerbHint routes pack to packVerbHint and reads the pending and terms tables', () => {
+    expect(subcommandVerbHint('pack', 'install')).toBe(packVerbHint('install'));
+    expect(subcommandVerbHint('pending', 'rm')).toContain('lexicon pending reject');
+    expect(subcommandVerbHint('terms', 'new')).toContain('lexicon terms add');
+    expect(subcommandVerbHint('terms', 'remove')).toContain('lexicon remove');
+  });
+
+  it('subcommandVerbHint is undefined for an unknown command or verb, never a prototype member', () => {
+    expect(subcommandVerbHint('pending', 'approve')).toBeUndefined();
+    expect(subcommandVerbHint('list', 'ls')).toBeUndefined();
+    for (const bad of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(subcommandVerbHint(bad, 'ls')).toBeUndefined();
+      expect(subcommandVerbHint('terms', bad)).toBeUndefined();
+    }
+  });
+
+  it('positionalArgExample shows the call a user meant when they typed the argument as a flag', () => {
+    expect(positionalArgExample('lexicon pack add', 'name')).toBe('lexicon pack add developer');
+    expect(positionalArgExample('lexicon import', 'file')).toBe('lexicon import ./terms.csv');
+    expect(positionalArgExample('lexicon add', 'canonical')).toBe('lexicon add "Ashlr.AI"');
+    expect(positionalArgExample('lexicon add', 'bogus')).toBeUndefined();
+    expect(positionalArgExample('lexicon add', 'constructor')).toBeUndefined();
+  });
+});
+
+describe('command line helpers', () => {
+  it('commandPath names a subcommand with its parents', () => {
+    const root = new Command('lexicon');
+    const pack = root.command('pack');
+    const add = pack.command('add');
+    expect(commandPath(root)).toBe('lexicon');
+    expect(commandPath(add)).toBe('lexicon pack add');
+  });
+
+  it('line writes exactly one newline-terminated line, or a blank one', () => {
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: () => { throw new Error('stderr'); } };
+    line(io, 'hello');
+    line(io);
+    expect(out).toBe('hello\n\n');
+  });
+
+  it('CliRefusal carries its next step and is a named Error', () => {
+    const r = new CliRefusal('nope', 'do this');
+    expect(r).toBeInstanceOf(Error);
+    expect(r.name).toBe('CliRefusal');
+    expect(r.nextStep).toBe('do this');
+    expect(new CliRefusal('nope').nextStep).toBeUndefined();
+  });
+
+  it('jsonFlagsOf adds --full only for a command that defines it', () => {
+    expect(jsonFlagsOf(undefined)).toEqual(['--json']);
+    expect(jsonFlagsOf({ options: [{ long: '--json' }] })).toEqual(['--json']);
+    expect(jsonFlagsOf({ options: [{ long: '--json' }, { long: '--full' }] })).toEqual(['--json', '--full']);
   });
 });

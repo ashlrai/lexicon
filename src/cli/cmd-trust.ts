@@ -34,7 +34,7 @@ import {
   trustRegistryProblem,
 } from '../core/index.js';
 import type { LexiconFile, Term } from '../core/index.js';
-import { jsonError, jsonOk, line, renderTable, resolveCwd, safeMessage, safePath, unreadableLexiconHint } from './io.js';
+import { jsonError, jsonOk, line, plural, renderTable, resolveCwd, safeMessage, safePath, unreadableLexiconHint } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
@@ -83,7 +83,7 @@ function previewAliases(term: Term): string {
 
 function renderPreview(file: LexiconFile, write: (s: string) => void): void {
   const terms = file.lexicon.terms;
-  write(`${safePath(file.path)}: ${terms.length} term${terms.length === 1 ? '' : 's'}\n`);
+  write(`${safePath(file.path)}: ${plural(terms.length, 'term')}\n`);
   if (terms.length === 0) return;
   const rows = terms.slice(0, PREVIEW_ROWS).map((t) => [t.canonical, previewAliases(t), t.notes ? 'has notes' : '']);
   write(renderTable(rows, ['canonical', 'first alias', '']));

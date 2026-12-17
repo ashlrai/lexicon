@@ -16,7 +16,7 @@
   "author": "Ashlr.AI",
   "bin": {
     "lexicon": "./dist/cli/index.js",
-    "lexicon-mcp": "./dist/mcp/server.js"
+    "lexicon-mcp": "./dist/mcp/npm-entry.js"
   },
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",

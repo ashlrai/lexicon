@@ -6,15 +6,15 @@
  * needs no second download. Missing named models are fetched from Hugging
  * Face with a progress line. `--model <path>` is used as-is.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { closeSync, createWriteStream, openSync, promises as fs, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { homeDir, usableHome } from '../util/xdg.js';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
-import { actionableError, errorCode, errorMessage } from '../util/errors.js';
-import { renameReplacing } from '../util/atomic.js';
+import { actionableError, errorCode, errorMessage, nextStepOf } from '../util/errors.js';
+import { renameReplacing, uniqueSuffix } from '../util/atomic.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -77,8 +77,9 @@ export function modelsDir(globalPath: string, env: NodeJS.ProcessEnv = process.e
   if (!raw) return path.join(path.dirname(globalPath), 'models');
   const dir = expandTilde(raw);
   if (!path.isAbsolute(dir)) {
-    throw new Error(
+    throw actionableError(
       `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`,
+      'set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default',
     );
   }
   return dir;
@@ -418,7 +419,7 @@ export async function defaultDownloader(url: string, dest: string, onProgress: (
   // One `.part` file per download: two `lexicon voice` runs fetching the same
   // model at once wrote into one shared `<dest>.part`, interleaving their
   // bytes, and the second rename failed (or renamed the other's half file).
-  const tmp = `${dest}.${process.pid}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}.part`;
+  const tmp = `${dest}.${uniqueSuffix()}.part`;
   const source = Readable.fromWeb(res.body as import('node:stream/web').ReadableStream<Uint8Array>);
   source.on('data', (chunk: Buffer) => {
     if (head.length < GGML_MAGIC.length) head = Buffer.concat([head, chunk.subarray(0, GGML_MAGIC.length - head.length)]);
@@ -429,10 +430,18 @@ export async function defaultDownloader(url: string, dest: string, onProgress: (
   try {
     await pipeline(source, createWriteStream(tmp), ...(signal ? [{ signal }] : []));
     const bad = checkDownloadedModel(head, received, total);
-    if (bad !== undefined) throw new Error(`${bad} (${url})`);
+    if (bad !== undefined) {
+      throw actionableError(
+        `${bad} (${url})`,
+        'run lexicon voice again to retry the download (the unusable file was removed), or pass --model <file> with a ggml model you have',
+      );
+    }
     const sha256 = hash.digest('hex');
     if (claimed !== undefined && claimed !== sha256) {
-      throw new Error(`the file downloaded does not match the sha256 the server gave for it (${claimed}; the download's is ${sha256}) (${url})`);
+      throw actionableError(
+        `the file downloaded does not match the sha256 the server gave for it (${claimed}; the download's is ${sha256}) (${url})`,
+        'run lexicon voice again to fetch a clean copy; if it repeats the published hash is stale, so pass --model <file> with the ggml file yourself',
+      );
     }
     const { ino } = await fs.stat(tmp);
     await renameReplacing(tmp, dest, { platform: 'win32' });
@@ -492,29 +501,40 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
       }
     }, opts.signal);
   } catch (e) {
-    if (opts.signal?.aborted) throw new Error(`the download of whisper model ${resolved.name} was interrupted; nothing was kept`);
+    if (opts.signal?.aborted) {
+      throw actionableError(
+        `the download of whisper model ${resolved.name} was interrupted; nothing was kept`,
+        `run lexicon voice --model ${resolved.name} again to download it`,
+      );
+    }
+    // A failure that already names its fix (a bad or mismatched download)
+    // keeps it; the generic wrap below would send it to "check the network".
+    if (nextStepOf(e) !== undefined) throw e;
     // "Check the network" was the advice for every failure: a misspelt model
     // name (a 404) and a full disk were sent to look at their network.
     const status = (e as { status?: unknown } | null)?.status;
     if (status === 404) {
-      throw new Error(
+      throw actionableError(
         `there is no whisper model named ${resolved.name} (${resolved.url} answered 404); ` +
           `pass one that exists with --model, such as ${KNOWN_MODELS.join(', ')}, or a ggml file you have`,
+        `run lexicon voice --model ${DEFAULT_MODEL}, or pick one of: ${KNOWN_MODELS.join(', ')}`,
       );
     }
     const code = errorCode(e);
     if (code === 'ENOSPC' || code === 'EDQUOT') {
-      throw new Error(
+      throw actionableError(
         `could not download whisper model ${resolved.name}: there is no space left for it in ${path.dirname(resolved.path)}` +
           `${total ? ` (it is ${mb(total)})` : ''}; nothing was kept. Free some space and try again, ` +
           'or set LEXICON_WHISPER_MODELS to a directory on a disk with room',
+        'free disk space (df -h shows which volume) or set LEXICON_WHISPER_MODELS to a directory on a disk with room, then run lexicon voice again',
       );
     }
     // The failure alone ("fetch failed") said nothing about what to do next.
     const why = errorMessage(e);
-    throw new Error(
+    throw actionableError(
       `could not download whisper model ${resolved.name}: ${why}; check the network and try again, ` +
         `or save ${resolved.url} as ${resolved.path} yourself, or pass --model <file> with a ggml model you have`,
+      `check the network and run lexicon voice --model ${resolved.name} again, or pass --model <file> with a ggml model you have`,
     );
   }
   log('');

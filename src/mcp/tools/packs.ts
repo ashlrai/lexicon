@@ -3,18 +3,19 @@
  * the guided vocabulary import, and importing a dictionary exported from
  * another dictation tool.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { isRecord } from '../../util/record.js';
 import { sha256Hex } from '../../util/hash.js';
 import { nodeCrypto } from '../../util/builtins.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from '../../core/caps.js';
 import { TERM_SCOPES } from '../../core/types.js';
 import type { HarvestCandidate, ImportSourceId } from '../../core/index.js';
-import { HARVEST_ROOTS_ENV, IMPORT_FORMAT_VALUES, bufferIO, containedPath, coreFn, guarded, mcpWriteOpts, nonBlank, shellWord, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
+import { HARVEST_ROOTS_ENV, IMPORT_FORMAT_VALUES, captureIO, containedPath, coreFn, guarded, mcpWriteOpts, nonBlank, shellWord, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
 import type { ToolRegistrar } from '../shared.js';
 import { MAX_IMPORT_BYTES } from '../../cli/import-limit.js';
 import { cliCommand } from '../../util/cli-hint.js';
 import { actionableError } from '../../util/errors.js';
+import { plural } from '../../util/text.js';
 
 const applyImportCandidates = coreFn('applyImportCandidates');
 const harvestImportSources = coreFn('harvestImportSources');
@@ -189,7 +190,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
             scope: result.scope,
             summary: result.alreadyInstalled
               ? packAlreadyInstalledNote(result.ref, result)
-              : `installed community pack ${result.ref}: ${result.added} new term${result.added === 1 ? '' : 's'}, ${result.merged} merged into ${result.path}`,
+              : `installed community pack ${result.ref}: ${plural(result.added, 'new term')}, ${result.merged} merged into ${result.path}`,
             ...(writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.ref} terms`, true) : {}),
           });
         }
@@ -230,7 +231,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           scope: result.scope,
           summary: result.alreadyInstalled
             ? packAlreadyInstalledNote(result.pack.name, result)
-            : `installed ${result.pack.name}: ${result.added} new term${result.added === 1 ? '' : 's'}, ${result.merged} merged into ${result.path}`,
+            : `installed ${result.pack.name}: ${plural(result.added, 'new term')}, ${result.merged} merged into ${result.path}`,
           ...(writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.pack.name} pack's terms`, true) : {}),
         });
       }),
@@ -306,7 +307,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           return textResult({
             applied: true, candidates: accepted.map((c) => ({ id: importCandidateId(c), ...importCandidatePreview(c) })),
             added: result.added, merged: result.merged, path: result.path,
-            summary: `imported ${result.added + result.merged} term${result.added + result.merged === 1 ? '' : 's'} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ''}`,
+            summary: `imported ${plural(result.added + result.merged, 'term')} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ''}`,
             ...(writeOpts.leaveUntrusted && result.path !== undefined ? untrustedWriteFields(result.path, 'The imported terms', true) : {}),
           });
         }
@@ -371,7 +372,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
         // as a term (a dry run too), so an unchecked path read any file it
         // named into the conversation. With `content` the path is never read.
         const file = content === undefined && path !== undefined ? containedPath(ctx, path, (f) => `import ${shellWord(f)}`) : path ?? '-';
-        const io = bufferIO();
+        const io = captureIO();
         // A dry run passes it too: runImport then does not read an untrusted
         // project file to label each term new or merged.
         const writeOpts = scope === 'project' ? await mcpWriteOpts(ctx) : {};
@@ -382,15 +383,15 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           io,
           content !== undefined ? async () => content : undefined,
         );
-        if (code !== 0) throw new Error(io.err().trim() || `import failed (exit ${code})`);
-        const out = io.out().trim();
+        if (code !== 0) throw new Error(io.err.trim() || `import failed (exit ${code})`);
+        const out = io.out.trim();
         let report: unknown;
         try {
           report = JSON.parse(out);
         } catch {
           report = { output: out };
         }
-        const stderr = io.err().trim();
+        const stderr = io.err.trim();
         // `import --json` leads with the CLI's `ok: true`; the tool result keeps its own shape.
         if (isRecord(report) && report.ok === true) delete report.ok;
         const target = isRecord(report) && typeof report.path === 'string' && writeOpts.leaveUntrusted === true ? report.path : undefined;

@@ -62,29 +62,32 @@ import {
   BOOTOUT_POLL_MS,
   BOOTOUT_POLL_TRIES,
   browserOpenCommand,
-  launchAgentPath,
-  launchAgentLogPath,
   pairUrl,
-  programPathFromTaskXml,
   runServe,
-  scheduledTaskName,
   scheduledTaskXml,
   serveEnvFile,
   nodeSupportsEnvFile,
   systemdUnit,
-  systemdUnitPath,
   taskUserId,
+  SERVE_ENV_FILE_NAME,
+} from '../src/cli/cmd-serve.js';
+import {
+  launchAgentPath,
+  launchAgentLogPath,
+  programPathFromPlist,
+  programPathFromTaskXml,
+  programPathFromUnit,
+  scheduledTaskName,
+  systemdUnitPath,
   LAUNCH_AGENT_LABEL,
   SCHEDULED_TASK_NAME,
   SERVE_LABEL_ENV_VAR,
   SYSTEMD_UNIT_NAME,
-  SERVE_ENV_FILE_NAME,
-} from '../src/cli/cmd-serve.js';
-import { programPathFromPlist, programPathFromUnit } from '../src/cli/serve-paths.js';
+} from '../src/cli/serve-paths.js';
 import { xmlEscape } from '../src/util/xml.js';
 import type { ExecResult, ServeExec } from '../src/cli/cmd-serve.js';
 import { capServiceLog, launchAgentPlist, stableNodePath, SERVE_LOG_MAX_BYTES } from '../src/cli/cmd-serve.js';
-import type { IO } from '../src/cli/commands.js';
+import type { IO } from '../src/cli/args.js';
 import { FileLockError } from '../src/util/atomic.js';
 import { InputError } from '../src/util/errors.js';
 
@@ -1329,7 +1332,7 @@ describe('GET /lexicon, /export/:format, /stats', () => {
     const cases: [string, unknown, string][] = [
       ['/normalize?cwd=/tmp', { text: 'ping ashler' }, 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }'],
       ['/learn?scope=project', { heard: 'Ashlur', meant: 'Ashlr.AI' }, 'POST /learn takes { heard, meant, scope?, cwd? }'],
-      ['/add?dryRun=1', { canonical: 'Querystringco' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }'],
+      ['/add?dryRun=1', { canonical: 'Querystringco' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, context?, scope?, cwd? }'],
       ['/packs/developer?scope=project', {}, 'POST /packs/:name takes { scope?, cwd? } or an empty body'],
     ];
     for (const [route, body, shape] of cases) {
@@ -1556,7 +1559,7 @@ describe('limits and errors', () => {
       ['/normalize', '{"text": ', 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }'],
       ['/learn', '[1]', 'POST /learn takes { heard, meant, scope?, cwd? }'],
       ['/learn', { heard: 'x' }, 'POST /learn takes { heard, meant, scope?, cwd? }'],
-      ['/add', { name: 'Zed' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }'],
+      ['/add', { name: 'Zed' }, 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, context?, scope?, cwd? }'],
       ['/packs/developer', { scop: 'project' }, 'POST /packs/:name takes { scope?, cwd? } or an empty body'],
     ];
     for (const [route, body, takes] of cases) {

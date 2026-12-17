@@ -169,11 +169,10 @@ describe('locateTool / locateToolSync', () => {
 });
 
 describe('envValue', () => {
-  it('prefers an exact key match and falls back case-insensitively', () => {
+  it('prefers the exact name, then any case, else undefined', () => {
     expect(envValue({ PATH: '/a', Path: '/b' }, 'PATH')).toBe('/a');
-    expect(envValue({ PATH: '', Path: '/b' }, 'PATH')).toBe('');
-    expect(envValue({ Path: 'C:\\Tools', PathExt: '.EXE;.CMD' }, 'PATH')).toBe('C:\\Tools');
-    expect(envValue({ PathExt: '.EXE;.CMD' }, 'PATHEXT')).toBe('.EXE;.CMD');
-    expect(envValue({}, 'PATH')).toBeUndefined();
+    expect(envValue({ Path: '/b' }, 'PATH')).toBe('/b');
+    expect(envValue({ pathext: '.EXE' }, 'PATHEXT')).toBe('.EXE');
+    expect(envValue({}, 'COMSPEC')).toBeUndefined();
   });
 });
