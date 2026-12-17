@@ -99,7 +99,6 @@ export const SERVER_NAME = 'lexicon';
 // steps and the test suite capture through (cli/capture-io.ts, a leaf kept
 // free of io.ts's core import so this static edge stays light).
 export { captureIO } from '../cli/capture-io.js';
-export type { CapturedIO } from '../cli/capture-io.js';
 
 /**
  * A string holds more than whitespace and format characters (Cf: zero-width

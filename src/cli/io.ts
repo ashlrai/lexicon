@@ -21,10 +21,8 @@ import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
 // file's core import. Re-exported so existing `from './io.js'` imports stay.
 export {
   CliRefusal,
-  DEFAULT_NEXT_STEP,
   jsonError,
   line,
-  positiveIntOption,
   printJsonError,
   wholeNumber,
   type IO,

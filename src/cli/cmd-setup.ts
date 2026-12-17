@@ -62,12 +62,10 @@ import {
 
 /**
  * The wizard's vocabulary, its machine detection and its seven steps live under
- * ./setup/; re-exported here because cmd-setup.js is the import path the MCP
- * `setup_lexicon` tool, index.ts and the tests already use.
+ * ./setup/; the options type is re-exported because cmd-setup.js is the import
+ * path the MCP `setup_lexicon` tool uses.
  */
-export { SETUP_CLIENTS } from './setup/types.js';
-export type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
-export { detectClients, parseClientList, suggestCompany } from './setup/detect.js';
+export type { SetupOptions } from './setup/types.js';
 
 /**
  * Step h (dry run): the plan card.
