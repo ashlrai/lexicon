@@ -81,6 +81,7 @@ describe.skipIf(!NPM_ROOT)('published package contents', () => {
     const files = new Set(await packedFiles());
     const required = [
       'plugin/mcp-server.mjs',
+      'plugin/mcp-main.mjs',
       'plugin/hook.mjs',
       'plugin/hook-main.mjs',
       '.claude-plugin/plugin.json',

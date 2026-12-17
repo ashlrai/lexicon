@@ -539,14 +539,24 @@ export function cliFlagOutput(argv: readonly string[]): string | undefined {
   return undefined;
 }
 
-if (isMainModule(import.meta.url)) {
-  const flagOutput = cliFlagOutput(process.argv.slice(2));
+/**
+ * What running the server file means: answer a lone version or help flag, or
+ * start the stdio server. Shared by the direct entry below and the plugin's
+ * `mcp-server.mjs` stub (src/mcp/plugin-entry.ts), which imports this module
+ * after turning on the compile cache and so is not the main module.
+ */
+export async function run(argv: readonly string[]): Promise<void> {
+  const flagOutput = cliFlagOutput(argv);
   if (flagOutput !== undefined) {
     process.stdout.write(`${flagOutput}\n`);
-  } else {
-    main().catch((err: unknown) => {
-      log('fatal:', errorMessage(err));
-      process.exit(1);
-    });
+    return;
   }
+  await main();
+}
+
+if (isMainModule(import.meta.url)) {
+  run(process.argv.slice(2)).catch((err: unknown) => {
+    log('fatal:', errorMessage(err));
+    process.exit(1);
+  });
 }
