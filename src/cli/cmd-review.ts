@@ -474,7 +474,7 @@ export async function runReview(opts: ReviewOptions, io: IO, prompter?: Prompter
   if (!prompter && !isInteractive()) {
     throw new CliRefusal('review needs a terminal (stdin and stdout must be a TTY); nothing was changed', REVIEW_NON_INTERACTIVE_NEXT_STEP);
   }
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon review');
 
   const file = await pickFile(opts, cwd);
   if (!file.exists) {

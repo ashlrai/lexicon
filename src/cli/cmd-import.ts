@@ -160,7 +160,7 @@ export async function runImport(
     return 1;
   }
   const source = parseSource(opts.source);
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon import <file>');
   const cwd = resolveCwd(opts);
   const scope: TermScope = opts.project ? 'project' : 'global';
   const dryRun = opts.dryRun ?? false;

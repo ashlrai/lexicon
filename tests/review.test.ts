@@ -833,12 +833,13 @@ describe('review', () => {
   });
 
   // Catches: review checked --category itself with a plain Error, so it had
-  // none of the nextStep list, add and export give through parseCategory.
-  it('an unknown --category carries the same nextStep as list, add and export', async () => {
+  // none of the nextStep list, add and export give through parseCategory;
+  // then the example named `lexicon list`, not the review it came from.
+  it('an unknown --category names the categories and a review example', async () => {
     await expect(runReview({ globalPath, category: 'nope' }, makeIO(), scripted([]))).rejects.toMatchObject({
       name: 'CliRefusal',
       message: 'unknown category "nope" (expected one of: brand, person, product, acronym, identifier, place, other)',
-      nextStep: 'use one of the listed categories, for example: lexicon list --category brand',
+      nextStep: 'use one of the listed categories, for example: lexicon review --category brand',
     });
   });
 });
