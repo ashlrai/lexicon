@@ -347,15 +347,13 @@ describe('voice and clipboard paste failures carry actionable steps on stderr an
     await fs.writeFile(path.join(binDir, 'whisper-cli'), '#!/bin/sh\n');
     await fs.chmod(path.join(binDir, 'ffmpeg'), 0o755);
     await fs.chmod(path.join(binDir, 'whisper-cli'), 0o755);
-    // PATH lookup follows the host: Windows only finds PATHEXT names (ffmpeg.cmd).
-    if (process.platform === 'win32') {
-      await fs.writeFile(path.join(binDir, 'ffmpeg.cmd'), '@echo off\r\n');
-      await fs.writeFile(path.join(binDir, 'whisper-cli.cmd'), '@echo off\r\n');
-    }
 
     const baseDeps = {
       platform: 'darwin' as const,
       env: { PATH: binDir },
+      // The simulated darwin lookup splits PATH on ':', which cuts a Windows
+      // host's drive letter (D:\...), so name the stand-ins' folder directly too.
+      extraBinDirs: [binDir],
       globalPath,
       tmpDir: tmp,
       modelFallbackDirs: [] as string[],
