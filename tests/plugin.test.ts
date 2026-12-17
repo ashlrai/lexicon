@@ -327,6 +327,7 @@ describe('plugin bundles find package files from where they are installed', () =
     mkdirSync(path.join(pkg, 'plugin'), { recursive: true });
     writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@ashlr/lexicon', version: '9.9.9' }));
     copyFileSync(BUNDLE, path.join(pkg, 'plugin', 'mcp-server.mjs'));
+    copyFileSync(path.join(REPO_ROOT, 'plugin', 'mcp-main.mjs'), path.join(pkg, 'plugin', 'mcp-main.mjs'));
     const outside = path.join(tmp, 'bench', 'audio', 'models');
     mkdirSync(outside, { recursive: true });
     writeFileSync(path.join(outside, 'ggml-base.en.bin'), Buffer.concat([Buffer.from('lmgg'), Buffer.from('planted')]));
