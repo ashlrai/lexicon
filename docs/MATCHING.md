@@ -64,7 +64,7 @@ Set `minConfidence` above 0.95 to turn invented boundaries off. Nothing else in 
 
 ## The 0.88 bar is off for a term with no aliases
 
-The lone-word bar above is conditioned on the term having explicit aliases, on the reasoning that the inexact passes are then a fallback rather than the only way in. `lexicon harvest` and `lexicon add <Canonical>` both write `aliases: []`, so for every term either one proposes the bar is off and a lone word is held only to `minConfidence`.
+The lone-word bar above is conditioned on the term having explicit aliases, on the reasoning that the inexact passes are then a fallback rather than the only way in. When `lexicon harvest` (including `--symbols`) or `lexicon add <Canonical>` has no alias to suggest, it writes `aliases: []` (and MCP `add_term` with `aliases: []` does the same), so for those alias-less terms the bar is off and a lone word is held only to `minConfidence`.
 
 Applying it to every term regardless was measured and is not taken: term recall 96.5% to 93.6%, sentence accuracy on positives 94.2% to 91.4%, F1 95.1% to 93.8%, for a precision move of 93.8% to 93.9%. Restricting it to one pass is cheaper and still a loss (recall 95.8% either way). Nine positives go for one false positive, and every one of the nine is a term with no aliases: `doker` -> Docker, `olama` -> Ollama, `wisper` -> Whisper, `kubernetties` -> Kubernetes, `tailwin` -> Tailwind, `playwrite` -> Playwright, `metafone` -> Metaphone. The prose false-positive rate excluding expected-hard is 0.0% before and after, so nothing in the measurement asks for the change.
 

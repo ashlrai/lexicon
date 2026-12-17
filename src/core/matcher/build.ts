@@ -14,7 +14,8 @@ import {
   PHONETIC_MIN_KEY,
   isNonWordToken,
 } from './tuning.js';
-import { alphaOnly, collapse, foldLower, squash } from './text.js';
+import { alphaOnly, collapse, foldLower } from './text.js';
+import { collapseWhitespace } from '../../util/text.js';
 
 export interface AliasEntry {
   readonly termIndex: number;
@@ -177,7 +178,7 @@ function suffixedAliases(canonical: string, aliases: readonly string[]): string[
   if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
   const out: string[] = [];
   for (const alias of aliases) {
-    const a = squash(alias);
+    const a = collapseWhitespace(alias);
     if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
     out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
     if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
@@ -228,13 +229,13 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
   lexicon.terms.forEach((term, termIndex) => {
     const neverSet = new Set<string>();
     for (const w of term.never ?? []) {
-      const n = foldLower(squash(w));
+      const n = foldLower(collapseWhitespace(w));
       if (!n) continue;
       neverSet.add(n);
       neverSet.add(collapse(n));
     }
     never.push(neverSet);
-    hasExplicitAliases.push(term.aliases.some((a) => squash(a).length > 0));
+    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
 
     const seen = new Set<string>();
     const termKeys = new Set<string>();
@@ -245,7 +246,7 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
     ];
 
     for (const { alias, explicit } of candidates) {
-      const norm = squash(alias);
+      const norm = collapseWhitespace(alias);
       if (!norm) continue;
       const normLower = foldLower(norm);
       const collapsedRaw = norm.replace(/[^\p{L}\p{N}]+/gu, '');
@@ -312,7 +313,7 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
 
   const protectedWords = new Set<string>();
   for (const w of settings.protectedWords ?? []) {
-    const n = foldLower(squash(w));
+    const n = foldLower(collapseWhitespace(w));
     if (n) protectedWords.add(n);
   }
 

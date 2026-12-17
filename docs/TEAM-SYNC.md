@@ -152,7 +152,7 @@ problems, because no laptop is ever authoritative.
   through `If-Match`. A stale write gets `409` and the CLI prints the two
   versions and asks which to keep. No silent last-write-wins.
 - *An org term collides with a personal term.* Not a conflict. The precedence
-  rule above decides it, and `lexicon list --why` explains it.
+  rule above decides it, and a proposed `lexicon list --why` would explain it (no such flag exists today).
 - *The machine is offline.* The cached YAML is used with its stored etag.
   Nothing blocks, nothing errors, and `lexicon doctor` reports the cache age.
   A pull that fails is a warning, never a failure of the correction path.

@@ -13,7 +13,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
-import { formatJson } from '../../util/text.js';
+import { collapseWhitespace, plural } from '../../util/text.js';
 
 export const SPEECHMATICS_VOCAB_MAX = 1000;
 
@@ -26,7 +26,7 @@ export function exportSpeechmatics(lexicon: Lexicon, _opts: ExportOptions = {}, 
   const additional_vocab: VocabEntry[] = [];
   const overCap: string[] = [];
   for (const { term, canonical } of canonicalList(sortByImportance(lexicon.terms))) {
-    const content = canonical.replace(/\s+/g, ' ').trim();
+    const content = collapseWhitespace(canonical);
     if (!content) continue;
     if (additional_vocab.length >= SPEECHMATICS_VOCAB_MAX) {
       overCap.push(canonical);
@@ -34,14 +34,14 @@ export function exportSpeechmatics(lexicon: Lexicon, _opts: ExportOptions = {}, 
     }
     const sounds: string[] = [];
     for (const alias of term.aliases) {
-      const a = alias.normalize('NFC').replace(/\s+/g, ' ').trim();
+      const a = collapseWhitespace(alias.normalize('NFC'));
       if (a && a !== content && !sounds.includes(a)) sounds.push(a);
     }
     additional_vocab.push(sounds.length > 0 ? { content, sounds_like: sounds } : { content });
   }
   if (overCap.length > 0) {
     sink?.notes.push(
-      `left out ${overCap.length} term${overCap.length === 1 ? '' : 's'} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`,
+      `left out ${plural(overCap.length, 'term')} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`,
     );
   }
   return formatJson({ additional_vocab });

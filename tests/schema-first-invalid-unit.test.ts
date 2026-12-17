@@ -1,24 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parse as parseYaml } from 'yaml';
 import { findUnencodableChar, LexiconSchema, parseLexicon } from '../src/core/schema.js';
 
-describe('first invalid code unit documentation', () => {
-  const doc = readFileSync(new URL('../docs/schema-first-invalid-unit.md', import.meta.url), 'utf8');
-  const examples = [...doc.matchAll(/<!-- first-unit-example -->\s*```yaml\n([\s\S]*?)\n```\s*```text\n([\s\S]*?)\n```/g)];
+// The documented first-unit example (docs/schema-error-examples.md) is checked
+// in schema-error-examples.test.ts; these pin the scan behind it.
 
-  it('matches the documented YAML and complete error', () => {
-    expect(examples).toHaveLength(1);
-    let message: string | undefined;
-    try {
-      parseLexicon(parseYaml(examples[0][1]));
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      message = error.message;
-    }
-    expect(message).toBe(examples[0][2]);
-  });
-
+describe('first invalid code unit', () => {
   it.each([
     ['\uFFFF\uFFFE', 'U+FFFF'],
     ['\uFFFE\uFFFF', 'U+FFFE'],
@@ -114,6 +100,7 @@ describe('first invalid code unit documentation', () => {
       canonical: 'A\uFFFEz\uFFFF',
       aliases: 'a\uFFFFb\uD800',
       never: 'n\uD800n\uDC00',
+      context: 'x\uDC00x\uFFFF',
       phonetic: 'p\uDC00p\uFFFE',
       notes: 'n\uDBFFn\uFFFF',
       createdAt: 'c\uFFFFc\uDFFF',
@@ -124,6 +111,7 @@ describe('first invalid code unit documentation', () => {
       canonical: 'U+FFFE',
       aliases: 'U+FFFF',
       never: 'U+D800',
+      context: 'U+DC00',
       phonetic: 'U+DC00',
       notes: 'U+DBFF',
       createdAt: 'U+FFFF',
@@ -142,6 +130,7 @@ describe('first invalid code unit documentation', () => {
         canonical: inputs.canonical,
         aliases: [inputs.aliases],
         never: [inputs.never],
+        context: [inputs.context],
         phonetic: inputs.phonetic,
         notes: inputs.notes,
         createdAt: inputs.createdAt,
@@ -154,6 +143,7 @@ describe('first invalid code unit documentation', () => {
       { path: ['terms', 0, 'canonical'], message: inTerm(first.canonical) },
       { path: ['terms', 0, 'aliases', 0], message: inTerm(first.aliases) },
       { path: ['terms', 0, 'never', 0], message: inTerm(first.never) },
+      { path: ['terms', 0, 'context', 0], message: inTerm(first.context) },
       { path: ['terms', 0, 'phonetic'], message: inTerm(first.phonetic) },
       { path: ['terms', 0, 'notes'], message: inTerm(first.notes) },
       { path: ['terms', 0, 'createdAt'], message: inTerm(first.createdAt) },

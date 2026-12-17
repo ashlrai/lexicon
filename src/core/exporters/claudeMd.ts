@@ -39,16 +39,16 @@ export interface CappedClaudeMd {
 
 /**
  * The claude-md export of `lexicon` in at most `maxChars` characters, for
- * text read into model context whole (the MCP `lexicon://me` resource and
- * `voice-context` prompt). When the whole export fits it is returned as is.
- * Otherwise rows are taken in `sortByImportance` order (hits, highest first;
- * then brand, person and product terms; then canonical A to Z), as
- * `ExportOptions.limit` keeps them, and a row that does not fit in what is
- * left is skipped while later, shorter rows still count (as the SessionStart
- * hook's `truncateSessionContext` does). The kept rows are written in the
- * export's own order, followed by the line `more(omitted)` (which should say
- * how to get the rest) and the usual footer. Header and footer always
- * survive; when they alone exceed `maxChars` the text is cut there.
+ * text read into model context whole (the MCP `lexicon://me` resource, the
+ * `voice-context` prompt and the SessionStart hook). When the whole export
+ * fits it is returned as is. Otherwise rows are taken in `sortByImportance`
+ * order (hits, highest first; then brand, person and product terms; then
+ * canonical A to Z), as `ExportOptions.limit` keeps them, and a row that does
+ * not fit in what is left is skipped while later, shorter rows still count.
+ * The kept rows are written in the export's own order, followed by the line
+ * `more(omitted)` (which should say how to get the rest) and the usual
+ * footer. Header and footer always survive; when they alone exceed
+ * `maxChars` the text is cut there.
  */
 export function exportClaudeMdWithin(lexicon: Lexicon, maxChars: number, more: (omitted: number) => string): CappedClaudeMd {
   const full = exportClaudeMd(lexicon);

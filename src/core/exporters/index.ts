@@ -28,6 +28,7 @@ import { exportSuperwhisper } from './superwhisper.js';
 import { exportText } from './text.js';
 import { exportWhisperPrompt } from './whisperPrompt.js';
 import { exportWispr } from './wispr.js';
+import { actionableError } from '../../util/errors.js';
 
 export {
   exportAssemblyai,
@@ -67,7 +68,7 @@ export const EXPORT_FORMAT_INFO: Record<ExportFormat, { description: string; ext
 };
 
 export function isExportFormat(value: string): value is ExportFormat {
-  return (EXPORT_FORMATS as readonly string[]).includes(value);
+  return EXPORT_FORMATS.some((f) => f === value);
 }
 
 /**
@@ -188,7 +189,10 @@ export function exportLexicon(lexicon: Lexicon, format: ExportFormat, opts: Expo
 export function exportLexiconWithNotes(lexicon: Lexicon, format: ExportFormat, opts: ExportOptions = {}): ExportResult {
   const exporter = EXPORTERS[format];
   if (!exporter) {
-    throw new Error(`Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(', ')}`);
+    throw actionableError(
+      `Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(', ')}`,
+      'pass one of the known formats, e.g. lexicon export claude-md (lexicon export --help lists them)',
+    );
   }
   const sink: ExportSink = { notes: [] };
   const text = exporter(applyOptions(lexicon, opts, format), opts, sink);

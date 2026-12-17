@@ -3,7 +3,7 @@
  * adding/removing/listing terms, exporting, and the two lookup helpers a model
  * reaches for when a dictated word looks garbled.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   DEFAULT_MIN_CONFIDENCE,
   EXPORT_ALIAS_ROW_FORMATS,
@@ -21,6 +21,7 @@ import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, mcpWriteOpts, nonBl
 import type { ToolRegistrar } from '../shared.js';
 import { errorMessage, isInputError } from '../../util/errors.js';
 import { cliCommand } from '../../util/cli-hint.js';
+import { collapseWhitespace } from '../../util/text.js';
 
 const addTerm = coreFn('addTerm');
 const computeStats = coreFn('computeStats');
@@ -578,7 +579,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
     async ({ format, categories, limit }) =>
       guarded(async () => {
         const resolved = resolveExportFormat(format);
-        if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(', ')})`);
+        if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(', ')}); call export_terms again with format set to one of those`);
         // Path only for a skipped project file (skippedProjectFields), so it is never parsed.
         const loaded = await load({ parseSkipped: false });
         const opts = {
@@ -667,7 +668,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
       guarded(async () => {
         // learnCorrection refuses these too, but only with the cap; the usual
         // cause is a whole phrase passed as `heard`, so say what to pass.
-        const tooLong = [...(heard.trim().replace(/\s+/g, ' ').length > MAX_CORRECTION_LENGTH ? ['heard'] : []), ...(meant.trim().replace(/\s+/g, ' ').length > MAX_CORRECTION_LENGTH ? ['meant'] : [])];
+        const tooLong = [...(collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH ? ['heard'] : []), ...(collapseWhitespace(meant).length > MAX_CORRECTION_LENGTH ? ['meant'] : [])];
         if (tooLong.length > 0) {
           throw new Error(
             `${tooLong.join(' and ')} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`,
@@ -680,8 +681,8 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
         // call supplied or wrote. Not even the file's canonical: it matched
         // `meant` ignoring case, so its own capitalisation would be a read of
         // the untrusted file.
-        const heardText = heard.trim().replace(/\s+/g, ' ');
-        const meantText = meant.trim().replace(/\s+/g, ' ');
+        const heardText = collapseWhitespace(heard);
+        const meantText = collapseWhitespace(meant);
         const caseOnly = heardText.toLowerCase() === meantText.toLowerCase();
         const term =
           untrusted && !learned.created ? { canonical: meantText, aliases: learned.aliasAdded && !caseOnly ? [heardText] : [] } : learned.term;
@@ -746,7 +747,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
       guarded(async () => {
         // Scoring is linear in this length for every alias, and learn_correction
         // could not save a longer `heard` anyway.
-        if (heard.trim().replace(/\s+/g, ' ').length > MAX_CORRECTION_LENGTH) {
+        if (collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH) {
           throw new Error(
             `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`,
           );

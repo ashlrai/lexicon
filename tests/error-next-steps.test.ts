@@ -192,7 +192,7 @@ describe('import', () => {
     const category = await thrownBy(() => runImport('terms.csv', { format: 'csv', cwd: tmp, category: 'nope' }, makeIO(), read));
     expect(category).toMatchObject({
       message: expect.stringMatching(/^unknown category "nope"/),
-      nextStep: expect.stringContaining('to --category, or leave --category out'),
+      nextStep: expect.stringContaining('lexicon import <file> --category brand'),
     });
     await expect(fs.access(globalPath)).rejects.toThrow();
   });

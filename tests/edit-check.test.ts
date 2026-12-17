@@ -3,9 +3,13 @@
  * which lets the prompt hook name a broken edit on the first prompt after it
  * instead of the prompt after the background refresh. Pure strings.
  */
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { EDIT_CHECK_MAX_CHARS, checkLexiconEdit } from '../src/core/edit-check.js';
+import { addTerm } from '../src/core/index.js';
 
 const lines = ['version: 1', 'terms:'];
 for (let i = 0; i < 200; i += 1) lines.push(`  - canonical: Filler${i}word`, `    aliases: [fillerx${i}y, fillerz${i}q]`);
@@ -105,5 +109,61 @@ describe('checkLexiconEdit', () => {
     // A unique canonical passes, and nothing quotes the file's text.
     expect(checkLexiconEdit(before, `${before}  - canonical: Qwertyon\n`)).toBeUndefined();
     expect(checkLexiconEdit(before, added)).not.toContain('Filler7word');
+  });
+
+  // The rest of the list is read line by line, not parsed: each other term's
+  // `canonical:` value has to be read the way YAML reads it, or a duplicate of
+  // a quoted canonical passed and lexicon doctor failed the file later.
+  describe('reads the other terms\' canonicals as YAML does', () => {
+    const note = 'its canonical is already the canonical of the term at line';
+    /** A file whose second item's canonical is written as `value`, and the line of that item. */
+    const fileWith = (value: string): { text: string; line: number } => ({
+      text: `version: 1\nterms:\n  - canonical: First\n  - canonical: ${value}\n    aliases: [kwy]\n  - canonical: Last\n`,
+      line: 4,
+    });
+    const addItem = (text: string, canonical: string): string => `${text}  - canonical: ${canonical}\n`;
+
+    it.each([
+      ['plain, with a comment', 'Ashlr.AI # the company', 'ashlr.ai'],
+      ['double-quoted', '"@ashlr/lexicon"', '"@ASHLR/lexicon"'],
+      ['double-quoted with a JSON escape and a comment', '"Caf\\u00e9" # cafe', "'café'"],
+      ['double-quoted with a YAML-only escape', '"\\x41shlr"', 'ashlr'],
+      ['double-quoted holding a quote and a hash', '"Zoë \\"Z\\" # Lee"', "'zoë \"z\" # lee'"],
+      ['single-quoted with a doubled quote', "'O''Brien: CEO'", '"o\'brien: ceo"'],
+    ])('%s', (_name, value, duplicate) => {
+      const { text, line } = fileWith(value);
+      expect(parse(text)).toBeTruthy();
+      const out = checkLexiconEdit(text, addItem(text, duplicate));
+      expect(out).toBe(`the term at line 7: ${note} ${line} (a canonical may be defined once per file: merge the two terms or remove one)`);
+    });
+
+    it('does not report a term whose canonical it cannot read off one line', () => {
+      for (const value of ['"unterminated', "'unterminated", '!!str Tagged', '[Flow]', '|']) {
+        const { text } = fileWith(value);
+        expect(checkLexiconEdit(text, addItem(text, 'Fresh'))).toBeUndefined();
+      }
+      // A quoted value that is not the same spelling is not a duplicate.
+      const { text } = fileWith('"Ashlr.AI"');
+      expect(checkLexiconEdit(text, addItem(text, '"Ashlr AI"'))).toBeUndefined();
+    });
+
+    it('catches a hand-added duplicate of a canonical the store wrote quoted', async () => {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-edit-check-'));
+      try {
+        const globalPath = path.join(dir, 'lexicon.yaml');
+        for (const canonical of ['@ashlr/lexicon', '#general', "O'Brien: CEO", '123']) {
+          await addTerm({ canonical, aliases: [`alias for ${canonical.length}`] }, { scope: 'global', cwd: dir, globalPath });
+        }
+        const text = await fs.readFile(globalPath, 'utf8');
+        // The store quotes these, so the check has to unquote them.
+        expect(text).toContain('canonical: "@ashlr/lexicon"');
+        for (const duplicate of ['"@Ashlr/Lexicon"', '"#GENERAL"', '"o\'brien: ceo"', '"123"']) {
+          expect(checkLexiconEdit(text, addItem(text, duplicate))).toMatch(new RegExp(`^the term at line \\d+: ${note} \\d+ `));
+        }
+        expect(checkLexiconEdit(text, addItem(text, '"#random"'))).toBeUndefined();
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+      }
+    });
   });
 });

@@ -121,3 +121,97 @@ describe('defaultSpawn', () => {
     }
   });
 });
+
+/**
+ * The rest of the seam's stated contract (VoiceExec / VoiceSpawn): what a
+ * missing binary, a failing binary, a stdin payload, an early Ctrl-C and a
+ * runaway output look like to the voice pipeline. Real `node` children only.
+ */
+describe('defaultExec contract', () => {
+  const missing = path.join(os.tmpdir(), `lexicon-no-such-binary-${process.pid}`);
+
+  it('rejects with ENOENT when the binary cannot be started', async () => {
+    await expect(defaultExec(missing, [])).rejects.toMatchObject({ code: 'ENOENT' });
+    // Also with a timeout and a signal armed: neither turns the failure into a result.
+    await expect(defaultExec(missing, [], { timeoutMs: 5_000, signal: new AbortController().signal })).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('resolves a non-zero exit with its code and both streams instead of rejecting', async () => {
+    const r = await defaultExec(node, ['-e', 'process.stdout.write("partial"); process.stderr.write("model not found"); process.exit(3)']);
+    expect(r).toEqual({ code: 3, stdout: 'partial', stderr: 'model not found' });
+  });
+
+  it('writes the stdin payload to the child and closes it', async () => {
+    const r = await defaultExec(node, ['-e', 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>process.stdout.write(s.toUpperCase()))'], { stdin: 'ashler said hi' });
+    expect(r).toMatchObject({ code: 0, stdout: 'ASHLER SAID HI' });
+  });
+
+  it('a child that never reads stdin still finishes cleanly', async () => {
+    const r = await defaultExec(node, ['-e', 'process.stdout.write("done")'], { stdin: 'x'.repeat(256 * 1024) });
+    expect(r).toMatchObject({ code: 0, stdout: 'done' });
+  });
+
+  // Catches: an interrupt that lands before whisper starts must not let it run to completion.
+  it('stops the child at once when the signal had already aborted', async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const t0 = Date.now();
+    const r = await defaultExec(node, ['-e', 'setTimeout(() => process.stdout.write("finished"), 20000)'], { signal: ctrl.signal });
+    expect(r.code).toBeNull();
+    expect(r.stdout).toBe('');
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  });
+
+  it('stops a child whose stdout passes 16 MiB and keeps at most that much', async () => {
+    const limit = 16 * 1024 * 1024;
+    const t0 = Date.now();
+    const r = await defaultExec(node, ['-e', 'const b=Buffer.alloc(1<<20,97);(function w(){while(process.stdout.write(b));process.stdout.once("drain",w)})()']);
+    expect(r.code).toBeNull();
+    expect(r.stdout.length).toBeGreaterThan(0);
+    expect(r.stdout.length).toBeLessThanOrEqual(limit);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+  });
+});
+
+describe('defaultSpawn contract', () => {
+  it('a missing binary resolves exited with null instead of throwing or rejecting', async () => {
+    const child = defaultSpawn(path.join(os.tmpdir(), `lexicon-no-such-recorder-${process.pid}`), [], { detached: false });
+    expect(child.pid).toBeUndefined();
+    await expect(child.exited).resolves.toBeNull();
+    expect(child.stderr()).toBe('');
+  });
+
+  it('resolves exited with the recorder\'s own exit code', async () => {
+    const child = defaultSpawn(node, ['-e', 'process.stderr.write("no input device"); process.exit(1)'], { detached: false });
+    await expect(child.exited).resolves.toBe(1);
+    expect(child.stderr()).toBe('no input device');
+  });
+
+  it('appends a detached recorder\'s stderr to its log file', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-voice-log-'));
+    try {
+      const logFile = path.join(dir, 'recorder.log');
+      await fs.writeFile(logFile, 'earlier run\n');
+      const child = defaultSpawn(node, ['-e', 'process.stderr.write("from the recorder\\n")'], { detached: true, logFile });
+      await child.exited;
+      expect(await fs.readFile(logFile, 'utf8')).toBe('earlier run\nfrom the recorder\n');
+      // Detached output goes to the log, never into this process.
+      expect(child.stderr()).toBe('');
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still starts a detached recorder when its log file cannot be opened', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-voice-nolog-'));
+    try {
+      const logFile = path.join(dir, 'missing-dir', 'recorder.log');
+      const child = defaultSpawn(node, ['-e', 'process.stderr.write("lost"); process.exit(0)'], { detached: true, logFile });
+      expect(child.pid).toEqual(expect.any(Number));
+      await expect(child.exited).resolves.toBe(0);
+      expect(existsSync(logFile)).toBe(false);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});

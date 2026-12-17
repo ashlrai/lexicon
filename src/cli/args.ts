@@ -90,6 +90,13 @@ export function jsonFlagsOf(cmd: { options: readonly { long?: string }[] } | und
   return cmd?.options.some((o) => o.long === '--full') ? ['--json', '--full'] : ['--json'];
 }
 
+/** `lexicon pack add` for the `add` subcommand of `pack`. */
+export function commandPath(cmd: Command): string {
+  const names: string[] = [];
+  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
+  return names.join(' ');
+}
+
 /** Whether a command's parsed options ask for JSON: `--json`, or `--full`, which implies it. */
 export function optsRequestJson(opts: { json?: unknown; full?: unknown } | undefined): boolean {
   return opts?.json === true || opts?.full === true;
@@ -118,7 +125,97 @@ const OTHER_COMMAND_NAMES: Readonly<Record<string, string>> = {
   config: 'lexicon path prints where the lexicon files are; lexicon edit opens the global one',
   show: 'Did you mean list? It prints the terms',
   delete: 'Did you mean remove? e.g. lexicon remove "Ashlr.AI"',
+  alias: 'there is no alias command: add one with lexicon add <canonical> <alias>, drop one with lexicon remove <canonical> --alias <alias>',
+  unalias: 'drop an alias with lexicon remove <canonical> --alias <alias>',
+  match: 'Did you mean normalize? It rewrites text with your terms, e.g. lexicon normalize "ping ashler"',
+  rewrite: 'Did you mean normalize? It rewrites text with your terms, e.g. lexicon normalize "ping ashler"',
+  ls: 'Did you mean list? It prints the terms',
+  rm: 'Did you mean remove? e.g. lexicon remove "Ashlr.AI"',
+  get: 'Did you mean list? lexicon list --query <text> finds a term by its canonical or an alias',
+  find: 'Did you mean list? lexicon list --query <text> finds a term by its canonical or an alias',
+  search: 'Did you mean list? lexicon list --query <text> finds a term; lexicon pack search <query> searches community packs',
+  test: 'Did you mean normalize? It shows what your terms rewrite, e.g. lexicon normalize "ping ashler" --diff',
+  new: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+  create: 'Did you mean add? e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+  update: 'Did you mean add? It merges aliases into an existing term, e.g. lexicon add "Ashlr.AI" Ashler; lexicon pack update refreshes community packs',
+  rename: 'there is no rename: add the new spelling with lexicon add "<new>" <alias...>, then drop the old term with lexicon remove "<old>"',
+  undo: 'there is no undo: re-add a removed term with lexicon add "<canonical>" <alias...>; lexicon edit opens the file so you can fix it by hand',
+  restore: 'there is no restore: re-add a removed term with lexicon add "<canonical>" <alias...>, or re-import a backup with lexicon import <file>',
+  history: 'there is no history command: lexicon stats shows hits and unused terms; lexicon suggest reads your voice history',
+  backup: 'Did you mean export? e.g. lexicon export json --out lexicon-backup.json; lexicon import <file> brings it back',
+  sync: 'there is no sync: lexicon export <format> writes the terms for another tool, lexicon import <file> reads them in',
+  diff: 'Did you mean normalize --diff? It shows what your terms rewrite, e.g. lexicon normalize "ping ashler" --diff',
+  merge: 'terms merge on their own: lexicon add "<canonical>" <alias> folds an alias into an existing term; lexicon import <file> merges a whole dictionary',
+  category: 'a category is set when you add a term: lexicon add "<canonical>" <alias> --category brand (brand, person, product, acronym, identifier, place or other); lexicon list --category <name> filters by it',
+  apply: 'there is no apply command: lexicon normalize "<text>" rewrites text; lexicon pending accept <id> applies a queued correction',
 };
+
+/**
+ * Verbs tried on `lexicon pack` that are another tool's word for one of its
+ * subcommands (`pack install developer`), mapped to the subcommand.
+ */
+const PACK_VERBS: Readonly<Record<string, string>> = {
+  install: 'add',
+  get: 'add',
+  uninstall: 'remove',
+  delete: 'remove',
+  info: 'show',
+  view: 'show',
+  ls: 'list',
+  find: 'search',
+};
+
+/** The hint for `lexicon pack <verb>` when `verb` is another word for a pack subcommand. */
+export function packVerbHint(verb: string): string | undefined {
+  const sub = Object.hasOwn(PACK_VERBS, verb) ? PACK_VERBS[verb] : undefined;
+  return sub === undefined ? undefined : `Did you mean lexicon pack ${sub}? e.g. lexicon pack ${sub}${sub === 'list' ? '' : sub === 'search' ? ' <query>' : ' developer'}`;
+}
+
+/** Borrowed verbs for subcommand groups other than `pack`. */
+const SUBCOMMAND_VERBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  pending: {
+    ls: 'Did you mean lexicon pending list?',
+    show: 'Did you mean lexicon pending list?',
+    rm: 'Did you mean lexicon pending reject? e.g. lexicon pending reject <id>',
+    delete: 'Did you mean lexicon pending reject? e.g. lexicon pending reject <id>',
+    drop: 'Did you mean lexicon pending reject? e.g. lexicon pending reject <id>',
+  },
+  terms: {
+    ls: 'Did you mean lexicon terms? Running lexicon terms with no subcommand lists the terms',
+    list: 'Did you mean lexicon terms? Running lexicon terms with no subcommand lists the terms',
+    show: 'Did you mean lexicon terms? Running lexicon terms with no subcommand lists the terms',
+    new: 'Did you mean lexicon terms add? e.g. lexicon terms add "Ashlr.AI" --heard Ashler',
+    create: 'Did you mean lexicon terms add? e.g. lexicon terms add "Ashlr.AI" --heard Ashler',
+    rm: 'to remove a term, run: lexicon remove "Ashlr.AI"',
+    delete: 'to remove a term, run: lexicon remove "Ashlr.AI"',
+    remove: 'to remove a term, run: lexicon remove "Ashlr.AI"',
+  },
+};
+
+/** The hint for `<command> <verb>` when `verb` is another tool's name for one of its subcommands. */
+export function subcommandVerbHint(command: string, verb: string): string | undefined {
+  if (command === 'pack') return packVerbHint(verb);
+  const table = Object.hasOwn(SUBCOMMAND_VERBS, command) ? SUBCOMMAND_VERBS[command] : undefined;
+  return table && Object.hasOwn(table, verb) ? table[verb] : undefined;
+}
+
+/** Sample value for a command's positional argument when a user passes it as `--<arg>`. */
+const ARG_EXAMPLES: Readonly<Record<string, string>> = {
+  format: 'wispr',
+  canonical: '"Ashlr.AI"',
+  file: './terms.csv',
+  client: 'cursor',
+  name: 'developer',
+  query: 'cardiology',
+  path: './.lexicon.yaml',
+  dir: '.',
+};
+
+/** Example invocation for a positional argument mistakenly passed as `--<arg>`. */
+export function positionalArgExample(where: string, argName: string): string | undefined {
+  const sample = Object.hasOwn(ARG_EXAMPLES, argName) ? ARG_EXAMPLES[argName] : undefined;
+  return sample === undefined ? undefined : `${where} ${sample}`;
+}
 
 /**
  * The hint for an unknown command `name` that is another tool's name for a
@@ -173,9 +270,7 @@ export function wholeNumber(value: string): number | undefined {
  * right call does not answer `unknown option '--bogus'`.
  */
 export function exampleAfterMissingArgument(cmd: Command, example: string): Command {
-  const names: string[] = [];
-  for (let c: Command | null = cmd; c; c = c.parent) names.unshift(c.name());
-  const usage = `(use ${names.join(' ')} --help for usage)`;
+  const usage = `(use ${commandPath(cmd)} --help for usage)`;
   const error = cmd.error.bind(cmd);
   cmd.error = (message, errorOptions) => {
     cmd.showHelpAfterError(errorOptions?.code === 'commander.missingArgument' ? example : usage);
@@ -188,7 +283,7 @@ export function exampleAfterMissingArgument(cmd: Command, example: string): Comm
 export function parsePort(value: string): number {
   const n = Number.parseInt(value, 10);
   if (!Number.isInteger(n) || n < 0 || n > 65535 || String(n) !== value.trim()) {
-    throw new InvalidArgumentError('expected a port between 0 and 65535 (0 picks a free port)');
+    throw new InvalidArgumentError('expected a port between 0 and 65535 (0 picks a free port), e.g. --port 41733');
   }
   return n;
 }

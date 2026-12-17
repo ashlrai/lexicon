@@ -20,18 +20,24 @@ import { makeIO } from './helpers.js';
 
 let repo: string;
 let home: string;
-const savedEnv = process.env.LEXICON_PATH;
+const savedTopEnv: Record<string, string | undefined> = {};
 
 beforeEach(async () => {
   repo = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-mcpflow-')));
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-mcpflow-home-')));
   await fs.mkdir(path.join(repo, '.git'), { recursive: true });
+  for (const key of ['LEXICON_PATH', 'LEXICON_TRUST_ALL', 'LEXICON_CWD']) {
+    savedTopEnv[key] = process.env[key];
+    delete process.env[key];
+  }
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
 });
 
 afterEach(async () => {
-  if (savedEnv === undefined) delete process.env.LEXICON_PATH;
-  else process.env.LEXICON_PATH = savedEnv;
+  for (const [key, value] of Object.entries(savedTopEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   await fs.rm(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
@@ -117,6 +123,7 @@ describe('trust_project with a path that does not exist', () => {
       const res = await call('trust_project', { action, path: 'no-such-dir/.lexicon.yaml' });
       expect(res.isError, action).toBe(true);
       expect(res.text, action).toContain(`"no-such-dir/.lexicon.yaml" does not exist (resolved from ${repo}); nothing was read.`);
+      expect(res.text, action).toContain('Check the path');
       expect(res.text, action).not.toContain(`"${path.join(repo, 'no-such-dir')}"`);
     }
     // A missing file in a directory that exists is still 'missing' for status.
@@ -198,10 +205,13 @@ describe('remove_term', () => {
     expect(lacking.text).toMatch(/^"kube cuddle" is not an alias of "kubectl" in the project lexicon\. It is an alias of "kubectl" in the global lexicon/);
     expect(lacking.text).toMatch(/scope "global"/);
 
-    // An alias no file has keeps the plain error.
+    // An alias no file has keeps the plain error, plus the next step.
     const nowhere = await call('remove_term', { canonical: 'kubectl', alias: 'nope', scope: 'global' });
     expect(nowhere.isError).toBe(true);
-    expect(nowhere.text).toBe('"nope" is not an alias of "kubectl" in the global lexicon');
+    expect(nowhere.text).toBe(
+      '"nope" is not an alias of "kubectl" in the global lexicon\n' +
+        'Next step: lexicon list --query "kubectl" shows its aliases; pass one of those, or remove the whole term: lexicon remove "kubectl"',
+    );
 
     const ok = JSON.parse((await call('remove_term', { canonical: 'kubectl', alias: 'cube control', scope: 'global' })).text) as Record<string, unknown>;
     expect(ok).toMatchObject({ removed: true, aliases: ['kube cuddle'] });
@@ -816,9 +826,16 @@ describe('apply_suggestion without an alias', () => {
     expect(alias.isError).toBe(true);
     expect(alias.text).toContain('an "alias" suggestion needs an alias');
     expect(alias.text).not.toContain('a "alias"');
+    // The missing field is named and the retry spelled out, not just refused.
+    expect(alias.text).toContain('Call apply_suggestion again with `alias` set');
+    expect(alias.text).toContain('nothing was written');
     const never = await call('apply_suggestion', { suggestion: { kind: 'never', canonical: 'Kubernetes' } });
     expect(never.isError).toBe(true);
     expect(never.text).toContain('a "never" suggestion needs an alias');
+    expect(never.text).toContain('Call apply_suggestion again with `alias` set');
+    const phonetic = await call('apply_suggestion', { suggestion: { kind: 'phonetic', canonical: 'Kubernetes' } });
+    expect(phonetic.isError).toBe(true);
+    expect(phonetic.text).toContain('Call apply_suggestion again with `phonetic` set');
   });
 });
 
@@ -1483,9 +1500,11 @@ describe('every tool rejects a missing required argument and a mistyped property
 
   it('walks tools/list', async () => {
     const savedHome = process.env.HOME;
+    const savedUserProfile = process.env.USERPROFILE;
     const savedXdg = process.env.XDG_CONFIG_HOME;
     // Nothing here should get past validation, but never let a probe touch the real home.
     process.env.HOME = home;
+    process.env.USERPROFILE = home;
     process.env.XDG_CONFIG_HOME = path.join(home, '.config');
     const server = createServer({ cwd: repo });
     const client = new Client({ name: 'test', version: '0' });
@@ -1524,6 +1543,8 @@ describe('every tool rejects a missing required argument and a mistyped property
     } finally {
       if (savedHome === undefined) delete process.env.HOME;
       else process.env.HOME = savedHome;
+      if (savedUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = savedUserProfile;
       if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = savedXdg;
       await client.close();

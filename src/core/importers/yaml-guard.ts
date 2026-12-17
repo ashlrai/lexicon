@@ -1,4 +1,5 @@
 import { Lexer } from 'yaml';
+import { actionableError } from '../../util/errors.js';
 
 /**
  * Bound flow nesting before YAML builds its syntax tree. Dictionary formats
@@ -12,14 +13,24 @@ export function guardYamlImport(content: string): void {
   let quoted = false;
   for (const token of new Lexer().lex(content)) {
     if (token === '[' || token === '{') {
-      if (++depth > 128) throw new Error('YAML import exceeds the maximum flow nesting depth of 128');
+      if (++depth > 128) {
+        throw actionableError(
+          'YAML import exceeds the maximum flow nesting depth of 128',
+          'rewrite the deeply nested part in block style (indentation, not [ ] { }), then run lexicon import <file> --dry-run again to check it',
+        );
+      }
     } else if (token === ']' || token === '}') {
       depth = Math.max(0, depth - 1);
     }
     const nextQuoted = token.startsWith('"') || token.startsWith("'");
     // Adjacent quoted scalars have no YAML interpretation. Reject immediately
     // rather than asking the parser to accumulate an error for every pair.
-    if (quoted && nextQuoted) throw new Error('YAML import has adjacent quoted scalars without a separator');
+    if (quoted && nextQuoted) {
+      throw actionableError(
+        'YAML import has adjacent quoted scalars without a separator',
+        'a comma or colon is missing between two quoted strings; fix that line, then run lexicon import <file> --dry-run again to check it',
+      );
+    }
     quoted = nextQuoted;
   }
 }

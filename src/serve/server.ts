@@ -28,7 +28,7 @@ import { promises as fs, realpathSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   EXPORT_FORMATS,
   EXPORT_FORMAT_INFO,
@@ -99,9 +99,10 @@ import {
 } from './config.js';
 import type { ServeConfig } from './config.js';
 import { isHeldLockError } from '../util/atomic.js';
-import { errorMessage, isInputError } from '../util/errors.js';
+import { actionableError, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
-import { stripBom } from '../util/text.js';
+import { plural, stripBom } from '../util/text.js';
+import { LEXICON_PARSE_ERROR_RE } from '../cli/lexicon-edit-hint.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -398,15 +399,22 @@ const ROUTES: readonly string[] = [
  * field) ends with it, so a first request built by guesswork learns the
  * real field names from the answer. Without it `{}` to /normalize read only
  * `text: Invalid input: expected string, received undefined`, and a typo
- * only `Unrecognized key`.
+ * only `Unrecognized key`. Derived from the schemas, so a field added to a
+ * body cannot be left out of its message (POST /add once omitted `context?`).
  */
 const BODY_SHAPES = {
-  '/normalize': 'POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }',
-  '/learn': 'POST /learn takes { heard, meant, scope?, cwd? }',
-  '/add': 'POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }',
-  '/packs/:name': 'POST /packs/:name takes { scope?, cwd? } or an empty body',
+  '/normalize': `POST /normalize takes ${bodyFields(NormalizeBody)}`,
+  '/learn': `POST /learn takes ${bodyFields(LearnBody)}`,
+  '/add': `POST /add takes ${bodyFields(AddBody)}`,
+  '/packs/:name': `POST /packs/:name takes ${bodyFields(PackBody)} or an empty body`,
 } as const;
 type BodyRoute = keyof typeof BODY_SHAPES;
+
+/** `{ a, b?, c? }`: a body schema's keys in declaration order, `?` on the optional ones. */
+function bodyFields(schema: z.ZodObject<z.ZodRawShape>): string {
+  const keys = Object.entries(schema.shape).map(([key, field]) => (z.safeParse(field, undefined).success ? `${key}?` : key));
+  return `{ ${keys.join(', ')} }`;
+}
 
 /** Seconds a 503 asks the client to wait (its `Retry-After`) before sending the same request again. */
 const BUSY_RETRY_AFTER_S = 1;
@@ -496,8 +504,7 @@ export const BROKEN_LEXICON_ANONYMOUS = 'a lexicon file does not parse; run `lex
 
 /** True for store.ts's error for a lexicon file that does not parse or validate. */
 function brokenLexicon(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : '';
-  return message.startsWith('Failed to parse lexicon YAML at ') || message.startsWith('Invalid lexicon at ');
+  return LEXICON_PARSE_ERROR_RE.test(err instanceof Error ? err.message : '');
 }
 
 class HttpError extends Error {
@@ -1314,7 +1321,7 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
     const shared = result.shared.length > 0 ? `; kept ${result.shared.length} another installed pack also has: ${result.shared.join(', ')}` : '';
     return {
       ...result,
-      summary: `removed ${result.removed.length} term${result.removed.length === 1 ? '' : 's'} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
+      summary: `removed ${plural(result.removed.length, 'term')} of ${result.pack.name} from ${result.files.join(', ')}${kept}${shared}`,
     };
   }
 
@@ -1661,7 +1668,11 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
         if (heldLock) extra['Retry-After'] = String(BUSY_RETRY_AFTER_S);
         if (status === 413) extra['Connection'] = 'close';
         if (status === 401) extra['WWW-Authenticate'] = 'Bearer';
-        send(res, json(status, { error: message }), extra, head);
+        // The fix an actionable error carries (`nextStep`, as the CLI prints
+        // it) goes with its message, so the extension and the menu bar app can
+        // show what to do; never with an anonymous 500, whose detail is hidden.
+        const nextStep = status === 500 && !authed ? undefined : nextStepOf(err);
+        send(res, json(status, nextStep === undefined ? { error: message } : { error: message, nextStep }), extra, head);
       });
   });
 
@@ -1712,8 +1723,9 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
       const onError = (err: NodeJS.ErrnoException): void => {
         if (err.code === 'EADDRINUSE') {
           reject(
-            new Error(
+            actionableError(
               `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`,
+              'stop the other server, or run this one on a free port: lexicon serve --port 0 (0 picks one and records it in serve.json)',
             ),
           );
         } else {

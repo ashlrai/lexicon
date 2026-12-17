@@ -85,8 +85,8 @@ export const MCP_TOOLS: { name: string; summary: string }[] = [
   { name: 'serve_status', summary: 'Whether the loopback API on 127.0.0.1:41733 is up.' },
   { name: 'list_packs', summary: 'The nine starter packs (and a registry\'s community packs) and which are installed.' },
   { name: 'add_pack', summary: 'Install a starter pack, or a community pack after a preview.' },
-  { name: 'import_dictionary', summary: 'Import a Wispr, Superwhisper, macOS, espanso, markdown, plain text, CSV or JSON dictionary.' },
   { name: 'import_vocabulary', summary: 'Preview or harvest proper nouns from contacts, calendar and GitHub.' },
+  { name: 'import_dictionary', summary: 'Import a Wispr, Superwhisper, macOS, espanso, markdown, plain text, CSV or JSON dictionary.' },
 ];
 
 export const MCP_RESOURCES = [
@@ -139,7 +139,7 @@ export const FAQ: Faq[] = [
   {
     q: 'Does Lexicon work with Wispr Flow, Superwhisper or macOS dictation?',
     a:
-      'Yes, and in both directions. Lexicon runs after whatever produced the transcript, so it corrects the text those apps write before an agent or a text field sees it. It also exports into their own dictionaries: `lexicon export wispr` writes the CSV that Wispr Flow’s Dictionary > Import reads, `lexicon export superwhisper` writes its replacements JSON, and `lexicon export macos` writes a Text Replacement `.plist` for System Settings. `lexicon import` reads all three back, so a dictionary you have already trained comes over in one command instead of being retyped.',
+      'Yes. Lexicon corrects the transcript and can export a dictionary for your dictation app. Use `lexicon export wispr --out wispr.csv` for Wispr Flow’s Dictionary > Import, `lexicon export superwhisper --out replacements.json` for Superwhisper, or `lexicon export macos --out replacements.plist` for Text Replacements in System Settings. `lexicon import` reads all three formats.',
   },
   {
     q: 'Does Lexicon work in Slack, Mail, Notes and other Mac apps?',

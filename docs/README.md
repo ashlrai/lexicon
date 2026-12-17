@@ -54,11 +54,7 @@ exist on your operating system is [PLATFORMS.md](PLATFORMS.md).
 | [BENCH-DAEMON.md](BENCH-DAEMON.md) | Resident daemon read latency on one macOS machine, and the gap to the espanso baseline from issue #220 |
 | [RESEARCH.md](RESEARCH.md) | Why this layer exists at all, the market read, and the kill criteria |
 | [GROWING.md](GROWING.md) | The four ways terms get in after the first one: a starter pack, your repo, your corrections, your voice history |
-| [harvest-markers.md](harvest-markers.md) | The TODO-style marker literals, with source links, and how harvest treats them and their casing |
-| [harvest-marker-boundary-examples.md](harvest-marker-boundary-examples.md) | Tested source identifier boundary examples near markers |
-| [harvest-marker-boundaries.md](harvest-marker-boundaries.md) | Why the marker lookup compares whole candidates, and how the identifier scan finds them |
-| [harvest-marker-case-behavior.md](harvest-marker-case-behavior.md) | Exact-case marker matching, with worked inputs and results |
-| [harvest-marker-examples.md](harvest-marker-examples.md) | A sample source file and what harvest returns for it |
+| [harvest-markers.md](harvest-markers.md) | The TODO-style marker literals, how each harvest scanner treats them, and tested examples of casing and word boundaries |
 | [SUGGEST.md](SUGGEST.md) | What `lexicon suggest` mines from your voice history, and how it scores |
 
 ## Reference
@@ -82,15 +78,8 @@ supports. To move an older install forward, rerun `npm install -g @ashlr/lexicon
 | [MCP.md](MCP.md) | Every tool, resource and prompt, with arguments and return shapes | Use it with |
 | [aliases-api-examples.md](aliases-api-examples.md) | `GET /aliases`: the `canonical` parameter, onboarding use, response fields, unknown names and every validation error, with requests checked against a running `lexicon serve` | |
 | [LEXICON-FILE.md](LEXICON-FILE.md) | Where the file lives, the term schema, the settings, `never` | Get started |
-| [schema-limit-reference.md](schema-limit-reference.md) | Every file schema limit, its fields and counting rules, how it relates to the contract, and executable examples at and beyond each limit | |
-| [term-capacity-reference.md](term-capacity-reference.md) | Term and alias count limits versus text-length limits, with sources | |
-| [schema-collection-limits.md](schema-collection-limits.md) | Alias and term collection limits and validation definitions | |
-| [schema-alias-count-boundary.md](schema-alias-count-boundary.md) | What validation reports at and over the 64-entry list cap | |
-| [schema-text-limits.md](schema-text-limits.md) | Notes and phonetic text limits, counting and examples | |
-| [schema-error-examples.md](schema-error-examples.md) | Reading invalid code unit errors and shortened term names | |
-| [schema-unicode-error-examples.md](schema-unicode-error-examples.md) | Complete errors for unpaired surrogates, U+FFFE and U+FFFF | |
-| [schema-first-invalid-unit.md](schema-first-invalid-unit.md) | Which invalid code unit a schema error reports first | |
-| [schema-error-preview.md](schema-error-preview.md) | How schema errors escape and shorten term-name previews: which fields carry one, the exact construction, UTF-16 boundaries and checked examples | |
+| [schema-limit-reference.md](schema-limit-reference.md) | Every file schema limit (counts and lengths), the counting rules, the errors at each cap, how it relates to the contract, and executable examples | |
+| [schema-error-examples.md](schema-error-examples.md) | Errors for U+FFFE, U+FFFF and unpaired surrogates: which fields are checked, which code unit is named, and how the term name is escaped and shortened, with checked examples | |
 | [EXPORTS.md](EXPORTS.md) | Every export format, every importer and the guided import from contacts, calendar and GitHub | Use it with |
 | [transcript-cleaning-scope.md](transcript-cleaning-scope.md) | How `lexicon voice` cleans whisper.cpp transcripts: which bracket, parenthesis and asterisk tags are removed or kept, the noise-word list, checked examples | |
 
@@ -131,7 +120,7 @@ Design notes and live records. You do not need these to use Lexicon.
 | [daemon-design-questions.md](daemon-design-questions.md) | Open lifecycle, configuration, cross-surface and platform questions for the proposed resident expander |
 | [DESIGN-PACK-MARKETPLACE.md](../DESIGN-PACK-MARKETPLACE.md) | Design record for the community pack registry: the proposal, the trust problem, the MVP decisions and where the code differs |
 | [DESIGN-VOCABULARY-IMPORT.md](../DESIGN-VOCABULARY-IMPORT.md) | Design record for `lexicon import --guided`: sources, privacy posture, merge rules and where the code differs |
-| [design/two-stage-correction.md](design/two-stage-correction.md) | Design, partly implemented: the matcher as stage 1 and the `src/ambiguity/` engine as stage 2 |
+| [design/two-stage-correction.md](design/two-stage-correction.md) | Design: the matcher as stage 1 and an ambiguity-scoring stage 2 (not yet built; the earlier Pellucid port was removed unused) |
 
 ## Not built: commercial planning
 

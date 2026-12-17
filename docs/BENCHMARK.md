@@ -78,8 +78,8 @@ between the two rows is the measurement issue #8 asked for.
 Latency note: the committed `bench/results.json` run was timed on a shared machine at load
 average ~70, so the two warm-latency rows read ~45x and ~23x higher than the ~290 us / ~55 us
 measured on a quiet machine with the smaller pre-fixture corpus. The matcher did not change;
-the latency numbers move with load, and the README's "about 0.3 ms per sentence" remains the
-quiet-machine claim.
+the latency numbers move with load, and the "about 0.3 ms per sentence" figure in
+`docs/ARCHITECTURE.md` and `docs/LANDING.md` remains the quiet-machine claim.
 
 The corpus is sampled from STT failures, so "5% raw" is by construction and is not comparable to
 Argmax's 64% baseline on natural speech. The comparable numbers are recall after correction

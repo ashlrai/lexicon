@@ -18,15 +18,16 @@ beforeAll(async () => {
   await Promise.all(['index', 'run'].map((entry) => bundleChildEntry(
     `import './src/cli/${entry}.js';`, path.join(bundleDir, `${entry}.mjs`))));
 });
-afterAll(async () => { await fs.rm(bundleDir, { recursive: true, force: true }); });
+afterAll(async () => { await fs.rm(bundleDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
 let dir: string;
 let cleanup: (() => Promise<unknown>)[];
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lxf-'));
   cleanup = [];
-  for (const key of ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR']) vi.stubEnv(key, dir);
+  for (const key of ['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR']) vi.stubEnv(key, dir);
   vi.stubEnv('LEXICON_PATH', path.join(dir, 'config', 'lexicon.yaml'));
   vi.stubEnv('LEXICON_TRUST_ALL', '0');
+  vi.stubEnv('LEXICON_DEBUG', '');
   vi.stubEnv('NO_COLOR', '1');
   await fs.mkdir(path.dirname(process.env.LEXICON_PATH!), { recursive: true });
   await fs.writeFile(process.env.LEXICON_PATH!, 'version: 1\nterms:\n  - canonical: Ashlr.AI\n    aliases: [Ashler]\n');
@@ -34,7 +35,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const stop of cleanup.reverse()) await stop();
   vi.unstubAllEnvs();
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 async function resident(): Promise<void> {
@@ -106,12 +107,21 @@ it.each(['missing', 'closed', 'stall', 'malformed', 'old', 'shape', 'partial', '
   if (kind !== 'missing') {
     if (process.platform !== 'win32') await fs.mkdir(path.dirname(socketPath), { recursive: true });
     const sockets = new Set<net.Socket>();
+    const responses: Record<string, string> = {
+      malformed: '{\n',
+      old: '{"ok":false,"error":"unknown op"}\n',
+      shape: '{"ok":true,"stdout":"partial","stderr":"","code":999}\n',
+      success: '{"ok":true,"stdout":"daemon output\\n","stderr":"daemon diagnostic\\n","code":3}\n',
+      partial: '{"ok":true',
+      oversized: kind === 'oversized' ? 'x'.repeat(8 * 1024 * 1024 + 1) : '',
+    };
     const server = net.createServer((socket) => {
       sockets.add(socket);
       socket.on('error', () => undefined);
+      let responded = false;
       socket.on('data', () => {
-        const responses: Record<string, string> = { malformed: '{\n', old: '{"ok":false,"error":"unknown op"}\n',
-          shape: '{"ok":true,"stdout":"partial","stderr":"","code":999}\n', success: '{"ok":true,"stdout":"daemon output\\n","stderr":"daemon diagnostic\\n","code":3}\n', partial: '{"ok":true', oversized: 'x'.repeat(8 * 1024 * 1024 + 1) };
+        if (responded) return;
+        responded = true;
         if (kind === 'closed') socket.end();
         else if (responses[kind]) socket.write(responses[kind]);
       });
@@ -129,6 +139,14 @@ it.each(['missing', 'closed', 'stall', 'malformed', 'old', 'shape', 'partial', '
 
 it('treats synchronous transport failures as misses', async () => {
   expect(await tryFastRead(['list'], '\0')).toBeUndefined();
+});
+
+it('routes debug requests directly instead of using the resident transport', async () => {
+  expect(isFastRead(['list', '--debug'])).toBe(false);
+  expect(await tryFastRead(['list', '--debug'])).toBeUndefined();
+  vi.stubEnv('LEXICON_DEBUG', '1');
+  expect(isFastRead(['list'])).toBe(false);
+  expect(await tryFastRead(['list'])).toBeUndefined();
 });
 
 it('keeps invalid CLI request diagnostics off daemon streams', async () => {

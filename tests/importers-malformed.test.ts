@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { importLexicon, detectImportFormat } from '../src/core/importers/index.js';
-import { xmlUnescape } from '../src/core/importers/macos.js';
 import { exportText } from '../src/core/exporters/text.js';
 import type { Lexicon } from '../src/core/types.js';
 
@@ -42,19 +41,12 @@ describe('truncated import document', () => {
       '{"original":"cooper netties","replacement":"Kubernetes"';
 
     expect(() => importLexicon(content, 'superwhisper')).toThrow(/superwhisper: invalid JSON/i);
-    expect(() => importLexicon(content, 'auto')).toThrow(/starts like JSON but does not parse.*fix the file/i);
+    expect(() => importLexicon(content, 'auto')).toThrow(/starts like JSON but does not parse/i);
+    expect(() => importLexicon(content, 'auto')).toThrow(expect.objectContaining({ nextStep: expect.stringMatching(/^fix the JSON at that position/) }));
   });
 });
 
 describe('macos importer: character references', () => {
-  it('leaves an out-of-range numeric reference as text instead of throwing a RangeError', () => {
-    expect(xmlUnescape('A&#99999999;B')).toBe('A&#99999999;B');
-    expect(xmlUnescape('A&#x110000;B')).toBe('A&#x110000;B');
-    expect(xmlUnescape('A&#xD800;B')).toBe('A&#xD800;B');
-    expect(xmlUnescape('A&#0;B')).toBe('A&#0;B');
-    expect(xmlUnescape('&#65;&#x42;&amp;')).toBe('AB&');
-  });
-
   it('imports the rest of the file when one entry has a bad reference', () => {
     const r = importLexicon(plist('Ashlr.AI', 'ash&#99999999;ler'), 'auto');
     expect(r.format).toBe('macos');

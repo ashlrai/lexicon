@@ -31,6 +31,4 @@ public struct RestartPolicy: Equatable, Sendable {
 
     /// Call when the user deliberately stops or starts the child.
     public mutating func reset() { restarts = 0 }
-
-    public var isExhausted: Bool { restarts >= maxRestarts }
 }

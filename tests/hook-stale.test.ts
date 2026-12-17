@@ -32,6 +32,15 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
       pendingHits.push(p);
       return p;
     },
+    // The hook hits this, not recordHits directly; unwrap it so the write is
+    // still awaited before the test's directory is removed.
+    recordHitsInBackground: (result: { replacements: { canonical: string }[] }, opts: Parameters<typeof actual.recordHits>[1], onError: (err: unknown) => void) => {
+      const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+      if (canonicals.length === 0) return;
+      const p = actual.recordHits(canonicals, opts);
+      pendingHits.push(p);
+      void p.catch(onError);
+    },
   };
 });
 

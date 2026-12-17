@@ -1,7 +1,7 @@
 /**
  * The `never` count boundary of docs/CONTRACT.md's LIMITS paragraph: `aliases`,
  * 64, caps each term's `never` list as well as its `aliases` list ("`aliases`
- * 64 (aliases and `never` per term)"), and docs/term-capacity-reference.md
+ * 64 (aliases and `never` per term)"), and docs/schema-limit-reference.md
  * states the two lists are counted separately. A term with 64 never words is
  * accepted; 65 is refused as `at most 64 never words per term`. Every entry
  * point is exercised: TermSchema, LexiconSchema, parseLexicon (including from
@@ -22,7 +22,7 @@ import { makeIO } from './helpers.js';
 const ZW = '\u200b'; // a zero-width space: stripped before the entry is counted
 
 const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const capacity = readFileSync(new URL('../docs/term-capacity-reference.md', import.meta.url), 'utf8');
+const capacity = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 
 /**
  * The never-word cap the contract publishes, read back out of the doc so a
@@ -43,8 +43,8 @@ describe('contract never-count limit', () => {
     expect(documentedLimit).toBe(64);
     expect(documentedLimit).toBe(LIMITS.aliases);
     expect(NEVER).toHaveLength(64);
-    // docs/term-capacity-reference.md publishes the same row.
-    expect(capacity).toContain(`| \`never\` words per term | ${documentedLimit} | \`aliases\` |`);
+    // docs/schema-limit-reference.md publishes the same row.
+    expect(capacity).toContain(`| \`aliases\` | ${documentedLimit} | Entries per term's \`aliases\`, \`never\` or \`context\` list`);
   });
 
   it('accepts the documented number of never words and rejects one more', () => {
@@ -99,7 +99,7 @@ describe('contract never-count limit', () => {
   });
 
   it('drops blank entries before counting, but still counts duplicates', () => {
-    // docs/term-capacity-reference.md: "Empty list entries are dropped before
+    // docs/schema-limit-reference.md: "Empty list entries are dropped before
     // counting; duplicates still count."
     expect(parseLexicon({ terms: [{ canonical: 'SaaS', never: [...NEVER, '  '] }] }).terms[0].never).toEqual(NEVER);
     expect(parseLexicon({ terms: [{ canonical: 'SaaS', never: [...NEVER, ZW] }] }).terms[0].never).toEqual(NEVER);
@@ -151,7 +151,7 @@ describe('contract never-count limit', () => {
   });
 
   it('shares the documented cap with term.context', () => {
-    // docs/term-capacity-reference.md: a term's `context` list rides the same
+    // docs/schema-limit-reference.md: a term's `context` list rides the same
     // `aliases` limit in the schema even though the contract line only names
     // aliases and `never`.
     const context = Array.from({ length: documentedLimit }, (_, i) => `scope${i}`);
@@ -162,7 +162,7 @@ describe('contract never-count limit', () => {
   });
 
   it('shares the documented cap with settings.packs', () => {
-    // docs/term-capacity-reference.md: `settings.packs` rides the same
+    // docs/schema-limit-reference.md: `settings.packs` rides the same
     // `aliases` limit in the schema even though the contract line only names
     // aliases and `never`.
     const packs = Array.from({ length: documentedLimit }, (_, i) => `pack${i}`);

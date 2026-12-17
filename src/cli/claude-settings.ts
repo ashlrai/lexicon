@@ -9,14 +9,14 @@
  * cannot drift apart about what "installed" means.
  */
 import { existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { homeDir, usableHome } from '../util/xdg.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isRecord, readJsonFile } from '../util/json.js';
-import { PACKAGE_NAME, UNKNOWN_VERSION, packageVersion } from '../util/package.js';
-import { findPackageRoot } from './cli-entry.js';
-import { errorMessage } from '../util/errors.js';
+import { readJsonFile } from '../util/json.js';
+import { isRecord } from '../util/record.js';
+import { PACKAGE_NAME, UNKNOWN_VERSION, findPackageRoot, packageVersion } from '../util/package.js';
+import { actionableError, errorMessage } from '../util/errors.js';
 
 /** Hook events the lexicon hook handles; `install-claude` registers both. */
 export const HOOK_EVENTS: readonly string[] = ['UserPromptSubmit', 'SessionStart'];
@@ -259,6 +259,10 @@ export async function readClaudeRegistrationAt(
   return result;
 }
 
+/** What to do when the Claude settings file has a `hooks` value lexicon would have to clobber. */
+const SETTINGS_HOOKS_NEXT_STEP =
+  'nothing was changed: edit the settings file so "hooks" is an object whose events are arrays (or move the file aside), then run lexicon install again';
+
 /**
  * Merge a hook running `command` for each of `events` into a Claude settings
  * object. Never mutates the input. Existing hooks (any event) are preserved;
@@ -277,7 +281,7 @@ export function mergeHookIntoSettings(
 ): { settings: ClaudeSettings; changed: boolean } {
   const base: ClaudeSettings = isRecord(settings) ? (structuredClone(settings) as ClaudeSettings) : {};
   if (base.hooks !== undefined && !isRecord(base.hooks)) {
-    throw new Error('settings.hooks is not an object; refusing to overwrite it');
+    throw actionableError('settings.hooks is not an object; refusing to overwrite it', SETTINGS_HOOKS_NEXT_STEP);
   }
   const hooks: Record<string, unknown> = isRecord(base.hooks) ? base.hooks : {};
   let changed = false;
@@ -285,7 +289,7 @@ export function mergeHookIntoSettings(
   for (const event of events) {
     const existing = hooks[event];
     if (existing !== undefined && !Array.isArray(existing)) {
-      throw new Error(`settings.hooks.${event} is not an array; refusing to overwrite it`);
+      throw actionableError(`settings.hooks.${event} is not an array; refusing to overwrite it`, SETTINGS_HOOKS_NEXT_STEP);
     }
     const groups: HookGroup[] = Array.isArray(existing) ? (existing as HookGroup[]) : [];
     const ours = (h: unknown): h is HookCommand =>
@@ -338,7 +342,7 @@ export interface IntegrationPaths {
  * at runtime, same files the Claude Code plugin uses) and falls back to the
  * tsc output under `<package root>/dist/` when they are absent (e.g. a
  * checkout that only ran `npm run build`). Without `cliDir` the package root
- * comes from `findPackageRoot` (cli-entry.ts), so the result is the same
+ * comes from `findPackageRoot` (util/package.ts), so the result is the same
  * whether this module runs from dist/ or inlined in the plugin bundle.
  */
 export function resolveIntegrationPaths(cliDir?: string): IntegrationPaths {
@@ -475,12 +479,27 @@ export function defaultExec(file: string, args: readonly string[], opts: { cwd?:
   try {
     return execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}) });
   } catch (err) {
-    const text = (stream: unknown): string => (typeof stream === 'string' ? stream.trim() : '');
-    const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
-    if (!detail) throw err;
-    // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
-    throw new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
+    throw execFailure(err);
   }
+}
+
+/** `defaultExec` without blocking the event loop, so a slow probe can overlap other work. Same timeout and error text. */
+export function defaultExecAsync(file: string, args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, [...args], { encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
+      if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
+      else resolve(stdout);
+    });
+    child.stdin?.end(); // the sync form ran with stdin ignored
+  });
+}
+
+function execFailure(err: unknown): unknown {
+  const text = (stream: unknown): string => (typeof stream === 'string' ? stream.trim() : '');
+  const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
+  if (!detail) return err;
+  // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
+  return new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
 }
 
 /**

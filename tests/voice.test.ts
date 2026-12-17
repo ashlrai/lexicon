@@ -931,6 +931,37 @@ describe('lexicon voice (foreground)', () => {
     expect(h.out).toEqual(['ping Ashlr.AI about the Kubernetes rollout\n']);
   });
 
+  // Behavior: with no injected waitForStop the real stdin ends the recording:
+  // text without a line break keeps recording, a line break (Enter) stops it,
+  // and the listeners are gone afterwards so the CLI can exit.
+  it('stops on a line break from stdin, ignores other input, and leaves no stdin listeners behind', async () => {
+    const h = await harness();
+    delete h.deps.waitForStop;
+    const before = { data: process.stdin.listenerCount('data'), end: process.stdin.listenerCount('end') };
+    let settled = false;
+    const run = runVoice(h.opts, h.io, h.deps).then((c) => ((settled = true), c));
+    await vi.waitFor(() => expect(process.stdin.listenerCount('data')).toBe(before.data + 1));
+    process.stdin.emit('data', 'abc');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+    process.stdin.emit('data', Buffer.from('\r'));
+    expect(await run).toBe(EXIT_OK);
+    expect(h.kills).toEqual([{ pid: 4242, signal: 'SIGINT' }]);
+    expect(process.stdin.listenerCount('data')).toBe(before.data);
+    expect(process.stdin.listenerCount('end')).toBe(before.end);
+  });
+
+  it('treats the end of stdin as Enter', async () => {
+    const h = await harness();
+    delete h.deps.waitForStop;
+    const ends = process.stdin.listenerCount('end');
+    const run = runVoice(h.opts, h.io, h.deps);
+    await vi.waitFor(() => expect(process.stdin.listenerCount('end')).toBe(ends + 1));
+    process.stdin.emit('end');
+    expect(await run).toBe(EXIT_OK);
+    expect(h.kills).toEqual([{ pid: 4242, signal: 'SIGINT' }]);
+  });
+
   // Catches: whisper-cli wrote the transcript to a predictable
   // `<tmpDir>/lexicon-voice-<pid>-<t>.json` straight in the temp directory
   // (/tmp, shared on Linux) under the umask, so another account could read
@@ -1761,7 +1792,8 @@ describe('lexicon voice --json failures', () => {
   // Catches: a --model path that does not exist was found only when whisper
   // was about to run, after the user had spoken into the recording.
   it('a missing explicit model is refused with exit 1 before anything is recorded', async () => {
-    const nextStep = 'pass an existing ggml model file, or a model name like base.en to download it, with --model';
+    // Catches: the step said "with --model" but named no command to run.
+    const nextStep = 'download a model by name with: lexicon voice --model base.en, or pass a ggml file you have: lexicon voice --model <path/to/ggml-model.bin>';
     const m = await harness();
     m.deps.waitForStop = async () => 'enter';
     const model = path.join(m.dir, 'nope.bin');

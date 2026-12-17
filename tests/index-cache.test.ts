@@ -105,6 +105,7 @@ describe('serializeIndex / deserializeIndex', () => {
     const j = json as Record<string, unknown>;
     const variants: unknown[] = [
       null,
+      [],
       42,
       'index',
       { ...j, v: INDEX_FORMAT_VERSION + 1 },
@@ -184,7 +185,7 @@ describe('indexKey', () => {
 });
 
 /** See the fingerprint test above. */
-const RECORDED = { version: 1, digest: '5e2267d928c2465c549d3c7ae1f08c911e798cfb81d4cd25f27b0fc10028f886' };
+const RECORDED = { version: 1, digest: '7d5474f6cc7875f13f40f903bd5141281ddc4e15e186f357fdbf5f376b42dbdf' };
 
 describe('loadMatcherIndex', () => {
   let tmp: string;

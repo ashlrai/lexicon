@@ -1,7 +1,23 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const lockObserver = vi.hoisted(() => ({
+  onLockRequest: undefined as ((target: string) => void) | undefined,
+}));
+
+vi.mock('../src/util/atomic.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/util/atomic.js')>();
+  return {
+    ...real,
+    withFileLock: <T>(target: string, fn: () => Promise<T>, opts?: Parameters<typeof real.withFileLock>[2]) => {
+      lockObserver.onLockRequest?.(target);
+      return real.withFileLock(target, fn, opts);
+    },
+  };
+});
+
 import { addTerm, addTerms, loadLexicon, removeAlias, removeTerm, withLexiconLock } from '../src/core/store.js';
 import { isTrusted, trustProject } from '../src/core/trust.js';
 import { readLexiconFile } from '../src/core/store.js';
@@ -38,11 +54,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  lockObserver.onLockRequest = undefined;
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
-  await fs.rm(tmp, { recursive: true, force: true });
+  await fs.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 /** Hold the file's lock, run `start` (which queues behind it), swap the file, release. */
@@ -56,9 +73,20 @@ async function swapWhileQueued<T>(start: () => Promise<T>, content: string): Pro
     await held;
   });
   await isLocked;
+  // Signal as soon as `start` passes its outer trust gate and requests the lock.
+  let markQueued!: () => void;
+  const queued = new Promise<void>((r) => (markQueued = r));
+  const expectedTarget = path.resolve(projectPath);
+  lockObserver.onLockRequest = (target) => {
+    if (path.resolve(target) === expectedTarget) {
+      lockObserver.onLockRequest = undefined;
+      markQueued();
+    }
+  };
   const op = start();
-  // Let the operation pass its trust gate and queue on the lock.
-  await new Promise((r) => setTimeout(r, 150));
+  // Wait for either the lock request (normal path) or an early rejection so a bug never hangs.
+  await Promise.race([queued, op.catch(() => undefined)]);
+  lockObserver.onLockRequest = undefined;
   await fs.writeFile(projectPath, content);
   release();
   await holder;

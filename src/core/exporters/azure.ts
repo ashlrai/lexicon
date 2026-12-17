@@ -8,6 +8,7 @@
  */
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
+import { plural } from '../../util/text.js';
 import type { ExportSink } from './shared.js';
 import { formatJson } from '../../util/text.js';
 
@@ -18,7 +19,7 @@ export function exportAzure(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: 
   const phraseList = all.slice(0, AZURE_PHRASES_MAX);
   const dropped = all.slice(AZURE_PHRASES_MAX);
   if (dropped.length > 0) {
-    sink?.notes.push(`left out ${dropped.length} phrase${dropped.length === 1 ? '' : 's'} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
+    sink?.notes.push(`left out ${plural(dropped.length, 'phrase')} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
   }
   return formatJson({ phraseList });
 }

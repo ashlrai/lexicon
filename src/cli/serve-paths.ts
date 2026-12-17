@@ -5,6 +5,7 @@
  */
 import path from 'node:path';
 import { usableHome, xdgConfigHome } from '../util/xdg.js';
+import { xmlUnescape } from '../util/xml.js';
 
 export const LAUNCH_AGENT_LABEL = 'ai.ashlr.lexicon.serve';
 export const SYSTEMD_UNIT_NAME = 'lexicon-serve.service';
@@ -47,7 +48,7 @@ export function systemdUnitPath(home: string, env: NodeJS.ProcessEnv): string {
  * The program path a launchd plist runs: the second `<string>` of its
  * `ProgramArguments` array (the first is the node binary). Undefined when
  * the plist has no such array. Written by `launchAgentPlist`, so the shape is
- * known; entities are decoded for the four `xmlEscape` produces.
+ * known; entities are decoded by `xmlUnescape` (util/xml.ts).
  */
 export function programPathFromPlist(plist: string): string | undefined {
   const block = plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
@@ -79,8 +80,4 @@ export function programPathFromUnit(unit: string): string | undefined {
   if (!line) return undefined;
   const words = [...line.slice('ExecStart='.length).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1').replace(/%%/g, '%'));
   return words[1]?.replace(/\$\$/g, '$');
-}
-
-function xmlUnescape(s: string): string {
-  return s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 }

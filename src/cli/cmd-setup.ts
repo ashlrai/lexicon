@@ -44,8 +44,8 @@ import { homeDir } from '../util/xdg.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { listPacks } from '../core/index.js';
-import { bold, dim, fail, jsonError, ownNextStep, printJson, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
-import { errorMessage } from '../util/errors.js';
+import { bold, dim, fail, jsonError, ownNextStep, plural, resolveCwd, safe, safeMessage, safePath, shownCommand, tildify } from './io.js';
+import { actionableError, errorMessage } from '../util/errors.js';
 import type { IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive, onlyStdoutRedirected } from './prompt.js';
 import type { Ctx, SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
@@ -62,12 +62,10 @@ import {
 
 /**
  * The wizard's vocabulary, its machine detection and its seven steps live under
- * ./setup/; re-exported here because cmd-setup.js is the import path the MCP
- * `setup_lexicon` tool, index.ts and the tests already use.
+ * ./setup/; the options type is re-exported because cmd-setup.js is the import
+ * path the MCP `setup_lexicon` tool uses.
  */
-export { SETUP_CLIENTS } from './setup/types.js';
-export type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
-export { detectClients, parseClientList, suggestCompany } from './setup/detect.js';
+export type { SetupOptions } from './setup/types.js';
 
 /**
  * Step h (dry run): the plan card.
@@ -103,7 +101,7 @@ function printPlan(ctx: Ctx, p: SetupPlan): void {
           : `   starter packs: ${dim('none')}`,
   );
   const names = p.wouldHarvest.length > 0 ? safe(p.wouldHarvest.join(', ')) : dim('nothing');
-  const onOffer = `${p.wouldHarvest.length} name${p.wouldHarvest.length === 1 ? '' : 's'} on offer: ${names}`;
+  const onOffer = `${plural(p.wouldHarvest.length, 'name')} on offer: ${names}`;
   ctx.say(
     ctx.opts.harvest === false
       ? `   repo harvest: ${dim('skipped')} (--no-harvest)`
@@ -276,7 +274,7 @@ export async function runSetup(
   io: IO,
   deps: SetupDeps = {},
 ): Promise<{ code: number; summary: SetupSummary; plan?: SetupPlan }> {
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const home = opts.home ? path.resolve(opts.home) : (deps.home ?? homeDir());
   // Validate the flags before any step writes anything.
   if (opts.clients !== undefined) parseClientList(opts.clients);
@@ -285,13 +283,19 @@ export async function runSetup(
   for (const [flag, value] of [['--company', opts.company], ['--person', opts.person]] as const) {
     const problem = value === undefined ? undefined : setupNameProblem(value);
     if (problem !== undefined) {
-      throw new Error(`${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`);
+      throw actionableError(
+        `${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`,
+        `fix the value or drop the flag, then preview the run: lexicon setup --dry-run`,
+      );
     }
   }
   // A multi-line or over-cap hint failed the same way, at the company write.
   const hintProblem = opts.phonetic === undefined ? undefined : setupHintProblem(opts.phonetic);
   if (hintProblem !== undefined) {
-    throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
+    throw actionableError(
+      `--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`,
+      'fix the hint or drop --phonetic, then preview the run: lexicon setup --dry-run',
+    );
   }
   if (opts.app !== undefined && !isSetupApp(opts.app.trim().toLowerCase())) {
     throw unknownSetupApp(opts.app);

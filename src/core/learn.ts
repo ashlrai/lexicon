@@ -10,12 +10,14 @@
 import { MAX_CORRECTION_LENGTH } from './caps.js';
 import { STOPLIST, phoneticKey, similarity } from './matcher.js';
 import { addTerm, loadLexicon } from './store.js';
+import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
 import { InputError } from '../util/errors.js';
 import { compareText } from './collate.js';
 import type { StoreOptions } from './store.js';
 import { suggestAliases } from './suggest.js';
 import type { Lexicon, LexiconFile, LoadedLexicon, Term, TermScope } from './types.js';
 import type { LearnConflict } from './conflict-note.js';
+import { collapseWhitespace } from '../util/text.js';
 
 // The conflict wording lives in a module with no IO so the browser extension
 // bundles the same sentences (extension/src/core.ts re-exports it).
@@ -252,8 +254,9 @@ function spellingWords(s: string): string[] {
  * Could `heard` be what speech-to-text wrote for `meant`? True when, after
  * the words both sides share are set aside ("the API" / "the UI" compares
  * "api" with "ui"), the rest is the same once squashed ("a w s" / "AWS"),
- * holds a digit (a numeronym such as k8s or a version, which neither measure
- * judges), is at least half the same by edit distance (`similarity`:
+ * holds a digit (a numeronym such as k8s, which neither measure judges;
+ * not two sides that differ only in their numbers, "port 8080" / "port
+ * 3000", which are two values), is at least half the same by edit distance (`similarity`:
  * "Versel" / "Vercel", "engine x" / "nginx", "cloud" / "Claude"), or has the
  * same double-metaphone key (`phoneticKey`: "Ashler" / "Ashlr.AI", "tory" /
  * "Tauri"), or opens with the same letter and is at least
@@ -274,7 +277,14 @@ export function spellingsAlike(heard: string, meant: string): boolean {
   const a = h.join('');
   const b = m.join('');
   if (a === '' || b === '' || a === b) return true;
-  if (/\p{N}/u.test(a) || /\p{N}/u.test(b)) return true;
+  const aHasNumber = /\p{N}/u.test(a);
+  const bHasNumber = /\p{N}/u.test(b);
+  // Two sides that differ only in their numbers name two different things:
+  // "it's port 8080 not port 3000", "it's node 22 not node 20", "p1" / "p2".
+  // The digit rule below took them for a numeronym, and the alias learned
+  // rewrote every later "port 3000" to "port 8080".
+  if (aHasNumber && bHasNumber && a.replace(/\p{N}+/gu, '') === b.replace(/\p{N}+/gu, '')) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);
@@ -372,7 +382,7 @@ export interface ParseCorrectionOptions {
  * explicit and skips that check.
  */
 export function parseCorrection(text: string, opts: ParseCorrectionOptions = {}): Correction | undefined {
-  const input = text.replace(/\s+/g, ' ').trim();
+  const input = collapseWhitespace(text);
   if (!input) return undefined;
 
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
@@ -423,12 +433,8 @@ export function parseCorrection(text: string, opts: ParseCorrectionOptions = {})
 // ---------------------------------------------------------------------------
 
 /** Trimmed, lowercased and in NFC, as store.ts compares spellings ("Caf\u00e9" and NFD "Cafe\u0301" are one). */
-function foldText(s: string): string {
-  return s.trim().toLowerCase().normalize('NFC');
-}
-
 function sameText(a: string, b: string): boolean {
-  return foldText(a) === foldText(b);
+  return spellingKey(a) === spellingKey(b);
 }
 
 /** The term `meant` refers to: canonical match first, then a term that lists `meant` as an alias. */
@@ -437,20 +443,6 @@ function termFor(lexicon: Lexicon, meant: string): Term | undefined {
     lexicon.terms.find((t) => sameText(t.canonical, meant)) ??
     lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)))
   );
-}
-
-function dedupeCaseInsensitive(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of values) {
-    const v = raw.trim();
-    if (!v) continue;
-    const key = foldText(v);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(v);
-  }
-  return out;
 }
 
 /**
@@ -467,24 +459,36 @@ export async function learnCorrection(
     leaveUntrusted?: boolean;
   } = {},
 ): Promise<LearnResult> {
-  const heard = c.heard.trim().replace(/\s+/g, ' ');
-  const meant = c.meant.trim().replace(/\s+/g, ' ');
-  if (!meant) throw new InputError('the intended spelling (meant) must not be empty');
+  const heard = collapseWhitespace(c.heard);
+  const meant = collapseWhitespace(c.meant);
+  if (!meant) {
+    throw Object.assign(new InputError('the intended spelling (meant) must not be empty'), {
+      nextStep: 'pass the intended spelling too: lexicon learn <heard> <meant>, or learn_correction { heard, meant } over MCP',
+    });
+  }
   if (!heard) {
-    throw new InputError(
-      `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`,
+    throw Object.assign(
+      new InputError(
+        `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`,
+      ),
+      { nextStep: 'pass the misspelling first and the intended spelling second: lexicon learn <heard> <meant>' },
     );
   }
   // The usual cause is a whole phrase passed as `heard`, so say what to pass
   // (the words MCP learn_correction uses; POST /learn and the CLI show this).
   const tooLong = [...(heard.length > MAX_CORRECTION_LENGTH ? ['heard'] : []), ...(meant.length > MAX_CORRECTION_LENGTH ? ['meant'] : [])];
   if (tooLong.length > 0) {
-    throw new InputError(
-      `${tooLong.join(' and ')} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`,
+    throw Object.assign(
+      new InputError(
+        `${tooLong.join(' and ')} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`,
+      ),
+      { nextStep: 'pass only the two spellings, not the sentence: lexicon learn <heard> <meant>' },
     );
   }
   if (heard === meant) {
-    throw new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`);
+    throw Object.assign(new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`), {
+      nextStep: 'the same word corrects nothing: pass the misspelling first and the intended spelling second, for example: lexicon learn Ashler Ashlr.AI',
+    });
   }
 
   const { scope, leaveUntrusted, ...storeOpts } = opts;
@@ -604,9 +608,12 @@ async function learnCaseOnly(
   if (!byCanonical) {
     const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
     if (viaAlias) {
-      throw new InputError(
-        `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; ` +
-          `if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`,
+      throw Object.assign(
+        new InputError(
+          `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; ` +
+            `if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`,
+        ),
+        { nextStep: `drop the alias first: lexicon remove "${viaAlias.canonical}" --alias "${meant}", then learn it again` },
       );
     }
     const saved = await addTerm(

@@ -72,14 +72,6 @@ afterAll(async () => {
   await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
-async function api(method: string, route: string, body?: unknown): Promise<Response> {
-  return fetch(`${info.url}${route}`, {
-    method,
-    headers: { Authorization: `Bearer ${info.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-}
-
 /** A raw request, so the target goes out exactly as written (fetch would normalise `//`). */
 function rawGet(target: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {

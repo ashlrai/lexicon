@@ -6,7 +6,8 @@
 import { isRecord, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
-import { errorMessage } from '../../util/errors.js';
+import { actionableError, errorMessage } from '../../util/errors.js';
+import { INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP } from './shared.js';
 
 export function looksLikeSuperwhisper(value: unknown): boolean {
   const list = Array.isArray(value) ? value : isRecord(value) ? value.replacements : undefined;
@@ -21,11 +22,11 @@ export function parseSuperwhisperImport(content: string): RawImport {
   try {
     parsed = JSON.parse(stripBom(content));
   } catch (err) {
-    throw new Error(`superwhisper: invalid JSON (${errorMessage(err)})`);
+    throw actionableError(`superwhisper: invalid JSON (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
   const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.replacements : undefined;
   if (!Array.isArray(list)) {
-    throw new Error('superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })');
+    throw actionableError('superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })', WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out: RawImport = { rows: [], skipped: [] };
   list.forEach((entry: unknown, i) => {

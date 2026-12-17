@@ -43,7 +43,7 @@ Lexicon is part of the Ashlr.AI ecosystem, where most changes are written, verif
 
    The hosted Linux job runs the affected tests on the pull request and again in the merge queue, so a full local `npm test` is not required before every push.
 
-   Then the rule-driven extras from [CLAUDE.md](CLAUDE.md): `npm run build:bundle` and commit `plugin/` when `src/core`, `src/mcp`, `src/hooks`, `src/cli` or a dependency changed (`npm run check:bundle` confirms nothing drifted); `npm run docs:cli` after a command or flag change; `npm run check:facts` after adding a tool, command, format or pack; update `docs/CONTRACT.md` when a public signature changes and the README tables when a tool, format or command is added; `npm run check:links` after moving a doc; `npm run fresh:check` when a version or release fact moved.
+   Then the rule-driven extras from [CLAUDE.md](CLAUDE.md): `npm run build:bundle` and commit `plugin/` when `src/core`, `src/mcp`, `src/hooks`, `src/cli` or a dependency changed (`npm run check:bundle` confirms nothing drifted); `npm run docs:cli` after a command or flag change; `npm run check:facts` after adding a tool, command, format or pack; update `docs/CONTRACT.md` and `docs/PUBLIC-API.md` when a public signature or core export changes, and the README tables when a tool, format or command is added; `npm run check:links` after editing or moving a doc; `npm run fresh:check` when a version or release fact moved.
 5. **Push to your fork and open a pull request against `main`.** Fill in the template checklist and add a `CHANGELOG.md` bullet under `Unreleased`.
 
 What happens next:
@@ -57,14 +57,16 @@ What happens next:
 
 ## Setup
 
-Use the latest Node.js 22 release for development to include the jsdom tests. From the root of your clone, install locked dependencies, build the CLI and plugin, and run the smoke test.
+Use the latest Node.js 22 release for development to include the jsdom tests. From a fresh clone, use the bootstrap that matches your machine:
 
 ```bash
-node scripts/setup.mjs
+bash scripts/setup.sh              # macOS and Linux; downloads Node 20+ if needed
+powershell -File scripts/setup.ps1 # Windows; downloads Node 20+ if needed
+node scripts/setup.mjs             # when Node 20+ is already on PATH
 node dist/cli/index.js --help
 ```
 
-The [dev container](.devcontainer/devcontainer.json) runs the same setup when it is created. The [macOS and Linux](scripts/setup.sh) and [Windows](scripts/setup.ps1) bootstrap scripts can download Node.js 20 when Node is missing or too old.
+`node scripts/setup.mjs` is the shared cross-platform setup: it runs `npm ci --ignore-scripts`, `npm run build`, `npm run build:bundle` and `npm run smoke`, then finishes with `setup complete`. The [dev container](.devcontainer/devcontainer.json) runs the same setup when it is created.
 
 After editing a module, rebuild to try the CLI and run the relevant test file. For example, after changing the matcher:
 
@@ -78,6 +80,12 @@ npx vitest run tests/matcher.test.ts
 ## Working in this repo with Lexicon installed
 
 Many contributors dictate to their agents, so two committed files are worth knowing about before your own Lexicon install meets them.
+
+This repo also commits a few things that are easy to mistake for generated clutter but are required on purpose:
+
+- **`plugin/`** holds the committed plugin bundles. They are build outputs, but they must stay tracked because Claude Code plugin installs clone the repo without `npm install` or a build.
+- **`package-lock.json`** and **`web/package-lock.json`** are both committed. The root lockfile pins the package build and tests; the web lockfile pins the marketing site.
+- **`dist/`**, **`site/dist/`**, **`extension/dist/`**, **`extension/dist-firefox/`**, **`web/.next/`**, **`web/lib/generated/`**, coverage output and bridge evidence files must stay untracked. `tests/contrib-hygiene.test.ts` guards that policy.
 
 - **`.lexicon.yaml`** at the root is this project's own lexicon. Like any project lexicon it is not applied until you trust it, so in this repo the CLI prints `lexicon: untrusted project lexicon skipped: <path> (run: lexicon trust)` and the Claude Code session note says the file was skipped. That is the [trust gate](docs/TRUST.md) working, not a bug. `lexicon trust --dry-run` shows the preview and pins nothing; `lexicon trust` asks before pinning (off a terminal it needs `--yes`). Trust pins the file's sha256, so after a `git pull` that changes it, it is skipped again until you re-run `lexicon trust`. An agent should show you the `trust_project` summary and ask rather than trust it on its own, and should not open the file itself.
 - **Adding a name to it:** trust it first (a project write refuses on an untrusted file), then `lexicon add <Canonical> <aliases...> --project` (add `--dry-run` to preview), committed with the pull request that needs it. Hit counts go to `hits.json` beside your global lexicon, never into this file, so dictating while you work does not dirty the tree.
@@ -114,7 +122,7 @@ npm run docs:cli        # regenerate docs/CLI.md from every command's --help
 npm run build:extension # extension/dist, extension/dist-firefox and the two zips
 npm run build:site      # the demo site (site/dist), including install.sh
 npm run dev:site        # build the demo site and serve it locally
-npm run check:links     # every relative link in README.md and docs/ resolves
+npm run check:links     # every relative link in root *.md, docs/, .github/, examples/ and bench/ resolves
 npm run check:facts     # every number the docs state (tool/command/format/pack/stoplist counts) matches the code
 npm run fresh:sync      # regenerate the fresh:-marked doc blocks from package.json and CHANGELOG
 npm run fresh:check     # fail on a stale fresh:-marked block
@@ -124,7 +132,7 @@ npm run resolve:conflicts  # settle CLAUDE.md, README.md and lockfile conflicts 
 
 Pull requests and merge-queue entries run the fast required `CI Gate`: typecheck, build, the crypto policy check, redaction tests, the tests vitest marks as affected (`scripts/ci-affected-tests.mjs`) and the two diff secret scans. The full portable suite runs daily and on `workflow_dispatch`, with Linux on Node 20, 22 and 24 plus Windows and macOS on Node 22. Those runs include bundle drift, tests, CLI/hook/MCP smoke checks and the extension build. Documentation checks reuse the Node 22 rows: links and CLI-reference drift on Linux and Windows, factual counts on Linux. There is no separate `docs` job. Run the checks locally before submitting; the fast gate runs only the affected tests, not the full suite.
 
-`check:facts` derives the real numbers rather than trusting the prose: it asks the built MCP server for its tools, resources and prompts over stdio, parses `lexicon --help` for the command count, and reads `EXPORT_FORMATS`, `IMPORT_FORMATS`, `packs/*.yaml` and `STOPLIST`. It then scans the markdown, the landing page and the manifests for a contradicting claim. A line whose number it misreads can opt out with a trailing `check-facts:ignore` comment; `node scripts/check-facts.mjs --list` prints the ground truth.
+`check:facts` derives the real numbers rather than trusting the prose: it asks the built MCP server for its tools, resources and prompts over stdio, parses `lexicon --help` for the command count, and reads `EXPORT_FORMATS`, `IMPORT_FORMATS`, `packs/*.yaml` and `STOPLIST`. It then scans the markdown, the landing page and the manifests for a contradicting claim. A line whose number it misreads can opt out with a trailing `check-facts:ignore` comment; `node scripts/check-facts.mjs --list --no-tests` prints the ground truth without running the full vitest suite (omit `--no-tests` to include the TypeScript test total).
 
 Doc text that *is* a release fact -- a version badge, a pinned install command, the release table, a `#vX.Y.Z` example pin -- lives between `<!-- fresh:begin name -->` and `<!-- fresh:end -->` markers instead of being checked after the fact. `npm run fresh:sync` regenerates those blocks from `package.json` and the dated CHANGELOG sections, and `npm run fresh:check` (`node scripts/freshness/check.mjs --list` shows the block names) exits 1 on drift. Wrap a versioned snippet in markers rather than writing the number bare.
 
@@ -141,7 +149,6 @@ src/hooks/       the Claude Code SessionStart and UserPromptSubmit hook
 src/daemon/      the clipboard watcher and its per-platform backends, the opt-in resident expander (`lexicon daemon --expander`) and the CLI's fast-read client for it
 src/serve/       the local HTTP API (`lexicon serve`)
 src/voice/       ffmpeg + whisper.cpp push-to-talk (`lexicon voice`)
-src/ambiguity/   the ambiguity engine ported from Pellucid; self-contained, nothing else in src/ imports it yet
 plugin/          committed esbuild bundles of the MCP server and hook that the plugin runs
 packs/           the starter term packs (developer, ai, business, voice-tools, cloud-devops, profession-q8, legal, ashlr, architecture)
 registry/        an example community pack registry (index.example.yaml and packs/)
@@ -164,14 +171,14 @@ Module layout and design decisions are in [docs/ARCHITECTURE.md](docs/ARCHITECTU
 
 ## Tests
 
-For a quick local check, run `lexicon test-select` from the repository root. It
+For a quick local check, run `node dist/cli/index.js test-select` from the repository root after `npm run build` (or `lexicon test-select` if the CLI is installed globally). It
 prints commands for the current staged, unstaged, and untracked changes. Pass
 repository-relative paths to select for a specific change, or add `--json` for
 structured command argument arrays. Run the commands from the repository root.
 A changed `tests/` or `bench/` test file selects itself. Beyond that, only paths
 whose coverage has been reviewed are mapped (the `mappings` table in
-`src/cli/cmd-test-select.ts`: today the command's own source and
-`scripts/check-links.mjs`). Every other path is unknown, and one unknown path
+`src/cli/cmd-test-select.ts`: today the command's own source,
+`scripts/check-links.mjs` and `scripts/check-links.test.mjs`). Every other path is unknown, and one unknown path
 selects `npm test` for the whole change: that covers every other source file
 under `src/`, the colocated `src/**/*.test.ts` files, docs (several tests pin
 doc text), packs, scripts and config. Deleted tests and an empty change list
@@ -189,7 +196,7 @@ tests/
   store.test.ts       suggest.test.ts     exporters.test.ts   hook.test.ts      learn.test.ts
   matcher.test.ts     cli.test.ts         importers.test.ts   install.test.ts   stats.test.ts
   daemon.test.ts      review.test.ts      serve.test.ts       voice.test.ts     setup.test.ts
-  suggest-terms.test.ts                   extension.test.ts (jsdom; skipped on Node 20)
+  suggest-terms.test.ts                   extension.test.ts (jsdom; skipped below Node 22 with extension-*.test.ts and exporters-xml.test.ts)
   e2e.test.ts (real CLI/hook/MCP as subprocesses)
   fixtures/fake-repo/ a small repo (package.json, README.md, src/, scripts/, node_modules/) for harvest tests
 bench/bench.test.ts   accuracy regression guard over the benchmark corpus (npx vitest run bench; also non-english.test.ts, run.test.ts)
@@ -247,7 +254,7 @@ A pack for a profession the shipped packs do not cover is a useful thing a newco
 3. Register it in `src/core/exporters/index.ts`: add a `description` and `ext` entry to `EXPORT_FORMAT_INFO` and add it to the `EXPORTERS` map that `exportLexicon()` dispatches through (the build fails until both have it). Use `sortByImportance()` from `shared.ts` so term order matches the other exporters.
 4. Add a test in `tests/exporters.test.ts` with a small lexicon and an exact expected string. Cover `categories` and `limit`.
 5. The MCP `export_lexicon` tool accepts every name in `EXPORT_FORMATS` on its own (`src/mcp/tools/terms.ts`); add the format to the list in that tool's description by hand.
-6. Add a row to the export table in `docs/EXPORTS.md`, the format lists in `commands/lexicon.md` and `skills/lexicon/SKILL.md`, the exporters line in `docs/CONTRACT.md` and `EXPORT_CONTENT_TYPES` in `src/serve/server.ts` if the extension is new. Update the format count wherever it is stated ("sixteen"), including `README.md`.
+6. Add a row to the export table in `docs/EXPORTS.md`, the format lists in `commands/lexicon.md` and `skills/lexicon/SKILL.md`, the exporters line in `docs/CONTRACT.md`, `docs/PUBLIC-API.md` if you re-export the function from `src/core/exporters/index.ts`, and `EXPORT_CONTENT_TYPES` in `src/serve/server.ts` if the extension is new. Update the format count wherever it is stated ("sixteen"), including `README.md`.
 
 The CLI (`lexicon export` with no format) picks up new formats from `EXPORT_FORMATS` automatically.
 
@@ -256,7 +263,7 @@ The CLI (`lexicon export` with no format) picks up new formats from `EXPORT_FORM
 1. Create `src/core/importers/<format>.ts` exporting `parse<Format>Import(content: string): RawImport` (`rows` plus `skipped` with a 1-based line and a reason) and, when the format can be sniffed, a `looksLike<Format>(content)` predicate. Use `rowFor()` from `shared.ts` and `parseCsv()` from `csv-parse.ts` where they fit. Parsers must be linear-time; the CLI already caps input at 8 MB.
 2. Add the name to `IMPORT_FORMATS` in `src/core/caps.ts` and to the `ImportFormat` union in `src/core/importers/index.ts`. In that same file, describe it in `IMPORT_FORMAT_INFO`, register the parser in `PARSERS`, and add a detection step to `detectImportFormat()` (unambiguous structured markers first, extensions last).
 3. Add a test in `tests/importers.test.ts` with an exact fixture, including a malformed row that lands in `skipped`. If the format has an exporter, add a round-trip case.
-4. Add a row to the import table in `docs/EXPORTS.md`, update the count in `README.md`, and add the format to the `lexicon import` description in `src/cli/program.ts` (the format argument and `--help` list come from `IMPORT_FORMATS`), then run `npm run docs:cli`. Update the format count wherever it is stated ("eight"); `npm run check:facts` will tell you every place you missed.
+4. Add a row to the import table in `docs/EXPORTS.md`, update `docs/PUBLIC-API.md` if you re-export the parser from `src/core/importers/index.ts`, update the count in `README.md`, and add the format to the `lexicon import` description in `src/cli/program.ts` and the MCP `import_dictionary` description in `src/mcp/tools/packs.ts` (the format argument and `--help` list come from `IMPORT_FORMATS`), then run `npm run docs:cli`. Update the format count wherever it is stated ("eight"); `npm run check:facts` will tell you every place you missed.
 
 ## Adding a harvester source
 

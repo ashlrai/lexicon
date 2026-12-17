@@ -291,8 +291,9 @@ toggle mode (usually well under 0.5 s in practice, ffmpeg exits as soon as it
 flushes). Expect a hotkey round trip of about one second with `base.en`.
 
 Accuracy from the same benchmark, over the 279 proper nouns in those clips: `base.en`
-spelled 42% of lexicon terms right on its own, 67% with the prompt, 92% with prompt
-plus lexicon (86% with the lexicon but no prompt); `small.en` 46% / 76% / 96%.
+spelled 42% of lexicon terms right on its own, 67% with the prompt, 90% with prompt
+plus lexicon (83% with the lexicon but no prompt); `small.en` 46% / 76% / 96% (91%
+with the lexicon but no prompt).
 `base.en` is the default because it is the fastest model that is good enough once
 the lexicon runs after it; switch to `small.en` if you dictate a lot of ordinary
 vocabulary Whisper gets wrong, since the lexicon cannot fix words it does not know.

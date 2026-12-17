@@ -5,7 +5,9 @@
  */
 import type { ExportOptions, Lexicon } from '../types.js';
 import { findUnencodableChar } from '../schema.js';
-import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers, xmlEscape } from './shared.js';
+import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers } from './shared.js';
+import { xmlEscape } from '../../util/xml.js';
+import { plural } from '../../util/text.js';
 import type { AliasPair, ExportSink } from './shared.js';
 
 /**
@@ -57,7 +59,7 @@ export function exportMacos(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: 
   }
   if (unencodable.length > 0) {
     sink?.notes.push(
-      `left out ${unencodable.length} pair${unencodable.length === 1 ? '' : 's'} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`,
+      `left out ${plural(unencodable.length, 'pair')} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`,
     );
   }
   const { kept, dropped } = uniqueTriggers(pairs, (a) => a.toLowerCase());

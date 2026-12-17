@@ -111,7 +111,8 @@ origin). Requests and responses are JSON
 (`Content-Type: application/json`) unless noted. Every GET route also answers
 `HEAD` (`curl -I`) with the status and headers GET would send, `Content-Length`
 included, and no body. Errors are
-`{ "error": "<message>" }`.
+`{ "error": "<message>" }`, plus `"nextStep"` (the command that fixes it)
+when the error carries one and the caller may see its detail.
 
 | Method | Path | Body | Response |
 |---|---|---|---|

@@ -87,6 +87,18 @@ describe('schema error labels for long invalid strings', () => {
     expect(label).toHaveLength(LABEL_MAX);
   });
 
+  it('escapes a lone surrogate and retains an emoji that ends at the cutoff', () => {
+    const prefix = 'A'.repeat(31);
+    const canonical = `${prefix}\uDC01🚀 release candidate`;
+    const msg = message({ terms: [{ canonical }] });
+    const label = labelOf(msg);
+
+    expect(msg).toContain('terms[0].canonical: must not contain U+DC01');
+    expect(label).toBe(`${prefix}\\uDC01🚀…`);
+    expect(label).toHaveLength(LABEL_MAX);
+    expect(Buffer.from(msg, 'utf8').toString('utf8')).toBe(msg);
+  });
+
   it('cuts a valid pair at the boundary without leaving a half of that pair', () => {
     const canonical = 'A'.repeat(38) + '\u{1F600}' + 'B'.repeat(10) + '￿';
     const label = labelOf(message({ terms: [{ canonical }] }));

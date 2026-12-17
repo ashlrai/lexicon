@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { compareText } from './collate.js';
+import { sha256Hex } from '../util/hash.js';
 import type { HarvestCandidate } from './types.js';
 
 /** The complete candidate data shown to a user before import. */
@@ -15,22 +15,28 @@ export function importCandidatePreview(candidate: HarvestCandidate) {
 }
 
 export function importCandidateId(candidate: HarvestCandidate): string {
-  return createHash('sha256').update(JSON.stringify(importCandidatePreview(candidate))).digest('hex');
+  return sha256Hex(JSON.stringify(importCandidatePreview(candidate)));
 }
 
 /** Bind approval to the sources, destination and every previewed candidate. */
 export function importPreviewDigest(sources: readonly string[], candidates: readonly HarvestCandidate[], destination: string): string {
-  return createHash('sha256').update(JSON.stringify({
+  return sha256Hex(JSON.stringify({
     sources: [...new Set(sources)].sort(compareText), destination,
     candidates: candidates.map(importCandidatePreview),
-  })).digest('hex');
+  }));
 }
 
 /** Refuse unknown ids instead of silently importing all or a changed list. */
 export function selectImportCandidates(candidates: readonly HarvestCandidate[], approvedIds: readonly string[]): HarvestCandidate[] {
   const byId = new Map(candidates.map((candidate) => [importCandidateId(candidate), candidate]));
+  const selected: HarvestCandidate[] = [];
+  const seen = new Set<string>();
   for (const id of approvedIds) {
-    if (!byId.has(id)) throw new Error('approved candidate is absent from the preview; preview again before importing');
+    const candidate = byId.get(id);
+    if (!candidate) throw new Error('approved candidate is absent from the preview; preview again before importing');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    selected.push(candidate);
   }
-  return [...new Set(approvedIds)].map((id) => byId.get(id)!);
+  return selected;
 }

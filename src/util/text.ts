@@ -14,19 +14,30 @@ export function stripBom(text: string): string {
 }
 
 /**
- * How this tool formats every JSON document it writes, to a file or to
- * stdout: 2-space indent and one trailing newline, so a config this tool
- * touched stays diffable against one a human edited.
+ * `value` with every regex metacharacter escaped, so interpolating it into a
+ * `new RegExp` pattern matches it literally.
  */
-export function formatJson(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`;
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * `s` without ANSI SGR (color and style) sequences, the only escapes the CLI
- * styler emits. Used where a command's styled human output is captured into
- * a `--json` document.
- */
-export function stripSgr(s: string): string {
-  return s.replace(/\x1b\[[0-9;]*m/g, '');
+/** Whitespace runs collapsed to a single space, then trimmed. Case is kept. */
+export function collapseWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+/** `2 terms` / `1 term`. */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** Offset of the first character of the line holding `at`. */
+export function lineStart(text: string, at: number): number {
+  return text.lastIndexOf('\n', Math.max(at - 1, 0)) + 1;
+}
+
+/** Offset of the line break ending the line holding `at` (`text.length` when it is the last line). */
+export function lineEnd(text: string, at: number): number {
+  const i = text.indexOf('\n', at);
+  return i === -1 ? text.length : i;
 }

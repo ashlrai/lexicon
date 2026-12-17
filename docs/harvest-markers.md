@@ -2,67 +2,120 @@
 
 The repository harvester looks for candidate names, not task comments. In
 [`src/core/harvest.ts`](../src/core/harvest.ts), the
-[generic identifier set](../src/core/harvest.ts#L71) (`GENERIC_IDENTIFIERS`,
+[generic identifier set](../src/core/harvest.ts#L72) (`GENERIC_IDENTIFIERS`,
 identifiers considered too generic to teach an STT engine) ends with these
 exact uppercase TODO-style literals:
 
 | Marker | Source |
 | --- | --- |
-| `TODO` | [Generic identifier set](../src/core/harvest.ts#L135) |
-| `FIXME` | [Generic identifier set](../src/core/harvest.ts#L135) |
-| `NOTE` | [Generic identifier set](../src/core/harvest.ts#L135) |
-| `HACK` | [Generic identifier set](../src/core/harvest.ts#L135) |
-| `XXX` | [Generic identifier set](../src/core/harvest.ts#L135) |
+| `TODO` | [Generic identifier set](../src/core/harvest.ts#L136) |
+| `FIXME` | [Generic identifier set](../src/core/harvest.ts#L136) |
+| `NOTE` | [Generic identifier set](../src/core/harvest.ts#L136) |
+| `HACK` | [Generic identifier set](../src/core/harvest.ts#L136) |
+| `XXX` | [Generic identifier set](../src/core/harvest.ts#L136) |
 
 They are part of that set, not a separate marker configuration, and the set
-holds other generic identifiers too. Its lookup compares the whole candidate
-with exact casing; it is not a case-insensitive marker parser or a substring
-filter, so a marker-like substring does not reject a whole identifier.
+holds other generic identifiers too. Its `Set.has` lookup compares the whole
+candidate with exact casing. It is not a case-insensitive marker parser or a
+substring filter, so a marker-like prefix or suffix (`TodoWidget`,
+`QuasarFIXME`) does not reject a whole identifier.
 
-In practice, the source identifier scanner requires a PascalCase token with a
-lowercase or digit run followed by another capital, and at least five
-characters. The README prose scanner uses a different capitalization pattern
-and stoplists, and also consults the generic identifier set. Neither scanner
-treats an all-uppercase marker as a candidate, so the standalone literals
-never reach the set lookup through the source scanner. Lowercase `todo` also
-does not match either capitalization pattern. `Todo` and `Note` are
-additionally in the README stoplist.
+## How the scanners treat them
 
-For example, with `symbols: true`, `git: false`, and the default minimum count
-of two, consider a source file containing these lines:
+**Source files.** The identifier scanner reads raw text, comments and strings
+included, with `\b[A-Z][a-z0-9]+[A-Z][a-zA-Z0-9]*\b`, then keeps tokens of at
+least five characters with at least two uppercase letters that are not in the
+generic set. `\b` is a transition between an ASCII word character (`A-Z`,
+`a-z`, `0-9`, `_`) and anything else or the edge of the text. The all-uppercase
+markers fail that pattern (the first capital must be followed by a lowercase
+letter or digit), so they never reach the set lookup through this scanner.
+Lowercase `todo` fails it too, and `ToDo` is only four characters. It is a text
+scan, not a comment parser: a marker does not suppress the rest of its line, so
+`// TODO: QuasarWidget` still yields `QuasarWidget`. Source-only identifiers
+are returned only with `symbols: true` or when another source supplies
+evidence.
+
+**README prose.** A separate tokenizer with its own capitalization pattern and
+stoplists also consults the generic set. `Todo` and `Note` are in the README
+stoplist, and sentence-initial words are held back unless they appear
+elsewhere in prose. Mixed casings such as `ToDo` can still be proposed as
+brands, and `Mastodon` is not rejected for containing `todo`. Candidate buckets
+merge names case-insensitively after extraction; that is separate from the
+case-sensitive set lookup.
+
+**Other sources.** Dot-TLD brands are scanned separately, so `TODO.AI` can be
+proposed even though `TODO` is not. Manifests, directory names and git authors
+have their own extraction rules; the generic set is not a global ban on those
+strings.
+
+The default minimum count is two, and the candidate limit and other filters
+also affect the final list. The examples below use `minCount: 1` to show single
+occurrences. Each one is checked against `harvestRepo` by the tests named in
+its heading. See [GROWING.md](GROWING.md) for the harvest workflow.
+
+## One line per marker
+
+Tested by `tests/harvest-marker-examples.test.ts`. Put this in `markers.ts` in
+an otherwise empty directory and harvest it with `git: false`, `symbols: true`
+and `minCount: 1`:
 
 ```ts
 // TODO: QuasarWidget
-// TODO: QuasarWidget
-// ToDo: revisit this
-// ToDo: revisit this
-// FixMe: revisit this
-// FixMe: revisit this
+// FIXME: NebulaWidget
+// NOTE: CometWidget
+// HACK: PulsarWidget
+// XXX: OrbitWidget
+// FixMe: review this
+// todo: review this
 ```
 
-| Text | Result |
-|---|---|
-| `TODO` | Not a candidate: it does not match the PascalCase pattern. |
-| `ToDo` | Not a source identifier candidate: it is only four characters. In README prose, it can be a candidate if it meets the prose and count rules. |
-| `FixMe` | A candidate: it matches the source pattern and is not an exact uppercase entry in the generic set. |
-| `QuasarWidget` | A candidate with count two, even though it follows a marker in a comment. |
+The result is `CometWidget`, `FixMe`, `NebulaWidget`, `OrbitWidget`,
+`PulsarWidget` and `QuasarWidget`, each with count one. No marker is proposed.
+`FixMe` matches the source pattern and is not the exact set entry `FIXME`;
+`todo` does not match the pattern.
 
-In README prose, `Mastodon` is a non-match for the marker exclusion: the
-`TODO` letters inside the name do not exclude it. It can be a candidate when
-the README rules and count threshold are met.
+## Casing
 
-The scanner reads raw source text, including comments and strings, and does
-not remove a whole comment or line because it contains a marker. It also
-scans dot-TLD brands separately and harvests names from other sources, such as
-manifests, directory names and git authors; the generic identifier set is not
-a global ban on those strings. Source-only identifiers are omitted by default
-unless `symbols: true` is requested or another source provides external
-evidence. Candidate counts, the limit, and other filters also affect the final
-results. See [GROWING.md](GROWING.md) for the harvest workflow.
-For one source example per marker, see
-[harvest-marker-examples.md](harvest-marker-examples.md).
-For case behavior in source and README prose, see
-[harvest-marker-case-behavior.md](harvest-marker-case-behavior.md).
-For matching boundaries, see
-[harvest-marker-boundaries.md](harvest-marker-boundaries.md) and the tested
-[harvest-marker-boundary-examples.md](harvest-marker-boundary-examples.md).
+Tested by `tests/harvest-marker-case-behavior.test.ts`. In `markers.ts`, with
+`symbols: true`:
+
+```ts
+// FIXME: QuasarWidget
+// FixMe: revisit this
+// fixme: revisit this
+```
+
+The candidates are `QuasarWidget` and `FixMe`. Without `symbols: true` there
+are none, since no other source corroborates them. In `README.md`:
+
+```text
+We use ToDo and TODO and todo in this project.
+```
+
+`ToDo` is proposed as a brand. `TODO` and `todo` do not match the README
+capitalization pattern, and `ToDo` is neither the uppercase set entry nor the
+stoplisted `Todo`. The example puts it after `We use` because of the
+sentence-initial rule.
+
+## Boundaries
+
+Tested by `tests/harvest-marker-boundary-examples.test.ts`. Each row is the
+entire contents of a separate `markers.ts`, harvested with `git: false`,
+`packages: false`, `symbols: true` and `minCount: 1`. `None` means no
+identifier candidate; it does not mean the text was recognized as a task
+marker.
+
+| Source text | Identifier candidates | Why |
+| --- | --- | --- |
+| `// TODO: QuasarWidget` | `QuasarWidget` | The colon and space leave a boundary. |
+| `// FIXME: NebulaWidget` | `NebulaWidget` | A different marker also leaves the following name available. |
+| `// TODO` | None | The all-uppercase marker fails the PascalCase pattern. |
+| `// FIXME` | None | The all-uppercase marker fails the same pattern. |
+| `// TodoWidget` | `TodoWidget` | A marker-like prefix is not an exact generic identifier. |
+| `// QuasarFIXME` | `QuasarFIXME` | A marker-like suffix does not exclude the whole identifier. |
+| `// TODOQuasarWidget` | None | There is no word boundary between the marker and the name. |
+| `// FIXME: _NebulaWidget` | None | Underscore is a word character, so it blocks the starting boundary. |
+| `// TODO: 2QuasarWidget` | None | A digit also blocks the starting boundary. |
+| `// FIXME: NebulaWidget_` | None | Underscore blocks the ending boundary. |
+| `// TODO: éQuasarWidget` | `QuasarWidget` | The accented letter is not an ASCII word character. |
+| `"FIXME: -NebulaWidget"` | `NebulaWidget` | A hyphen leaves a boundary; strings are scanned too. |

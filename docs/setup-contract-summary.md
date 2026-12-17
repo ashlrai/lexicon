@@ -98,7 +98,7 @@ The registered setup options are:
 | Dictation app | `stepExport` | Optionally export terms for an app. |
 | Does it work? | `stepDemo` | Demonstrate a correction. |
 
-The steps reuse existing initialization, installation, harvest and export functions. `src/cli/setup/types.ts` defines options, results and injectable dependencies; `src/cli/setup/detect.ts` handles validation and detection. `cmd-setup.ts` is the facade that re-exports the documented setup types and helpers.
+The steps reuse existing initialization, installation, harvest and export functions. `src/cli/setup/types.ts` defines options, results and injectable dependencies; `src/cli/setup/detect.ts` handles validation and detection. `cmd-setup.ts` re-exports `SetupOptions`; the other setup types and helpers are imported from those two modules.
 
 `dryRun` suppresses writes and prompts and returns a `SetupPlan`; otherwise the handler returns a `SetupSummary`. Both return a code, and JSON mode prints the corresponding result. A client or service failure returns code 1 after the other steps run. A closed prompt or thrown step stops later steps and reports what was already done; a thrown step during a dry run propagates. `SetupDeps` allows tests to replace machine-dependent probes and installers.
 

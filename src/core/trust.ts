@@ -24,9 +24,13 @@ import type { LexiconFile } from './types.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
+import { sha256Hex } from '../util/hash.js';
+import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
-import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
-import { formatJson, stripBom } from '../util/text.js';
+import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { isRecord } from '../util/record.js';
+import { stripBom } from '../util/text.js';
+import { canonicalPath } from '../util/repo-path.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -63,16 +67,6 @@ export function getTrustPath(opts: StoreOptions = {}): string {
   return path.join(path.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
 }
 
-/** Absolute path with symlinks resolved when the file exists (macOS /var vs /private/var). */
-async function canonicalPath(filePath: string): Promise<string> {
-  const resolved = path.resolve(filePath);
-  try {
-    return await fs.realpath(resolved);
-  } catch {
-    return resolved;
-  }
-}
-
 /**
  * Hex sha256 of a file's bytes, or undefined when it cannot be read. Only a
  * regular file of at most MAX_LEXICON_BYTES is hashed (anything larger could
@@ -82,10 +76,9 @@ async function canonicalPath(filePath: string): Promise<string> {
 export async function hashFile(filePath: string): Promise<string | undefined> {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    // Loaded on first use: node:crypto costs the prompt hook several ms to
-    // load, and the hook only hashes when a project lexicon exists.
-    const { createHash } = await import('node:crypto');
-    return createHash('sha256').update(bytes).digest('hex');
+    // sha256Hex loads node:crypto on first use: it costs the prompt hook
+    // several ms to load, and the hook only hashes when a project lexicon exists.
+    return sha256Hex(bytes);
   } catch {
     return undefined;
   }
@@ -106,10 +99,9 @@ function emptyRegistry(): TrustRegistry {
 
 function isTrustEntry(value: unknown): value is TrustEntry {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { sha256?: unknown }).sha256 === 'string' &&
-    typeof (value as { trustedAt?: unknown }).trustedAt === 'string'
+    isRecord(value) &&
+    typeof value.sha256 === 'string' &&
+    typeof value.trustedAt === 'string'
   );
 }
 
@@ -166,15 +158,15 @@ async function loadTrustRegistry(opts: StoreOptions): Promise<RegistryRead> {
   } catch (err) {
     return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { registry: emptyRegistry(), problem: 'is not a JSON object' };
   }
-  const trustedRaw = (raw as { trusted?: unknown }).trusted;
-  if (typeof trustedRaw !== 'object' || trustedRaw === null || Array.isArray(trustedRaw)) {
+  const trustedRaw = raw.trusted;
+  if (!isRecord(trustedRaw)) {
     return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
   }
   const trusted: Record<string, TrustEntry> = {};
-  for (const [key, value] of Object.entries(trustedRaw as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(trustedRaw)) {
     if (isTrustEntry(value)) trusted[key] = { sha256: value.sha256, trustedAt: value.trustedAt };
   }
   return { registry: { version: 1, trusted } };
@@ -334,7 +326,12 @@ export async function trustProject(
 ): Promise<TrustProjectResult> {
   const key = await canonicalPath(projectPath);
   const sha256 = await hashFile(key);
-  if (sha256 === undefined) throw new Error(`cannot read the project lexicon at ${projectPath}`);
+  if (sha256 === undefined) {
+    throw actionableError(
+      `cannot read the project lexicon at ${projectPath} (it is missing, not a regular file, or not readable by you); nothing was trusted`,
+      `check it exists and is readable (ls -l <file>; chmod u+r <file>), then run lexicon trust again; lexicon doctor shows what it sees`,
+    );
+  }
   if (opts.expectedSha256 !== undefined && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
   return withTrustLock(async () => {
     const registry = await readTrustRegistryForUpdate(opts);

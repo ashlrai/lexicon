@@ -6,7 +6,9 @@
  */
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
-import { styler } from './io.js';
+import { TERM_CATEGORIES } from '../core/types.js';
+import type { TermCategory } from '../core/types.js';
+import { parseCategoryLoose, styler } from './io.js';
 
 export interface PromptChoice<T> {
   label: string;
@@ -98,6 +100,35 @@ export async function askKey(
   }
 }
 
+/**
+ * Ask which category a term belongs in, defaulting to `def` on Enter, until a
+ * `TermCategory` name comes back; the prompter shows the list each time, so a
+ * wrong word is simply asked again. `opts.indent` prefixes the question when
+ * it is asked under a numbered item rather than on its own line, and
+ * `opts.onUnknown` gets the trimmed answer before each re-ask (review and
+ * `import --guided` re-ask silently; `add -i` prints the unknown word).
+ */
+export async function askCategory(prompter: Prompter, def: TermCategory, opts: { indent?: string; onUnknown?: (answer: string) => void } = {}): Promise<TermCategory> {
+  for (;;) {
+    const answer = (await prompter.ask(`${opts.indent ?? ''}category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim();
+    const category = parseCategoryLoose(answer);
+    if (category) return category;
+    opts.onUnknown?.(answer);
+  }
+}
+
+/**
+ * The 1-based choice `answer` names in a list of `count`, or undefined for
+ * anything but a whole number in range. parseInt read `1-3` as 1 and `2x` as
+ * 2, so a range typed into a checklist toggled its first number only and a
+ * mistyped answer picked a choice instead of being asked again.
+ */
+function choiceNumber(answer: string, count: number): number | undefined {
+  if (!/^\d+$/.test(answer)) return undefined;
+  const n = Number(answer);
+  return n >= 1 && n <= count ? n : undefined;
+}
+
 export function createPrompter(io: PrompterIO = {}): Prompter {
   const input = io.input ?? process.stdin;
   const output = io.output ?? process.stdout;
@@ -169,8 +200,8 @@ export function createPrompter(io: PrompterIO = {}): Prompter {
     for (;;) {
       const answer = (await readLine(`${dim('number')} [1] `)).trim();
       if (answer === '') return [choices[0].value];
-      const n = Number.parseInt(answer, 10);
-      if (Number.isInteger(n) && n >= 1 && n <= choices.length) return [choices[n - 1].value];
+      const n = choiceNumber(answer, choices.length);
+      if (n !== undefined) return [choices[n - 1].value];
       write(`  enter a number between 1 and ${choices.length}\n`);
     }
   };
@@ -190,23 +221,14 @@ export function createPrompter(io: PrompterIO = {}): Prompter {
       if (answer === 'a') selected.fill(true);
       else if (answer === 'n') selected.fill(false);
       else {
-        const nums = answer.split(/[\s,]+/).filter(Boolean);
-        let ok = true;
-        for (const s of nums) {
-          const n = Number.parseInt(s, 10);
-          if (!Number.isInteger(n) || n < 1 || n > choices.length) {
-            ok = false;
-            break;
-          }
-        }
-        if (!ok) {
+        const typed = answer.split(/[\s,]+/).filter(Boolean);
+        const nums = typed.map((s) => choiceNumber(s, choices.length)).filter((n) => n !== undefined);
+        // One bad number refuses the whole line: nothing is toggled by half.
+        if (nums.length !== typed.length) {
           write(`  enter numbers between 1 and ${choices.length}\n`);
           continue;
         }
-        for (const s of nums) {
-          const idx = Number.parseInt(s, 10) - 1;
-          selected[idx] = !selected[idx];
-        }
+        for (const n of nums) selected[n - 1] = !selected[n - 1];
       }
       render();
     }

@@ -28,13 +28,10 @@ export function applyMarkers(
   text: string,
   truth: FreshnessTruth,
 ): { text: string; blocks: FreshnessBlock[]; problems: FreshnessProblem[] };
+export function walkFiles(root: string, rel: string, out: string[], textFile?: RegExp, skipDir?: RegExp): void;
 export function markedFiles(root?: string): string[];
 export function planFreshness(root?: string): {
   truth: FreshnessTruth;
   files: FreshnessFile[];
   problems: FreshnessProblem[];
 };
-export function parseArgs(
-  argv: string[],
-  extraFlags?: string[],
-): { root: string; flags: Set<string>; help?: boolean };

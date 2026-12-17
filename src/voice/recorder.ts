@@ -13,15 +13,15 @@
  * hotkey presses that race therefore produce one recorder: the loser sees
  * EEXIST and re-reads the file instead of spawning a second ffmpeg.
  */
-import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { listAudioDevices, pickDevice } from './devices.js';
 import type { AudioDevice } from './devices.js';
 import type { ChildHandle, ProcessDescribe, ProcessList, VoiceExec, VoiceSpawn } from './process.js';
-import { writeFileAtomic } from '../util/atomic.js';
+import { uniqueSuffix, writeFileAtomic } from '../util/atomic.js';
 import { errorCode } from '../util/errors.js';
+import { sleep as defaultSleep } from '../util/sleep.js';
 
 /** A forgotten `--toggle` must not fill the disk: ffmpeg stops on its own after this. */
 export const MAX_TOGGLE_SECONDS = 600;
@@ -201,7 +201,7 @@ const STOPPING_PREFIX = 'stopping-';
 export async function claimStop(globalPath: string): Promise<RecordingState | undefined> {
   const claimed = path.join(
     voiceDir(globalPath),
-    `${STOPPING_PREFIX}${process.pid}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}.json`,
+    `${STOPPING_PREFIX}${uniqueSuffix()}.json`,
   );
   // Rename alone is not exclusive on Windows: libuv renames through a handle
   // to the file, so a press that opened the state file before another press
@@ -487,7 +487,7 @@ export interface StopResult {
  * buffer size are from documented semantics, not from a run on a Windows box.
  */
 export async function stopRecorder(opts: StopRecorderOptions): Promise<StopResult> {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? defaultSleep;
   const graceMs = opts.graceMs ?? STOP_GRACE_MS;
   // A Ctrl-C the user typed is a real console event that Windows delivered to
   // the whole process group, so the foreground recorder did get to flush; only

@@ -8,7 +8,7 @@
  * expanded every inline array, and JSON.parse refused a file with a comment.
  */
 import { isRecord } from './record.js';
-import { formatJson } from './text.js';
+import { lineStart } from './text.js';
 
 /** A parsed value with the span of text it came from. */
 type Node =
@@ -162,8 +162,7 @@ function indentUnit(text: string): string {
 
 /** The leading whitespace of the line `at` sits on. */
 function lineIndent(text: string, at: number): string {
-  const lineStart = text.lastIndexOf('\n', at - 1) + 1;
-  return /^[ \t]*/.exec(text.slice(lineStart))?.[0] ?? '';
+  return /^[ \t]*/.exec(text.slice(lineStart(text, at)))?.[0] ?? '';
 }
 
 /** `value` as JSON at an indentation of `indent`, its first line not indented. */
@@ -245,7 +244,7 @@ function commaAfter(text: string, at: number): number {
 
 /** True when only spaces or tabs sit between the start of `at`'s line and `at`. */
 function startsLine(text: string, at: number): boolean {
-  return /^[ \t]*$/.test(text.slice(text.lastIndexOf('\n', at - 1) + 1, at));
+  return /^[ \t]*$/.test(text.slice(lineStart(text, at), at));
 }
 
 /** Past the end of the line `at` is on and its line break, or undefined when more than comments follow on it. */

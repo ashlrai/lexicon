@@ -23,12 +23,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isRecord } from '../util/json.js';
+import { isRecord } from '../util/record.js';
+import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
 import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { HarvestCandidate, Term, TermCategory, TermScope, TermSource } from './types.js';
+import { collapseWhitespace } from '../util/text.js';
 
 export const IMPORT_SOURCE_IDS = ['contacts', 'calendar', 'github', 'email', 'slack'] as const;
 export type ImportSourceId = (typeof IMPORT_SOURCE_IDS)[number];
@@ -76,8 +78,8 @@ const defaultDeps = (): Required<ImportSourceDeps> => ({
       return undefined;
     }
   },
-  exec: ((file, args) =>
-    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })) as ImportExec,
+  exec: (file, args) =>
+    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
 });
 
 export interface SourceAvailability {
@@ -141,7 +143,7 @@ function personCandidate(
   evidence: string,
   count = 1,
 ): HarvestCandidate | undefined {
-  const canonical = name.trim().replace(/\s+/g, ' ');
+  const canonical = collapseWhitespace(name);
   if (canonical.length < 2 || canonical.length > 80) return undefined;
   // Email-shaped, bot-shaped or bot-named strings are not people.
   if (/@/.test(canonical) || /\[bot\]$/i.test(canonical) || /\bbot\b/i.test(canonical)) return undefined;
@@ -569,8 +571,11 @@ export function listImportSources(): VocabImportSource[] {
 
 /** Look up one source by id; throws for an unknown id. */
 export function getImportSource(id: string): VocabImportSource {
-  const found = (Object.values(SOURCES) as VocabImportSource[]).find((s) => s.id === id);
-  if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(', ')})`);
+  const found = listImportSources().find((s) => s.id === id);
+  if (!found) throw actionableError(
+    `unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(', ')})`,
+    `pass one of those ids, e.g. lexicon import --guided --sources ${IMPORT_SOURCE_IDS[0]}`,
+  );
   return found;
 }
 

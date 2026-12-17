@@ -27,10 +27,12 @@
  */
 import { promises as fs, unlinkSync } from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, randomInt } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
+import { sleep } from './sleep.js';
+import { canonicalPath, canonicalPathDeep } from './repo-path.js';
+import { nodeCrypto } from './builtins.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -90,6 +92,17 @@ export const BACKUP_ROTATE_MS = 15 * 60_000;
 /** Suffix of the lock file `withFileLock` creates beside its target. */
 export const LOCK_SUFFIX = '.lock';
 
+/**
+ * A suffix that makes one run's temp or claim file its own: this process's
+ * pid, the time in base 36 and four random bytes (`<pid>-<ts36>-<8 hex>`).
+ * The `<target>.<pid>.tmp` names above need only the pid; a caller that
+ * renames or fills outside a lock (a `.part` download, a claimed stop
+ * breadcrumb) takes the rest so a second run never reuses a file still open.
+ */
+export function uniqueSuffix(): string {
+  return `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(4).toString('hex')}`;
+}
+
 /** How long `withFileLock` waits for a held lock before giving up and throwing. */
 export const DEFAULT_LOCK_TIMEOUT_MS = 10_000;
 
@@ -117,53 +130,6 @@ export const DEFAULT_LOCK_STALE_MS = 30_000;
 export const DEFAULT_LOCK_QUEUE_TIMEOUT_MS = 300_000;
 
 /**
- * The real file `target` names.
- *
- * A lexicon path is often a symlink: a dotfiles repository or a cloud-synced
- * folder is the documented way to carry one between machines. Writing a temp
- * file beside the *link* and renaming it over the link replaces the link with
- * a regular file, so the real file never sees the term again. Reads kept
- * working, which is why nothing looked broken. Resolving first puts the temp
- * beside the real file and renames over that, leaving the link alone.
- *
- * Only a link whose target exists is followed. A dangling one (a cloud folder
- * that is not mounted yet) is left exactly as it is rather than having its
- * destination invented here.
- */
-async function resolveWriteTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  try {
-    return await fs.realpath(abs);
-  } catch {
-    return abs;
-  }
-}
-
-/**
- * One physical lock identity for the path the atomic writer will replace.
- * Native realpath also expands directory aliases and Windows short names.
- * For a target whose parents do not exist yet, resolve the nearest existing
- * ancestor and retain the missing suffix, so mkdir and the first write cannot
- * change the identity while its caller holds the lock. A dangling file link
- * retains its own filename rather than inventing its missing destination.
- */
-async function resolveLockTarget(target: string): Promise<string> {
-  const abs = path.resolve(target);
-  let candidate = abs;
-  const suffix: string[] = [];
-  for (;;) {
-    try {
-      return path.join(await fs.realpath(candidate), ...suffix);
-    } catch {
-      const parent = path.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(path.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
-
-/**
  * The mode the finished file should have: the caller's, else the one the
  * target already carries, else undefined for "create under the umask".
  */
@@ -179,7 +145,10 @@ async function resolveMode(target: string, opts: AtomicWriteOptions): Promise<nu
 /** `mkdir -p` the parent directory, then write `data` to `target` atomically. */
 export async function writeFileAtomic(target: string, data: string, opts: AtomicWriteOptions = {}): Promise<void> {
   await fs.mkdir(path.dirname(path.resolve(target)), { recursive: true });
-  const real = await resolveWriteTarget(target);
+  // Write beside the real file, not the link: a lexicon path is often a symlink
+  // (dotfiles repo, cloud folder), and renaming a temp over the link would
+  // replace it with a regular file. A dangling link is left exactly as it is.
+  const real = await canonicalPath(target);
   // The temp name always carries this process's pid. A shared `<target>.tmp`
   // means two writers that are in the critical section together (a lock that
   // was broken, or a file that had none) overwrite each other's half-written
@@ -330,13 +299,16 @@ export class FileLockError extends Error {
    * created at all or an in-process ordering bug, which a retry repeats.
    */
   readonly held: boolean;
+  /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+  readonly nextStep?: string;
 
-  constructor(target: string, lockPath: string, detail: string, opts: { held?: boolean } = {}) {
+  constructor(target: string, lockPath: string, detail: string, opts: { held?: boolean; nextStep?: string } = {}) {
     super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
     this.name = 'FileLockError';
     this.path = target;
     this.lockPath = lockPath;
     this.held = opts.held ?? false;
+    this.nextStep = opts.nextStep;
   }
 }
 
@@ -417,7 +389,11 @@ export async function withFileLock<T>(
   fn: () => Promise<T>,
   opts: FileLockOptions = {},
 ): Promise<T> {
-  const lockPath = `${await resolveLockTarget(target)}${LOCK_SUFFIX}`;
+  // One physical lock identity for the path the atomic writer will replace:
+  // the deep walk, so a target whose parents do not exist yet keeps the same
+  // identity after mkdir and the first write, and a dangling file link keeps
+  // its own filename rather than inventing its missing destination.
+  const lockPath = `${await canonicalPathDeep(target)}${LOCK_SUFFIX}`;
   const held = heldLocks.getStore();
   if (held?.get(lockPath)?.live === true) return fn();
 
@@ -455,7 +431,7 @@ export async function withFileLock<T>(
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async (): Promise<T> => {
-    if (abandoned) throw new FileLockError(target, lockPath, 'the caller stopped waiting for its turn');
+    if (abandoned) throw new FileLockError(target, lockPath, 'the caller stopped waiting for its turn', { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -475,6 +451,7 @@ export async function withFileLock<T>(
             target,
             lockPath,
             `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP },
           ),
         );
       }, queueTimeoutMs);
@@ -497,6 +474,14 @@ export async function withFileLock<T>(
 function ignore(): void {
   /* the queue only orders turns; results and failures belong to the caller */
 }
+
+/**
+ * The step for a `FileLockError` this process caused itself (the queue gave
+ * up): a lock taken in the wrong order is a bug here, not something the user
+ * did, and retrying is the only honest first move.
+ */
+const LOCK_ORDERING_NEXT_STEP =
+  'run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)';
 
 /**
  * Keep the held lock's mtime current while `fn` runs.
@@ -546,7 +531,12 @@ export async function blockingFile(dir: string): Promise<string> {
 }
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {
-  const token = `${process.pid}-${Date.now().toString(36)}-${randomBytes(8).toString('hex')}`;
+  // The token only has to be unique so `release` can tell our lock file from
+  // a third process's, and src/ keeps to crypto-safe randomness (S2245). The
+  // global WebCrypto `crypto` gives that without `import 'node:crypto'`,
+  // which loaded the module into every prompt-hook or CLI process taking its
+  // first lock.
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex')}`;
   const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -565,7 +555,10 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       await fs.mkdir(path.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === 'EEXIST' || errorCode(err) === 'ENOTDIR') {
-        throw new FileLockError(target, lockPath, `${await blockingFile(path.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(path.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`,
+        });
       }
       throw err;
     }
@@ -581,10 +574,15 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
     if (transient === undefined && (await breakIfStale(lockPath, staleMs))) continue;
     if (Date.now() >= deadline) {
       if (transient !== undefined) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep:
+          'run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, ' +
+          'that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry',
+      });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
-    await sleep(wait / 2 + randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -701,8 +699,4 @@ function pidAlive(pid: number): boolean {
   } catch (err) {
     return errorCode(err) === 'EPERM';
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

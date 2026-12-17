@@ -3,16 +3,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
 
-const doc = readFileSync(new URL('../docs/schema-text-limits.md', import.meta.url), 'utf8');
+const doc = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
 
 describe('notes and phonetic text limits', () => {
   it('links the reference and records the contract value for both fields', () => {
-    expect(index).toContain('(schema-text-limits.md)');
+    expect(index).toContain('(schema-limit-reference.md)');
     expect(doc).toContain('(CONTRACT.md#srccoreschemats)');
     expect(contract).toContain(`\`text\` ${LIMITS.text} (notes, phonetic)`);
-    expect(doc).toContain(`200 for a term's \`notes\` and \`phonetic\` fields`);
+    expect(doc).toContain(`| \`text\` | ${LIMITS.text} | Unicode code points per \`phonetic\` or \`notes\` field |`);
     expect(LIMITS.text).toBe(200);
   });
 

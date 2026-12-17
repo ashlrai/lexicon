@@ -5,23 +5,20 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { IO } from '../src/cli/io.js';
 import type { PromptChoice, Prompter } from '../src/cli/prompt.js';
 
-/** An `IO` that accumulates what a handler printed, so a test can assert on it. */
-export function makeIO(): IO & { out: string; err: string } {
-  const sink = {
-    out: '',
-    err: '',
-    stdout(s: string) {
-      sink.out += s;
-    },
-    stderr(s: string) {
-      sink.err += s;
-    },
-  };
-  return sink;
+/** Measure CPU time (user + system) of `fn` in ms, ignoring OS scheduler preemption. */
+export function cpuMs(fn: () => void): number {
+  const before = process.cpuUsage();
+  fn();
+  const diff = process.cpuUsage(before);
+  return (diff.user + diff.system) / 1000;
 }
+
+// The `IO` that accumulates what a handler printed, so a test can assert on
+// it: the one implementation, shared with setup's steps and the MCP tools.
+export { captureIO as makeIO } from '../src/cli/capture-io.js';
+export type { CapturedIO } from '../src/cli/capture-io.js';
 
 /** One scripted answer: free text, a choice index, or several indices for a multi-select. */
 export type Answer = string | number | number[];
@@ -78,6 +75,17 @@ export function scripted(answers: Answer[]): Prompter & { asked: string[]; defau
  */
 export function quotedForShell(s: string): string {
   return process.platform === 'win32' ? `'${s.replace(/'/g, "''")}'` : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * The body of the `## <heading>` section of a Markdown doc, up to the next
+ * `## ` heading. Throws when the heading is missing, so a renamed section
+ * fails the test that reads it instead of silently matching nothing.
+ */
+export function markdownSection(doc: string, heading: string): string {
+  const section = doc.split(/^## /m).find((part) => part.startsWith(`${heading}\n`));
+  if (section === undefined) throw new Error(`no "## ${heading}" section`);
+  return section;
 }
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));

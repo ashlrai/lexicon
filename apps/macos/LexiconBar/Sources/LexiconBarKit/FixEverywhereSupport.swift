@@ -260,12 +260,5 @@ public struct UndoLedger: Equatable, Sendable {
         return last.fieldKey == fieldKey && last.fieldTextAfter == currentText
     }
 
-    /// Consumes the entry if it still applies; nil otherwise.
-    public mutating func take(fieldKey: String, currentText: String) -> Entry? {
-        guard canUndo(fieldKey: fieldKey, currentText: currentText), let entry = last else { return nil }
-        last = nil
-        return entry
-    }
-
     public mutating func clear() { last = nil }
 }

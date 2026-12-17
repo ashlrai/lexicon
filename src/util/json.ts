@@ -11,7 +11,10 @@ import { errorMessage, isEnoent } from './errors.js';
 import { editJsonText, parseJsonc } from './jsonc.js';
 import { formatJson } from './text.js';
 
-export { isRecord } from './record.js';
+/** How a JSON config file is formatted when this tool writes it. */
+export function formatJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
 
 /**
  * The outcome of reading a JSON config: missing, parsed, or present but

@@ -17,10 +17,11 @@ import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../util/atomic.js';
 import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
-import { isRecord, readJsonFile, writeJsonFile } from '../util/json.js';
+import { readJsonFile, writeJsonFile } from '../util/json.js';
+import { isRecord } from '../util/record.js';
 import { homeDir, xdgConfigHome } from '../util/xdg.js';
 import { posixShellWord, powerShellWord } from '../core/index.js';
-import { CliRefusal, bold, dim, green, indent, jsonError, line, printJson, red, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, indent, jsonError, line, red, resolveCwd, safe, safeLines, safeMessage, safePath, shownCommand, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -135,8 +136,6 @@ export interface InstallTarget {
   key: 'mcpServers' | 'servers';
   /** The `lexicon` entry to merge under `key`. */
   entry: StdioServerEntry | VsCodeServerEntry;
-  /** Where that client reads its standing instructions from (for the export hint). */
-  rulesFile: string;
 }
 
 /** Result of one merge, used by both the JSON and TOML writers. */
@@ -341,7 +340,7 @@ export function targetFor(
   const env = lexiconServerEnv(ctx.env, ctx.cwd);
   const base: StdioServerEntry = { command: launch.command, args: launch.args, ...(env ? { env } : {}) };
   const file = configPathFor(client, ctx);
-  const common = { client, label: labelFor(client), file, rulesFile: rulesFileFor(client) };
+  const common = { client, label: labelFor(client), file };
   switch (client) {
     case 'codex':
       return { ...common, format: 'toml', key: 'mcpServers', entry: base };
@@ -566,17 +565,18 @@ export function codexServerElsewhere(text: string): string | undefined {
   return undefined;
 }
 
+/** An empty line or a `#` comment, as TOML tables end on either. */
+export function isBlankOrComment(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed === '' || trimmed.startsWith('#');
+}
+
 /**
  * Insert or replace one top-level TOML table in `text`. The table spans from
  * its `[header]` line to (not including) the next line that starts with `[`,
  * so sub-tables such as `[mcp_servers.lexicon.env]` and every other table are
  * left alone. `block` must start with the `[header]` line.
  */
-function isBlankOrComment(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed === '' || trimmed.startsWith('#');
-}
-
 export function upsertTomlTable(text: string, header: string, block: string): MergeResult<string> {
   const lines = text.split('\n');
   const headerRe = tomlHeaderRe(header);
@@ -614,7 +614,7 @@ async function readText(file: string): Promise<{ text: string; existed: boolean 
     return { text: await fs.readFile(file, 'utf8'), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: '', existed: false };
-    throw new Error(`could not read ${file}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file });
   }
 }
 
@@ -655,20 +655,39 @@ interface Applied {
 }
 
 /** Apply a JSON target. */
-async function applyJson(target: InstallTarget): Promise<Applied> {
+async function applyJson(target: InstallTarget, rerun: string): Promise<Applied> {
   const read = await readJsonFile(target.file);
   if (read.error !== undefined) {
     throw new CliRefusal(
       `${target.file} is not valid JSON (${read.error}); it was left as it is`,
-      'fix the syntax at that line in an editor (or move the file aside if you do not need it), then run the same lexicon install command again',
+      `fix the syntax at that line in an editor (or move the file aside if you do not need it), then run again: ${rerun}`,
     );
   }
   const current = read.exists ? read.value : {};
   const addedKey = !(isRecord(current) && target.key in current);
-  const { next, changed } = mergeServerIntoJson(current, target.key, target.entry);
+  let merged: MergeResult<Record<string, unknown>>;
+  try {
+    merged = mergeServerIntoJson(current, target.key, target.entry);
+  } catch (err) {
+    throw mergeRefusal(target, err, rerun);
+  }
+  const { next, changed } = merged;
   if (!changed) return { outcome: 'unchanged' };
   await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
   return { outcome: read.exists ? 'updated' : 'created', addedKey };
+}
+
+/**
+ * mergeServerIntoJson's refusal, naming the file it refused and what to edit
+ * in it. On its own it said `"mcpServers" is not an object; refusing to
+ * overwrite it` without saying which client config held it.
+ */
+function mergeRefusal(target: InstallTarget, err: unknown, rerun: string): CliRefusal {
+  const message = errorMessage(err);
+  const fix = message.includes('different transport')
+    ? `the "lexicon" entry under "${target.key}" points at a remote server; remove that entry (or rename it if you still use it)`
+    : `make the file a JSON object whose "${target.key}" is an object of servers, each server an object (or move the file aside if you do not need it)`;
+  return new CliRefusal(`${target.file}: ${message}; nothing was changed`, `${fix}, then run again: ${rerun}`);
 }
 
 function mergeChanged(first: MergeResult<string>, second: MergeResult<string>): MergeResult<string> {
@@ -840,12 +859,11 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
   } catch (e) {
     const message = errorMessage(e);
     const nextStep =
-      e instanceof CliRefusal && e.nextStep
-        ? e.nextStep
-        : `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
-    printJson(io, jsonError(message, nextStep));
+      errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
+    print(jsonError(message, nextStep));
     // On stderr too, as every other --json refusal (`fail`, `refuse`) is.
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -871,7 +889,7 @@ async function installText(
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
-  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const cwd = resolveCwd(opts);
   const serverPath = resolveServerPath(deps.cliDir);
 
   const scope = opts.scope ?? (opts.project ? 'project' : 'user');
@@ -942,7 +960,7 @@ async function installText(
     line(io, indent(body, '   '));
   }
   if (opts.apply) {
-    const applied = target.format === 'toml' ? await applyToml(target) : await applyJson(target);
+    const applied = target.format === 'toml' ? await applyToml(target) : await applyJson(target, installApplyCommand(name, opts));
     const { outcome } = applied;
     deps.onWritten?.(target.file, outcome);
     if (outcome === 'unchanged') {
@@ -1036,7 +1054,7 @@ export async function runInstallClaude(
   if (scope !== 'user' && scope !== 'project') {
     throw badScope(scope);
   }
-  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, path.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
+  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, resolveCwd(opts), deps.env ?? process.env);
   // The plugin already runs the MCP server and both hooks for every session.
   // A user-scope registration on top of it doubled the hook notes on every
   // prompt and added a second `lexicon` server (setup_lexicon from a plugin
@@ -1058,13 +1076,13 @@ export async function runInstallClaude(
   }
   // Read before step 1, so a settings.json the hooks cannot go into stops
   // the install before the server is registered.
-  if (opts.apply) await readHookSettings(settingsPath);
+  if (opts.apply) await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
   const { server: serverPath, hook: hookPath, bundled } = resolveIntegrationPaths(deps.cliDir);
   // In the directory the install is for: `claude mcp add --scope project`
   // writes that directory's .mcp.json, and ran in the process's own, so
   // `lexicon --cwd <repo> install claude --scope project` registered the
   // server in another project from the one that got the hooks.
-  const claudeCwd = path.resolve(opts.cwd ?? process.cwd());
+  const claudeCwd = resolveCwd(opts);
   const exec = deps.exec ?? ((file: string, args: readonly string[]): string => defaultExec(file, args, { cwd: claudeCwd }));
   let failed = false;
 
@@ -1072,7 +1090,7 @@ export async function runInstallClaude(
   const serverLaunch = launchFor(serverPath, 'mcp');
   // `-e` goes before `--scope`: it takes several values, so placed right
   // before the server name it would swallow the name as one more.
-  const serverEnv = lexiconServerEnv(deps.env ?? process.env, path.resolve(opts.cwd ?? process.cwd()));
+  const serverEnv = lexiconServerEnv(deps.env ?? process.env, resolveCwd(opts));
   const envArgs = Object.entries(serverEnv ?? {}).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   const mcpArgs = ['mcp', 'add', ...envArgs, '--scope', scope, 'lexicon', '--', serverLaunch.command, ...serverLaunch.args];
   line(io, bold('1. Register the MCP server'));
@@ -1095,7 +1113,7 @@ export async function runInstallClaude(
         // `claude mcp add` refuses to overwrite an existing entry. With the same
         // launch that is the idempotent case; one an earlier install wrote from
         // another location (a reinstall, a move to `npm i -g`) is repointed.
-        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: path.resolve(opts.cwd ?? process.cwd()) };
+        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: resolveCwd(opts) };
         if (!(await refreshClaudeRegistration(io, exec, scope, mcpArgs, serverLaunch, files))) failed = true;
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {
@@ -1119,7 +1137,7 @@ export async function runInstallClaude(
     line(io, dim('    npm i -g @ashlr/lexicon, then rerun this, to make it instant.)'));
   }
   if (opts.apply) {
-    const read = await readHookSettings(settingsPath);
+    const read = await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
     const existed = read.exists;
     const { settings, changed } = mergeHookIntoSettings(read.exists ? read.value : {}, hookCommand, hookTimeout, HOOK_EVENTS);
     if (changed) {
@@ -1146,7 +1164,7 @@ export async function runInstallClaude(
   }
   if (!opts.apply) {
     line(io);
-    const command = opts.applyCommand ?? `lexicon install claude${scope === 'project' ? ' --scope project' : ''} --apply`;
+    const command = claudeApplyCommand(opts, scope);
     line(io, dim(`to perform steps 1 and 2, run: ${command}`));
   }
   return failed ? 1 : 0;
@@ -1157,17 +1175,25 @@ export async function runInstallClaude(
  * to something other than an object (`[]`, `null`, a string), is refused
  * naming the file: merging into it replaced the whole file with `{ hooks }`.
  */
-async function readHookSettings(settingsPath: string): Promise<{ exists: false } | { exists: true; value: Record<string, unknown>; text: string }> {
+/** The command that reruns this Claude install with --apply. */
+function claudeApplyCommand(opts: { applyCommand?: string }, scope: string): string {
+  return opts.applyCommand ?? `lexicon install claude${scope === 'project' ? ' --scope project' : ''} --apply`;
+}
+
+async function readHookSettings(settingsPath: string, rerun: string): Promise<{ exists: false } | { exists: true; value: Record<string, unknown>; text: string }> {
   const read = await readJsonFile(settingsPath);
   if (read.error !== undefined) {
-    throw new Error(`could not read ${settingsPath}: ${read.error}`);
+    throw new CliRefusal(
+      `could not read ${settingsPath} (${read.error}); it was left as it is and the hooks were not added`,
+      `fix that file (its JSON syntax at that line, or its permissions: chmod u+rw <file>), or move it aside if you do not need it, then run again: ${rerun}`,
+    );
   }
   if (!read.exists) return { exists: false };
   if (!isRecord(read.value)) {
     const kind = read.value === null ? 'null' : Array.isArray(read.value) ? 'an array' : `a ${typeof read.value}`;
     throw new CliRefusal(
       `${settingsPath} holds ${kind}, not a JSON object, so the hooks cannot be added to it; nothing was changed`,
-      `make ${settingsPath} a JSON object (or remove it), then run this again`,
+      `make ${settingsPath} a JSON object (or remove it), then run again: ${rerun}`,
     );
   }
   return { exists: true, value: read.value, text: read.text ?? '' };
