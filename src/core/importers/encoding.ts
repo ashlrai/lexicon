@@ -20,6 +20,9 @@
  * Pure: bytes in, string out. No IO, no env, no logging.
  */
 import { stripBom } from '../../util/text.js';
+import { actionableError } from '../../util/errors.js';
+import { commandLine, posixShellWord, powerShellWord } from '../../util/shell.js';
+import { sanitizeForDisplayMax } from '../schema.js';
 
 /** Encodings `lexicon import` reads. A UTF-8 BOM decodes as UTF-8 and is left to the parsers, which already strip it. */
 export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
@@ -108,16 +111,34 @@ function sourceName(source: ImportSource): string {
   return source.label ?? source.path ?? 'the input';
 }
 
+/** The dry-run command for this input, or a placeholder when it came from a pipe. */
+function importPreview(source: ImportSource): string {
+  return source.path === undefined ? 'lexicon import <file> --dry-run' : commandLine(['lexicon', 'import', source.path, '--dry-run']);
+}
+
+/**
+ * A C0 control other than tab, line feed and carriage return. No dictionary
+ * format has one, and a UTF-16 decode of a binary file (a Mach-O or ELF
+ * executable has a NUL in about every other byte, so it passes the UTF-16
+ * guess) is full of them.
+ */
+// eslint-disable-next-line no-control-regex
+const BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
+
 /** The conversion recipe, or the stdin equivalent when there is no file to name. */
-function howToConvert(source: ImportSource, from: string): string {
+function howToConvert(source: ImportSource, from: 'UTF-32LE' | 'UTF-32BE' | 'WINDOWS-1252'): string {
   const p = source.path;
   if (p === undefined) {
     return `Convert it to UTF-8 before piping it in, for example with \`iconv -f ${from} -t UTF-8\`.`;
   }
+  const saveCopy = 'Open the export using its original encoding and save a UTF-8 copy.';
+  if (sanitizeForDisplayMax(p, Infinity) !== p) return saveCopy;
+  const psEncoding = { 'UTF-32LE': 'utf32', 'UTF-32BE': 'bigendianutf32', 'WINDOWS-1252': '1252' }[from];
   return [
-    'Convert it to UTF-8 first and import the converted file:',
-    `  iconv -f ${from} -t UTF-8 "${p}" > "${p}.utf8.txt"`,
-    `  PowerShell: Get-Content -Raw "${p}" | Set-Content -Encoding utf8 "${p}.utf8.txt"`,
+    `${saveCopy} If the source encoding is ${from}, you can also use these commands.`,
+    `  POSIX shell preview: iconv -f ${from} -t UTF-8 < ${posixShellWord(p)} | lexicon import - --dry-run`,
+    `  PowerShell 7: Get-Content -Raw -Encoding ${psEncoding} -LiteralPath ${powerShellWord(p)} | ` +
+      `Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath ${powerShellWord(p + '.utf8.txt')}`,
   ].join('\n');
 }
 
@@ -131,11 +152,12 @@ export function importEncodingError(source: ImportSource, encoding: UnsupportedI
   switch (encoding) {
     case 'utf-32le':
     case 'utf-32be':
-      return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, 'UTF-32')}`);
+      return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, encoding === 'utf-32le' ? 'UTF-32LE' : 'UTF-32BE')}`);
     case 'not-text':
-      return new Error(
-        `${name} contains NUL bytes, so it is not a text file lexicon can import. ` +
+      return actionableError(
+        `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. ` +
           'If it is a Unicode export, save it as UTF-8 and import that.',
+        `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`,
       );
     default:
       return new Error(
@@ -160,13 +182,27 @@ export function decodeImportBytes(bytes: Uint8Array, source: ImportSource = {}):
       return { text: buf.toString('utf8'), encoding };
     case 'utf-16le':
     case 'utf-16be': {
-      // Dropping a partial code unit can turn a truncated name into a different valid spelling.
+      const complete = buf.subarray(0, buf.length - (buf.length % 2));
+      const le = encoding === 'utf-16le' ? complete : Buffer.from(complete).swap16();
+      const text = stripBom(le.toString('utf16le'));
+      // Check complete units first: binaries can pass the NUL-pattern guess at either length.
+      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, 'not-text');
       if (buf.length % 2 !== 0) {
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
-          'Save or export a complete UTF-8 or UTF-16 copy before importing.');
+        throw actionableError(
+          `${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. ` +
+            'Save or export a complete UTF-8 or UTF-16 copy before importing.',
+          `the file was cut short (an interrupted copy or download): export it again from the app, then preview it with: ${importPreview(source)}`,
+        );
       }
-      const le = encoding === 'utf-16le' ? buf : Buffer.from(buf).swap16();
-      return { text: stripBom(le.toString('utf16le')), encoding };
+      // With the Unicode flag, valid surrogate pairs are one code point outside this range.
+      if (/[\uD800-\uDFFF]/u.test(text)) {
+        throw actionableError(
+          `${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. ` +
+            'Save or export a complete UTF-8 or UTF-16 copy before importing.',
+          `the file is damaged text, not a dictionary export: export it again from the app, then preview it with: ${importPreview(source)}`,
+        );
+      }
+      return { text, encoding };
     }
     default:
       throw importEncodingError(source, encoding);

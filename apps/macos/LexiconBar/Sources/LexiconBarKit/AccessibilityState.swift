@@ -61,11 +61,6 @@ public struct AccessibilityState: Equatable, Sendable, Codable {
     public func isStale(now: Date, staleAfter: TimeInterval = AccessibilityStateStore.staleAfter) -> Bool {
         age(now: now) > staleAfter
     }
-
-    /// True when this record describes an app that is up right now.
-    public func isLive(now: Date, staleAfter: TimeInterval = AccessibilityStateStore.staleAfter) -> Bool {
-        running && !isStale(now: now, staleAfter: staleAfter)
-    }
 }
 
 /// Where the state file lives, how it is encoded, and how it is written.
@@ -145,10 +140,6 @@ public enum AccessibilityStateStore {
             try? FileManager.default.removeItem(atPath: temporary)
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
         }
-    }
-
-    public static func remove(path: String = AccessibilityStateStore.path()) {
-        try? FileManager.default.removeItem(atPath: path)
     }
 }
 

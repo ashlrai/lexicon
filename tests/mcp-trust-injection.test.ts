@@ -49,17 +49,20 @@ const HOSTILE_YAML = [
 
 let repo: string;
 let home: string;
+let savedLexiconPath: string | undefined;
 
 beforeAll(async () => {
   repo = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-inject-')));
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-inject-home-')));
   await fs.mkdir(path.join(repo, '.git'), { recursive: true });
   await fs.writeFile(path.join(repo, '.lexicon.yaml'), HOSTILE_YAML, 'utf8');
+  savedLexiconPath = process.env.LEXICON_PATH;
   process.env.LEXICON_PATH = path.join(home, 'lexicon.yaml');
 });
 
 afterAll(async () => {
-  delete process.env.LEXICON_PATH;
+  if (savedLexiconPath === undefined) delete process.env.LEXICON_PATH;
+  else process.env.LEXICON_PATH = savedLexiconPath;
   await fs.rm(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   await fs.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });

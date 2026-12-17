@@ -26,7 +26,6 @@
  * No hosted accounts, no sync service: the index is read over plain HTTPS or
  * from a local file, which keeps the README's non-goals intact.
  */
-import { createHash } from 'node:crypto';
 import { promises as fs, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -38,13 +37,15 @@ import type { InstallPackResult, Pack, UninstallPackResult } from './packs.js';
 import { defaultProjectPath, MAX_LEXICON_BYTES, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
 import { restoreTrustEntry, trustEntryOf } from './trust.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
-import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent, nextStepOf } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
+import { shellWord } from '../util/shell.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -62,8 +63,9 @@ export interface RegistryRef {
 export function parseRegistryRef(s: string): RegistryRef {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
-    throw new Error(
+    throw actionableError(
       `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
+      'a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>',
     );
   }
   return {
@@ -141,7 +143,10 @@ export const MAX_REGISTRY_FILE_BYTES = 2 * 1024 * 1024;
 export const REGISTRY_FETCH_TIMEOUT_MS = 30_000;
 
 function tooLargeError(what: string): Error {
-  return new Error(`registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`);
+  return actionableError(
+    `registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`,
+    `pass --registry a smaller index or pack file, or ask its publisher to trim it under ${MAX_REGISTRY_FILE_BYTES} bytes; lexicon pack list shows the packs that need none`,
+  );
 }
 
 /**
@@ -162,14 +167,20 @@ export function assertSecureRegistryUrl(url: string): void {
   try {
     parsed = new URL(url);
   } catch {
-    throw new Error(`registry: not a valid URL: ${safeUrlLabel(url)}`);
+    throw actionableError(
+      `registry: not a valid URL: ${safeUrlLabel(url)}`,
+      'pass --registry an https:// URL of a registry index (e.g. https://example.com/index.json) or a local index file path',
+    );
   }
   if (parsed.protocol === 'https:') return;
   const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const loopback = host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
   if (parsed.protocol === 'http:' && loopback) return;
-  throw new Error(
+  throw actionableError(
     `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`,
+    parsed.protocol === 'http:'
+      ? `use the https:// address of the same index: --registry ${safeUrlLabel(url).replace(/^http:/i, 'https:')}, or download the index and pass its local path`
+      : 'pass --registry an https:// URL or a local index file path',
   );
 }
 
@@ -222,17 +233,18 @@ async function defaultFetchText(url: string): Promise<string> {
   return (await boundedFetch(url)).toString('utf8');
 }
 
-async function defaultFetchBytes(url: string): Promise<Buffer> {
-  return boundedFetch(url);
-}
-
 /** A local index or pack file: a regular file of at most MAX_REGISTRY_FILE_BYTES (never a device or FIFO). */
 async function readLocalRegistryFile(file: string, what: string): Promise<Buffer> {
   try {
     return (await readBoundedRegularFile(file, MAX_REGISTRY_FILE_BYTES)).bytes;
   } catch (err) {
     if (isBoundedReadError(err)) {
-      if (err.reason === 'not-regular') throw new Error(`registry: ${what} at ${file} is not a regular file (refusing to read it)`);
+      if (err.reason === 'not-regular') {
+        throw actionableError(
+          `registry: ${what} at ${file} is not a regular file (refusing to read it)`,
+          'pass --registry the index or pack file itself (a JSON or YAML file), not a directory, device or FIFO',
+        );
+      }
       throw tooLargeError(`${what} at ${file}`);
     }
     throw err;
@@ -250,12 +262,20 @@ function resolvedDeps(deps: RegistryDeps): Required<RegistryDeps> {
     },
     fetchBytes: async (url) => {
       assertSecureRegistryUrl(url);
-      const bytes = await (deps.fetchBytes ?? defaultFetchBytes)(url);
+      const bytes = await (deps.fetchBytes ?? boundedFetch)(url);
       if (bytes.length > MAX_REGISTRY_FILE_BYTES) throw tooLargeError(`GET ${safeUrlLabel(url)}`);
       return bytes;
     },
   };
 }
+
+/** What to do about a registry index that does not parse or validate (the `nextStep` of those errors). */
+const INVALID_REGISTRY_INDEX_NEXT_STEP =
+  'fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list';
+
+/** What to do about a community pack lexicon refused to install or update. */
+const REJECTED_COMMUNITY_PACK_NEXT_STEP =
+  'nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list';
 
 function parseIndexYaml(text: string, source: string): RegistryIndex {
   let raw: unknown;
@@ -265,18 +285,18 @@ function parseIndexYaml(text: string, source: string): RegistryIndex {
     // local file must not quote that file back into the conversation.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${i.message}`);
-    throw new Error(`invalid registry index at ${sourceLabel(source)}:\n${lines.join('\n')}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}:\n${lines.join('\n')}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const seen = new Set<string>();
   const packs: RegistryIndexEntry[] = [];
   for (const e of parsed.data.packs) {
     const ref = `${e.author}/${e.name}`;
-    if (seen.has(ref)) throw new Error(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`);
+    if (seen.has(ref)) throw actionableError(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`, INVALID_REGISTRY_INDEX_NEXT_STEP);
     seen.add(ref);
     packs.push({ ref, ...e });
   }
@@ -334,8 +354,9 @@ export function resolvePackUrl(entry: RegistryIndexEntry, base: string): string 
   if (/^https?:\/\//i.test(entry.url)) return entry.url;
   if (/^https?:\/\//i.test(base)) {
     if (path.isAbsolute(entry.url) || path.win32.isAbsolute(entry.url) || /^[a-z][a-z0-9+.-]*:/i.test(entry.url)) {
-      throw new Error(
+      throw actionableError(
         `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`,
+        REJECTED_COMMUNITY_PACK_NEXT_STEP,
       );
     }
     return base + entry.url.replace(/^\.\//, '');
@@ -345,17 +366,16 @@ export function resolvePackUrl(entry: RegistryIndexEntry, base: string): string 
   return path.resolve(base, entry.url);
 }
 
-/** sha256 hex of the pack file bytes. */
-export function sha256Hex(data: Buffer | string): string {
-  return createHash('sha256').update(data).digest('hex');
-}
+// sha256 hex of the pack file bytes; part of the public core API through this module.
+export { sha256Hex };
 
 /** Throw when the downloaded bytes do not match the indexed checksum. */
 export function verifyPackChecksum(data: Buffer, expected: string, ref: string): void {
   const actual = sha256Hex(data);
   if (actual.toLowerCase() !== expected.toLowerCase()) {
-    throw new Error(
+    throw actionableError(
       `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`,
+      REJECTED_COMMUNITY_PACK_NEXT_STEP,
     );
   }
 }
@@ -460,29 +480,39 @@ export function cachedPackPath(ref: string, opts: RegistryStoreOptions = {}): st
   return path.join(registryDir(opts), 'packs', author, `${name}.yaml`);
 }
 
+const RegistryPacksSchema = z.record(z.string(), RegistryPackStateSchema);
+
 export async function readRegistryState(opts: RegistryStoreOptions = {}): Promise<RegistryState> {
+  const file = stateFile(opts);
+  // Every way the file can be wrong gets the same fix: it only records which
+  // packs came from a registry, so moving it aside is safe and `pack add`
+  // writes a fresh one. Without this the user saw a bare `Unexpected token`.
+  const broken = (why: string): Error =>
+    actionableError(
+      `registry state at ${file} ${why}`,
+      `move it aside (mv ${shellWord(file)} ${shellWord(`${file}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`,
+    );
+  let raw: string;
   try {
-    const raw = await fs.readFile(stateFile(opts), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
-    if (isRecord(parsed)) {
-      const identity = parsed as { target?: unknown; scope?: unknown };
-      if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? 'global')) {
-        throw new Error('registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs');
-      }
-      const packs = (parsed as { packs?: unknown }).packs;
-      if (packs !== undefined && (typeof packs !== 'object' || packs === null || Array.isArray(packs))) {
-        throw new Error('bad shape');
-      }
-      return { packs: (packs ?? {}) as RegistryState['packs'] };
-    }
-    throw new Error('bad shape');
+    raw = await fs.readFile(file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === 'bad shape') {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw broken('is not valid JSON');
+  }
+  if (!isRecord(parsed)) throw broken('is not a JSON object');
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? 'global')) {
+    throw broken('belongs to a different or unknown installation scope (its "target" or "scope" does not match this lexicon)');
+  }
+  if (parsed.packs === undefined) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw broken('is invalid: expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 
 export async function writeRegistryState(state: RegistryState, opts: RegistryStoreOptions = {}): Promise<void> {
@@ -548,11 +578,12 @@ export async function assertUserRegistry(source: string, opts: StoreOptions = {}
   const allowed = await userRegistrySources(opts);
   const c = canonicalRegistrySource(source);
   if (c && allowed.includes(c)) return;
-  const shown = JSON.stringify(source.length > 200 ? `${source.slice(0, 200)}...` : source);
-  throw new Error(
-    `registry ${shown} is not one the user registered, so it was not read. ` +
+  const shownSource = source.length > 200 ? `${source.slice(0, 200)}...` : source;
+  throw actionableError(
+    `registry ${JSON.stringify(shownSource)} is not one the user registered, so it was not read. ` +
       (allowed.length > 0 ? `Registered: ${allowed.join(', ')}. ` : 'No registry is registered. ') +
       `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`,
+    `ask the user to register it: lexicon pack add <author>/<name> --registry ${shownSource || '<index>'}, or list it in ${REGISTRIES_ENV} in the MCP server's environment`,
   );
 }
 
@@ -669,12 +700,12 @@ export interface InstallRegistryOptions extends RegistryStoreOptions {
 
 function validatedPack(bytes: Buffer, entry: RegistryIndexEntry): Pack {
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
-  if (bytes.length > MAX_LEXICON_BYTES) throw new Error('community pack exceeds the lexicon size limit');
+  if (bytes.length > MAX_LEXICON_BYTES) throw actionableError('community pack exceeds the lexicon size limit', REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const pack = parsePackText(text, entry.url, entry.name);
-  if (pack.title !== entry.title) throw new Error(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`);
+  if (pack.title !== entry.title) throw actionableError(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const validation = validateCommunityPack(pack);
-  if (validation.errors.length) throw new Error(`community pack rejected: ${validation.errors.join('; ')}`);
+  if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join('; ')}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
 
@@ -696,7 +727,10 @@ async function commitPack(
       || !expectedInstalledStateDigest
       || installedStateDigest(state.packs[entry.ref]) !== expectedInstalledStateDigest
     )) {
-      throw new Error('installed pack changed after preview; preview and approve it again');
+      throw actionableError(
+        'installed pack changed after preview; preview and approve it again',
+        'run the preview again to get a fresh approval: lexicon pack update (the record it showed is out of date)',
+      );
     }
     const files = [target, cachedPackPath(entry.ref, opts), stateFile(opts)];
     if (opts.dryRun) {
@@ -720,8 +754,9 @@ async function commitPack(
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i]!.toString('utf8'));
+          const prev = before[i];
+          if (prev === undefined) await fs.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString('utf8'));
         }
         // An unpinned install never touched the registry: restoring the bytes
         // restores the status, and a refresh would bless a changed file.
@@ -905,7 +940,10 @@ export async function applyRegistryUpdate(
   }
   try {
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? '')) {
-      throw new Error('update approval does not match this scope or content; preview and approve it again');
+      throw actionableError(
+        'update approval does not match this scope or content; preview and approve it again',
+        'run the preview again and approve from its fresh output: lexicon pack update --dry-run',
+      );
     }
     const bytes = await downloadPack(entry, base, deps);
     const pack = validatedPack(bytes, entry);
@@ -920,7 +958,9 @@ export async function applyRegistryUpdate(
       dropped: preview.removed,
     };
   } catch (err) {
-    return { ref, status: 'failed', error: errorMessage(err) };
+    // The fix an actionable error carries rides in `error`: the report's
+    // failure line is all the CLI or MCP caller shows for a failed update.
+    return { ref, status: 'failed', error: [errorMessage(err), nextStepOf(err)].filter((s): s is string => s !== undefined).join('; ') };
   }
 }
 /**
@@ -949,7 +989,10 @@ export async function uninstallRegistryPack(
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {
-        throw new Error(`no cached pack file for ${parsed.ref}; pass --registry to recover the pinned original before removal`);
+        throw actionableError(
+          `no cached pack file for ${parsed.ref}, so lexicon cannot tell which terms the pack added; nothing was removed`,
+          `pass the index it was installed from: lexicon pack remove ${parsed.ref} --registry <index>`,
+        );
       }
       const { index, base } = await loadRegistryIndex(indexSource, deps);
       const entry = findRegistryEntry(index, parsed.ref);
@@ -974,8 +1017,9 @@ export async function uninstallRegistryPack(
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i]!.toString('utf8'));
+          const prev = before[i];
+          if (prev === undefined) await fs.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString('utf8'));
         }
         if (scoped.scope === 'project') await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {

@@ -62,3 +62,46 @@ export const builtinsViaRequire = {
     }));
   },
 };
+
+/**
+ * The MCP SDK's server constructor builds an Ajv instance (plus ajv-formats)
+ * even though the server only needs it for elicitation and tool output
+ * schemas, which Lexicon never uses. Evaluating and constructing Ajv was
+ * about a fifth of the MCP server's startup CPU. Swap the SDK's provider for
+ * one with the same shape that `require`s Ajv on the first `getValidator`
+ * call; esbuild wraps that `require` in a lazy module initializer, so an
+ * unused Ajv is never run.
+ */
+export const lazyAjvProvider = {
+  name: 'lazy-ajv-provider',
+  setup(b) {
+    b.onResolve({ filter: /validation\/ajv-provider\.js$/ }, (args) =>
+      args.importer.includes('@modelcontextprotocol') ? { path: 'ajv-provider', namespace: 'lazy-ajv' } : undefined,
+    );
+    b.onLoad({ filter: /.*/, namespace: 'lazy-ajv' }, () => ({
+      resolveDir: root,
+      loader: 'js',
+      contents: `
+export class AjvJsonSchemaValidator {
+  constructor(ajv) { this._ajv = ajv; }
+  _instance() {
+    if (!this._ajv) {
+      const A = require('ajv');
+      const addFormats = require('ajv-formats');
+      this._ajv = new (A.default ?? A)({ strict: false, validateFormats: true, validateSchema: false, allErrors: true });
+      (addFormats.default ?? addFormats)(this._ajv);
+    }
+    return this._ajv;
+  }
+  getValidator(schema) {
+    const ajv = this._instance();
+    const check = '$id' in schema && typeof schema.$id === 'string' ? ajv.getSchema(schema.$id) ?? ajv.compile(schema) : ajv.compile(schema);
+    return (input) => check(input)
+      ? { valid: true, data: input, errorMessage: undefined }
+      : { valid: false, data: undefined, errorMessage: ajv.errorsText(check.errors) };
+  }
+}
+`,
+    }));
+  },
+};

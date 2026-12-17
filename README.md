@@ -65,7 +65,7 @@ Check the install. Read `ready`, `summary` and `nextStep`.
 lexicon doctor --json
 ```
 
-Exit code 0 means every check passed. Exit code 1 means at least one check failed, and the JSON still prints, so read it either way. A fresh machine with no MCP registration exits 1 and names the fix in `nextStep`.
+Exit code 1 and `ok: false` indicate a failed check, such as a missing lexicon. A valid lexicon with no agent integration can still exit 0 with `ready: false`. Read `nextStep` either way.
 
 Most commands use these exit codes, also listed at the end of the CLI help:
 
@@ -129,7 +129,7 @@ command = "lexicon-mcp"
 args = []
 ```
 
-Claude Code also gets a `SessionStart` hook and a `UserPromptSubmit` hook from `lexicon install claude --apply`. Restart the client after `--apply`. Cursor needs a window reload.
+`lexicon install claude --apply` needs `claude` on `PATH`. It also installs the `SessionStart` and `UserPromptSubmit` hooks. Restart the client after `--apply`. Cursor needs a window reload.
 
 Environment variables the server reads (`LEXICON_PATH`, `LEXICON_HARVEST_ROOTS`, `LEXICON_REGISTRIES` and the rest): [docs/MCP.md](docs/MCP.md#environment-variables).
 
@@ -215,7 +215,7 @@ The name is out of vocabulary. The recognizer picks the nearest common-sounding 
 
 ### Does this replace Wispr Flow or Superwhisper?
 
-No. It runs after whatever produced the transcript, and it exports into those dictionaries: `lexicon export wispr`, `lexicon export superwhisper`, `lexicon export macos`. `lexicon import` reads them back.
+Lexicon runs on the transcript and can export a dictionary for your dictation app. Use `lexicon export wispr --out wispr.csv`, `lexicon export superwhisper --out replacements.json`, or `lexicon export macos --out replacements.plist`. `lexicon import` reads them back.
 
 ### Is the transcript sent anywhere?
 
@@ -279,7 +279,7 @@ irm https://raw.githubusercontent.com/ashlrai/lexicon/main/scripts/install.ps1 |
 
 Homebrew formula: [ashlrai/homebrew-tap](https://github.com/ashlrai/homebrew-tap). Release zips (extension, LexiconBar, checksums): [GitHub releases](https://github.com/ashlrai/lexicon/releases/latest).
 
-`lexicon doctor --fix` previews safe repairs and writes nothing. `lexicon doctor --fix --apply` makes them, after a backup. Details: [docs/doctor-fix.md](docs/doctor-fix.md).
+`lexicon doctor --fix` previews repairs. `lexicon doctor --fix --apply` creates a missing lexicon and backs up unusable state files before moving them aside. See [docs/doctor-fix.md](docs/doctor-fix.md).
 
 ## Docs
 
@@ -293,8 +293,6 @@ Homebrew formula: [ashlrai/homebrew-tap](https://github.com/ashlrai/homebrew-tap
 | The index | [docs/README.md](docs/README.md) |
 
 Changing the code: [CONTRIBUTING.md](CONTRIBUTING.md) (agents: [Contribute with an agent](CONTRIBUTING.md#contribute-with-an-agent)), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-Pellucid is now part of Lexicon. Its ambiguity engine (the INCOSE rule layer, span resolution and confidence calibration) lives in `src/ambiguity/`. No command, tool or hook calls it yet; it is a tested library waiting on the two-stage design in [docs/design/two-stage-correction.md](docs/design/two-stage-correction.md).
 
 ## Part of the Ashlr.AI ecosystem
 

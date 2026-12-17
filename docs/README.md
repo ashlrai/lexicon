@@ -54,11 +54,7 @@ exist on your operating system is [PLATFORMS.md](PLATFORMS.md).
 | [BENCH-DAEMON.md](BENCH-DAEMON.md) | Resident daemon read latency on one macOS machine, and the gap to the espanso baseline from issue #220 |
 | [RESEARCH.md](RESEARCH.md) | Why this layer exists at all, the market read, and the kill criteria |
 | [GROWING.md](GROWING.md) | The four ways terms get in after the first one: a starter pack, your repo, your corrections, your voice history |
-| [harvest-markers.md](harvest-markers.md) | The TODO-style marker literals, with source links, and how harvest treats them and their casing |
-| [harvest-marker-boundary-examples.md](harvest-marker-boundary-examples.md) | Tested source identifier boundary examples near markers |
-| [harvest-marker-boundaries.md](harvest-marker-boundaries.md) | Why the marker lookup compares whole candidates, and how the identifier scan finds them |
-| [harvest-marker-case-behavior.md](harvest-marker-case-behavior.md) | Exact-case marker matching, with worked inputs and results |
-| [harvest-marker-examples.md](harvest-marker-examples.md) | A sample source file and what harvest returns for it |
+| [harvest-markers.md](harvest-markers.md) | The TODO-style marker literals, how each harvest scanner treats them, and tested examples of casing and word boundaries |
 | [SUGGEST.md](SUGGEST.md) | What `lexicon suggest` mines from your voice history, and how it scores |
 
 ## Reference
@@ -124,7 +120,7 @@ Design notes and live records. You do not need these to use Lexicon.
 | [daemon-design-questions.md](daemon-design-questions.md) | Open lifecycle, configuration, cross-surface and platform questions for the proposed resident expander |
 | [DESIGN-PACK-MARKETPLACE.md](../DESIGN-PACK-MARKETPLACE.md) | Design record for the community pack registry: the proposal, the trust problem, the MVP decisions and where the code differs |
 | [DESIGN-VOCABULARY-IMPORT.md](../DESIGN-VOCABULARY-IMPORT.md) | Design record for `lexicon import --guided`: sources, privacy posture, merge rules and where the code differs |
-| [design/two-stage-correction.md](design/two-stage-correction.md) | Design, partly implemented: the matcher as stage 1 and the `src/ambiguity/` engine as stage 2 |
+| [design/two-stage-correction.md](design/two-stage-correction.md) | Design: the matcher as stage 1 and an ambiguity-scoring stage 2 (not yet built; the earlier Pellucid port was removed unused) |
 
 ## Not built: commercial planning
 

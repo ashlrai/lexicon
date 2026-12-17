@@ -20,8 +20,9 @@
 import { promises as fs, existsSync, lstatSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMap, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
+import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
+import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
 import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
 import { checkLexiconEdit } from './edit-check.js';
@@ -31,7 +32,7 @@ import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from
 import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.js';
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
-import { errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
 import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -39,11 +40,14 @@ import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
+import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
+import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
 import type {
   Lexicon,
   LexiconFile,
   LexiconSettings,
   LoadedLexicon,
+  NormalizeResult,
   Term,
   TermScope,
 } from './types.js';
@@ -103,6 +107,13 @@ export interface LoadOptions extends StoreOptions {
    * a few milliseconds); a problem there is `globalStaleProblem` on the result.
    */
   staleGlobal?: boolean;
+  /**
+   * Add this user's `hits.json` counts to `merged.terms[].hits`. Default true.
+   * `false` skips reading that file and one pass over every term: for a caller
+   * that only matches text (the UserPromptSubmit hook), since counts feed
+   * orderings and `stats`, never the matcher or its index cache.
+   */
+  hydrateHits?: boolean;
 }
 
 export { PROJECT_FILE_NAME };
@@ -126,17 +137,6 @@ const HEADER_COMMENT = [
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-/** Walk up from `start` until a directory containing `.git` (inclusive) or the filesystem root. */
-function findGitRoot(start: string): string | undefined {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, '.git'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
 
 /**
  * True when a `.lexicon.yaml` found by the walk may be announced as this
@@ -224,10 +224,13 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: 'ENOTDIR' });
     }
     if (isBoundedReadError(err)) {
-      throw new Error(
+      throw actionableError(
         err.reason === 'not-regular'
           ? `Refusing to read lexicon at ${filePath}: not a regular file`
           : `Refusing to read lexicon at ${filePath}: ${err.size ?? 'more than'} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`,
+        err.reason === 'not-regular'
+          ? 'point LEXICON_PATH at a regular YAML file (or unset it to use ~/.config/lexicon/lexicon.yaml), then check it with: lexicon doctor'
+          : 'a lexicon this large is almost certainly the wrong file: check LEXICON_PATH, or trim the file, then check it with: lexicon doctor',
       );
     }
     throw await unreadableLexiconError(filePath, err);
@@ -242,8 +245,8 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
  * kept on the error.
  */
 async function unreadableLexiconError(filePath: string, err: unknown): Promise<Error> {
-  const code = (err as NodeJS.ErrnoException | undefined)?.code;
-  if (typeof code !== 'string') return err instanceof Error ? err : new Error(errorMessage(err));
+  const code = errorCode(err);
+  if (code === undefined) return err instanceof Error ? err : new Error(errorMessage(err));
   const detail =
     code === 'ENOTDIR'
       ? `${await blockingFile(path.dirname(filePath))} is not a directory, so no lexicon file can be there`
@@ -269,6 +272,18 @@ async function fileInTheWay(dir: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * parseLexicon's message without its own "Invalid lexicon:" heading, which
+ * the caller's "Invalid lexicon at <file>:" already says (it read
+ * "Invalid lexicon at X: Invalid lexicon:"). One problem stays on the line;
+ * several keep their list under a heading.
+ */
+function schemaProblems(message: string): string {
+  const detail = message.replace(/^Invalid lexicon:\s*/, '');
+  if (detail === message) return message;
+  return detail.includes('\n') ? `these fields are wrong:\n  ${detail}` : detail.replace(/^- /, '');
+}
+
 function parseLexiconText(text: string, filePath: string, scope: TermScope): LexiconFile {
   let raw: unknown;
   try {
@@ -289,7 +304,7 @@ function parseLexiconText(text: string, filePath: string, scope: TermScope): Lex
   try {
     lexicon = parseLexicon(raw);
   } catch (err) {
-    throw new Error(`Invalid lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Invalid lexicon at ${filePath}: ${schemaProblems(errorMessage(err))}`);
   }
   return { path: filePath, scope, lexicon, exists: true };
 }
@@ -352,6 +367,55 @@ export function cacheChecksum(text: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+const TERM_CATEGORY_SET: ReadonlySet<string> = new Set(TERM_CATEGORIES);
+const TERM_SCOPE_SET: ReadonlySet<string> = new Set(TERM_SCOPES);
+const TERM_SOURCE_SET: ReadonlySet<string> = new Set(TERM_SOURCES);
+
+function isStringArray(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== 'string') return false;
+  return true;
+}
+
+function isCachedTerm(value: unknown): value is Term {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical !== 'string' || value.canonical.length === 0 || !isStringArray(value.aliases)) return false;
+  if (value.phonetic !== undefined && typeof value.phonetic !== 'string') return false;
+  if (value.category !== undefined && (typeof value.category !== 'string' || !TERM_CATEGORY_SET.has(value.category))) return false;
+  if (value.caseSensitive !== undefined && typeof value.caseSensitive !== 'boolean') return false;
+  if (value.scope !== undefined && (typeof value.scope !== 'string' || !TERM_SCOPE_SET.has(value.scope))) return false;
+  if (value.source !== undefined && (typeof value.source !== 'string' || !TERM_SOURCE_SET.has(value.source))) return false;
+  if (value.notes !== undefined && typeof value.notes !== 'string') return false;
+  if (value.createdAt !== undefined && typeof value.createdAt !== 'string') return false;
+  if (value.hits !== undefined && (typeof value.hits !== 'number' || !Number.isInteger(value.hits) || value.hits < 0)) return false;
+  if (value.never !== undefined && !isStringArray(value.never)) return false;
+  if (value.context !== undefined && !isStringArray(value.context)) return false;
+  return true;
+}
+
+function isCachedSettings(value: unknown): value is LexiconSettings {
+  if (!isRecord(value)) return false;
+  if (value.minConfidence !== undefined && (typeof value.minConfidence !== 'number' || !Number.isFinite(value.minConfidence) || value.minConfidence < 0 || value.minConfidence > 1)) return false;
+  if (value.phonetic !== undefined && typeof value.phonetic !== 'boolean') return false;
+  if (value.fuzzy !== undefined && typeof value.fuzzy !== 'boolean') return false;
+  if (value.protectedWords !== undefined && !isStringArray(value.protectedWords)) return false;
+  if (value.skipCode !== undefined && typeof value.skipCode !== 'boolean') return false;
+  if (value.packs !== undefined && !isStringArray(value.packs)) return false;
+  return true;
+}
+
+/**
+ * Lightweight structural check for a JSON-parsed cache entry: confirms the
+ * `Lexicon` shape without re-running the full Zod schema validator on the
+ * prompt hook hot path.
+ */
+function isCachedLexicon(value: unknown): value is Lexicon {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.terms)) return false;
+  if (value.settings !== undefined && !isCachedSettings(value.settings)) return false;
+  for (let i = 0; i < value.terms.length; i++) if (!isCachedTerm(value.terms[i])) return false;
+  return true;
+}
+
 /**
  * `readLexiconFile` for the writers in this module: a global file comes from
  * the parse cache when its text is the one cached (the same value the YAML
@@ -397,8 +461,8 @@ async function readGlobalLexiconMaybeStale(
       cached.sum === cacheChecksum(cached.lexicon)
     ) {
       const lexicon: unknown = JSON.parse(cached.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
-        const file: LexiconFile = { path: filePath, scope: 'global', lexicon: lexicon as unknown as Lexicon, exists: true };
+      if (isCachedLexicon(lexicon)) {
+        const file: LexiconFile = { path: filePath, scope: 'global', lexicon, exists: true };
         if (cached.text === read.text) return { file };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
           previous = file.lexicon;
@@ -700,7 +764,7 @@ async function readProjectCacheEntry(
       Buffer.from(cached.text, 'utf8').equals(bytes)
     ) {
       const lexicon: unknown = JSON.parse(cached.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon: lexicon as unknown as Lexicon, sha256: cached.sha256 } };
+      if (isCachedLexicon(lexicon)) return { id, hit: { lexicon, sha256: cached.sha256 } };
     }
     return { id };
   } catch {
@@ -1119,7 +1183,13 @@ async function prepareLexiconWrite(file: LexiconFile): Promise<{ text: string; r
  * did are rewritten, terms are matched by canonical, and removed keys and
  * terms are dropped.
  */
-function updateInPlace(text: string, ordered: Record<string, unknown>): string | undefined {
+interface OrderedLexicon {
+  version: Lexicon['version'];
+  settings?: Record<string, unknown>;
+  terms: Record<string, unknown>[];
+}
+
+function updateInPlace(text: string, ordered: OrderedLexicon): string | undefined {
   let doc: Document;
   try {
     doc = parseDocument(text, { prettyErrors: false });
@@ -1144,7 +1214,7 @@ function updateInPlace(text: string, ordered: Record<string, unknown>): string |
   }
   const { terms: newTerms, ...top } = ordered;
   updateMap(doc, root, top, ['terms']);
-  const items = (newTerms as Record<string, unknown>[]).map((term) => {
+  const items = newTerms.map((term) => {
     const node = byCanonical.get(String(term.canonical).toLowerCase());
     if (!node) return doc.createNode(term);
     byCanonical.delete(String(term.canonical).toLowerCase());
@@ -1166,14 +1236,14 @@ function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>,
     if (typeof key === 'string' && !(key in value) && !keep.includes(key)) node.delete(key);
   }
   for (const [key, next] of Object.entries(value)) {
-    const current = node.get(key, true);
+    const current: unknown = node.get(key, true);
     // An empty list the file did not have (`never: []` from a caller) is not worth adding.
     if (current === undefined && Array.isArray(next) && next.length === 0) continue;
-    if (isMap(current) && next !== null && typeof next === 'object' && !Array.isArray(next)) {
-      updateMap(doc, current, next as Record<string, unknown>, []);
+    if (isMap(current) && isRecord(next)) {
+      updateMap(doc, current, next, []);
       continue;
     }
-    const was = current === undefined ? undefined : isScalar(current) ? current.value : (current as { toJSON(): unknown }).toJSON();
+    const was: unknown = current === undefined ? undefined : isScalar(current) ? current.value : isNode(current) ? current.toJSON() : current;
     if (current !== undefined && JSON.stringify(was) === JSON.stringify(next)) continue;
     const created = doc.createNode(next);
     if (isSeq(current) && isSeq(created)) created.flow = current.flow;
@@ -1280,12 +1350,9 @@ const TERM_KEY_ORDER: (keyof Term)[] = [
  * in (an emptied pack list), and without this a plain `lexicon add` would
  * litter a hand-edited file with `packs: []`.
  */
-function orderLexicon(lexicon: Lexicon): Record<string, unknown> {
-  const out: Record<string, unknown> = { version: lexicon.version };
-  if (lexicon.settings && Object.keys(stripUndefined(lexicon.settings)).length > 0) {
-    out.settings = stripUndefined(lexicon.settings);
-  }
-  out.terms = lexicon.terms.map((term) => {
+function orderLexicon(lexicon: Lexicon): OrderedLexicon {
+  const settings = lexicon.settings ? stripUndefined(lexicon.settings) : undefined;
+  const terms = lexicon.terms.map((term) => {
     const ordered: Record<string, unknown> = {};
     for (const key of TERM_KEY_ORDER) {
       const value = term[key];
@@ -1297,7 +1364,9 @@ function orderLexicon(lexicon: Lexicon): Record<string, unknown> {
     }
     return ordered;
   });
-  return out;
+  return settings && Object.keys(settings).length > 0
+    ? { version: lexicon.version, settings, terms }
+    : { version: lexicon.version, terms };
 }
 
 function stripUndefined<T extends object>(obj: T): Record<string, unknown> {
@@ -1347,15 +1416,11 @@ export function getHitsPath(opts: StoreOptions = {}): string {
   return path.join(path.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
 }
 
-/**
- * The form two spellings are compared in across the store: trimmed,
- * lowercased and in NFC, so `Café` (precomposed) and `Cafe` plus U+0301 are
- * one canonical or one alias. For callers outside this module that look a
- * term or an alias up the way the store does (MCP tools, `lexicon doctor`).
- */
-export function spellingKey(spelling: string): string {
-  return spelling.trim().toLowerCase().normalize('NFC');
-}
+// spellingKey lives in core/spellings.ts so edit-check (imported below) can
+// share it without a cycle; it stays a store.js export for the callers
+// outside this module that look a term or an alias up the way the store does
+// (MCP tools, `lexicon doctor`).
+export { spellingKey } from './spellings.js';
 
 function emptyHitsRegistry(): HitsRegistry {
   return { version: 1, projects: {} };
@@ -1436,7 +1501,10 @@ async function loadHitsRegistry(opts: StoreOptions): Promise<HitsRegistryRead> {
 async function readHitsRegistry(opts: StoreOptions, forWrite = false): Promise<HitsRegistry> {
   const { registry, problem } = await loadHitsRegistry(opts);
   if (forWrite && problem !== undefined) {
-    throw new Error(`${getHitsPath(opts)} ${problem}; left as it is and no counts were written`);
+    throw actionableError(
+      `${getHitsPath(opts)} ${problem}; left as it is and no counts were written`,
+      'the lexicon itself is fine; fix or delete that hits file (rm it to start counting again), then check with: lexicon doctor',
+    );
   }
   return registry;
 }
@@ -1570,7 +1638,8 @@ async function dropGlobalHits(canonical: string, opts: StoreOptions): Promise<vo
  * the codebase writes back, and `mergeLexicons` shallow-copies every term, so
  * the two cannot alias each other.
  */
-async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: StoreOptions): Promise<void> {
+async function hydrateHits(merged: Lexicon, project: LexiconFile | undefined, opts: LoadOptions): Promise<void> {
+  if (opts.hydrateHits === false) return;
   let registry: HitsRegistry;
   try {
     registry = await readHitsRegistry(opts);
@@ -1845,7 +1914,11 @@ export type AddTermOptions = StoreOptions & {
  */
 function prepareIncoming(term: Term): Term {
   const trimmed = term.canonical.trim();
-  if (!trimmed) throw new InputError('canonical must not be empty');
+  if (!trimmed) {
+    throw Object.assign(new InputError('canonical must not be empty'), {
+      nextStep: 'pass the intended spelling: lexicon add <canonical> [alias ...], or add_term { canonical } over MCP',
+    });
+  }
   assertNoBlankTermEntries(term);
   // Cleaned as the schema cleans them on the next read (stripInvisible, then
   // trim), so `Ash\u200bler` is a duplicate of `Ashler` and the file never
@@ -1880,6 +1953,13 @@ function clean(s: string): string {
  * lexicon: - terms[13].aliases[0]: must be at most 80 characters`, an index
  * into the file the caller never saw and no word on what to change.
  */
+function termListField(term: Term, field: string): readonly string[] | undefined {
+  if (field === 'aliases') return term.aliases;
+  if (field === 'never') return term.never;
+  if (field === 'context') return term.context;
+  return undefined;
+}
+
 function assertTermFields(term: Term): void {
   try {
     parseLexicon({ version: 1, terms: [term] });
@@ -1891,7 +1971,7 @@ function assertTermFields(term: Term): void {
       .map((issue) => {
         // A list entry's index is into the deduplicated list, so name the entry too.
         const at = /^(aliases|never|context)\[(\d+)\]/.exec(issue);
-        const value = at ? (term[at[1] as 'aliases' | 'never' | 'context'] ?? [])[Number(at[2])] : undefined;
+        const value = at ? termListField(term, at[1])?.[Number(at[2])] : undefined;
         if (value === undefined) return issue;
         const shown = showTermEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
         return issue.replace(/^[^:]+/, (field) => `${field} (${shown})`);
@@ -2179,7 +2259,9 @@ export async function removeAlias(
   if (!wanted) throw new InputError('canonical must not be empty');
   if (!drop) throw new InputError('alias must not be empty');
   if (sameCanonical(wanted, drop)) {
-    throw new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`);
+    throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
+      nextStep: 'remove the whole term instead: lexicon remove <canonical>',
+    });
   }
 
   let termFound = false;
@@ -2214,8 +2296,29 @@ export async function removeAlias(
   }
   if (firstTerm) return { term: firstTerm, files };
   const where = opts.scope ? `the ${opts.scope} lexicon` : 'the global or project lexicon';
-  if (!termFound) throw new InputError(`no term "${wanted}" in ${where}`);
-  throw new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`);
+  if (!termFound) {
+    throw Object.assign(new InputError(`no term "${wanted}" in ${where}`), {
+      nextStep: `check the exact canonical spelling: lexicon list --query "${wanted}" (over MCP: list_terms { query })`,
+    });
+  }
+  throw Object.assign(new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`), {
+    nextStep: `lexicon list --query "${wanted}" shows its aliases; pass one of those, or remove the whole term: lexicon remove "${wanted}"`,
+  });
+}
+
+/**
+ * `recordHits`' options: `StoreOptions` plus the `loaded` load and
+ * `lockTimeoutMs` bound below.
+ */
+export interface RecordHitsOptions extends StoreOptions {
+  loaded?: Pick<LoadedLexicon, 'global' | 'project' | 'projectTrust'>;
+  /**
+   * Give up on `hits.json`'s lock after this long (default
+   * DEFAULT_LOCK_TIMEOUT_MS). The prompt hook passes a short one: its
+   * process cannot exit while this waits, and a held lock kept it alive for
+   * ten seconds, past the plugin's own hook timeout.
+   */
+  lockTimeoutMs?: number;
 }
 
 /**
@@ -2241,16 +2344,7 @@ export async function removeAlias(
  */
 export async function recordHits(
   canonicals: string[],
-  opts: StoreOptions & {
-    loaded?: Pick<LoadedLexicon, 'global' | 'project' | 'projectTrust'>;
-    /**
-     * Give up on `hits.json`'s lock after this long (default
-     * DEFAULT_LOCK_TIMEOUT_MS). The prompt hook passes a short one: its
-     * process cannot exit while this waits, and a held lock kept it alive for
-     * ten seconds, past the plugin's own hook timeout.
-     */
-    lockTimeoutMs?: number;
-  } = {},
+  opts: RecordHitsOptions = {},
 ): Promise<void> {
   try {
     if (canonicals.length === 0) return;
@@ -2323,6 +2417,25 @@ export async function recordHits(
   }
 }
 
+/**
+ * Bump `hits` for the distinct canonicals `result` rewrote to, without
+ * waiting for the write: a slow disk must not stall the caller's output or
+ * exit (the clipboard daemon's poll loop, the prompt hook's process).
+ * `recordHits` is best-effort by contract; `onError` only sees a rejecting
+ * call (a mocked or future implementation) and is how each caller logs.
+ */
+export function recordHitsInBackground(
+  result: Pick<NormalizeResult, 'replacements'>,
+  opts: RecordHitsOptions,
+  onError: (err: unknown) => void,
+): void {
+  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+  if (canonicals.length === 0) return;
+  // `loaded` (the load the corrections came from) spares recordHits reading
+  // both lexicon files again, and it holds a project file only when trusted.
+  void recordHits(canonicals, opts).catch(onError);
+}
+
 export function findTerm(lexicon: Lexicon, canonical: string): Term | undefined {
   return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
 }
@@ -2377,19 +2490,5 @@ function sameCanonical(a: string, b: string): boolean {
 export function dedupeAliases(aliases: string[], canonical: string): string[] {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
-}
-
-function dedupeCaseInsensitive(values: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of values) {
-    const value = typeof raw === 'string' ? raw.trim() : '';
-    if (!value) continue;
-    const key = spellingKey(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(value);
-  }
-  return out;
 }
 

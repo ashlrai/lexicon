@@ -4,15 +4,18 @@
  * another dictation tool.
  */
 import { z } from 'zod';
-import { createHash, randomUUID } from 'node:crypto';
 import { isRecord } from '../../util/record.js';
+import { sha256Hex } from '../../util/hash.js';
+import { nodeCrypto } from '../../util/builtins.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from '../../core/caps.js';
 import { TERM_SCOPES } from '../../core/types.js';
 import type { HarvestCandidate, ImportSourceId } from '../../core/index.js';
-import { HARVEST_ROOTS_ENV, IMPORT_FORMAT_VALUES, bufferIO, containedPath, coreFn, guarded, mcpWriteOpts, nonBlank, shellWord, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
+import { HARVEST_ROOTS_ENV, IMPORT_FORMAT_VALUES, captureIO, containedPath, coreFn, guarded, mcpWriteOpts, nonBlank, shellWord, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
 import type { ToolRegistrar } from '../shared.js';
 import { MAX_IMPORT_BYTES } from '../../cli/import-limit.js';
 import { cliCommand } from '../../util/cli-hint.js';
+import { actionableError } from '../../util/errors.js';
+import { plural } from '../../util/text.js';
 
 const applyImportCandidates = coreFn('applyImportCandidates');
 const harvestImportSources = coreFn('harvestImportSources');
@@ -140,7 +143,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           // registry parameter", so an agent went looking for a registry for
           // a name that can never be a pack.
           const parsed = parseRegistryRef(name);
-          if (!registry) throw new Error('a community pack ref needs the registry parameter (the index it was listed from)');
+          if (!registry) throw actionableError('a community pack ref needs the registry parameter (the index it was listed from)', 'call again with the registry the pack was listed from: add_pack { name: "<author>/<name>", registry: <index path or https:// URL> }');
           await assertUserRegistry(registry, { cwd: ctx.cwd });
           const { index, base } = await loadRegistryIndex(registry);
           const entry = findRegistryEntry(index, parsed.ref);
@@ -156,10 +159,10 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
             checksum: entry.checksum,
             terms: pack.lexicon.terms.map((t) => ({ ...t })),
           };
-          const digest = createHash('sha256').update(JSON.stringify({
+          const digest = sha256Hex(JSON.stringify({
             name, registry, destination: destination(scope), entry, preview,
-            bytes: createHash('sha256').update(bytes).digest('hex'),
-          })).digest('hex');
+            bytes: sha256Hex(bytes),
+          }));
           if (confirm !== true) {
             return textResult({
               preview,
@@ -168,7 +171,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
               next: 'Show this term list to the user; call again with confirm: true and this previewDigest only after they approve every term field.',
             });
           }
-          if (previewDigest !== digest) throw new Error('community pack contents or destination changed, or preview digest is missing; preview again before installing');
+          if (previewDigest !== digest) throw actionableError('community pack contents or destination changed, or preview digest is missing; preview again before installing', 'preview the pack again (add_pack without confirm), then pass the new previewDigest with confirm: true');
           const writeOpts = scope === 'project' ? await mcpWriteOpts(ctx) : {};
           const result = await installRegistryPack(entry, base, registry, {
             cwd: ctx.cwd,
@@ -187,7 +190,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
             scope: result.scope,
             summary: result.alreadyInstalled
               ? packAlreadyInstalledNote(result.ref, result)
-              : `installed community pack ${result.ref}: ${result.added} new term${result.added === 1 ? '' : 's'}, ${result.merged} merged into ${result.path}`,
+              : `installed community pack ${result.ref}: ${plural(result.added, 'new term')}, ${result.merged} merged into ${result.path}`,
             ...(writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.ref} terms`, true) : {}),
           });
         }
@@ -228,7 +231,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           scope: result.scope,
           summary: result.alreadyInstalled
             ? packAlreadyInstalledNote(result.pack.name, result)
-            : `installed ${result.pack.name}: ${result.added} new term${result.added === 1 ? '' : 's'}, ${result.merged} merged into ${result.path}`,
+            : `installed ${result.pack.name}: ${plural(result.added, 'new term')}, ${result.merged} merged into ${result.path}`,
           ...(writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.pack.name} pack's terms`, true) : {}),
         });
       }),
@@ -295,7 +298,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           const saved = imports.get(previewToken);
           if (!saved || saved.destination !== destination(scope) ||
               JSON.stringify([...new Set(sources)].sort(compareSources)) !== JSON.stringify(saved.sources)) {
-            throw new Error('preview is missing, expired, or belongs to different sources/destination; preview again');
+            throw actionableError('preview is missing, expired, or belongs to different sources/destination; preview again', 'preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken');
           }
           const accepted = selectImportCandidates(saved.candidates, approvedCandidateIds);
           imports.delete(previewToken);
@@ -304,7 +307,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           return textResult({
             applied: true, candidates: accepted.map((c) => ({ id: importCandidateId(c), ...importCandidatePreview(c) })),
             added: result.added, merged: result.merged, path: result.path,
-            summary: `imported ${result.added + result.merged} term${result.added + result.merged === 1 ? '' : 's'} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ''}`,
+            summary: `imported ${plural(result.added + result.merged, 'term')} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ''}`,
             ...(writeOpts.leaveUntrusted && result.path !== undefined ? untrustedWriteFields(result.path, 'The imported terms', true) : {}),
           });
         }
@@ -320,7 +323,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
         const chosen = wanted.filter((id) => availability.some((s) => s.id === id && s.implemented && s.available));
         const candidates = chosen.length === 0 ? [] : await harvestImportSources(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
         while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value!);
-        const token = randomUUID();
+        const token = nodeCrypto().randomUUID();
         imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
         return textResult({ sources: availability,
           candidates: candidates.map((c) => ({ id: importCandidateId(c), ...importCandidatePreview(c) })),
@@ -369,7 +372,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
         // as a term (a dry run too), so an unchecked path read any file it
         // named into the conversation. With `content` the path is never read.
         const file = content === undefined && path !== undefined ? containedPath(ctx, path, (f) => `import ${shellWord(f)}`) : path ?? '-';
-        const io = bufferIO();
+        const io = captureIO();
         // A dry run passes it too: runImport then does not read an untrusted
         // project file to label each term new or merged.
         const writeOpts = scope === 'project' ? await mcpWriteOpts(ctx) : {};
@@ -380,15 +383,15 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           io,
           content !== undefined ? async () => content : undefined,
         );
-        if (code !== 0) throw new Error(io.err().trim() || `import failed (exit ${code})`);
-        const out = io.out().trim();
+        if (code !== 0) throw new Error(io.err.trim() || `import failed (exit ${code})`);
+        const out = io.out.trim();
         let report: unknown;
         try {
           report = JSON.parse(out);
         } catch {
           report = { output: out };
         }
-        const stderr = io.err().trim();
+        const stderr = io.err.trim();
         // `import --json` leads with the CLI's `ok: true`; the tool result keeps its own shape.
         if (isRecord(report) && report.ok === true) delete report.ok;
         const target = isRecord(report) && typeof report.path === 'string' && writeOpts.leaveUntrusted === true ? report.path : undefined;

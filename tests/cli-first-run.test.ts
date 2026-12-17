@@ -134,7 +134,8 @@ describe('first run of the lexicon CLI', () => {
     for (const cmd of ['add', 'remove']) {
       const r = lexicon([cmd, '--bogus', 'x', '--cwd', home]);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain(`error: unknown option '--bogus'\n(use lexicon ${cmd} --help for usage)`);
+      expect(r.stderr).toContain(`error: unknown option '--bogus'\n(lexicon ${cmd} takes [options] `);
+      expect(r.stderr).toContain(`see: lexicon ${cmd} --help)`);
       expect(r.stderr).not.toContain('e.g.');
     }
   }, 30_000);
@@ -148,6 +149,7 @@ describe('first run of the lexicon CLI', () => {
       expect(r.stderr).toContain(`error: missing required argument 'name'\n(e.g. lexicon pack ${cmd} developer; lexicon pack list shows`);
     }
     const unknown = lexicon(['pack', 'add', '--bogus', '--cwd', home]);
-    expect(unknown.stderr).toContain("error: unknown option '--bogus'\n(use lexicon pack add --help for usage)");
+    expect(unknown.stderr).toContain("error: unknown option '--bogus'\n(lexicon pack add takes [options] <name...>; options: --project");
+    expect(unknown.stderr).toContain('see: lexicon pack add --help)');
   }, 30_000);
 });

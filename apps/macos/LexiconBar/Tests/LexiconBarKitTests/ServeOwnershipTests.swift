@@ -40,15 +40,6 @@ final class ServeOwnershipTests: XCTestCase {
         }
     }
 
-    /// A loaded LaunchAgent and a foreign listener both mean "hands off"; our
-    /// own child and an idle port do not.
-    func testOnlyLaunchAgentAndForeignBlockTheAppFromStarting() {
-        XCTAssertTrue(resolve(launchd: true, plist: true, api: true, child: false).ownership.isOwnedByOther)
-        XCTAssertTrue(resolve(launchd: false, plist: false, api: true, child: false).ownership.isOwnedByOther)
-        XCTAssertFalse(resolve(launchd: false, plist: false, api: true, child: true).ownership.isOwnedByOther)
-        XCTAssertFalse(resolve(launchd: false, plist: false, api: false, child: false).ownership.isOwnedByOther)
-    }
-
     /// The checkbox exists only where clicking it can do something sane.
     func testInteractivityAndOnState() {
         let launchAgent = resolve(launchd: true, plist: true, api: true, child: false)

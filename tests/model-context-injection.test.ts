@@ -15,7 +15,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+/** The hook's background hit counting, awaited before the temp directory is removed. */
+const pendingHits = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock('../src/core/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/index.js')>();
+  return {
+    ...actual,
+    recordHitsInBackground: (result: { replacements: { canonical: string }[] }, opts: Parameters<typeof actual.recordHits>[1], onError: (err: unknown) => void) => {
+      const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+      if (canonicals.length === 0) return;
+      const p = actual.recordHits(canonicals, opts);
+      pendingHits.push(p);
+      void p.catch(onError);
+    },
+  };
+});
+
 import { exportLexicon, loadLexicon, MODEL_PATH_MAX_CHARS, neutralizeForModel, neutralizeMarkup, pathForModel } from '../src/core/index.js';
 import { runHook } from '../src/hooks/user-prompt-submit.js';
 import { createServer } from '../src/mcp/server.js';
@@ -34,6 +51,7 @@ const HOSTILE_YAML = [
 let dir: string;
 let repo: string;
 let savedPath: string | undefined;
+let savedTrustAll: string | undefined;
 
 beforeAll(async () => {
   dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-model-ctx-')));
@@ -41,12 +59,17 @@ beforeAll(async () => {
   await fs.mkdir(path.join(repo, '.git'), { recursive: true });
   await fs.writeFile(path.join(dir, 'lexicon.yaml'), HOSTILE_YAML, 'utf8');
   savedPath = process.env.LEXICON_PATH;
+  savedTrustAll = process.env.LEXICON_TRUST_ALL;
   process.env.LEXICON_PATH = path.join(dir, 'lexicon.yaml');
+  delete process.env.LEXICON_TRUST_ALL;
 });
 
 afterAll(async () => {
+  await Promise.allSettled(pendingHits.splice(0));
   if (savedPath === undefined) delete process.env.LEXICON_PATH;
   else process.env.LEXICON_PATH = savedPath;
+  if (savedTrustAll === undefined) delete process.env.LEXICON_TRUST_ALL;
+  else process.env.LEXICON_TRUST_ALL = savedTrustAll;
   await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 

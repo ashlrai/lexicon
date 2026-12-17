@@ -21,7 +21,6 @@
  * Synchronous fs is used deliberately: the scan is bounded (5000 files, 512KB
  * each) and a single pass is simpler to reason about than an async walk.
  */
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { compareText } from './collate.js';
@@ -31,6 +30,8 @@ import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from 
 import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
 import { findRunnableSync } from '../util/which.js';
+import { actionableError } from '../util/errors.js';
+import { nodeChildProcess } from '../util/builtins.js';
 
 /** Most files one harvest reads; the rest of a larger tree is not scanned (`HarvestReport.truncated`). */
 export const HARVEST_MAX_FILES = 5000;
@@ -298,7 +299,7 @@ export async function harvestReport(root: string, opts: HarvestOptions = {}): Pr
   const absRoot = path.resolve(root);
   const stat = safeStat(absRoot);
   if (!stat || !stat.isDirectory()) {
-    throw new Error(`not a directory: ${absRoot}`);
+    throw actionableError(`not a directory: ${absRoot}`, 'pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path');
   }
 
   const ignore = new Set<string>([...ALWAYS_IGNORED_DIRS, ...(opts.ignore ?? [])]);
@@ -456,8 +457,9 @@ function walk(root: string, ignore: Set<string>): WalkResult {
   const files: string[] = [];
   const stack: string[] = [root];
   let truncated = false;
-  while (stack.length > 0 && !truncated) {
-    const dir = stack.pop() as string;
+  while (!truncated) {
+    const dir = stack.pop();
+    if (dir === undefined) break;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -504,7 +506,7 @@ function gitCommand(): string {
 function gitFiles(root: string, ignore: Set<string>): WalkResult | undefined {
   let out: string;
   try {
-    out = execFileSync(gitCommand(), ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    out = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,
@@ -657,10 +659,14 @@ function harvestPyproject(file: string, rel: string, bump: Bump): void {
   const project = sections.get('project') ?? sections.get('tool.poetry') ?? '';
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(project);
   if (name) bump(name[1], 'product', 'harvest:package', `${rel}#project.name`, 1, true);
-  const depsBlock = /dependencies\s*=\s*\[([\s\S]*?)\]/.exec(project);
-  if (depsBlock) {
-    for (const m of depsBlock[1].matchAll(/["']([A-Za-z0-9_.-]+)/g)) {
-      harvestDependencyName(m[1], `${rel}#project.dependencies`, bump);
+  const depsList = /^[ \t]*dependencies[ \t]*=[ \t]*\[/m.exec(project);
+  if (depsList) {
+    // Consume complete strings and comments. The first unquoted ] ends the list.
+    const item = /[\s,]+|#[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'/y;
+    item.lastIndex = depsList.index + depsList[0].length;
+    for (let match = item.exec(project); match; match = item.exec(project)) {
+      const dep = /^["']\s*([A-Za-z0-9_.-]+)/.exec(match[0]);
+      if (dep) harvestDependencyName(dep[1], `${rel}#project.dependencies`, bump);
     }
   }
   const poetryDeps = sections.get('tool.poetry.dependencies');
@@ -862,13 +868,13 @@ function countDotTldBrands(text: string): Map<string, number> {
  */
 function gitAuthors(root: string): string[] {
   try {
-    const prefix = execFileSync(gitCommand(), ['-C', root, 'rev-parse', '--show-prefix'], {
+    const prefix = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'rev-parse', '--show-prefix'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,
     }).trim();
     const scope = prefix === '' ? [] : ['--', '.'];
-    const out = execFileSync(gitCommand(), ['-C', root, 'log', '--format=%an', '-n', '500', ...scope], {
+    const out = nodeChildProcess().execFileSync(gitCommand(), ['-C', root, 'log', '--format=%an', '-n', '500', ...scope], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,

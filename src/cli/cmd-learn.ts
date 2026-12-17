@@ -6,8 +6,9 @@ import { dryRunPlan } from './dry-run-plan.js';
  */
 import { CORRECTION_EXAMPLES, compareText, computeStats, conflictNote, emptyStatsNote, learnCorrection, learnUnchangedNote, loadLexicon, parseCorrection } from '../core/index.js';
 import type { Correction, LexiconStats, TermScope } from '../core/index.js';
-import { conflictLine, fail, jsonOk, line, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
+import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { collapseWhitespace } from '../util/text.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
 function usageHint(io: IO): void {
@@ -36,7 +37,7 @@ function learnCommand(heard: string | undefined, meant: string | undefined): str
  * wording matches MCP learn_correction called with `heard` and no `meant`.
  */
 function oneSpellingRefusal(word: string): [error: string, nextStep: string] {
-  const spelling = word.trim().replace(/\s+/g, ' ');
+  const spelling = collapseWhitespace(word);
   return [
     `only one spelling was given ("${spelling}"); learn needs the spelling STT wrote and the one you meant, so nothing was learned`,
     `run: ${learnCommand(spelling, undefined)}, where <meant> is the spelling you want`,
@@ -157,8 +158,8 @@ export async function runLearn(words: readonly string[], opts: LearnOptions, io:
   // `--json` left a script without the step every other learn refusal names.
   // Normalized as learnCorrection does (trim, collapse whitespace); the error
   // text is the core's.
-  const heardNorm = correction.heard.trim().replace(/\s+/g, ' ');
-  const meantNorm = correction.meant.trim().replace(/\s+/g, ' ');
+  const heardNorm = collapseWhitespace(correction.heard);
+  const meantNorm = collapseWhitespace(correction.meant);
   if (meantNorm && heardNorm === meantNorm) {
     const error = `"${heardNorm}" and "${meantNorm}" are the same spelling; nothing to learn`;
     const nextStep = `run: ${learnCommand(undefined, meantNorm)}, where <heard> is the misspelling STT wrote`;
@@ -278,7 +279,7 @@ export function renderStats(stats: LexiconStats, note?: string): string {
 
   out.push('files');
   out.push(
-    renderTable(stats.files.map((f) => [f.scope, f.path, `${f.terms} term${f.terms === 1 ? '' : 's'}`]), undefined, { pathColumns: [1] }).trimEnd(),
+    renderTable(stats.files.map((f) => [f.scope, f.path, plural(f.terms, 'term')]), undefined, { pathColumns: [1] }).trimEnd(),
   );
   return `${out.join('\n')}\n`;
 }

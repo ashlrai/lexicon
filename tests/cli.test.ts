@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lexicon, NormalizeResult } from '../src/core/types.js';
+import { commandLine } from '../src/util/shell.js';
 
 const state = vi.hoisted(() => ({
   globalPath: '/tmp/lexicon-test/global.yaml',
@@ -53,7 +54,8 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
   const harvestRepo = vi.fn(async () => []);
   return {
     ...actual,
-    normalize: vi.fn(normalize),
+    // runNormalize matches through an index (loadMatcherIndex, the real one: two terms are built in memory).
+    normalizeWithIndex: vi.fn((text: string) => normalize(text)),
     diffSummary: vi.fn((r: NormalizeResult) =>
       r.replacements.map((x) => `"${x.original}" -> "${x.replacement}" (${x.reason}, ${x.confidence.toFixed(2)})`).join('\n'),
     ),
@@ -109,23 +111,22 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
 });
 
 import * as core from '../src/core/index.js';
-import { findPackageRoot, resolveCliEntry } from '../src/cli/cli-entry.js';
+import { resolveCliEntry } from '../src/cli/cli-entry.js';
+import { findPackageRoot } from '../src/util/package.js';
 import { launchAgentPlist, scheduledTaskXml, systemdUnit } from '../src/cli/cmd-serve.js';
+import { HOOK_EVENTS, findInstalledLexiconPlugin, mergeHookIntoSettings, resolveIntegrationPaths, settingsHasLexiconHook } from '../src/cli/claude-settings.js';
 import {
   checkLoginService,
-  mergeHookIntoSettings,
-  HOOK_EVENTS,
-  findInstalledLexiconPlugin,
-  resolveIntegrationPaths,
-  settingsHasLexiconHook,
-  renderTable,
-  runAdd,
   runDoctor as runDoctorRaw,
   runDoctorReport as runDoctorReportRaw,
   withDoctorEnvelope,
   renderDoctorReport,
+} from '../src/cli/cmd-doctor.js';
+import { runInstallClaude } from '../src/cli/cmd-install.js';
+import {
+  renderTable,
+  runAdd,
   runExport,
-  runInstallClaude,
   runList,
   runNormalize,
   runPath,
@@ -308,10 +309,10 @@ describe('normalize', () => {
     expect(text.err).toContain('e.g. --min-confidence 0.8');
   });
 
-  it('forwards only explicit disables and parsed min-confidence to normalize()', async () => {
+  it('forwards only explicit disables and parsed min-confidence to normalizeWithIndex()', async () => {
     const io = makeIO();
     await runNormalize(['x Ashler'], { phonetic: false, fuzzy: true, minConfidence: '0.9', dryRun: true }, io);
-    expect(core.normalize).toHaveBeenCalledWith('x Ashler', expect.anything(), {
+    expect(core.normalizeWithIndex).toHaveBeenCalledWith('x Ashler', expect.anything(), {
       minConfidence: 0.9,
       phonetic: false,
       dryRun: true,
@@ -2632,6 +2633,8 @@ describe('doctor: Claude Code hooks and plugin', () => {
     const code = await runDoctor({}, io, { platform: 'linux', env: { PATH: s.bin }, exec: () => 'lexicon: connected', ...s });
     expect(code).toBe(0);
     expect(io.out).toContain('! Claude settings configuration is unconfirmed (invalid-json)');
+    // It names the file and what to do, not just the symptom.
+    expect(io.out).toContain(`(invalid-json): ${s.settingsPath}; fix the JSON in that file or restore it from a backup, then run lexicon doctor again`);
   });
 
   it('findInstalledLexiconPlugin reads the registry or enabledPlugins', () => {
@@ -3197,20 +3200,20 @@ describe('lexicon add --project against an unreviewed project lexicon (subproces
       const missing = path.join(tmp, 'no-such-dir');
       const doc = {
         ok: false,
-        error: `--cwd "${missing}" is not an existing directory`,
-        nextStep: 'pass a directory that exists, or leave --cwd out to use the current directory',
+        error: `--cwd "${missing}" is not an accessible directory`,
+        nextStep: 'pass an existing directory you can access. Check the current directory with: lexicon --cwd . path',
       };
       for (const args of [['stats', '--json'], ['doctor', '--json'], ['path', '--json'], ['list', '--full']]) {
         const r = lexicon([...args, '--cwd', missing], globalPath);
         expect(r.status, args.join(' ')).toBe(1);
         expect(JSON.parse(r.stdout), args.join(' ')).toEqual(doc);
-        expect(r.stderr).toContain(`lexicon: --cwd "${missing}" is not an existing directory`);
+        expect(r.stderr).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
       }
       // A file is not a directory either; without --json only stderr speaks.
       const file = lexicon(['stats', '--cwd', globalPath], globalPath);
       expect(file.status).toBe(1);
       expect(file.stdout).toBe('');
-      expect(file.stderr).toContain('is not an existing directory');
+      expect(file.stderr).toContain('is not an accessible directory');
       // An existing directory still works, and the hook ignores --cwd and exits 0.
       expect(lexicon(['stats', '--json', '--cwd', tmp], globalPath).status).toBe(0);
       expect(spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts', 'hook', '--cwd', missing], {
@@ -3273,9 +3276,9 @@ describe('lexicon add --project against an unreviewed project lexicon (subproces
       expect(JSON.parse(missing.stdout)).toEqual({
         ok: false,
         error: expect.stringContaining('path does not exist'),
-        nextStep: 'pass a directory that exists, or leave the path out to harvest the current directory',
+        nextStep: `check the path, or scan the working directory with: ${commandLine(['lexicon', 'harvest', tmp])}`,
       });
-      expect(missing.stderr).toContain('lexicon: pass a directory that exists');
+      expect(missing.stderr).toContain('lexicon: check the path, or scan the working directory with: lexicon harvest');
 
       // Catches: a file named as the root got the scan's bare `not a directory` and the generic next step.
       const file = path.join(tmp, 'package.json');
@@ -3285,9 +3288,9 @@ describe('lexicon add --project against an unreviewed project lexicon (subproces
       expect(JSON.parse(notDir.stdout)).toEqual({
         ok: false,
         error: `harvest: not a directory: ${file}`,
-        nextStep: 'pass a directory (the repository root, not a file in it), or leave the path out to harvest the current directory',
+        nextStep: `scan the containing directory with: ${commandLine(['lexicon', 'harvest', tmp])}`,
       });
-      expect(notDir.stderr).toContain('lexicon: pass a directory (the repository root');
+      expect(notDir.stderr).toContain('lexicon: scan the containing directory with: lexicon harvest');
 
       // A command without --full keeps an empty stdout for it: there it is just an unknown option.
       const other = lexicon(['stats', '--full', '--cwd', tmp], globalPath);
@@ -3394,9 +3397,9 @@ describe('lexicon add --project against an unreviewed project lexicon (subproces
       expect(JSON.parse(category.stdout)).toEqual({
         ok: false,
         error: expect.stringContaining('unknown category "nope"'),
-        nextStep: 'pass one of brand, person, product, acronym, identifier, place, other to --category, or leave --category out',
+        nextStep: 'use one of the listed categories, for example: lexicon list --category brand',
       });
-      expect(category.stderr).toContain('lexicon: pass one of brand');
+      expect(category.stderr).toContain('lexicon: use one of the listed categories, for example: lexicon list --category brand\n');
 
       const missing = lexicon(['import', path.join(tmp, 'nope.txt'), '--json', '--cwd', tmp], globalPath);
       expect(missing.status).toBe(1);

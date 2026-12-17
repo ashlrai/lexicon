@@ -4,11 +4,10 @@
  * matching until `lexicon pending accept`. Handlers are exported for tests;
  * registerPendingCommands() only wires commander.
  */
-import { PendingFileError, acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } from '../core/index.js';
+import { acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } from '../core/index.js';
 import type { PendingAlias } from '../core/index.js';
-import { jsonOk, line, printJsonError, renderTable, resolveCwd, safe } from './io.js';
+import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-import { errorMessage } from '../util/errors.js';
 
 export interface PendingOptions extends CommonOptions {
   json?: boolean;
@@ -19,27 +18,14 @@ export interface PendingOptions extends CommonOptions {
   globalPath?: string;
 }
 
-function storeOpts(opts: PendingOptions): { cwd: string; globalPath?: string; dryRun?: boolean } {
-  return { cwd: resolveCwd(opts), ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), ...(opts.dryRun ? { dryRun: true } : {}) };
-}
-
-function failPending(io: IO, err: unknown, json?: boolean): number {
-  const message = errorMessage(err);
-  const nextStep = err instanceof PendingFileError ? 'fix or delete the pending file, then run the command again' : undefined;
-  if (json) printJsonError(io, message, nextStep);
-  io.stderr(`lexicon: ${safe(message)}\n`);
-  if (nextStep) io.stderr(`lexicon: ${nextStep}\n`);
-  return 1;
-}
-
 export async function runPendingList(opts: PendingOptions, io: IO): Promise<number> {
-  const so = storeOpts(opts);
+  const so = storeOpts(opts, resolveCwd(opts), opts.dryRun === true);
   let file: string;
   let entries: PendingAlias[];
   try {
     ({ file, entries } = await listPending(so));
   } catch (err) {
-    return failPending(io, err, opts.json);
+    return fail(io, err, opts.json);
   }
   let known = new Set<string>();
   try {
@@ -68,21 +54,17 @@ export async function runPendingList(opts: PendingOptions, io: IO): Promise<numb
   return 0;
 }
 
-function needSelection(ids: readonly string[], opts: PendingOptions, io: IO, verb: string): boolean {
-  if (ids.length > 0 || opts.all) return true;
-  const error = `nothing to ${verb}: name one or more ids, or pass --all`;
-  if (opts.json) printJsonError(io, error, 'run: lexicon pending (to list ids)');
-  io.stderr(`lexicon: ${error}\n`);
-  return false;
+function missingSelection(io: IO, opts: PendingOptions, verb: 'accept' | 'reject'): number {
+  return refuse(io, opts.json, `nothing to ${verb}: no ids were given`, 'run lexicon pending list, then pass the ids you want to select, or use --all to select the entire queue');
 }
 
 export async function runPendingAccept(ids: readonly string[], opts: PendingOptions, io: IO): Promise<number> {
-  if (!needSelection(ids, opts, io, 'accept')) return 1;
+  if (ids.length === 0 && !opts.all) return missingSelection(io, opts, 'accept');
   let res: Awaited<ReturnType<typeof acceptPending>>;
   try {
-    res = await acceptPending({ ids, all: opts.all }, storeOpts(opts));
+    res = await acceptPending({ ids, all: opts.all }, storeOpts(opts, resolveCwd(opts), opts.dryRun === true));
   } catch (err) {
-    return failPending(io, err, opts.json);
+    return fail(io, err, opts.json);
   }
   const failed = res.accepted.filter((a) => a.error !== undefined);
   const code = failed.length > 0 || res.unknown.length > 0 ? 1 : 0;
@@ -145,12 +127,12 @@ function unknownPendingLine(id: string): string {
 }
 
 export async function runPendingReject(ids: readonly string[], opts: PendingOptions, io: IO): Promise<number> {
-  if (!needSelection(ids, opts, io, 'reject')) return 1;
+  if (ids.length === 0 && !opts.all) return missingSelection(io, opts, 'reject');
   let res: Awaited<ReturnType<typeof rejectPending>>;
   try {
-    res = await rejectPending({ ids, all: opts.all }, storeOpts(opts));
+    res = await rejectPending({ ids, all: opts.all }, storeOpts(opts, resolveCwd(opts), opts.dryRun === true));
   } catch (err) {
-    return failPending(io, err, opts.json);
+    return fail(io, err, opts.json);
   }
   const code = res.unknown.length > 0 ? 1 : 0;
   if (opts.json) {

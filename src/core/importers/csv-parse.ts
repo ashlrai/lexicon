@@ -4,6 +4,7 @@
  * leading BOM. No dependency; dictionary exports are small.
  */
 import { stripBom } from '../../util/text.js';
+import { actionableError } from '../../util/errors.js';
 
 export interface CsvRecord {
   /** 1-based line number where the record starts (after BOM stripping). */
@@ -79,9 +80,10 @@ export function parseCsv(content: string): CsvRecord[] {
     }
   }
   if (inQuotes) {
-    throw new Error(
+    throw actionableError(
       `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; ` +
         'close the quote (a quote inside a quoted field is written as "")',
+      `fix line ${quoteLine} in an editor, then preview the file with: lexicon import <file> --dry-run; nothing was imported`,
     );
   }
   if (field !== '' || fields.length > 0 || sawQuote) endRecord();

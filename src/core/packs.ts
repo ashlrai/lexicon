@@ -14,7 +14,7 @@
  * Pack names are validated against PACK_NAME_RE before touching the filesystem,
  * so a name from an HTTP route or an MCP call can never leave the packs dir.
  */
-import { promises as fs, readFileSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -25,8 +25,11 @@ import { ProjectTrustError, addTerms, effectiveHits, readHitsFor, readLexiconFil
 import type { StoreOptions } from './store.js';
 import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
-import { isRecord } from '../util/record.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
+import { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
+import { plural } from '../util/text.js';
+
+export { findPackageRoot };
 
 export const PACKS_DIR_NAME = 'packs';
 /** Lowercase letters, digits and dashes only: a file name and nothing else. */
@@ -105,7 +108,7 @@ export function packAlreadyInstalledNote(
   show: (s: string) => string = (s) => s,
 ): string {
   const { terms, aliases } = result.pack;
-  return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? '' : 's'}, ${aliases} ${aliases === 1 ? 'alias' : 'aliases'}); nothing was added`;
+  return `${show(name)} is already installed in ${show(result.path)} (${plural(terms, 'term')}, ${aliases} ${aliases === 1 ? 'alias' : 'aliases'}); nothing was added`;
 }
 
 /** Thrown by `loadPack` for a name that is not a pack file; HTTP callers map it to 404. */
@@ -119,8 +122,6 @@ export class PackNotFoundError extends Error {
   }
 }
 
-const PACKAGE_NAME = '@ashlr/lexicon';
-
 const PackFileSchema = z.object({
   name: z.string().regex(PACK_NAME_RE, 'pack name must be lowercase letters, digits and dashes'),
   title: z.string().trim().min(1).max(80),
@@ -132,30 +133,16 @@ const PackFileSchema = z.object({
   terms: z.array(z.unknown()).min(1, 'a pack needs at least one term'),
 });
 
-/**
- * Walk up from `from` (a file URL or path) to the directory whose package.json
- * is `@ashlr/lexicon`. Works from src/core, dist/core and the plugin/ bundles.
- */
-export function findPackageRoot(from: string = import.meta.url): string | undefined {
-  let dir = from.startsWith('file:') ? path.dirname(fileURLToPath(from)) : path.resolve(from);
-  for (;;) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      if (isRecord(parsed) && parsed.name === PACKAGE_NAME) return dir;
-    } catch {
-      // not here; keep walking
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
-
 /** The directory the pack files are read from. */
 export function packsDir(opts: PackOptions = {}): string {
   if (opts.dir) return path.resolve(opts.dir);
   const root = findPackageRoot();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME} package root (no package.json above ${fileURLToPath(import.meta.url)})`);
+  if (!root) {
+    throw actionableError(
+      `could not locate the ${PACKAGE_NAME} package root (no package.json above ${fileURLToPath(import.meta.url)})`,
+      `the install is incomplete; reinstall with: npm install -g ${PACKAGE_NAME}@latest`,
+    );
+  }
   return path.join(root, PACKS_DIR_NAME);
 }
 
@@ -174,25 +161,30 @@ async function packNames(dir: string): Promise<string[]> {
     .sort(compareText);
 }
 
+/** An invalid pack file: the problem, and the command that checks the fix. */
+function invalidPack(message: string): Error {
+  return actionableError(message, 'fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack');
+}
+
 function parsePack(raw: unknown, file: string, expectedName?: string): Pack {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
     const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${i.message}`);
-    throw new Error(`Invalid pack at ${file}:\n${lines.join('\n')}`);
+    throw invalidPack(`Invalid pack at ${file}:\n${lines.join('\n')}`);
   }
   if (expectedName !== undefined && head.data.name !== expectedName) {
-    throw new Error(`Invalid pack at ${file}: name "${head.data.name}" does not match the file name "${expectedName}"`);
+    throw invalidPack(`Invalid pack at ${file}: name "${head.data.name}" does not match the file name "${expectedName}"`);
   }
   let lexicon: Lexicon;
   try {
     lexicon = parseLexicon({ version: head.data.version, terms: head.data.terms });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
   }
   const seen = new Set<string>();
   for (const term of lexicon.terms) {
     const key = term.canonical.toLowerCase();
-    if (seen.has(key)) throw new Error(`Invalid pack at ${file}: "${term.canonical}" is listed twice`);
+    if (seen.has(key)) throw invalidPack(`Invalid pack at ${file}: "${term.canonical}" is listed twice`);
     seen.add(key);
   }
   return {
@@ -234,7 +226,7 @@ export function parsePackText(text: string, file: string, expectedName?: string)
   try {
     raw = parseYaml(text, { prettyErrors: false }); // see readLexiconFile: never quote the source line back
   } catch (err) {
-    throw new Error(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
   }
   return parsePack(raw, file, expectedName);
 }
@@ -265,24 +257,13 @@ export async function listPacks(opts: PackOptions = {}): Promise<PackInfo[]> {
   return out;
 }
 
-function dedupe(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    if (seen.has(v)) continue;
-    seen.add(v);
-    out.push(v);
-  }
-  return out;
-}
-
 /**
  * Names of the packs installed into the loaded files: `settings.packs` of the
  * global file and of the merged project file, in that order. Read per file,
  * not from `merged.settings`, where a project list would shadow the global one.
  */
 export function installedPacks(loaded: LoadedLexicon): string[] {
-  return dedupe([...(loaded.global.lexicon.settings?.packs ?? []), ...(loaded.project?.lexicon.settings?.packs ?? [])]);
+  return [...new Set([...(loaded.global.lexicon.settings?.packs ?? []), ...(loaded.project?.lexicon.settings?.packs ?? [])])];
 }
 
 /**
@@ -293,9 +274,11 @@ export function installedPacks(loaded: LoadedLexicon): string[] {
  * `leaveUntrusted` (the install left the file unpinned, and refreshTrust
  * would bless a changed file).
  */
+const SETTINGS_KEYS: readonly (keyof LexiconSettings)[] = ['minConfidence', 'phonetic', 'fuzzy', 'protectedWords', 'skipCode', 'packs'];
+
 async function writePacksSetting(file: LexiconFile, packs: string[], opts: StoreOptions, leaveUntrusted = false): Promise<void> {
   const settings: LexiconSettings = { ...(file.lexicon.settings ?? {}), packs };
-  for (const key of Object.keys(settings) as (keyof LexiconSettings)[]) {
+  for (const key of SETTINGS_KEYS) {
     const value = settings[key];
     if (value === undefined || (Array.isArray(value) && value.length === 0)) delete settings[key];
   }
@@ -361,12 +344,12 @@ export async function installLoadedPack(
       if (term.never) t.never = [...term.never];
       return t;
     });
-    if (incoming.length === 0) throw new Error(`pack "${pack.name}" has no terms`);
+    if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, 'nothing to install: pick another pack (lexicon pack list), or add terms to this one first');
     // The bytes before and after say whether the install changed anything:
     // `merged` counts every term the file already had, gained alias or not.
     const before = await readTextIfAny(targetPath);
     const current = await readLexiconFile(targetPath, scope);
-    const packs = dedupe([...(current.lexicon.settings?.packs ?? []), recordAs]);
+    const packs = [...new Set([...(current.lexicon.settings?.packs ?? []), recordAs])];
     // Validate the pack record before adding terms, for previews and real
     // installs alike. Otherwise a full packs list previews successfully but
     // a real install writes terms before failing to record the pack.

@@ -22,6 +22,7 @@
 import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, isProperNounCategory, quotedNames, sortByImportance } from './shared.js';
 import type { ExportSink } from './shared.js';
+import { collapseWhitespace, plural } from '../../util/text.js';
 
 export const DEEPGRAM_KEYTERM_MAX = 100;
 
@@ -35,7 +36,7 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
   const keytermRepeats: string[] = [];
   const overCap: string[] = [];
   for (const { canonical } of ordered) {
-    const k = canonical.replace(/\s+/g, ' ').trim();
+    const k = collapseWhitespace(canonical);
     if (!k) continue;
     if (keytermSeen.has(k)) {
       keytermRepeats.push(canonical);
@@ -50,7 +51,7 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
   const collided: string[] = [];
   const onlyColons: string[] = [];
   for (const { term, canonical } of ordered) {
-    const keyword = canonical.replace(/:/g, ' ').replace(/\s+/g, ' ').trim();
+    const keyword = collapseWhitespace(canonical.replace(/:/g, ' '));
     if (!keyword) {
       onlyColons.push(canonical);
       continue;
@@ -63,16 +64,16 @@ export function exportDeepgram(lexicon: Lexicon, _opts: ExportOptions = {}, sink
     keywords.push(`${keyword}:${isProperNounCategory(term.category) ? 2 : 1}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} name${overCap.length === 1 ? '' : 's'} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural(overCap.length, 'name')} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
   }
   if (keytermRepeats.length > 0) {
-    sink?.notes.push(`left out ${keytermRepeats.length} name${keytermRepeats.length === 1 ? '' : 's'} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
+    sink?.notes.push(`left out ${plural(keytermRepeats.length, 'name')} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
   }
   if (onlyColons.length > 0) {
-    sink?.notes.push(`left out ${onlyColons.length} name${onlyColons.length === 1 ? '' : 's'} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
+    sink?.notes.push(`left out ${plural(onlyColons.length, 'name')} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
   }
   if (collided.length > 0) {
-    sink?.notes.push(`left out ${collided.length} name${collided.length === 1 ? '' : 's'} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
+    sink?.notes.push(`left out ${plural(collided.length, 'name')} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
   }
   return JSON.stringify({ keyterm, keywords }, null, 2) + '\n';
 }

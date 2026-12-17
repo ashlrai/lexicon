@@ -1,13 +1,13 @@
 # lexicon doctor --fix
 
 `lexicon doctor --fix` previews repairs and writes nothing. `lexicon doctor --fix --apply`
-makes them, backing up each file first. Add `--json` for a `{ mode, plan, outcome }` object.
+makes them, backing up existing state files before moving them aside. Add `--json` for a `{ mode, plan, outcome }` object.
 Same semantics as `locus doctor --fix`; `stack doctor --fix` runs it because the handshake
 (`lexicon --ashlr-handshake`) lists the `doctor-fix` capability.
 
 ```bash
 lexicon doctor --fix            # dry run: "would fix" lines and manual items
-lexicon doctor --fix --apply    # make the repairs (each file backed up first)
+lexicon doctor --fix --apply    # make the repairs
 lexicon doctor --fix --json     # { "mode": "dry_run", "plan": {...}, "outcome": null }
 ```
 

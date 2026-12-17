@@ -11,6 +11,7 @@
  */
 import type { ExportOptions, Lexicon } from '../types.js';
 import { aliasPairs, csvTextField, isFormulaCell, quotedNames } from './shared.js';
+import { plural } from '../../util/text.js';
 import type { ExportSink } from './shared.js';
 
 export function exportCsv(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: ExportSink): string {
@@ -23,7 +24,7 @@ export function exportCsv(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: Ex
   }
   if (guarded.size > 0) {
     sink?.notes.push(
-      `wrote ${guarded.size} value${guarded.size === 1 ? '' : 's'} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded])}`,
+      `wrote ${plural(guarded.size, 'value')} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded])}`,
     );
   }
   if (sink) sink.rows = lines.length - 1;

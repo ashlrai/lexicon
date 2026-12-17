@@ -10,12 +10,12 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
-import type { IO } from '../cli/commands.js';
-import { unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
-import { errorMessage } from '../util/errors.js';
+import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
+import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
+import { canonicalPathSync } from '../util/repo-path.js';
 
 /**
  * The lexicon core (yaml, the matcher, every exporter). Loaded on the first
@@ -94,21 +94,12 @@ export const SERVER_NAME = 'lexicon';
  * then fails at load ("Class2 is not a constructor").
  */
 
-/** An `IO` sink that captures what a CLI handler would have printed, so a tool can return it. */
-export function bufferIO(): IO & { out: () => string; err: () => string } {
-  let out = '';
-  let err = '';
-  return {
-    stdout: (s) => {
-      out += s;
-    },
-    stderr: (s) => {
-      err += s;
-    },
-    out: () => out,
-    err: () => err,
-  };
-}
+// The `IO` sink a tool uses to read back what a reused CLI handler printed.
+// `out` and `err` are mutable fields, not accessors: the same module setup's
+// steps and the test suite capture through (cli/capture-io.ts, a leaf kept
+// free of io.ts's core import so this static edge stays light).
+export { captureIO } from '../cli/capture-io.js';
+export type { CapturedIO } from '../cli/capture-io.js';
 
 /**
  * A string holds more than whitespace and format characters (Cf: zero-width
@@ -187,9 +178,25 @@ export function textResult(payload: unknown): CallToolResult {
 }
 
 function errorResult(err: unknown): CallToolResult {
-  const message = withLexiconFix(errorMessage(err));
+  const message = errorMessageWithFix(err);
   log('tool error:', message);
   return { isError: true, content: [{ type: 'text', text: message }] };
+}
+
+/**
+ * The message an MCP client sees for a thrown error: `withLexiconFix` for a
+ * lexicon file that does not parse, else the error's own `nextStep` (a core
+ * `actionableError`, a `CliRefusal`) on a second `Next step:` line. The CLI
+ * prints that step as its second `lexicon:` line; tools, resources and
+ * prompts used to drop it, so a model saw `unknown export format "x"` or an
+ * import that does not parse without the command that fixes it.
+ */
+export function errorMessageWithFix(err: unknown): string {
+  const message = errorMessage(err);
+  const fixed = withLexiconFix(message);
+  if (fixed !== message) return fixed;
+  const step = nextStepOf(err);
+  return step === undefined || message.includes(step) ? message : `${message}\nNext step: ${step}`;
 }
 
 /**
@@ -204,7 +211,7 @@ export function withLexiconFix(message: string): string {
   // A file that could not be read at all (store.ts `Cannot read lexicon at
   // <path>: ...`: a LEXICON_PATH under a file, a permission error) has no
   // parse error for an editor to fix; the path itself is the fix.
-  if (/^Cannot read lexicon at /.test(message)) {
+  if (LEXICON_READ_ERROR_RE.test(message)) {
     return `${message}\nNothing was read or changed. Ask the user to make that path readable, or to point LEXICON_PATH in this server's environment at a file in an existing directory (or unset it), then check it with lexicon_doctor.`;
   }
   const edit = unreadableLexiconEdit(message);
@@ -221,14 +228,6 @@ export function withLexiconFix(message: string): string {
  */
 export const HARVEST_ROOTS_ENV = 'LEXICON_HARVEST_ROOTS';
 
-function realOrResolved(dir: string): string {
-  try {
-    return realpathSync(dir);
-  } catch {
-    return resolve(dir);
-  }
-}
-
 /**
  * Directories a model-chosen `path` may name: the server's directory and the
  * git root above it, the client's MCP roots, and `$LEXICON_HARVEST_ROOTS`.
@@ -242,7 +241,7 @@ export function readableRoots(ctx: Pick<ToolContext, 'cwd' | 'roots'>, env: Node
     const dir = raw.trim();
     if (dir && isAbsolute(dir)) dirs.push(dir);
   }
-  return [...new Set(dirs.map(realOrResolved))];
+  return [...new Set(dirs.map(canonicalPathSync))];
 }
 
 export { shellWord };
@@ -265,7 +264,7 @@ export function containedPath(ctx: Pick<ToolContext, 'cwd' | 'roots'>, path: str
   try {
     real = realpathSync(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path)} does not exist (resolved from ${ctx.cwd}); nothing was read.`);
+    throw new Error(`${JSON.stringify(path)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;
@@ -286,9 +285,9 @@ export function containedPath(ctx: Pick<ToolContext, 'cwd' | 'roots'>, path: str
  */
 export function writableProjectFile(ctx: Pick<ToolContext, 'cwd' | 'roots'>, file: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const own = core().resolvePaths({ cwd: ctx.cwd }).project ?? core().defaultProjectPath(ctx.cwd);
-  if (realOrResolved(file) === realOrResolved(own)) return true;
+  if (canonicalPathSync(file) === canonicalPathSync(own)) return true;
   const roots = readableRoots(ctx, env);
-  const real = existsSync(file) ? realOrResolved(file) : join(realOrResolved(dirname(file)), basename(file));
+  const real = existsSync(file) ? canonicalPathSync(file) : join(canonicalPathSync(dirname(file)), basename(file));
   return roots.some((root) => isWithin(real, root));
 }
 

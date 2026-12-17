@@ -36,7 +36,7 @@ import {
 } from '../core/index.js';
 import { readServeConfigResult } from '../serve/config.js';
 import { configPathFor } from './cmd-install.js';
-import { findGitRoot } from './setup/detect.js';
+import { findGitRoot } from '../util/repo-path.js';
 import { cliCommand } from '../util/cli-hint.js';
 import type { LexiconFile, Term, TermScope } from '../core/index.js';
 import {
@@ -59,6 +59,8 @@ import {
 } from './serve-paths.js';
 import { dim, green, line, plural, red, resolveCwd, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { LEXICON_READ_ERROR_RE } from './lexicon-edit-hint.js';
+import { collapseWhitespace } from '../util/text.js';
 
 /** Obvious English words that make terrible aliases (they'd fire constantly). */
 const COMMON_WORDS: ReadonlySet<string> = new Set([
@@ -206,6 +208,9 @@ function codexDeclaration(text: string): Record<string, unknown> | undefined {
   return quote === undefined ? entry : undefined;
 }
 
+/** What to do about a Claude config file doctor could not read or parse. */
+const UNCONFIRMED_FIX = '; fix the JSON in that file or restore it from a backup, then run lexicon doctor again';
+
 /** Configuration metadata only; does not prove a client is present or connected. */
 export function registersLexicon(client: (typeof FILE_CLIENTS)[number], text: string): boolean {
   if (client === 'codex') return declaresTransport(codexDeclaration(text));
@@ -235,7 +240,7 @@ function parsesAsJson(text: string): boolean {
  */
 export function projectSettingsCandidates(cwd: string): string[] {
   const dirs = [path.resolve(cwd)];
-  const root = findGitRoot(cwd, existsSync);
+  const root = findGitRoot(cwd);
   if (root !== undefined && path.resolve(root) !== dirs[0]) dirs.push(path.resolve(root));
   return dirs.flatMap((dir) => [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')]);
 }
@@ -445,7 +450,7 @@ interface UnreadableLexicon {
 
 /** Which kind of unreadable a `readLexiconFile` error is. */
 function unreadableKind(error: string): UnreadableLexicon['kind'] {
-  return /^Cannot read lexicon at /.test(error) ? 'read' : 'parse';
+  return LEXICON_READ_ERROR_RE.test(error) ? 'read' : 'parse';
 }
 
 /** The fix for a lexicon that cannot be read, scoped: only the global file is chosen by LEXICON_PATH. */
@@ -558,7 +563,7 @@ function summarize(
   const mcp = audience === 'mcp';
   const fails = checks.filter((c) => c.level === 'fail');
   const warns = checks.filter((c) => c.level === 'warn');
-  const counts = `${state.terms} term${state.terms === 1 ? '' : 's'}`;
+  const counts = plural(state.terms, 'term');
 
   // A file that exists but will not parse is not "not set up yet": it has
   // terms, `lexicon setup` cannot repair it, and running setup exits 0 having
@@ -621,7 +626,7 @@ function summarize(
   // leave them unmerged, so the way on is trust, and saying "not set up yet"
   // sent a team member to build a lexicon the repo already gives them.
   if (state.terms === 0 && state.untrustedProject && state.skippedProjectTerms > 0) {
-    const skipped = `${state.skippedProjectTerms} term${state.skippedProjectTerms === 1 ? '' : 's'}`;
+    const skipped = plural(state.skippedProjectTerms, 'term');
     return {
       ready: false,
       summary: `Lexicon has no terms it applies: this repo's project lexicon (${skipped}) is not trusted, so it is not merged and nothing will be corrected.`,
@@ -652,7 +657,7 @@ function summarize(
   if (fails.length > 0) {
     return {
       ready: false,
-      summary: `Lexicon has ${counts} but ${fails.length} check${fails.length === 1 ? '' : 's'} failed: ${fails[0].message}`,
+      summary: `Lexicon has ${counts} but ${plural(fails.length, 'check')} failed: ${fails[0].message}`,
       // Every failing message ends in its own "(run: ...)" hint, so the first
       // failure carries its fix with it (for `mcp`, already rewritten by
       // runDoctorReport along with every other check).
@@ -678,7 +683,7 @@ function summarize(
   }
   return {
     ready: true,
-    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${warns.length} optional item${warns.length === 1 ? '' : 's'} not configured` : ''}.`,
+    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${plural(warns.length, 'optional item')} not configured` : ''}.`,
     nextStep: 'Nothing to fix in the configuration. Dictate a sentence with one of your names to verify the client applies it.',
   };
 }
@@ -703,7 +708,7 @@ export function renderDoctorReport(report: DoctorReport, io: IO): number {
   for (const c of report.checks) line(io, renderCheck(c));
   const failures = report.checks.filter((c) => c.level === 'fail').length;
   line(io);
-  line(io, failures === 0 ? green('all checks passed') : red(`${failures} check${failures === 1 ? '' : 's'} failed`));
+  line(io, failures === 0 ? green('all checks passed') : red(`${plural(failures, 'check')} failed`));
   // The two lines that matter, after the thirty that might: the same
   // `summary` and `nextStep` the MCP tool hands a model, so the terminal and
   // the agent never tell the user different things.
@@ -780,6 +785,10 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
           (error: unknown) => ({ error }),
         )
       : undefined;
+  // The companion handshakes (locus, ashlr-md) are the next slowest probe and
+  // are already asynchronous, so they start now too: the synchronous launchctl
+  // and phantom probes below used to run before they were even spawned.
+  const companionsProbe = detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
   const checks: DoctorCheck[] = [];
   const push = (level: DoctorLevel, message: string): void => {
     checks.push({ level, message });
@@ -906,7 +915,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   // any failing check whose text held "conflict", such as a term of that name
   // defined twice or a parse error quoting the word.
   let aliasCanonicalConflicts = 0;
-  const fold = (w: string): string => w.trim().replace(/\s+/g, ' ').toLowerCase();
+  const fold = (w: string): string => collapseWhitespace(w).toLowerCase();
   for (const { term } of allTerms) {
     // The matcher compares never-words case-insensitively, so an alias that is
     // also one of them is dead weight that looks like it works.
@@ -960,11 +969,11 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
-  if (settings.error) push('warn', `Claude settings configuration is unconfirmed (${settings.error})`);
+  if (settings.error) push('warn', `Claude settings configuration is unconfirmed (${settings.error}): ${settingsPath}${UNCONFIRMED_FIX}`);
   for (const p of projectReads) {
-    if (p.read.error) push('warn', `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}`);
+    if (p.read.error) push('warn', `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}${UNCONFIRMED_FIX}`);
   }
-  if (installed.error) push('warn', `Claude installed-plugin configuration is unconfirmed (${installed.error})`);
+  if (installed.error) push('warn', `Claude installed-plugin configuration is unconfirmed (${installed.error}): ${installedPluginsPath}${UNCONFIRMED_FIX}`);
   let pluginId = findInstalledLexiconPlugin(settings.value, installed.value);
   for (const p of projectReads) pluginId ??= findInstalledLexiconPlugin(p.read.value, undefined);
   if (pluginId) {
@@ -1092,7 +1101,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
   }
 
   // --- companions (locus, ashlr-md): info only, never warn or fail -------
-  const companions = await detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
+  const companions = await companionsProbe;
   for (const c of companions) push('info', companionCheckMessage(c));
 
   // For an agent every check's hint names the tool or the npx form, as

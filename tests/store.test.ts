@@ -82,6 +82,7 @@ import { BACKUP_SUFFIX, LOCK_SUFFIX, isFileLockError, withFileLock } from '../sr
 import { bundleChildEntry } from './helpers.js';
 import { usableHome, xdgConfigHome, xdgStateHome } from '../src/util/xdg.js';
 import { unreadableLexiconHint } from '../src/cli/io.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 let tmp: string;
 let globalPath: string;
@@ -1065,14 +1066,18 @@ describe('removeAlias', () => {
     const { nested } = await makeRepo();
     await addTerm({ canonical: 'Hetzner', aliases: ['Hetsner'] }, { cwd: nested, globalPath });
     const before = await fs.readFile(globalPath);
-    await expect(removeAlias('Nope', 'x', { cwd: nested, globalPath })).rejects.toThrow('no term "Nope" in the global or project lexicon');
+    const caught = async (run: Promise<unknown>): Promise<Error> => run.then(() => { throw new Error('expected a refusal'); }, (e: unknown) => e as Error);
+    expect((await caught(removeAlias('Nope', 'x', { cwd: nested, globalPath }))).message).toBe('no term "Nope" in the global or project lexicon');
+    expect(nextStepOf(await caught(removeAlias('Nope', 'x', { cwd: nested, globalPath })))).toContain('lexicon list --query "Nope"');
     await expect(removeAlias('Hetzner', 'x', { cwd: nested, globalPath, scope: 'project' })).rejects.toThrow(
       'no term "Hetzner" in the project lexicon',
     );
-    await expect(removeAlias('Hetzner', 'Hetsnr', { cwd: nested, globalPath })).rejects.toThrow(
-      '"Hetsnr" is not an alias of "Hetzner"',
-    );
-    await expect(removeAlias('Hetzner', 'hetzner', { cwd: nested, globalPath })).rejects.toThrow(/canonical spelling/);
+    const notAlias = await caught(removeAlias('Hetzner', 'Hetsnr', { cwd: nested, globalPath }));
+    expect(notAlias.message).toContain('"Hetsnr" is not an alias of "Hetzner"');
+    expect(nextStepOf(notAlias)).toContain('lexicon remove "Hetzner"');
+    const canonical = await caught(removeAlias('Hetzner', 'hetzner', { cwd: nested, globalPath }));
+    expect(canonical.message).toMatch(/canonical spelling/);
+    expect(nextStepOf(canonical)).toContain('lexicon remove <canonical>');
     await expect(removeAlias('Hetzner', '  ', { cwd: nested, globalPath })).rejects.toThrow('alias must not be empty');
     expect(Buffer.compare(await fs.readFile(globalPath), before)).toBe(0);
   });
@@ -1095,6 +1100,14 @@ describe('recordHits', () => {
     const written = JSON.parse(await fs.readFile(hitsPath, 'utf8')) as { global: Record<string, number> };
     expect(written.global).toEqual({ ['caf\u00e9']: 4 });
     expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, nfd)?.hits).toBe(4);
+  });
+
+  // Catches: the prompt hook read hits.json and walked every term on each prompt, though a match never reads a count.
+  it('loadLexicon with hydrateHits: false leaves the sidecar counts out of merged', async () => {
+    await addTerm({ canonical: 'Ashlr.AI', aliases: [] }, { cwd: tmp, globalPath });
+    await recordHits(['Ashlr.AI'], { cwd: tmp, globalPath });
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'Ashlr.AI')?.hits).toBe(1);
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath, hydrateHits: false })).merged, 'Ashlr.AI')?.hits).toBeUndefined();
   });
 
   /**
@@ -1491,6 +1504,19 @@ describe('global parse cache', () => {
     await doctor(() => 'nope');
     expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
 
+    // A cached lexicon with a bad shape (wrong version, malformed term, bad category or settings) falls back to the YAML even with a matching checksum.
+    const badCached: unknown[] = [
+      { version: 2, terms: [{ canonical: 'G', aliases: ['bad-ver'] }] },
+      { version: 1, terms: [{ canonical: 5, aliases: [] }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: [42] }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: ['x'], category: 'bogus' }] },
+      { version: 1, terms: [{ canonical: 'G', aliases: ['x'] }], settings: { minConfidence: 'high' } },
+    ];
+    for (const bad of badCached) {
+      await doctor(() => bad);
+      expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
+    }
+
     await fs.rm(cachePath());
     await fs.writeFile(globalPath, `${PAD}terms: [\n  - :::\n`);
     await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow(/Failed to parse lexicon YAML/);
@@ -1620,6 +1646,11 @@ describe('project parse cache', () => {
 
     // A damaged entry (checksum mismatch) falls back to the YAML.
     await fs.writeFile(cachePath(), JSON.stringify({ ...entry, lexicon }));
+    expect(findTerm((await loadLexicon({ cwd: root, globalPath })).merged, 'P')?.aliases).toEqual(['pee']);
+
+    // A structurally malformed cached lexicon falls back to the YAML even when its checksum matches.
+    const malformed = JSON.stringify({ version: 1, terms: [{ canonical: 'P', aliases: 'not-a-list' }] });
+    await fs.writeFile(cachePath(), JSON.stringify({ ...entry, lexicon: malformed, sum: cacheChecksum(`${entry.sha256}${malformed}`) }));
     expect(findTerm((await loadLexicon({ cwd: root, globalPath })).merged, 'P')?.aliases).toEqual(['pee']);
   });
 
@@ -2141,7 +2172,11 @@ describe('XDG base directories', () => {
     });
     try {
       expect(() => resolvePaths({ cwd: tmp, env: {}, home: '' })).toThrow(/no usable home directory: HOME is empty/);
-      expect(() => usableHome('rel')).toThrow(/HOME is the relative path "rel"/);
+      let caught: unknown;
+      try { usableHome('rel'); } catch (e) { caught = e; }
+      expect((caught as Error).message).toMatch(/HOME is the relative path "rel"/);
+      expect(nextStepOf(caught)).toContain('HOME=<absolute path>');
+      expect(nextStepOf(caught)).toContain('LEXICON_PATH');
     } finally {
       spy.mockRestore();
     }

@@ -163,11 +163,7 @@ final class FixEverywhereSupportTests: XCTestCase {
         XCTAssertFalse(ledger.canUndo(fieldKey: "other:1", currentText: entry.fieldTextAfter), "different field")
         XCTAssertFalse(ledger.canUndo(fieldKey: entry.fieldKey, currentText: entry.fieldTextAfter + " more"), "user kept typing")
         XCTAssertTrue(ledger.canUndo(fieldKey: entry.fieldKey, currentText: entry.fieldTextAfter))
-        XCTAssertNil(ledger.take(fieldKey: entry.fieldKey, currentText: "changed"))
-        XCTAssertEqual(ledger.last, entry, "a refused take keeps the entry")
-        XCTAssertEqual(ledger.take(fieldKey: entry.fieldKey, currentText: entry.fieldTextAfter), entry)
-        XCTAssertNil(ledger.last, "consumed")
-        ledger.record(entry)
+        XCTAssertEqual(ledger.last, entry)
         ledger.clear()
         XCTAssertNil(ledger.last)
     }

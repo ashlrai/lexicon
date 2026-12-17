@@ -14,6 +14,7 @@ import {
 import { parseCsv } from '../src/core/importers/csv-parse.js';
 import { exportLexicon } from '../src/core/exporters/index.js';
 import type { Lexicon, Term } from '../src/core/types.js';
+import { cpuMs } from './helpers.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures (inline: realistic exports from each app)
@@ -237,16 +238,15 @@ describe('importLexicon', () => {
     const chunk = '<dict>'.repeat(64) + '<key>'.repeat(64);
     const adversarial = `<plist><array>${chunk.repeat(Math.ceil((2 * 1024 * 1024) / chunk.length))}`;
     expect(adversarial.length).toBeGreaterThanOrEqual(2 * 1024 * 1024);
-    const started = performance.now();
-    const result = importLexicon(adversarial, 'macos');
-    expect(performance.now() - started).toBeLessThan(500);
+    let result!: ReturnType<typeof importLexicon>;
+    expect(cpuMs(() => { result = importLexicon(adversarial, 'macos'); })).toBeLessThan(500);
     expect(result.terms).toEqual([]);
 
     // Closed dicts full of unclosed keys, and the reverse, are just as cheap.
     const closedDicts = `<plist><array>${`<dict>${'<key>'.repeat(200)}</dict>`.repeat(2000)}`;
-    const t2 = performance.now();
-    expect(importLexicon(closedDicts, 'macos').skipped).toHaveLength(2000);
-    expect(performance.now() - t2).toBeLessThan(500);
+    let closed!: ReturnType<typeof importLexicon>;
+    expect(cpuMs(() => { closed = importLexicon(closedDicts, 'macos'); })).toBeLessThan(500);
+    expect(closed.skipped).toHaveLength(2000);
   });
 
   it('superwhisper: reads the array form and the { replacements } form', () => {
@@ -526,7 +526,7 @@ describe('import encoding', () => {
     expect(message).toContain('not UTF-8');
     // And how to get out of it.
     expect(message).toContain('iconv -f WINDOWS-1252 -t UTF-8');
-    expect(message).toContain('Set-Content -Encoding utf8');
+    expect(message).toContain('Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath /tmp/wispr-export.txt.utf8.txt');
   });
 
   it('names standard input when the bytes came from a pipe', () => {

@@ -42,11 +42,6 @@ export function collapse(s: string): string {
   return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-/** Whitespace collapsed to single spaces, trimmed. */
-export function squash(s: string): string {
-  return s.replace(/\s+/g, ' ').trim();
-}
-
 /** Double-metaphone primary key of the alpha-only form of `s`. '' when nothing is left. */
 export function phoneticKey(s: string): string {
   const alpha = alphaOnly(s);

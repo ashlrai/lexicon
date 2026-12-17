@@ -34,13 +34,13 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { buildIndex, loadLexicon, normalizeWithIndex, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon, MatcherIndex } from '../core/index.js';
-import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, lexiconFilesStamp, runClipboardOnce } from './clipboard.js';
+import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, daemonSinks, lexiconFilesStamp, onStopRequest, runClipboardOnce } from './clipboard.js';
 import type { ClipboardCommonOptions, ClipboardDaemonStop, ClipboardOnceResult } from './clipboard.js';
 import { Expander, isExpanderNamedKey } from './expander.js';
 import type { ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 
 export { defaultExpanderSocketPath } from './fast-client.js';
@@ -89,14 +89,20 @@ function answers(socketPath: string): Promise<boolean> {
  */
 export async function prepareSocketPath(socketPath: string): Promise<void> {
   if (Buffer.byteLength(socketPath) > MAX_UNIX_SOCKET_PATH_BYTES) {
-    throw new Error(`socket path is longer than ${MAX_UNIX_SOCKET_PATH_BYTES} bytes, the most a Unix socket allows: ${socketPath}; pass a shorter one with --socket <path>`);
+    throw actionableError(
+      `socket path is longer than ${MAX_UNIX_SOCKET_PATH_BYTES} bytes, the most a Unix socket allows: ${socketPath}; pass a shorter one with --socket <path>`,
+      'run: lexicon daemon --expander --socket <shorter-path>',
+    );
   }
   const dir = path.dirname(socketPath);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const st = await fs.stat(dir);
   const uid = process.getuid?.();
   if (uid !== undefined && st.uid !== uid) {
-    throw new Error(`${dir} belongs to another user, so the expander socket would not be private; pass --socket <path> in a directory you own`);
+    throw actionableError(
+      `${dir} belongs to another user, so the expander socket would not be private; pass --socket <path> in a directory you own`,
+      'run: lexicon daemon --expander --socket <path> where <path> sits in a directory you own',
+    );
   }
   if ((st.mode & 0o077) !== 0) {
     // Ours, but group or world can reach it: tighten instead of exposing the socket.
@@ -106,14 +112,20 @@ export async function prepareSocketPath(socketPath: string): Promise<void> {
   try {
     existing = await fs.lstat(socketPath);
   } catch (e) {
-    if (errorCode(e) === 'ENOENT') return;
+    if (isEnoent(e)) return;
     throw e;
   }
   if (!existing.isSocket()) {
-    throw new Error(`${socketPath} exists and is not a socket; it was left alone. Remove it, or pass --socket <path>`);
+    throw actionableError(
+      `${socketPath} exists and is not a socket; it was left alone. Remove it, or pass --socket <path>`,
+      `remove it yourself (rm ${JSON.stringify(socketPath)}), or run: lexicon daemon --expander --socket <path>`,
+    );
   }
   if (await answers(socketPath)) {
-    throw new Error(`an expander is already listening on ${socketPath}; stop it first, or pass --socket <path>`);
+    throw actionableError(
+      `an expander is already listening on ${socketPath}; stop it first, or pass --socket <path>`,
+      'stop the expander already running there, or run: lexicon daemon --expander --socket <path>',
+    );
   }
   await fs.unlink(socketPath);
 }
@@ -271,8 +283,7 @@ export function createExpanderSession(ctx: ConnectionContext): (req: unknown) =>
 export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promise<ClipboardDaemonStop> {
   const cwd = opts.cwd ?? process.cwd();
   const quiet = opts.quiet ?? false;
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const platform = opts.platform ?? process.platform;
   const socketPath = opts.socketPath ?? defaultExpanderSocketPath(opts.env ?? process.env, platform);
   const load = opts.load ?? ((dir: string) => loadLexicon({ cwd: dir, parseSkipped: false }));
@@ -379,15 +390,10 @@ export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promi
 
   return await new Promise<ClipboardDaemonStop>((resolve) => {
     let stopped = false;
-    const onAbort = (): void => stop('abort');
-    const onInt = (): void => stop('SIGINT');
-    const onTerm = (): void => stop('SIGTERM');
     const stop = (by: ClipboardDaemonStop): void => {
       if (stopped) return;
       stopped = true;
-      opts.signal?.removeEventListener('abort', onAbort);
-      process.removeListener('SIGINT', onInt);
-      process.removeListener('SIGTERM', onTerm);
+      unlisten();
       for (const s of sockets) s.destroy();
       server.close(() => {
         // net removes its own socket file on close; this covers one it did not.
@@ -398,9 +404,7 @@ export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promi
         void fs.unlink(socketPath).catch(() => undefined).finally(() => resolve(by));
       });
     };
-    opts.signal?.addEventListener('abort', onAbort, { once: true });
-    process.on('SIGINT', onInt);
-    process.on('SIGTERM', onTerm);
+    const unlisten = onStopRequest(opts.signal, stop);
     // Aborted while the socket was being set up (or by the listening message).
     if (opts.signal?.aborted) stop('abort');
   });

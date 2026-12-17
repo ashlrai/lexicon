@@ -20,6 +20,14 @@ src/
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
     record.ts               object-shape predicates
+    entry.ts                isMainModule(): entry-point guard for directly run modules
+    hash.ts                 synchronous sha256 helper for checksums, digests and ids
+    builtins.ts             node:crypto and node:child_process loaded on first use, off the hook's and MCP server's startup
+    compile-cache.ts        enableCompileCache(): Node's on-disk compile cache beside the global lexicon, for the hook entry and the CLI
+    repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
+    sleep.ts                sleep(ms) timer helper
+    text.ts                 browser-safe string helpers (stripBom)
+    xml.ts                  XML entity escaping and decoding for exports and service files
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing
@@ -32,6 +40,7 @@ src/
                             the compiled matcher index cache (index-cache.json, loadMatcherIndex)
     trust.ts                trust registry (trust.json): isTrusted, trustProject, refreshTrust, listTrusted
     parsed-hash.ts          the sha256 of the bytes a project file was parsed from, for the trust gate
+    spellings.ts            canonical and alias folding (trimmed, lowercased, NFC)
     edit-check.ts           a cheap look at what a hand edit changed, for the hook's stale-global path
     matcher.ts              the public face: buildIndex(), findReplacements(), phoneticKey(), similarity()
     matcher/                its parts: build (the index), text (folding, metaphone, edit distance),
@@ -79,7 +88,7 @@ src/
     history.ts              voice/history.jsonl (newest 1000 lines)
     voice.ts                runVoice, runVoiceToggle, runVoiceStatus, runVoiceListDevices; exit codes 0/1/2/3
   cli/
-    index.ts                bin: lexicon; answers lone version flags, tries the daemon fast read, otherwise loads run.ts
+    index.ts                bin: lexicon; answers lone version flags, enables the compile cache, tries the daemon fast read, otherwise loads run.ts
     run.ts                  CLI dispatch, handshake, cwd validation and error handling
     program.ts              lightweight commander wiring; handlers loaded on command execution
     args.ts                 IO interface, argument parsing and usage-error helpers
@@ -95,7 +104,7 @@ src/
     prompt.ts               dependency-free readline prompter used by the interactive commands
     claude-settings.ts      merging hooks into Claude Code's settings.json
     serve-paths.ts          launchd plist and systemd unit paths for lexicon serve --install
-    commands.ts             a facade: init/add/remove/list/normalize/harvest/export/path, and re-exports of the rest
+    commands.ts             init/add/remove/list/normalize/harvest/export/path
     cmd-doctor.ts           doctor
     doctor-fix.ts           doctor --fix: preview by default, --apply with a backup of every file
     doctor-config-read.ts   the bounded reads doctor uses on other clients' MCP configs
@@ -121,20 +130,14 @@ src/
     user-prompt-submit.ts   Claude Code hook for SessionStart and UserPromptSubmit (lexicon hook)
     plugin-entry.ts         the plugin's hook entry: enables Node's compile cache, then loads the hook bundle
   mcp/
-    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (bin: lexicon-mcp)
+    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (npm run build replaces
+                            dist/mcp/server.js with an esbuild bundle of it; `node dist/mcp/server.js` still runs)
+    npm-entry.ts            the lexicon-mcp bin (dist/mcp/npm-entry.js): enables Node's compile cache, then
+                            imports the server bundle, the same shape plugin/hook.mjs has
     shared.ts               per-server context, result wrappers, guarded(), the lazy loadCore()
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:
                             terms, harvest, packs, setup, trust
-  ambiguity/                the ambiguity engine ported from Pellucid; self-contained, not yet imported by any surface
-    terms.ts                the INCOSE-derived vague-term lexicon (data)
-    rules.ts                term-rule matching over that data
-    syntax.ts               passive-voice and dangling-pronoun detectors
-    resolve.ts              span resolution for model output (trust the text over the offsets)
-    parse.ts                raw model JSON to a DetectorReport
-    calibrate.ts            PAV isotonic confidence calibration
-    aggregate.ts            overlap clustering and ensemble confidence
-    types.ts, index.ts      the finding types and the barrel (design: docs/design/two-stage-correction.md)
 
 plugin/
   mcp-server.mjs            esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
@@ -144,6 +147,7 @@ extension/
   manifest.json, src/       Manifest V3 browser extension; core.ts is the browser-safe slice of src/core
   dist/, dist-firefox/      build output (npm run build:extension)
 apps/macos/LexiconBar/      SwiftPM menu bar app that drives the CLI as subprocesses
+apps/windows/               C#/.NET 8 Windows tray app (portable core unit-tested; UIA half unverified)
 packaging/homebrew/         the Homebrew formula (published to ashlrai/homebrew-tap)
 site/                       the demo page (GitHub Pages) and, after build, install.sh
 web/                        the Next.js site for lexicon.ashlr.ai, with its own package.json (serves /llms.txt, /llms-full.txt, /mcp.json)

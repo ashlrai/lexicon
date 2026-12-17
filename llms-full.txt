@@ -25,6 +25,11 @@ No global install:
 
 ```bash
 npx @ashlr/lexicon@latest setup
+```
+
+Global installs:
+
+```bash
 brew install ashlrai/tap/lexicon
 npm i -g @ashlr/lexicon
 ```
@@ -37,9 +42,10 @@ Preview the plan. Stdout is one JSON document (`ok`, `plan`). Stderr is the huma
 lexicon setup --dry-run --json
 ```
 
-Non-interactive apply. `--packs`, `--harvest` and `--serve` stay opt-in even with `--yes`.
+For a run that installs packs, preview with the same flags. Apply after approval. `--packs`, `--harvest` and `--serve` stay opt-in even with `--yes`.
 
 ```bash
+lexicon setup --yes --packs developer,ai --dry-run --json
 lexicon setup --yes --packs developer,ai --json
 ```
 
@@ -187,7 +193,7 @@ Threat model: SECURITY.md.
 
 Why does dictation get a company name wrong? The name is out of vocabulary. The recognizer emits the nearest common-sounding sequence. Lexicon maps that spelling back.
 
-Does it replace Wispr Flow or Superwhisper? No. It runs after them, and `lexicon export wispr`, `lexicon export superwhisper` and `lexicon export macos` write their dictionary files. `lexicon import` reads them back.
+Does it replace Wispr Flow or Superwhisper? Lexicon runs on the transcript and can export a dictionary for your dictation app. Use `lexicon export wispr --out wispr.csv`, `lexicon export superwhisper --out replacements.json`, or `lexicon export macos --out replacements.plist`. `lexicon import` reads them back.
 
 What does it cost? Nothing. MIT. No paid tier.
 

@@ -56,13 +56,6 @@ var require_node_fs = __commonJS({
   }
 });
 
-// builtin-cjs:node:path
-var require_node_path = __commonJS({
-  "builtin-cjs:node:path"(exports, module) {
-    module.exports = __require("node:path");
-  }
-});
-
 // builtin-cjs:node:url
 var require_node_url = __commonJS({
   "builtin-cjs:node:url"(exports, module) {
@@ -292,10 +285,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path32) {
-  if (!path32)
+function getElementAtPath(obj, path30) {
+  if (!path30)
     return obj;
-  return path32.reduce((acc, key) => acc?.[key], obj);
+  return path30.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -554,11 +547,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path32, issues) {
+function prefixIssues(path30, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path32);
+    iss.path.unshift(path30);
     return iss;
   });
 }
@@ -1091,16 +1084,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path32 = []) => {
+  const processError = (error63, path30 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path32, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path30, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path32, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path32, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else {
-        const fullpath = [...path32, ...issue2.path];
+        const fullpath = [...path30, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -1139,17 +1132,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path32 = []) => {
+  const processError = (error63, path30 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path32, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path30, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path32, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path32, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else {
-        const fullpath = [...path32, ...issue2.path];
+        const fullpath = [...path30, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -1188,8 +1181,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path32 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path32) {
+  const path30 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path30) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -19221,13 +19214,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path32 = ref.slice(1).split("/").filter(Boolean);
-  if (path32.length === 0) {
+  const path30 = ref.slice(1).split("/").filter(Boolean);
+  if (path30.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path32[0] === defsKey) {
-    const key = path32[1] === void 0 ? void 0 : decodeJSONPointerSegment(path32[1]);
+  if (path30[0] === defsKey) {
+    const key = path30[1] === void 0 ? void 0 : decodeJSONPointerSegment(path30[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -23707,8 +23700,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path32) {
-      let input2 = path32;
+    function removeDotSegments(path30) {
+      let input2 = path30;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -23782,11 +23775,11 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path32) {
-      if (path32 === "" || path32[0] === "/") {
-        return removeDotSegments(path32);
+    function removeDotSegmentsRelative(path30) {
+      if (path30 === "" || path30[0] === "/") {
+        return removeDotSegments(path30);
       }
-      const segments = path32.split("/");
+      const segments = path30.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -24149,8 +24142,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path32 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path32 && path32 !== "/" ? path32 : void 0;
+        const path30 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path30 && path30 !== "/" ? path30 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -24842,7 +24835,7 @@ var require_core = __commonJS({
         uriResolver
       };
     }
-    var Ajv2 = class {
+    var Ajv = class {
       constructor(opts = {}) {
         this.schemas = {};
         this.refs = {};
@@ -25212,9 +25205,9 @@ var require_core = __commonJS({
         }
       }
     };
-    Ajv2.ValidationError = validation_error_1.default;
-    Ajv2.MissingRefError = ref_error_1.default;
-    exports.default = Ajv2;
+    Ajv.ValidationError = validation_error_1.default;
+    Ajv.MissingRefError = ref_error_1.default;
+    exports.default = Ajv;
     function checkOptions(checkOpts, options, msg, log2 = "error") {
       for (const key in checkOpts) {
         const opt = key;
@@ -27325,7 +27318,7 @@ var require_ajv = __commonJS({
     var draft7MetaSchema = require_json_schema_draft_07();
     var META_SUPPORT_DATA = ["/properties"];
     var META_SCHEMA_ID = "http://json-schema.org/draft-07/schema";
-    var Ajv2 = class extends core_1.default {
+    var Ajv = class extends core_1.default {
       _addVocabularies() {
         super._addVocabularies();
         draft7_1.default.forEach((v) => this.addVocabulary(v));
@@ -27344,11 +27337,11 @@ var require_ajv = __commonJS({
         return this.opts.defaultMeta = super.defaultMeta() || (this.getSchema(META_SCHEMA_ID) ? META_SCHEMA_ID : void 0);
       }
     };
-    exports.Ajv = Ajv2;
-    module.exports = exports = Ajv2;
-    module.exports.Ajv = Ajv2;
+    exports.Ajv = Ajv;
+    module.exports = exports = Ajv;
+    module.exports.Ajv = Ajv;
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.default = Ajv2;
+    exports.default = Ajv;
     var validate_1 = require_validate();
     Object.defineProperty(exports, "KeywordCxt", { enumerable: true, get: function() {
       return validate_1.KeywordCxt;
@@ -27687,12 +27680,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs25, exportName) {
+    function addFormats(ajv, list, fs24, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs25[f]);
+        ajv.addFormat(f, fs24[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -27707,16 +27700,28 @@ var require_node_process = __commonJS({
   }
 });
 
+// builtin-cjs:node:path
+var require_node_path = __commonJS({
+  "builtin-cjs:node:path"(exports, module) {
+    module.exports = __require("node:path");
+  }
+});
+
 // src/cli/lexicon-edit-hint.ts
-function unreadableLexiconEdit(message) {
-  const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
-  if (!m) return void 0;
-  return import_node_path.default.basename(m[1] ?? "") === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
+function lexiconParseErrorFile(message) {
+  return LEXICON_PARSE_ERROR_FILE_RE.exec(message)?.[1];
 }
-var import_node_path;
+function unreadableLexiconEdit(message) {
+  const file2 = lexiconParseErrorFile(message);
+  if (file2 === void 0) return void 0;
+  return file2.split(/[/\\]/).pop() === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
+}
+var LEXICON_PARSE_ERROR_RE, LEXICON_READ_ERROR_RE, LEXICON_PARSE_ERROR_FILE_RE;
 var init_lexicon_edit_hint = __esm({
   "src/cli/lexicon-edit-hint.ts"() {
-    import_node_path = __toESM(require_node_path());
+    LEXICON_PARSE_ERROR_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
+    LEXICON_READ_ERROR_RE = /^Cannot read lexicon at /;
+    LEXICON_PARSE_ERROR_FILE_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /;
   }
 });
 
@@ -27763,39 +27768,41 @@ var init_record = __esm({
 });
 
 // src/util/package.ts
-function findPackageRoot(from) {
-  let dir = from.startsWith("file:") ? import_node_path2.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path2.default.resolve(from);
+function findPackageRoot(from = import.meta.url) {
+  return locatePackage(from)?.root;
+}
+function packageVersion(moduleUrl) {
+  return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
+}
+function locatePackage(from) {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+function locatePackageUncached(from) {
+  let dir = from.startsWith("file:") ? import_node_path.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path.default.resolve(from);
   for (; ; ) {
-    if (readPackageJson(import_node_path2.default.join(dir, "package.json"))) return dir;
-    const parent = import_node_path2.default.dirname(dir);
+    try {
+      const pkg = JSON.parse((0, import_node_fs.readFileSync)(import_node_path.default.join(dir, "package.json"), "utf8"));
+      if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
+        return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
+      }
+    } catch {
+    }
+    const parent = import_node_path.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
 }
-function packageVersion(moduleUrl) {
-  const root = findPackageRoot(moduleUrl);
-  const pkg = root ? readPackageJson(import_node_path2.default.join(root, "package.json")) : void 0;
-  return pkg?.version ?? UNKNOWN_VERSION;
-}
-function readPackageJson(file2) {
-  try {
-    const parsed = JSON.parse((0, import_node_fs.readFileSync)(file2, "utf8"));
-    if (isRecord(parsed) && parsed.name === PACKAGE_NAME && typeof parsed.version === "string") {
-      return { version: parsed.version };
-    }
-  } catch {
-  }
-  return void 0;
-}
-var import_node_fs, import_node_path2, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION;
+var import_node_fs, import_node_path, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
     import_node_fs = __toESM(require_node_fs());
-    import_node_path2 = __toESM(require_node_path());
+    import_node_path = __toESM(require_node_path());
     import_node_url = __toESM(require_node_url());
     init_record();
     PACKAGE_NAME = "@ashlr/lexicon";
     UNKNOWN_VERSION = "0.0.0";
+    located = /* @__PURE__ */ new Map();
   }
 });
 
@@ -27831,9 +27838,81 @@ var init_shell = __esm({
   }
 });
 
+// src/util/repo-path.ts
+function joinGitPath(root, gitRel, platform = process.platform) {
+  const parts = gitRel.split(/[/\\]/).filter((part) => part !== "" && part !== ".");
+  const p = platform === "win32" ? import_node_path2.default.win32 : import_node_path2.default.posix;
+  return p.join(root, ...parts);
+}
+function findGitRoot(start, exists = import_node_fs2.existsSync) {
+  let dir = import_node_path2.default.resolve(start);
+  for (; ; ) {
+    if (exists(import_node_path2.default.join(dir, ".git"))) return dir;
+    const parent = import_node_path2.default.dirname(dir);
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+}
+async function canonicalPath(filePath) {
+  const resolved = import_node_path2.default.resolve(filePath);
+  try {
+    return await import_node_fs2.promises.realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+function canonicalPathSync(filePath) {
+  const resolved = import_node_path2.default.resolve(filePath);
+  try {
+    return (0, import_node_fs2.realpathSync)(resolved);
+  } catch {
+    return resolved;
+  }
+}
+async function canonicalPathDeep(filePath) {
+  const abs = import_node_path2.default.resolve(filePath);
+  const suffix = [];
+  for (let dir = abs; ; ) {
+    try {
+      return import_node_path2.default.join(await import_node_fs2.promises.realpath(dir), ...suffix);
+    } catch {
+      const parent = import_node_path2.default.dirname(dir);
+      if (parent === dir) return abs;
+      suffix.unshift(import_node_path2.default.basename(dir));
+      dir = parent;
+    }
+  }
+}
+var import_node_fs2, import_node_path2;
+var init_repo_path = __esm({
+  "src/util/repo-path.ts"() {
+    import_node_fs2 = __toESM(require_node_fs());
+    import_node_path2 = __toESM(require_node_path());
+  }
+});
+
+// src/cli/capture-io.ts
+function captureIO() {
+  const io = {
+    out: "",
+    err: "",
+    stdout(s) {
+      io.out += s;
+    },
+    stderr(s) {
+      io.err += s;
+    }
+  };
+  return io;
+}
+var init_capture_io = __esm({
+  "src/cli/capture-io.ts"() {
+  }
+});
+
 // src/core/types.ts
 function isTermCategory(value) {
-  return typeof value === "string" && TERM_CATEGORIES.includes(value);
+  return typeof value === "string" && TERM_CATEGORIES.some((c) => c === value);
 }
 var TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES, EXPORT_FORMATS;
 var init_types = __esm({
@@ -27918,6 +27997,31 @@ var init_caps = __esm({
       "csv",
       "json"
     ];
+  }
+});
+
+// src/util/text.ts
+function stripBom(text) {
+  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function plural2(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+function lineStart(text, at) {
+  return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
+}
+function lineEnd(text, at) {
+  const i = text.indexOf("\n", at);
+  return i === -1 ? text.length : i;
+}
+var init_text = __esm({
+  "src/util/text.ts"() {
   }
 });
 
@@ -28092,10 +28196,10 @@ function schemas() {
   built = { category, scope, source, term, settings, lexicon: buildLexicon(term, settings) };
   return built;
 }
-function formatPath(path32) {
-  if (path32.length === 0) return "(root)";
+function formatPath(path30) {
+  if (path30.length === 0) return "(root)";
   let out = "";
-  for (const seg of path32) {
+  for (const seg of path30) {
     if (typeof seg === "number") out += `[${seg}]`;
     else out += out.length === 0 ? String(seg) : `.${String(seg)}`;
   }
@@ -28105,15 +28209,25 @@ function parseLexicon(raw) {
   if (raw === null || raw === void 0) {
     return emptyLexicon();
   }
-  if (typeof raw !== "object") {
-    throw new Error(`Invalid lexicon: expected an object, received ${typeof raw}`);
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `Invalid lexicon: expected an object, received ${Array.isArray(raw) ? "array" : typeof raw}; the file must be a mapping that starts with "version: 1" and holds a "terms:" list (one "- canonical: ..." entry per term)`
+    );
+  }
+  const version2 = raw.version;
+  if (version2 !== void 0 && version2 !== 1) {
+    const shown = typeof version2 === "number" ? String(version2) : `of type ${typeof version2}`;
+    throw new Error(
+      `Invalid lexicon:
+  - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
+    );
   }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
     const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
-    if (rest > 0) lines.push(`  - ... and ${rest} more problem${rest === 1 ? "" : "s"} like these`);
+    if (rest > 0) lines.push(`  - ... and ${plural2(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:
 ${lines.join("\n")}`);
   }
@@ -28131,6 +28245,7 @@ var init_schema = __esm({
     init_types();
     init_errors3();
     init_record();
+    init_text();
     init_caps();
     INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
     CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
@@ -28191,7 +28306,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    function isNode2(node2) {
+    function isNode3(node2) {
       if (node2 && typeof node2 === "object")
         switch (node2[NODE_TYPE]) {
           case ALIAS:
@@ -28215,7 +28330,7 @@ var require_identity = __commonJS({
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
     exports.isMap = isMap3;
-    exports.isNode = isNode2;
+    exports.isNode = isNode3;
     exports.isPair = isPair;
     exports.isScalar = isScalar2;
     exports.isSeq = isSeq3;
@@ -28242,17 +28357,17 @@ var require_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    function visit_(key, node2, visitor, path32) {
-      const ctrl = callVisitor(key, node2, visitor, path32);
+    function visit_(key, node2, visitor, path30) {
+      const ctrl = callVisitor(key, node2, visitor, path30);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path32, ctrl);
-        return visit_(key, ctrl, visitor, path32);
+        replaceNode(key, path30, ctrl);
+        return visit_(key, ctrl, visitor, path30);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path32 = Object.freeze(path32.concat(node2));
+          path30 = Object.freeze(path30.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci = visit_(i, node2.items[i], visitor, path32);
+            const ci = visit_(i, node2.items[i], visitor, path30);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -28263,13 +28378,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path32 = Object.freeze(path32.concat(node2));
-          const ck = visit_("key", node2.key, visitor, path32);
+          path30 = Object.freeze(path30.concat(node2));
+          const ck = visit_("key", node2.key, visitor, path30);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = visit_("value", node2.value, visitor, path32);
+          const cv = visit_("value", node2.value, visitor, path30);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -28290,17 +28405,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node2, visitor, path32) {
-      const ctrl = await callVisitor(key, node2, visitor, path32);
+    async function visitAsync_(key, node2, visitor, path30) {
+      const ctrl = await callVisitor(key, node2, visitor, path30);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path32, ctrl);
-        return visitAsync_(key, ctrl, visitor, path32);
+        replaceNode(key, path30, ctrl);
+        return visitAsync_(key, ctrl, visitor, path30);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path32 = Object.freeze(path32.concat(node2));
+          path30 = Object.freeze(path30.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci = await visitAsync_(i, node2.items[i], visitor, path32);
+            const ci = await visitAsync_(i, node2.items[i], visitor, path30);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -28311,13 +28426,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path32 = Object.freeze(path32.concat(node2));
-          const ck = await visitAsync_("key", node2.key, visitor, path32);
+          path30 = Object.freeze(path30.concat(node2));
+          const ck = await visitAsync_("key", node2.key, visitor, path30);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = await visitAsync_("value", node2.value, visitor, path32);
+          const cv = await visitAsync_("value", node2.value, visitor, path30);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -28344,23 +28459,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node2, visitor, path32) {
+    function callVisitor(key, node2, visitor, path30) {
       if (typeof visitor === "function")
-        return visitor(key, node2, path32);
+        return visitor(key, node2, path30);
       if (identity.isMap(node2))
-        return visitor.Map?.(key, node2, path32);
+        return visitor.Map?.(key, node2, path30);
       if (identity.isSeq(node2))
-        return visitor.Seq?.(key, node2, path32);
+        return visitor.Seq?.(key, node2, path30);
       if (identity.isPair(node2))
-        return visitor.Pair?.(key, node2, path32);
+        return visitor.Pair?.(key, node2, path30);
       if (identity.isScalar(node2))
-        return visitor.Scalar?.(key, node2, path32);
+        return visitor.Scalar?.(key, node2, path30);
       if (identity.isAlias(node2))
-        return visitor.Alias?.(key, node2, path32);
+        return visitor.Alias?.(key, node2, path30);
       return void 0;
     }
-    function replaceNode(key, path32, node2) {
-      const parent = path32[path32.length - 1];
+    function replaceNode(key, path30, node2) {
+      const parent = path30[path30.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node2;
       } else if (identity.isPair(parent)) {
@@ -28972,10 +29087,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path32, value) {
+    function collectionFromPath(schema, path30, value) {
       let v = value;
-      for (let i = path32.length - 1; i >= 0; --i) {
-        const k = path32[i];
+      for (let i = path30.length - 1; i >= 0; --i) {
+        const k = path30[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -28994,7 +29109,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path32) => path32 == null || typeof path32 === "object" && !!path32[Symbol.iterator]().next().done;
+    var isEmptyPath = (path30) => path30 == null || typeof path30 === "object" && !!path30[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -29024,11 +29139,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path32, value) {
-        if (isEmptyPath(path32))
+      addIn(path30, value) {
+        if (isEmptyPath(path30))
           this.add(value);
         else {
-          const [key, ...rest] = path32;
+          const [key, ...rest] = path30;
           const node2 = this.get(key, true);
           if (identity.isCollection(node2))
             node2.addIn(rest, value);
@@ -29042,8 +29157,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path32) {
-        const [key, ...rest] = path32;
+      deleteIn(path30) {
+        const [key, ...rest] = path30;
         if (rest.length === 0)
           return this.delete(key);
         const node2 = this.get(key, true);
@@ -29057,8 +29172,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path32, keepScalar) {
-        const [key, ...rest] = path32;
+      getIn(path30, keepScalar) {
+        const [key, ...rest] = path30;
         const node2 = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node2) ? node2.value : node2;
@@ -29076,8 +29191,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path32) {
-        const [key, ...rest] = path32;
+      hasIn(path30) {
+        const [key, ...rest] = path30;
         if (rest.length === 0)
           return this.has(key);
         const node2 = this.get(key, true);
@@ -29087,8 +29202,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path32, value) {
-        const [key, ...rest] = path32;
+      setIn(path30, value) {
+        const [key, ...rest] = path30;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -29222,16 +29337,16 @@ var require_foldFlowLines = __commonJS({
         onFold();
       let res = text.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
-        const fold2 = folds[i2];
+        const fold = folds[i2];
         const end2 = folds[i2 + 1] || text.length;
-        if (fold2 === 0)
+        if (fold === 0)
           res = `
 ${indent2}${text.slice(0, end2)}`;
         else {
-          if (mode === FOLD_QUOTED && escapedFolds[fold2])
-            res += `${text[fold2]}\\`;
+          if (mode === FOLD_QUOTED && escapedFolds[fold])
+            res += `${text[fold]}\\`;
           res += `
-${indent2}${text.slice(fold2 + 1, end2)}`;
+${indent2}${text.slice(fold + 1, end2)}`;
         }
       }
       return res;
@@ -31603,9 +31718,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path32, value) {
+      addIn(path30, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path32, value);
+          this.contents.addIn(path30, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -31680,14 +31795,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path32) {
-        if (Collection.isEmptyPath(path32)) {
+      deleteIn(path30) {
+        if (Collection.isEmptyPath(path30)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path32) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path30) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -31702,10 +31817,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path32, keepScalar) {
-        if (Collection.isEmptyPath(path32))
+      getIn(path30, keepScalar) {
+        if (Collection.isEmptyPath(path30))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path32, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path30, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -31716,10 +31831,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path32) {
-        if (Collection.isEmptyPath(path32))
+      hasIn(path30) {
+        if (Collection.isEmptyPath(path30))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path32) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path30) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -31736,13 +31851,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path32, value) {
-        if (Collection.isEmptyPath(path32)) {
+      setIn(path30, value) {
+        if (Collection.isEmptyPath(path30)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path32), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path30), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path32, value);
+          this.contents.setIn(path30, value);
         }
       }
       /**
@@ -32870,8 +32985,8 @@ var require_resolve_flow_scalar = __commonJS({
         if (ch === "\r" && source[i + 1] === "\n")
           continue;
         if (ch === "\n") {
-          const { fold: fold2, offset } = foldNewline(source, i);
-          res += fold2;
+          const { fold, offset } = foldNewline(source, i);
+          res += fold;
           i = offset;
         } else if (ch === "\\") {
           let next = source[++i];
@@ -32911,19 +33026,19 @@ var require_resolve_flow_scalar = __commonJS({
       return res;
     }
     function foldNewline(source, offset) {
-      let fold2 = "";
+      let fold = "";
       let ch = source[offset + 1];
       while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
         if (ch === "\r" && source[offset + 2] !== "\n")
           break;
         if (ch === "\n")
-          fold2 += "\n";
+          fold += "\n";
         offset += 1;
         ch = source[offset + 1];
       }
-      if (!fold2)
-        fold2 = " ";
-      return { fold: fold2, offset };
+      if (!fold)
+        fold = " ";
+      return { fold, offset };
     }
     var escapeCodes = {
       "0": "\0",
@@ -33703,9 +33818,9 @@ var require_cst_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    visit2.itemAtPath = (cst, path32) => {
+    visit2.itemAtPath = (cst, path30) => {
       let item = cst;
-      for (const [field, index] of path32) {
+      for (const [field, index] of path30) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -33714,23 +33829,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit2.parentCollection = (cst, path32) => {
-      const parent = visit2.itemAtPath(cst, path32.slice(0, -1));
-      const field = path32[path32.length - 1][0];
+    visit2.parentCollection = (cst, path30) => {
+      const parent = visit2.itemAtPath(cst, path30.slice(0, -1));
+      const field = path30[path30.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path32, item, visitor) {
-      let ctrl = visitor(item, path32);
+    function _visit(path30, item, visitor) {
+      let ctrl = visitor(item, path30);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path32.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path30.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -33741,10 +33856,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path32);
+            ctrl = ctrl(item, path30);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path32) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path30) : ctrl;
     }
     exports.visit = visit2;
   }
@@ -35046,14 +35161,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs25 = this.flowScalar(this.type);
+              const fs24 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map2.items.push({ start, key: fs25, sep: [] });
+                map2.items.push({ start, key: fs24, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs25);
+                this.stack.push(fs24);
               } else {
-                Object.assign(it, { key: fs25, sep: [] });
+                Object.assign(it, { key: fs24, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -35181,13 +35296,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs25 = this.flowScalar(this.type);
+              const fs24 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs25, sep: [] });
+                fc.items.push({ start: [], key: fs24, sep: [] });
               else if (it.sep)
-                this.stack.push(fs25);
+                this.stack.push(fs24);
               else
-                Object.assign(it, { key: fs25, sep: [] });
+                Object.assign(it, { key: fs24, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -35495,10 +35610,29 @@ var require_dist2 = __commonJS({
   }
 });
 
-// src/core/edit-check.ts
-function lineStart(text, at) {
-  return text.lastIndexOf("\n", at - 1) + 1;
+// src/core/spellings.ts
+function spellingKey(spelling) {
+  return spelling.trim().toLowerCase().normalize("NFC");
 }
+function dedupeCaseInsensitive(values) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of values) {
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (!value) continue;
+    const key = spellingKey(value);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+var init_spellings = __esm({
+  "src/core/spellings.ts"() {
+  }
+});
+
+// src/core/edit-check.ts
 function lineNumber(text, at) {
   let n = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
@@ -35550,11 +35684,9 @@ function check2(before, after) {
   try {
     raw = (0, import_yaml.parse)(header + region, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : header.length;
-    return `line ${at(offset)}: ${firstSentence(err)}`;
+    return `line ${at(yamlErrorOffset(err, header.length))}: ${firstSentence(err)}`;
   }
-  const terms = raw?.terms;
+  const terms = isRecord(raw) ? raw.terms : void 0;
   if (!Array.isArray(terms)) return void 0;
   const itemLines = [];
   const localRe = new RegExp(`^${indent2}- `, "gm");
@@ -35592,14 +35724,16 @@ function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
 }
+function yamlErrorOffset(err, fallback) {
+  const pos = isRecord(err) ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
 function checkText(text, lineOf) {
   let raw;
   try {
     raw = (0, import_yaml.parse)(text, { prettyErrors: false });
   } catch (err) {
-    const pos = err.pos;
-    const offset = Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : 0;
-    return `line ${lineOf(offset)}: ${firstSentence(err)}`;
+    return `line ${lineOf(yamlErrorOffset(err, 0))}: ${firstSentence(err)}`;
   }
   if (raw === null || raw === void 0) return void 0;
   let parsed;
@@ -35610,15 +35744,12 @@ function checkText(text, lineOf) {
   }
   const seen = /* @__PURE__ */ new Map();
   for (const [k, t] of parsed.terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = seen.get(key);
     if (first !== void 0) return `the term #${k + 1}: ${sameCanonicalNote(`term #${first + 1}`)}`;
     seen.set(key, k);
   }
   return void 0;
-}
-function foldCanonical(canonical) {
-  return canonical.trim().toLowerCase().normalize("NFC");
 }
 function sameCanonicalNote(other) {
   return `its canonical is already the canonical of the ${other} (a canonical may be defined once per file: merge the two terms or remove one)`;
@@ -35626,7 +35757,7 @@ function sameCanonicalNote(other) {
 function duplicateCanonical(after, terms, termLine, indent2, listStart, listEnd, regionStart, regionEnd) {
   const edited = /* @__PURE__ */ new Map();
   for (const [k, t] of terms.entries()) {
-    const key = foldCanonical(t.canonical);
+    const key = spellingKey(t.canonical);
     const first = edited.get(key);
     if (first !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${termLine(first)}`)}`;
     edited.set(key, k);
@@ -35640,7 +35771,7 @@ function duplicateCanonical(after, terms, termLine, indent2, listStart, listEnd,
     for (let m = keyRe.exec(after); m && m.index < to; m = keyRe.exec(after)) {
       const value = scalarValue(m[1]);
       if (value === void 0) continue;
-      const k = edited.get(foldCanonical(value));
+      const k = edited.get(spellingKey(value));
       if (k !== void 0) return `the term at line ${termLine(k)}: ${sameCanonicalNote(`term at line ${lineNumber(after, m.index)}`)}`;
     }
   }
@@ -35679,7 +35810,10 @@ var init_edit_check = __esm({
   "src/core/edit-check.ts"() {
     import_yaml = __toESM(require_dist2());
     init_schema();
+    init_spellings();
     init_errors3();
+    init_record();
+    init_text();
     EDIT_CHECK_MAX_CHARS = 32 * 1024;
   }
 });
@@ -39917,9 +40051,6 @@ function alphaOnly(s) {
 function collapse(s) {
   return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
 }
-function squash(s) {
-  return s.replace(/\s+/g, " ").trim();
-}
 function phoneticKey(s) {
   const alpha = alphaOnly(s);
   if (alpha.length === 0) return "";
@@ -39959,7 +40090,7 @@ function similarity(a, b) {
   return 1 - d / max;
 }
 var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text = __esm({
+var init_text2 = __esm({
   "src/core/matcher/text.ts"() {
     init_double_metaphone();
     import_fastest_levenshtein = __toESM(require_mod());
@@ -39989,6 +40120,10 @@ var init_text = __esm({
 });
 
 // src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
 function indentWidth(s) {
   let w = 0;
   for (const ch of s) {
@@ -40085,12 +40220,11 @@ function codeSpanRanges(text) {
   const out = [];
   let tick = text.indexOf("`");
   while (tick !== -1) {
-    let lineEnd2 = text.indexOf("\n", tick);
-    if (lineEnd2 === -1) lineEnd2 = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs = [];
-    while (tick !== -1 && tick < lineEnd2) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd2 && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf("`", end);
     }
@@ -40105,6 +40239,10 @@ function codeSpanRanges(text) {
     while (i < runs.length) {
       const r = runs[i];
       const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
       let k = cursor.get(r.len) ?? 0;
       while (k < list.length && list[k] <= i) k++;
       cursor.set(r.len, k);
@@ -40171,9 +40309,7 @@ function tokenize(text, skipCode) {
   const tokens = [];
   const draft = [];
   let rangeIdx = 0;
-  TOKEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);
@@ -40214,6 +40350,7 @@ function tokenize(text, skipCode) {
 var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
 var init_tokenize = __esm({
   "src/core/matcher/tokenize.ts"() {
+    init_text2();
     init_text();
     TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
     TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
@@ -40273,7 +40410,7 @@ function suffixedAliases(canonical, aliases) {
   if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
   const out = [];
   for (const alias of aliases) {
-    const a = squash(alias);
+    const a = collapseWhitespace(alias);
     if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
     out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
     if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
@@ -40310,13 +40447,13 @@ function buildIndex(lexicon) {
   lexicon.terms.forEach((term, termIndex) => {
     const neverSet = /* @__PURE__ */ new Set();
     for (const w of term.never ?? []) {
-      const n = foldLower(squash(w));
+      const n = foldLower(collapseWhitespace(w));
       if (!n) continue;
       neverSet.add(n);
       neverSet.add(collapse(n));
     }
     never2.push(neverSet);
-    hasExplicitAliases.push(term.aliases.some((a) => squash(a).length > 0));
+    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
     const seen = /* @__PURE__ */ new Set();
     const termKeys = /* @__PURE__ */ new Set();
     const candidates = [
@@ -40325,7 +40462,7 @@ function buildIndex(lexicon) {
       ...suffixedAliases(term.canonical, term.aliases).map((alias) => ({ alias, explicit: false }))
     ];
     for (const { alias, explicit } of candidates) {
-      const norm2 = squash(alias);
+      const norm2 = collapseWhitespace(alias);
       if (!norm2) continue;
       const normLower = foldLower(norm2);
       const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
@@ -40379,7 +40516,7 @@ function buildIndex(lexicon) {
   sortFuzzyBuckets(fuzzyBuckets);
   const protectedWords = /* @__PURE__ */ new Set();
   for (const w of settings.protectedWords ?? []) {
-    const n = foldLower(squash(w));
+    const n = foldLower(collapseWhitespace(w));
     if (n) protectedWords.add(n);
   }
   return {
@@ -40408,6 +40545,7 @@ var init_build = __esm({
   "src/core/matcher/build.ts"() {
     init_double_metaphone();
     init_tuning();
+    init_text2();
     init_text();
     ALNUM_RE = /[\p{L}\p{N}]/u;
     SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
@@ -40487,9 +40625,6 @@ function blockBounds(text) {
   if (start < text.length) bounds.push(start, text.length);
   return bounds;
 }
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 function wordOccurrences(text, needle) {
   const found = [];
   if (needle.length === 0) return found;
@@ -40502,16 +40637,8 @@ function wordOccurrences(text, needle) {
   }
   return found;
 }
-function lineStart2(text, at) {
-  const i = text.lastIndexOf("\n", Math.max(at - 1, 0));
-  return i === -1 ? 0 : i + 1;
-}
-function lineEnd(text, at) {
-  const i = text.indexOf("\n", at);
-  return i === -1 ? text.length : i;
-}
 function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart2(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
 }
 function isChainGap(gap, words) {
   if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
@@ -40538,7 +40665,7 @@ function linkBetween(text, a, b) {
   return "none";
 }
 function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart2(text, first.start));
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
   const leadWords = wordsOf(text.slice(leadFrom, first.start));
   if (!isSpellingPhrase(leadWords)) return false;
   if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
@@ -40586,13 +40713,14 @@ function foldSpellingRange(text, from, to) {
   let out = "";
   for (let i = from; i < to; i++) {
     const cp = text.codePointAt(i);
+    if (cp === void 0) break;
     out += cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
     if (cp > 65535) i++;
   }
   return out;
 }
 function declineCollapsedMentions(text, spans) {
-  if (spans.length === 0) return spans;
+  if (spans.length === 0) return [];
   const declined = /* @__PURE__ */ new Set();
   const occurrences = /* @__PURE__ */ new Map();
   const foldedResults = /* @__PURE__ */ new Map();
@@ -40692,12 +40820,13 @@ function declineCollapsedMentions(text, spans) {
       }
     }
   }
-  if (declined.size === 0) return spans;
+  if (declined.size === 0) return [...spans];
   return spans.filter((_, i) => !declined.has(i));
 }
 var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
 var init_enumeration = __esm({
   "src/core/matcher/enumeration.ts"() {
+    init_text();
     MARKERS = /* @__PURE__ */ new Set([
       // contrast
       "not",
@@ -41057,15 +41186,15 @@ var init_enumeration = __esm({
     ParagraphIndex = class {
       constructor(text) {
         this.text = text;
-        let lineStart3 = 0;
+        let lineStart2 = 0;
         let prevNewline = -1;
         for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart3, i)) {
+          if (isBlankLine(text, lineStart2, i)) {
             if (i > 0) this.blankEnds.push(i);
             if (prevNewline >= 0) this.breaks.push(prevNewline);
           }
           prevNewline = i;
-          lineStart3 = i + 1;
+          lineStart2 = i + 1;
         }
       }
       text;
@@ -41123,6 +41252,7 @@ var init_enumeration = __esm({
         let i = from;
         while (i < to) {
           const cp = this.text.codePointAt(i);
+          if (cp === void 0) break;
           const width = cp > 65535 ? 2 : 1;
           const piece = cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
           before[i - from] = length;
@@ -41370,7 +41500,7 @@ function findReplacements(text, index, opts = {}) {
   const contexts = /* @__PURE__ */ new Map();
   index.lexicon.terms.forEach((term, termIndex) => {
     if (term.context === void 0 || term.context.length === 0) return;
-    const items = term.context.map((item) => foldLower(squash(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
+    const items = term.context.map((item) => foldLower(collapseWhitespace(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
     if (items.length > 0) contexts.set(termIndex, items);
   });
   const shouldStop = opts.shouldStop;
@@ -41451,13 +41581,14 @@ var init_matcher = __esm({
     init_double_metaphone();
     import_fastest_levenshtein2 = __toESM(require_mod());
     init_tuning();
+    init_text2();
     init_text();
     init_stoplist();
     init_tokenize();
     init_build();
     init_enumeration();
     init_tuning();
-    init_text();
+    init_text2();
     init_build();
     init_stoplist();
     REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
@@ -41514,22 +41645,27 @@ function serializeIndex(index) {
   };
 }
 function deserializeIndex(data, lexicon) {
-  if (typeof data !== "object" || data === null) return void 0;
-  const d = data;
-  if (d.v !== INDEX_FORMAT_VERSION) return void 0;
-  if (!isNum(d.minConfidence) || !isBool(d.phonetic) || !isBool(d.fuzzy) || !isBool(d.skipCode)) return void 0;
-  if (!isInt(d.maxWindow) || !isInt(d.maxFuzzyWindow) || !isNum(d.phoneticMinLen) || !isNum(d.phoneticMaxLen)) return void 0;
-  if (!isArr(d.protectedWords) || !d.protectedWords.every(isStr)) return void 0;
-  if (!isArr(d.aliases) || !isArr(d.phonetics) || !isArr(d.never) || !isArr(d.hasExplicitAliases)) return void 0;
+  if (!isRecord(data)) return void 0;
+  if (data.v !== INDEX_FORMAT_VERSION) return void 0;
+  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return void 0;
+  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return void 0;
+  if (!isArr(data.protectedWords)) return void 0;
+  const protectedWords = /* @__PURE__ */ new Set();
+  for (let i = 0; i < data.protectedWords.length; i++) {
+    const word = data.protectedWords[i];
+    if (!isStr(word)) return void 0;
+    protectedWords.add(word);
+  }
+  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return void 0;
   const terms = lexicon.terms;
   const n = terms.length;
-  if (d.never.length !== n || d.hasExplicitAliases.length !== n) return void 0;
+  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return void 0;
   const aliasEntries = [];
   const phoneticEntries = [];
   const exact = /* @__PURE__ */ new Map();
   const collapsed = /* @__PURE__ */ new Map();
   const fuzzyBuckets = /* @__PURE__ */ new Map();
-  const aliases = d.aliases;
+  const aliases = data.aliases;
   for (let i = 0; i < aliases.length; i++) {
     const t = aliases[i];
     if (!isArr(t) || t.length !== 9) return void 0;
@@ -41546,7 +41682,12 @@ function deserializeIndex(data, lexicon) {
     if (!(normRaw === 0 || typeof normRaw === "string") || !(normLowerRaw === 0 || typeof normLowerRaw === "string")) return void 0;
     if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === "string") || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === "string")) return void 0;
     if (!isArr(seps) || explicit !== 0 && explicit !== 1 || !isInt(tokenCount) || tokenCount < 1) return void 0;
-    for (let k = 0; k < seps.length; k++) if (!isInt(seps[k])) return void 0;
+    const separators = /* @__PURE__ */ new Set();
+    for (let k = 0; k < seps.length; k++) {
+      const sep2 = seps[k];
+      if (!isInt(sep2)) return void 0;
+      separators.add(sep2);
+    }
     const norm2 = normRaw === 0 ? alias : normRaw;
     const normLower = normLowerRaw === 0 ? norm2 : normLowerRaw;
     const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
@@ -41559,7 +41700,7 @@ function deserializeIndex(data, lexicon) {
       collapsedRaw: collapsedRawRaw === 0 ? norm2 : collapsedRawRaw,
       collapsed: collapsedLower,
       tokenCount,
-      separators: new Set(seps),
+      separators,
       explicit: explicit === 1
     };
     aliasEntries.push(entry);
@@ -41569,7 +41710,7 @@ function deserializeIndex(data, lexicon) {
   }
   sortFuzzyBuckets(fuzzyBuckets);
   const phoneticKeys = /* @__PURE__ */ new Map();
-  const phonetics = d.phonetics;
+  const phonetics = data.phonetics;
   for (let i = 0; i < phonetics.length; i++) {
     const t = phonetics[i];
     if (!isArr(t) || t.length !== 5) return void 0;
@@ -41594,27 +41735,35 @@ function deserializeIndex(data, lexicon) {
     push(phoneticKeys, key, entry);
   }
   const never2 = [];
-  for (const words of d.never) {
-    if (!isArr(words) || !words.every(isStr)) return void 0;
-    never2.push(new Set(words));
+  for (let i = 0; i < data.never.length; i++) {
+    const words = data.never[i];
+    if (!isArr(words)) return void 0;
+    const set2 = /* @__PURE__ */ new Set();
+    for (let k = 0; k < words.length; k++) {
+      const word = words[k];
+      if (!isStr(word)) return void 0;
+      set2.add(word);
+    }
+    never2.push(set2);
   }
   const hasExplicitAliases = [];
-  for (const b of d.hasExplicitAliases) {
+  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
+    const b = data.hasExplicitAliases[i];
     if (b !== 0 && b !== 1) return void 0;
     hasExplicitAliases.push(b === 1);
   }
   return {
     lexicon,
     hasExplicitAliases,
-    minConfidence: d.minConfidence,
-    phonetic: d.phonetic,
-    fuzzy: d.fuzzy,
-    skipCode: d.skipCode,
-    protectedWords: new Set(d.protectedWords),
-    maxWindow: d.maxWindow,
-    maxFuzzyWindow: d.maxFuzzyWindow,
-    phoneticMinLen: d.phoneticMinLen,
-    phoneticMaxLen: d.phoneticMaxLen,
+    minConfidence: data.minConfidence,
+    phonetic: data.phonetic,
+    fuzzy: data.fuzzy,
+    skipCode: data.skipCode,
+    protectedWords,
+    maxWindow: data.maxWindow,
+    maxFuzzyWindow: data.maxFuzzyWindow,
+    phoneticMinLen: data.phoneticMinLen,
+    phoneticMaxLen: data.phoneticMaxLen,
     exact,
     collapsed,
     phoneticKeys,
@@ -41627,13 +41776,14 @@ function deserializeIndex(data, lexicon) {
 var INDEX_FORMAT_VERSION, isStr, isInt, isNum, isBool, isArr;
 var init_serialize = __esm({
   "src/core/matcher/serialize.ts"() {
+    init_record();
     init_build();
     INDEX_FORMAT_VERSION = 1;
     isStr = (v) => typeof v === "string";
     isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
     isNum = (v) => typeof v === "number" && Number.isFinite(v);
     isBool = (v) => typeof v === "boolean";
-    isArr = Array.isArray;
+    isArr = (v) => Array.isArray(v);
   }
 });
 
@@ -41655,13 +41805,6 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// builtin-cjs:node:crypto
-var require_node_crypto = __commonJS({
-  "builtin-cjs:node:crypto"(exports, module) {
-    module.exports = __require("node:crypto");
-  }
-});
-
 // src/util/sleep.ts
 function sleep(ms) {
   return new Promise((resolve5) => setTimeout(resolve5, ms));
@@ -41671,44 +41814,29 @@ var init_sleep = __esm({
   }
 });
 
-// src/util/repo-path.ts
-function joinGitPath(root, gitRel, platform = process.platform) {
-  const parts = gitRel.split(/[/\\]/).filter((part) => part !== "" && part !== ".");
-  const p = platform === "win32" ? import_node_path3.default.win32 : import_node_path3.default.posix;
-  return p.join(root, ...parts);
-}
-async function canonicalPath(filePath) {
-  const resolved = import_node_path3.default.resolve(filePath);
-  try {
-    return await import_node_fs2.promises.realpath(resolved);
-  } catch {
-    return resolved;
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
   }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
 }
-var import_node_fs2, import_node_path3;
-var init_repo_path = __esm({
-  "src/util/repo-path.ts"() {
-    import_node_fs2 = __toESM(require_node_fs());
-    import_node_path3 = __toESM(require_node_path());
+function nodeChildProcess() {
+  return childProcessModule ??= load("node:child_process");
+}
+var import_node_module, load, cryptoModule, childProcessModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 
 // src/util/atomic.ts
-async function resolveLockTarget(target) {
-  const abs = import_node_path4.default.resolve(target);
-  let candidate = abs;
-  const suffix = [];
-  for (; ; ) {
-    try {
-      return import_node_path4.default.join(await import_node_fs3.promises.realpath(candidate), ...suffix);
-    } catch {
-      const parent = import_node_path4.default.dirname(candidate);
-      if (parent === candidate) return abs;
-      suffix.unshift(import_node_path4.default.basename(candidate));
-      candidate = parent;
-    }
-  }
-}
 async function resolveMode(target, opts) {
   if (opts.mode !== void 0) return opts.mode;
   try {
@@ -41718,7 +41846,7 @@ async function resolveMode(target, opts) {
   }
 }
 async function writeFileAtomic(target, data, opts = {}) {
-  await import_node_fs3.promises.mkdir(import_node_path4.default.dirname(import_node_path4.default.resolve(target)), { recursive: true });
+  await import_node_fs3.promises.mkdir(import_node_path3.default.dirname(import_node_path3.default.resolve(target)), { recursive: true });
   const real = await canonicalPath(target);
   const tmp = `${real}.${process.pid}.tmp`;
   const mode = await resolveMode(real, opts);
@@ -41792,7 +41920,7 @@ function isHeldLockError(err) {
   return isFileLockError(err) && err.held === true;
 }
 async function withFileLock(target, fn, opts = {}) {
-  const lockPath = `${await resolveLockTarget(target)}${LOCK_SUFFIX}`;
+  const lockPath = `${await canonicalPathDeep(target)}${LOCK_SUFFIX}`;
   const held = heldLocks.getStore();
   if (held?.get(lockPath)?.live === true) return fn();
   const timeoutMs = opts.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
@@ -41816,7 +41944,7 @@ async function withFileLock(target, fn, opts = {}) {
   let abandoned = false;
   const previous = queues.get(lockPath) ?? Promise.resolve();
   const turn = async () => {
-    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn");
+    if (abandoned) throw new FileLockError(target, lockPath, "the caller stopped waiting for its turn", { nextStep: LOCK_ORDERING_NEXT_STEP });
     started = true;
     return run();
   };
@@ -41832,7 +41960,8 @@ async function withFileLock(target, fn, opts = {}) {
           new FileLockError(
             target,
             lockPath,
-            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`
+            `another operation in this process still held it after ${queueTimeoutMs}ms (a lock ordering bug, not contention)`,
+            { nextStep: LOCK_ORDERING_NEXT_STEP }
           )
         );
       }, queueTimeoutMs);
@@ -41869,26 +41998,29 @@ function startHeartbeat(lockPath, token, staleMs) {
   return () => clearInterval(timer);
 }
 async function blockingFile(dir) {
-  for (let p = dir; ; p = import_node_path4.default.dirname(p)) {
+  for (let p = dir; ; p = import_node_path3.default.dirname(p)) {
     try {
       if (!(await import_node_fs3.promises.stat(p)).isDirectory()) return p;
     } catch {
     }
-    if (import_node_path4.default.dirname(p) === p) return dir;
+    if (import_node_path3.default.dirname(p) === p) return dir;
   }
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${(0, import_node_crypto.randomBytes)(8).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
   for (; ; ) {
     let transient;
     try {
-      await import_node_fs3.promises.mkdir(import_node_path4.default.dirname(lockPath), { recursive: true });
+      await import_node_fs3.promises.mkdir(import_node_path3.default.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
-        throw new FileLockError(target, lockPath, `${await blockingFile(import_node_path4.default.dirname(lockPath))} is not a directory, so the lock cannot be created next to it`);
+        const blocker = await blockingFile(import_node_path3.default.dirname(lockPath));
+        throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
+          nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`
+        });
       }
       throw err;
     }
@@ -41903,9 +42035,12 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
     if (transient === void 0 && await breakIfStale(lockPath, staleMs)) continue;
     if (Date.now() >= deadline) {
       if (transient !== void 0) throw transient;
-      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, { held: true });
+      throw new FileLockError(target, lockPath, `still held after ${timeoutMs}ms by ${await describeHolder(lockPath)}`, {
+        held: true,
+        nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
+      });
     }
-    await sleep(wait / 2 + (0, import_node_crypto.randomInt)(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -41982,14 +42117,13 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs3, import_node_async_hooks, import_node_crypto, import_node_os, import_node_path4, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues;
+var import_node_fs3, import_node_async_hooks, import_node_os, import_node_path3, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
     import_node_async_hooks = __toESM(require_node_async_hooks());
-    import_node_crypto = __toESM(require_node_crypto());
     import_node_os = __toESM(require_node_os());
-    import_node_path4 = __toESM(require_node_path());
+    import_node_path3 = __toESM(require_node_path());
     init_errors3();
     init_sleep();
     init_repo_path();
@@ -42010,18 +42144,22 @@ var init_atomic = __esm({
        * created at all or an in-process ordering bug, which a retry repeats.
        */
       held;
+      /** What to do about it, as `actionableError` carries it (`nextStepOf`). */
+      nextStep;
       constructor(target, lockPath, detail, opts = {}) {
         super(`could not lock ${target} for writing: ${detail} (lock file: ${lockPath})`);
         this.name = "FileLockError";
         this.path = target;
         this.lockPath = lockPath;
         this.held = opts.held ?? false;
+        this.nextStep = opts.nextStep;
       }
     };
     ownedLocks = /* @__PURE__ */ new Set();
     exitHookInstalled = false;
     heldLocks = new import_node_async_hooks.AsyncLocalStorage();
     queues = /* @__PURE__ */ new Map();
+    LOCK_ORDERING_NEXT_STEP = "run the command again; if it repeats it is a lexicon bug, not something you did, so include this message in a report (lexicon doctor output helps)";
   }
 });
 
@@ -42118,11 +42256,17 @@ var init_bounded_read = __esm({
   }
 });
 
-// src/core/parsed-hash.ts
-async function sha256OfBytes(bytes) {
-  const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-  return createHash8("sha256").update(bytes).digest("hex");
+// src/util/hash.ts
+function sha256Hex(data) {
+  return nodeCrypto().createHash("sha256").update(data).digest("hex");
 }
+var init_hash = __esm({
+  "src/util/hash.ts"() {
+    init_builtins();
+  }
+});
+
+// src/core/parsed-hash.ts
 function rememberParsedBytes(file2, bytes) {
   entries.set(file2, { bytes });
 }
@@ -42137,7 +42281,7 @@ async function recalledParsedHash(file2) {
   const entry = entries.get(file2);
   if (!entry) return void 0;
   if (entry.sha256 === void 0 && entry.bytes !== void 0) {
-    entry.sha256 = await sha256OfBytes(entry.bytes);
+    entry.sha256 = sha256Hex(entry.bytes);
     delete entry.bytes;
   }
   return entry.sha256;
@@ -42145,6 +42289,7 @@ async function recalledParsedHash(file2) {
 var entries;
 var init_parsed_hash = __esm({
   "src/core/parsed-hash.ts"() {
+    init_hash();
     entries = /* @__PURE__ */ new WeakMap();
   }
 });
@@ -42179,8 +42324,7 @@ function indentUnit(text) {
   return unit ?? "  ";
 }
 function lineIndent(text, at) {
-  const lineStart3 = text.lastIndexOf("\n", at - 1) + 1;
-  return /^[ \t]*/.exec(text.slice(lineStart3))?.[0] ?? "";
+  return /^[ \t]*/.exec(text.slice(lineStart(text, at)))?.[0] ?? "";
 }
 function render(value, unit, indent2) {
   return JSON.stringify(value, null, unit).replace(/\n/g, `
@@ -42241,7 +42385,7 @@ function commaAfter(text, at) {
   return text[scan.i] === "," ? scan.i : -1;
 }
 function startsLine(text, at) {
-  return /^[ \t]*$/.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at));
+  return /^[ \t]*$/.test(text.slice(lineStart(text, at), at));
 }
 function pastLineBreak(text, at) {
   const end = endOfLineComments(text, at);
@@ -42388,6 +42532,7 @@ var Scanner, same;
 var init_jsonc = __esm({
   "src/util/jsonc.ts"() {
     init_record();
+    init_text();
     Scanner = class {
       constructor(text) {
         this.text = text;
@@ -42511,24 +42656,14 @@ var init_json = __esm({
   }
 });
 
-// src/util/text.ts
-function stripBom(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
-var init_text2 = __esm({
-  "src/util/text.ts"() {
-  }
-});
-
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
-  return import_node_path5.default.join(import_node_path5.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
+  return import_node_path4.default.join(import_node_path4.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
 }
 async function hashFile(filePath) {
   try {
     const { bytes } = await readBoundedRegularFile(filePath, MAX_LEXICON_BYTES);
-    const { createHash: createHash8 } = await Promise.resolve().then(() => __toESM(require_node_crypto()));
-    return createHash8("sha256").update(bytes).digest("hex");
+    return sha256Hex(bytes);
   } catch {
     return void 0;
   }
@@ -42541,7 +42676,7 @@ function emptyRegistry() {
   return { version: 1, trusted: {} };
 }
 function isTrustEntry(value) {
-  return typeof value === "object" && value !== null && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
+  return isRecord(value) && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
 }
 function isTrustRegistryUnreadableError(err) {
   return err instanceof Error && err.name === "TrustRegistryUnreadableError";
@@ -42563,11 +42698,11 @@ async function loadTrustRegistry(opts) {
   } catch (err) {
     return { registry: emptyRegistry(), problem: `is not valid JSON (${errorMessage(err)})` };
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { registry: emptyRegistry(), problem: "is not a JSON object" };
   }
   const trustedRaw = raw.trusted;
-  if (typeof trustedRaw !== "object" || trustedRaw === null || Array.isArray(trustedRaw)) {
+  if (!isRecord(trustedRaw)) {
     return { registry: emptyRegistry(), problem: 'has no "trusted" object' };
   }
   const trusted = {};
@@ -42597,7 +42732,7 @@ async function isInsideGlobalConfig(filePath, opts) {
   const globalPath = await canonicalPath(resolvePaths(opts).global);
   const target = await canonicalPath(filePath);
   if (target === globalPath) return true;
-  return import_node_path5.default.dirname(target) === import_node_path5.default.dirname(globalPath);
+  return import_node_path4.default.dirname(target) === import_node_path4.default.dirname(globalPath);
 }
 async function isTrusted(projectFile, opts = {}) {
   if (trustAllEnabled()) return "trusted";
@@ -42626,7 +42761,12 @@ function isTrustContentChangedError(err) {
 async function trustProject(projectPath, opts = {}) {
   const key = await canonicalPath(projectPath);
   const sha256 = await hashFile(key);
-  if (sha256 === void 0) throw new Error(`cannot read the project lexicon at ${projectPath}`);
+  if (sha256 === void 0) {
+    throw actionableError(
+      `cannot read the project lexicon at ${projectPath} (it is missing, not a regular file, or not readable by you); nothing was trusted`,
+      `check it exists and is readable (ls -l <file>; chmod u+r <file>), then run lexicon trust again; lexicon doctor shows what it sees`
+    );
+  }
   if (opts.expectedSha256 !== void 0 && sha256 !== opts.expectedSha256) throw new TrustContentChangedError(projectPath);
   return withTrustLock(async () => {
     const registry2 = await readTrustRegistryForUpdate(opts);
@@ -42710,20 +42850,22 @@ function trustSummaryForModel(file2) {
     fullPreview: TRUST_FULL_PREVIEW_NOTE
   };
 }
-var import_node_fs6, import_node_path5, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
+var import_node_fs6, import_node_path4, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
 var init_trust = __esm({
   "src/core/trust.ts"() {
     import_node_fs6 = __toESM(require_node_fs());
-    import_node_path5 = __toESM(require_node_path());
+    import_node_path4 = __toESM(require_node_path());
     init_collate();
     init_store();
     init_atomic();
     init_bounded_read();
     init_parsed_hash();
+    init_hash();
     init_json();
     init_schema();
     init_errors3();
-    init_text2();
+    init_record();
+    init_text();
     init_repo_path();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
@@ -42759,47 +42901,42 @@ var init_trust = __esm({
 function absoluteOr(value, fallback) {
   const trimmed = value?.trim();
   if (!trimmed) return fallback();
-  return import_node_path6.default.isAbsolute(trimmed) ? trimmed : fallback();
+  return import_node_path5.default.isAbsolute(trimmed) ? trimmed : fallback();
 }
 function usableHome(home) {
   const trimmed = home.trim();
-  if (trimmed && import_node_path6.default.isAbsolute(trimmed)) return home;
+  if (trimmed && import_node_path5.default.isAbsolute(trimmed)) return home;
   let fromUserDb;
   try {
     fromUserDb = import_node_os2.default.userInfo().homedir;
   } catch {
   }
-  if (fromUserDb && import_node_path6.default.isAbsolute(fromUserDb)) return fromUserDb;
+  if (fromUserDb && import_node_path5.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function homeDir() {
   return usableHome(import_node_os2.default.homedir());
 }
 function xdgConfigHome(env = process.env, home = import_node_os2.default.homedir()) {
-  return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path6.default.join(usableHome(home), ".config"));
+  return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path5.default.join(usableHome(home), ".config"));
 }
 function globalLexiconPath(env = process.env, home = import_node_os2.default.homedir()) {
-  return env.LEXICON_PATH || import_node_path6.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
+  return env.LEXICON_PATH || import_node_path5.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
 }
-var import_node_path6, import_node_os2;
+var import_node_path5, import_node_os2;
 var init_xdg = __esm({
   "src/util/xdg.ts"() {
-    import_node_path6 = __toESM(require_node_path());
+    import_node_path5 = __toESM(require_node_path());
     import_node_os2 = __toESM(require_node_os());
+    init_errors3();
   }
 });
 
 // src/core/store.ts
-function findGitRoot(start) {
-  let dir = import_node_path7.default.resolve(start);
-  for (; ; ) {
-    if ((0, import_node_fs7.existsSync)(import_node_path7.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path7.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
 function ownedByUserOrRoot(candidate) {
   const uid = typeof process.getuid === "function" ? process.getuid() : void 0;
   if (uid === void 0) return true;
@@ -42811,12 +42948,12 @@ function ownedByUserOrRoot(candidate) {
   }
 }
 function findProjectFile(start) {
-  let dir = import_node_path7.default.resolve(start);
+  let dir = import_node_path6.default.resolve(start);
   for (; ; ) {
-    const candidate = import_node_path7.default.join(dir, PROJECT_FILE_NAME);
+    const candidate = import_node_path6.default.join(dir, PROJECT_FILE_NAME);
     if ((0, import_node_fs7.existsSync)(candidate) && ownedByUserOrRoot(candidate)) return candidate;
-    if ((0, import_node_fs7.existsSync)(import_node_path7.default.join(dir, ".git"))) return void 0;
-    const parent = import_node_path7.default.dirname(dir);
+    if ((0, import_node_fs7.existsSync)(import_node_path6.default.join(dir, ".git"))) return void 0;
+    const parent = import_node_path6.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
@@ -42829,7 +42966,7 @@ function resolvePaths(opts = {}) {
   return project ? { global, project } : { global };
 }
 function defaultProjectPath(cwd = process.cwd()) {
-  return import_node_path7.default.join(findGitRoot(cwd) ?? import_node_path7.default.resolve(cwd), PROJECT_FILE_NAME);
+  return import_node_path6.default.join(findGitRoot(cwd) ?? import_node_path6.default.resolve(cwd), PROJECT_FILE_NAME);
 }
 async function readLexiconFile(filePath, scope) {
   const read = await readLexiconText(filePath);
@@ -42844,32 +42981,39 @@ async function readLexiconText(filePath) {
     return { text: bytes.toString("utf8"), mode, bytes };
   } catch (err) {
     if (isEnoent(err)) {
-      const inTheWay = await fileInTheWay(import_node_path7.default.dirname(filePath));
+      const inTheWay = await fileInTheWay(import_node_path6.default.dirname(filePath));
       if (inTheWay === void 0) return void 0;
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: "ENOTDIR" });
     }
     if (isBoundedReadError(err)) {
-      throw new Error(
-        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`
+      throw actionableError(
+        err.reason === "not-regular" ? `Refusing to read lexicon at ${filePath}: not a regular file` : `Refusing to read lexicon at ${filePath}: ${err.size ?? "more than"} bytes exceeds the ${MAX_LEXICON_BYTES} byte limit`,
+        err.reason === "not-regular" ? "point LEXICON_PATH at a regular YAML file (or unset it to use ~/.config/lexicon/lexicon.yaml), then check it with: lexicon doctor" : "a lexicon this large is almost certainly the wrong file: check LEXICON_PATH, or trim the file, then check it with: lexicon doctor"
       );
     }
     throw await unreadableLexiconError(filePath, err);
   }
 }
 async function unreadableLexiconError(filePath, err) {
-  const code = err?.code;
-  if (typeof code !== "string") return err instanceof Error ? err : new Error(errorMessage(err));
-  const detail = code === "ENOTDIR" ? `${await blockingFile(import_node_path7.default.dirname(filePath))} is not a directory, so no lexicon file can be there` : code === "EACCES" || code === "EPERM" ? `permission denied (${code})` : errorMessage(err);
+  const code = errorCode(err);
+  if (code === void 0) return err instanceof Error ? err : new Error(errorMessage(err));
+  const detail = code === "ENOTDIR" ? `${await blockingFile(import_node_path6.default.dirname(filePath))} is not a directory, so no lexicon file can be there` : code === "EACCES" || code === "EPERM" ? `permission denied (${code})` : errorMessage(err);
   return Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${detail}`, { cause: err }), { code });
 }
 async function fileInTheWay(dir) {
-  for (let p = dir; ; p = import_node_path7.default.dirname(p)) {
+  for (let p = dir; ; p = import_node_path6.default.dirname(p)) {
     try {
       return (await import_node_fs7.promises.stat(p)).isDirectory() ? void 0 : p;
     } catch {
     }
-    if (import_node_path7.default.dirname(p) === p) return void 0;
+    if (import_node_path6.default.dirname(p) === p) return void 0;
   }
+}
+function schemaProblems(message) {
+  const detail = message.replace(/^Invalid lexicon:\s*/, "");
+  if (detail === message) return message;
+  return detail.includes("\n") ? `these fields are wrong:
+  ${detail}` : detail.replace(/^- /, "");
 }
 function parseLexiconText(text, filePath, scope) {
   let raw;
@@ -42885,7 +43029,7 @@ function parseLexiconText(text, filePath, scope) {
   try {
     lexicon = parseLexicon(raw);
   } catch (err) {
-    throw new Error(`Invalid lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Invalid lexicon at ${filePath}: ${schemaProblems(errorMessage(err))}`);
   }
   return { path: filePath, scope, lexicon, exists: true };
 }
@@ -42897,6 +43041,42 @@ function cacheChecksum(text) {
   }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+function isStringArray(value) {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== "string") return false;
+  return true;
+}
+function isCachedTerm(value) {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical !== "string" || value.canonical.length === 0 || !isStringArray(value.aliases)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "string") return false;
+  if (value.category !== void 0 && (typeof value.category !== "string" || !TERM_CATEGORY_SET.has(value.category))) return false;
+  if (value.caseSensitive !== void 0 && typeof value.caseSensitive !== "boolean") return false;
+  if (value.scope !== void 0 && (typeof value.scope !== "string" || !TERM_SCOPE_SET.has(value.scope))) return false;
+  if (value.source !== void 0 && (typeof value.source !== "string" || !TERM_SOURCE_SET.has(value.source))) return false;
+  if (value.notes !== void 0 && typeof value.notes !== "string") return false;
+  if (value.createdAt !== void 0 && typeof value.createdAt !== "string") return false;
+  if (value.hits !== void 0 && (typeof value.hits !== "number" || !Number.isInteger(value.hits) || value.hits < 0)) return false;
+  if (value.never !== void 0 && !isStringArray(value.never)) return false;
+  if (value.context !== void 0 && !isStringArray(value.context)) return false;
+  return true;
+}
+function isCachedSettings(value) {
+  if (!isRecord(value)) return false;
+  if (value.minConfidence !== void 0 && (typeof value.minConfidence !== "number" || !Number.isFinite(value.minConfidence) || value.minConfidence < 0 || value.minConfidence > 1)) return false;
+  if (value.phonetic !== void 0 && typeof value.phonetic !== "boolean") return false;
+  if (value.fuzzy !== void 0 && typeof value.fuzzy !== "boolean") return false;
+  if (value.protectedWords !== void 0 && !isStringArray(value.protectedWords)) return false;
+  if (value.skipCode !== void 0 && typeof value.skipCode !== "boolean") return false;
+  if (value.packs !== void 0 && !isStringArray(value.packs)) return false;
+  return true;
+}
+function isCachedLexicon(value) {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.terms)) return false;
+  if (value.settings !== void 0 && !isCachedSettings(value.settings)) return false;
+  for (let i = 0; i < value.terms.length; i++) if (!isCachedTerm(value.terms[i])) return false;
+  return true;
+}
 function readLexiconFileForWrite(filePath, scope) {
   return scope === "global" ? readGlobalLexiconCached(filePath, { writeBack: false }) : readLexiconFile(filePath, scope);
 }
@@ -42907,15 +43087,15 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   const read = await readLexiconText(filePath);
   if (read === void 0) return { file: { path: filePath, scope: "global", lexicon: emptyLexicon(), exists: false } };
   if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: parseLexiconText(read.text, filePath, "global") };
-  const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_CACHE_FILE_NAME);
-  const key = import_node_path7.default.resolve(filePath);
+  const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(filePath), PARSE_CACHE_FILE_NAME);
+  const key = import_node_path6.default.resolve(filePath);
   let previous;
   let previousText = "";
   try {
     const cached2 = JSON.parse(await import_node_fs7.promises.readFile(cachePath, "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) {
+      if (isCachedLexicon(lexicon)) {
         const file3 = { path: filePath, scope: "global", lexicon, exists: true };
         if (cached2.text === read.text) return { file: file3 };
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
@@ -42926,7 +43106,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     }
   } catch {
   }
-  const failure2 = await readParseFailure(import_node_path7.default.dirname(filePath), key, read.text);
+  const failure2 = await readParseFailure(import_node_path6.default.dirname(filePath), key, read.text);
   if (failure2 !== void 0) throw new Error(`${failure2.kind === "yaml" ? "Failed to parse lexicon YAML" : "Invalid lexicon"} at ${filePath}: ${failure2.reason}`);
   if (previous !== void 0) {
     const staleProblem = checkLexiconEdit(previousText, read.text);
@@ -42941,14 +43121,14 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   }
   if (opts.writeBack !== false) {
     await writeParseCache(filePath, read.text, file2.lexicon, read.mode);
-    await import_node_fs7.promises.unlink(import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => void 0);
+    await import_node_fs7.promises.unlink(import_node_path6.default.join(import_node_path6.default.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => void 0);
   }
   return { file: file2 };
 }
 async function readParseFailure(dir, key, text) {
   if (text.length < PARSE_CACHE_MIN_BYTES) return void 0;
   try {
-    const cached2 = JSON.parse(await import_node_fs7.promises.readFile(import_node_path7.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
+    const cached2 = JSON.parse(await import_node_fs7.promises.readFile(import_node_path6.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
     if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
       return { kind: cached2.kind, reason: cached2.reason };
     }
@@ -42965,8 +43145,8 @@ async function writeParseFailure(filePath, text, err, mode) {
   if (failure2 === void 0) return;
   try {
     await writeFileAtomic(
-      import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_FAILURE_FILE_NAME),
-      JSON.stringify({ version: PARSE_FAILURE_VERSION, path: import_node_path7.default.resolve(filePath), text, ...failure2 }),
+      import_node_path6.default.join(import_node_path6.default.dirname(filePath), PARSE_FAILURE_FILE_NAME),
+      JSON.stringify({ version: PARSE_FAILURE_VERSION, path: import_node_path6.default.resolve(filePath), text, ...failure2 }),
       { mode }
     );
   } catch {
@@ -42977,8 +43157,8 @@ async function writeParseCache(filePath, text, lexicon, mode) {
   try {
     const lexiconJson = JSON.stringify(lexicon);
     await writeFileAtomic(
-      import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_CACHE_FILE_NAME),
-      JSON.stringify({ version: PARSE_CACHE_VERSION, path: import_node_path7.default.resolve(filePath), text, sum: cacheChecksum(lexiconJson), lexicon: lexiconJson }),
+      import_node_path6.default.join(import_node_path6.default.dirname(filePath), PARSE_CACHE_FILE_NAME),
+      JSON.stringify({ version: PARSE_CACHE_VERSION, path: import_node_path6.default.resolve(filePath), text, sum: cacheChecksum(lexiconJson), lexicon: lexiconJson }),
       { mode }
     );
   } catch {
@@ -42997,18 +43177,18 @@ async function spillCacheEntry(mainPath, mainId) {
     return;
   }
   try {
-    const dir = import_node_path7.default.dirname(mainPath);
-    const stem = import_node_path7.default.basename(mainPath).replace(/\.json$/, "");
+    const dir = import_node_path6.default.dirname(mainPath);
+    const stem = import_node_path6.default.basename(mainPath).replace(/\.json$/, "");
     const names = (await import_node_fs7.promises.readdir(dir)).filter((n) => n.length === stem.length + 14 && n.startsWith(`${stem}.`) && /\.[0-9a-f]{8}\.json$/.test(n));
     if (names.length <= CACHE_ENTRIES - 1) return;
     const aged = [];
     for (const name of names) {
-      const st = await import_node_fs7.promises.stat(import_node_path7.default.join(dir, name)).catch(() => void 0);
+      const st = await import_node_fs7.promises.stat(import_node_path6.default.join(dir, name)).catch(() => void 0);
       if (st) aged.push({ name, mtime: st.mtimeMs });
     }
     aged.sort((a, b) => a.mtime - b.mtime);
     for (const { name } of aged.slice(0, Math.max(0, aged.length - (CACHE_ENTRIES - 1)))) {
-      await import_node_fs7.promises.unlink(import_node_path7.default.join(dir, name)).catch(() => void 0);
+      await import_node_fs7.promises.unlink(import_node_path6.default.join(dir, name)).catch(() => void 0);
     }
   } catch {
   }
@@ -43021,8 +43201,8 @@ async function readProjectBytes(filePath, globalPath) {
   const read = await readLexiconText(filePath);
   if (read === void 0) return void 0;
   const out = { text: read.text, bytes: read.bytes };
-  const key = import_node_path7.default.resolve(filePath);
-  const mainPath = import_node_path7.default.join(import_node_path7.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+  const key = import_node_path6.default.resolve(filePath);
+  const mainPath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
   const main2 = await readProjectCacheEntry(mainPath, key, read.bytes, read.text);
   out.mainId = main2.id;
   if (main2.hit) out.cached = main2.hit;
@@ -43042,7 +43222,7 @@ async function readProjectCacheEntry(cachePath, key, bytes, text) {
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
       const lexicon = JSON.parse(cached2.lexicon);
-      if (isRecord(lexicon) && Array.isArray(lexicon.terms)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
+      if (isCachedLexicon(lexicon)) return { id, hit: { lexicon, sha256: cached2.sha256 } };
     }
     return { id };
   } catch {
@@ -43077,8 +43257,8 @@ async function writeProjectParseCache(file2, text, globalPath, mainId) {
     const sha256 = await recalledParsedHash(file2);
     if (sha256 === void 0) return;
     const lexiconJson = JSON.stringify(file2.lexicon);
-    const mainPath = import_node_path7.default.join(import_node_path7.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
-    const key = import_node_path7.default.resolve(file2.path);
+    const mainPath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+    const key = import_node_path6.default.resolve(file2.path);
     if (mainId !== void 0 && mainId !== key) await spillCacheEntry(mainPath, mainId);
     await writeFileAtomic(
       mainPath,
@@ -43099,9 +43279,9 @@ async function writeProjectParseCache(file2, text, globalPath, mainId) {
 async function loadMatcherIndex(loaded, opts = {}) {
   const lexicon = loaded.merged;
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
-  const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
+  const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
   const key = indexKey(lexicon);
-  const project = loaded.project ? import_node_path7.default.resolve(loaded.project.path) : void 0;
+  const project = loaded.project ? import_node_path6.default.resolve(loaded.project.path) : void 0;
   const id = project ?? "";
   const head = indexCacheHead(key, project);
   let mainId;
@@ -43168,13 +43348,13 @@ function indexHeadProject(head) {
     if (!m || Number(m[1]) !== INDEX_FORMAT_VERSION) return void 0;
     if (m[2] === void 0) return null;
     const project = JSON.parse(m[2]);
-    return typeof project === "string" && import_node_path7.default.isAbsolute(project) ? project : void 0;
+    return typeof project === "string" && import_node_path6.default.isAbsolute(project) ? project : void 0;
   } catch {
     return void 0;
   }
 }
 async function indexCacheProblem(globalPath) {
-  const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+  const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), INDEX_CACHE_FILE_NAME);
   let handle;
   try {
     const st = await import_node_fs7.promises.stat(cachePath);
@@ -43195,9 +43375,9 @@ async function indexCacheProblem(globalPath) {
 async function refreshIndexCache(written, opts = {}) {
   try {
     const globalPath = written.scope === "global" ? written.path : resolvePaths(opts).global;
-    const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+    const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), INDEX_CACHE_FILE_NAME);
     if (!(0, import_node_fs7.existsSync)(cachePath)) return;
-    const project = written.scope === "project" ? import_node_path7.default.resolve(written.path) : await indexCacheProject(cachePath);
+    const project = written.scope === "project" ? import_node_path6.default.resolve(written.path) : await indexCacheProject(cachePath);
     if (project === null) {
       const global = await readGlobalLexiconCached(globalPath);
       const merged = mergeLexicons(global.lexicon);
@@ -43207,18 +43387,18 @@ async function refreshIndexCache(written, opts = {}) {
     if (typeof project !== "string") return;
     const loaded = await loadLexicon({
       globalPath,
-      cwd: import_node_path7.default.dirname(project),
+      cwd: import_node_path6.default.dirname(project),
       parseSkipped: false,
       ...opts.env !== void 0 ? { env: opts.env } : {},
       ...opts.home !== void 0 ? { home: opts.home } : {}
     });
-    if (written.scope === "project" && (loaded.project === void 0 || import_node_path7.default.resolve(loaded.project.path) !== project)) return;
+    if (written.scope === "project" && (loaded.project === void 0 || import_node_path6.default.resolve(loaded.project.path) !== project)) return;
     await loadMatcherIndex(loaded);
   } catch {
   }
 }
 async function prebuildIndexCache(filePath, lexicon) {
-  const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(filePath), INDEX_CACHE_FILE_NAME);
+  const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(filePath), INDEX_CACHE_FILE_NAME);
   if (!(0, import_node_fs7.existsSync)(cachePath)) return;
   const project = await indexCacheProject(cachePath);
   if (typeof project === "string") return refreshIndexCache({ scope: "global", path: filePath });
@@ -43299,11 +43479,11 @@ function updateMap(doc, node2, value, keep) {
   for (const [key, next] of Object.entries(value)) {
     const current = node2.get(key, true);
     if (current === void 0 && Array.isArray(next) && next.length === 0) continue;
-    if ((0, import_yaml2.isMap)(current) && next !== null && typeof next === "object" && !Array.isArray(next)) {
+    if ((0, import_yaml2.isMap)(current) && isRecord(next)) {
       updateMap(doc, current, next, []);
       continue;
     }
-    const was = current === void 0 ? void 0 : (0, import_yaml2.isScalar)(current) ? current.value : current.toJSON();
+    const was = current === void 0 ? void 0 : (0, import_yaml2.isScalar)(current) ? current.value : (0, import_yaml2.isNode)(current) ? current.toJSON() : current;
     if (current !== void 0 && JSON.stringify(was) === JSON.stringify(next)) continue;
     const created = doc.createNode(next);
     if ((0, import_yaml2.isSeq)(current) && (0, import_yaml2.isSeq)(created)) created.flow = current.flow;
@@ -43344,11 +43524,8 @@ function withLexiconLock(filePath, fn, opts) {
   return withFileLock(filePath, fn, opts);
 }
 function orderLexicon(lexicon) {
-  const out = { version: lexicon.version };
-  if (lexicon.settings && Object.keys(stripUndefined(lexicon.settings)).length > 0) {
-    out.settings = stripUndefined(lexicon.settings);
-  }
-  out.terms = lexicon.terms.map((term) => {
+  const settings = lexicon.settings ? stripUndefined(lexicon.settings) : void 0;
+  const terms = lexicon.terms.map((term) => {
     const ordered = {};
     for (const key of TERM_KEY_ORDER) {
       const value = term[key];
@@ -43359,7 +43536,7 @@ function orderLexicon(lexicon) {
     }
     return ordered;
   });
-  return out;
+  return settings && Object.keys(settings).length > 0 ? { version: lexicon.version, settings, terms } : { version: lexicon.version, terms };
 }
 function stripUndefined(obj) {
   const out = {};
@@ -43371,10 +43548,7 @@ function stripUndefined(obj) {
   return out;
 }
 function getHitsPath(opts = {}) {
-  return import_node_path7.default.join(import_node_path7.default.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
-}
-function spellingKey(spelling) {
-  return spelling.trim().toLowerCase().normalize("NFC");
+  return import_node_path6.default.join(import_node_path6.default.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
 }
 function emptyHitsRegistry() {
   return { version: 1, projects: {} };
@@ -43425,7 +43599,10 @@ async function loadHitsRegistry(opts) {
 async function readHitsRegistry(opts, forWrite = false) {
   const { registry: registry2, problem } = await loadHitsRegistry(opts);
   if (forWrite && problem !== void 0) {
-    throw new Error(`${getHitsPath(opts)} ${problem}; left as it is and no counts were written`);
+    throw actionableError(
+      `${getHitsPath(opts)} ${problem}; left as it is and no counts were written`,
+      "the lexicon itself is fine; fix or delete that hits file (rm it to start counting again), then check with: lexicon doctor"
+    );
   }
   return registry2;
 }
@@ -43489,6 +43666,7 @@ async function dropGlobalHits(canonical, opts) {
   }
 }
 async function hydrateHits(merged, project, opts) {
+  if (opts.hydrateHits === false) return;
   let registry2;
   try {
     registry2 = await readHitsRegistry(opts);
@@ -43551,7 +43729,7 @@ async function loadLexiconWith(global, paths, opts) {
   projectTrust ??= await isTrusted(project, opts);
   if (!opts.dryRun && projectTrust === "trusted" && fresh) await writeProjectParseCache(project, fresh.text, paths.global, read?.mainId);
   else if (!opts.dryRun && projectTrust === "trusted" && read?.fromSpill) {
-    await promoteCacheEntry(import_node_path7.default.join(import_node_path7.default.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), import_node_path7.default.resolve(paths.project), read.mainId);
+    await promoteCacheEntry(import_node_path6.default.join(import_node_path6.default.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), import_node_path6.default.resolve(paths.project), read.mainId);
   }
   if (projectTrust === "trusted" || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);
@@ -43625,7 +43803,11 @@ async function projectWriteTrusted(opts = {}) {
 }
 function prepareIncoming(term) {
   const trimmed = term.canonical.trim();
-  if (!trimmed) throw new InputError("canonical must not be empty");
+  if (!trimmed) {
+    throw Object.assign(new InputError("canonical must not be empty"), {
+      nextStep: "pass the intended spelling: lexicon add <canonical> [alias ...], or add_term { canonical } over MCP"
+    });
+  }
   assertNoBlankTermEntries(term);
   const canonical = clean(trimmed) || trimmed;
   const prepared = { ...term, canonical, aliases: dedupeAliases((term.aliases ?? []).map(clean), canonical) };
@@ -43643,13 +43825,19 @@ function prepareIncoming(term) {
 function clean(s) {
   return typeof s === "string" ? stripInvisible(s).trim() : s;
 }
+function termListField(term, field) {
+  if (field === "aliases") return term.aliases;
+  if (field === "never") return term.never;
+  if (field === "context") return term.context;
+  return void 0;
+}
 function assertTermFields(term) {
   try {
     parseLexicon({ version: 1, terms: [term] });
   } catch (err) {
     const issues = errorMessage(err).split("\n").map((line2) => /^\s*-\s*terms\[0\]\.(.*)$/.exec(line2)?.[1]).filter((issue2) => issue2 !== void 0).map((issue2) => {
       const at = /^(aliases|never|context)\[(\d+)\]/.exec(issue2);
-      const value = at ? (term[at[1]] ?? [])[Number(at[2])] : void 0;
+      const value = at ? termListField(term, at[1])?.[Number(at[2])] : void 0;
       if (value === void 0) return issue2;
       const shown = showTermEntry(value.length > 24 ? `${value.slice(0, 24)}...` : value);
       return issue2.replace(/^[^:]+/, (field) => `${field} (${shown})`);
@@ -43798,7 +43986,9 @@ async function removeAlias(canonical, alias, opts = {}) {
   if (!wanted) throw new InputError("canonical must not be empty");
   if (!drop) throw new InputError("alias must not be empty");
   if (sameCanonical(wanted, drop)) {
-    throw new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`);
+    throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
+      nextStep: "remove the whole term instead: lexicon remove <canonical>"
+    });
   }
   let termFound = false;
   let firstTerm;
@@ -43831,8 +44021,14 @@ async function removeAlias(canonical, alias, opts = {}) {
   }
   if (firstTerm) return { term: firstTerm, files };
   const where = opts.scope ? `the ${opts.scope} lexicon` : "the global or project lexicon";
-  if (!termFound) throw new InputError(`no term "${wanted}" in ${where}`);
-  throw new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`);
+  if (!termFound) {
+    throw Object.assign(new InputError(`no term "${wanted}" in ${where}`), {
+      nextStep: `check the exact canonical spelling: lexicon list --query "${wanted}" (over MCP: list_terms { query })`
+    });
+  }
+  throw Object.assign(new InputError(`"${drop}" is not an alias of "${wanted}" in ${where}`), {
+    nextStep: `lexicon list --query "${wanted}" shows its aliases; pass one of those, or remove the whole term: lexicon remove "${wanted}"`
+  });
 }
 async function recordHits(canonicals, opts = {}) {
   try {
@@ -43886,11 +44082,16 @@ async function recordHits(canonicals, opts = {}) {
         for (const [canonical, n] of counts) global[canonical] = (global[canonical] ?? 0) + n;
         registry2.global = global;
       }
-      await import_node_fs7.promises.mkdir(import_node_path7.default.dirname(hitsPath), { recursive: true });
+      await import_node_fs7.promises.mkdir(import_node_path6.default.dirname(hitsPath), { recursive: true });
       await writeFileAtomic(hitsPath, formatJson(registry2));
     }, opts.lockTimeoutMs !== void 0 ? { timeoutMs: opts.lockTimeoutMs } : void 0);
   } catch {
   }
+}
+function recordHitsInBackground(result, opts, onError) {
+  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
+  if (canonicals.length === 0) return;
+  void recordHits(canonicals, opts).catch(onError);
 }
 function findTerm(lexicon, canonical) {
   return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
@@ -43920,26 +44121,14 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-function dedupeCaseInsensitive(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of values) {
-    const value = typeof raw === "string" ? raw.trim() : "";
-    if (!value) continue;
-    const key = spellingKey(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(value);
-  }
-  return out;
-}
-var import_node_fs7, import_node_os3, import_node_path7, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
+var import_node_fs7, import_node_os3, import_node_path6, import_yaml2, MAX_LEXICON_BYTES, HEADER_COMMENT, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs7 = __toESM(require_node_fs());
     import_node_os3 = __toESM(require_node_os());
-    import_node_path7 = __toESM(require_node_path());
+    import_node_path6 = __toESM(require_node_path());
     import_yaml2 = __toESM(require_dist2());
+    init_repo_path();
     init_caps();
     init_schema();
     init_edit_check();
@@ -43954,7 +44143,10 @@ var init_store = __esm({
     init_record();
     init_xdg();
     init_repo_path();
-    init_text2();
+    init_spellings();
+    init_types();
+    init_text();
+    init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
       "Lexicon: personal vocabulary for voice-to-agents.",
@@ -43968,6 +44160,9 @@ var init_store = __esm({
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
     PARSE_CACHE_MIN_BYTES = 8 * 1024;
     PARSE_CACHE_VERSION = 5;
+    TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
+    TERM_SCOPE_SET = new Set(TERM_SCOPES);
+    TERM_SOURCE_SET = new Set(TERM_SOURCES);
     STALE_GLOBAL_MIN_BYTES = 64 * 1024;
     PARSE_FAILURE_FILE_NAME = "parse-failure.json";
     PARSE_FAILURE_VERSION = 1;
@@ -44045,20 +44240,13 @@ var init_normalize = __esm({
   }
 });
 
-// builtin-cjs:node:child_process
-var require_node_child_process = __commonJS({
-  "builtin-cjs:node:child_process"(exports, module) {
-    module.exports = __require("node:child_process");
-  }
-});
-
 // src/core/suggest.ts
 function suggestAliases(canonical) {
   const base = canonical.trim();
   const out = [];
   const seen = /* @__PURE__ */ new Set([base.toLowerCase()]);
   const add = (s, everydayOk = false) => {
-    const v = s.replace(/\s+/g, " ").trim();
+    const v = collapseWhitespace(s);
     if (!v) return;
     const key = v.toLowerCase();
     if (seen.has(key)) return;
@@ -44164,6 +44352,7 @@ var init_suggest = __esm({
   "src/core/suggest.ts"() {
     init_stoplist();
     init_tuning();
+    init_text();
     VOWELS = /* @__PURE__ */ new Set(["a", "e", "i", "o", "u", "y"]);
     DIGRAPHS = /* @__PURE__ */ new Set(["sh", "ch", "th", "ph", "wh", "ck", "ng"]);
   }
@@ -44176,7 +44365,7 @@ function pathDirs(env, win) {
 }
 function candidateNames(bin, env, win) {
   if (!win) return [bin];
-  const p = import_node_path8.default.win32;
+  const p = import_node_path7.default.win32;
   if (p.extname(bin) !== "") return [bin];
   const exts = (env.PATHEXT ?? DEFAULT_PATHEXT).split(";").filter(Boolean);
   return [.../* @__PURE__ */ new Set([...exts.map((ext) => bin + ext), ...exts.map((ext) => bin + ext.toLowerCase()), bin])];
@@ -44196,7 +44385,7 @@ function findRunnableSync(bin, opts = {}) {
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const win = platform === "win32";
-  const p = win ? import_node_path8.default.win32 : import_node_path8.default.posix;
+  const p = win ? import_node_path7.default.win32 : import_node_path7.default.posix;
   const exists = opts.exists ?? import_node_fs8.existsSync;
   const names = candidateNames(bin, env, win);
   for (const dir of pathDirs(env, win)) {
@@ -44213,7 +44402,7 @@ async function findOnPath(bin, opts = {}) {
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const win = platform === "win32";
-  const p = win ? import_node_path8.default.win32 : import_node_path8.default.posix;
+  const p = win ? import_node_path7.default.win32 : import_node_path7.default.posix;
   const exists = opts.exists ?? ((candidate) => accessible(candidate, win));
   const names = candidateNames(bin, env, win);
   for (const dir of pathDirs(env, win)) {
@@ -44228,7 +44417,7 @@ function findOnPathSync(bin, opts = {}) {
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const win = platform === "win32";
-  const p = win ? import_node_path8.default.win32 : import_node_path8.default.posix;
+  const p = win ? import_node_path7.default.win32 : import_node_path7.default.posix;
   const names = candidateNames(bin, env, win);
   const exists = opts.exists ?? import_node_fs8.existsSync;
   for (const dir of pathDirs(env, win)) {
@@ -44248,7 +44437,7 @@ function locateToolSync(names, env = process.env, platform = process.platform) {
     if (onPath) return onPath;
   }
   const win = platform === "win32";
-  const p = win ? import_node_path8.default.win32 : import_node_path8.default.posix;
+  const p = win ? import_node_path7.default.win32 : import_node_path7.default.posix;
   for (const dir of extraDirsFor({}, platform)) {
     for (const name of names) {
       for (const fileName of candidateNames(name, env, win)) {
@@ -44259,11 +44448,16 @@ function locateToolSync(names, env = process.env, platform = process.platform) {
   }
   return void 0;
 }
-var import_node_fs8, import_node_path8, DEFAULT_PATHEXT, WELL_KNOWN_BIN_DIRS;
+function envValue(env, name) {
+  if (env[name] !== void 0) return env[name];
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === void 0 ? void 0 : env[key];
+}
+var import_node_fs8, import_node_path7, DEFAULT_PATHEXT, WELL_KNOWN_BIN_DIRS;
 var init_which = __esm({
   "src/util/which.ts"() {
     import_node_fs8 = __toESM(require_node_fs());
-    import_node_path8 = __toESM(require_node_path());
+    import_node_path7 = __toESM(require_node_path());
     DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
     WELL_KNOWN_BIN_DIRS = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
   }
@@ -44274,10 +44468,10 @@ async function harvestRepo(root, opts = {}) {
   return (await harvestReport(root, opts)).candidates;
 }
 async function harvestReport(root, opts = {}) {
-  const absRoot = import_node_path9.default.resolve(root);
+  const absRoot = import_node_path8.default.resolve(root);
   const stat = safeStat(absRoot);
   if (!stat || !stat.isDirectory()) {
-    throw new Error(`not a directory: ${absRoot}`);
+    throw actionableError(`not a directory: ${absRoot}`, "pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path");
   }
   const ignore2 = /* @__PURE__ */ new Set([...ALWAYS_IGNORED_DIRS, ...opts.ignore ?? []]);
   const wantGit = opts.git !== false;
@@ -44306,7 +44500,7 @@ async function harvestReport(root, opts = {}) {
       bucket.evidence.push(evidence);
     }
   };
-  const rootName = import_node_path9.default.basename(absRoot);
+  const rootName = import_node_path8.default.basename(absRoot);
   if (rootName && !GENERIC_ROOT_NAMES.has(rootName.toLowerCase()) && /^[A-Za-z]/.test(rootName) && (rootName.match(new RegExp("\\p{L}", "gu")) ?? []).length >= 3) {
     bump3(rootName, "product", "harvest:repo", "directory name", 1, true);
   }
@@ -44317,9 +44511,9 @@ async function harvestReport(root, opts = {}) {
   }
   const { files, truncated } = gitFiles(absRoot, ignore2) ?? walk(absRoot, ignore2);
   for (const file2 of files) {
-    const rel = import_node_path9.default.relative(absRoot, file2) || import_node_path9.default.basename(file2);
-    const base = import_node_path9.default.basename(file2);
-    const ext = import_node_path9.default.extname(file2).toLowerCase();
+    const rel = import_node_path8.default.relative(absRoot, file2) || import_node_path8.default.basename(file2);
+    const base = import_node_path8.default.basename(file2);
+    const ext = import_node_path8.default.extname(file2).toLowerCase();
     if (wantPackages) {
       if (base === "package.json") {
         harvestPackageJson(file2, rel, bump3);
@@ -44389,8 +44583,9 @@ function walk(root, ignore2) {
   const files = [];
   const stack = [root];
   let truncated = false;
-  while (stack.length > 0 && !truncated) {
+  while (!truncated) {
     const dir = stack.pop();
+    if (dir === void 0) break;
     let entries2;
     try {
       entries2 = import_node_fs9.default.readdirSync(dir, { withFileTypes: true });
@@ -44399,14 +44594,14 @@ function walk(root, ignore2) {
     }
     entries2.sort((a, b) => compareText(a.name, b.name));
     for (const entry of entries2) {
-      const full = import_node_path9.default.join(dir, entry.name);
+      const full = import_node_path8.default.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (ignore2.has(entry.name)) continue;
         stack.push(full);
         continue;
       }
       if (!entry.isFile()) continue;
-      const ext = import_node_path9.default.extname(entry.name).toLowerCase();
+      const ext = import_node_path8.default.extname(entry.name).toLowerCase();
       if (!READ_EXTENSIONS.has(ext)) continue;
       files.push(full);
       if (files.length >= MAX_FILES) {
@@ -44423,7 +44618,7 @@ function gitCommand() {
 function gitFiles(root, ignore2) {
   let out;
   try {
-    out = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    out = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3,
@@ -44438,7 +44633,7 @@ function gitFiles(root, ignore2) {
   for (const rel of rels) {
     const parts = rel.split(/[/\\]/).filter((part) => part !== "");
     if (parts.slice(0, -1).some((dir) => ignore2.has(dir))) continue;
-    if (!READ_EXTENSIONS.has(import_node_path9.default.extname(rel).toLowerCase())) continue;
+    if (!READ_EXTENSIONS.has(import_node_path8.default.extname(rel).toLowerCase())) continue;
     const full = joinGitPath(root, rel);
     let st;
     try {
@@ -44518,10 +44713,13 @@ function harvestPyproject(file2, rel, bump3) {
   const project = sections.get("project") ?? sections.get("tool.poetry") ?? "";
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(project);
   if (name) bump3(name[1], "product", "harvest:package", `${rel}#project.name`, 1, true);
-  const depsBlock = /dependencies\s*=\s*\[([\s\S]*?)\]/.exec(project);
-  if (depsBlock) {
-    for (const m of depsBlock[1].matchAll(/["']([A-Za-z0-9_.-]+)/g)) {
-      harvestDependencyName(m[1], `${rel}#project.dependencies`, bump3);
+  const depsList = /^[ \t]*dependencies[ \t]*=[ \t]*\[/m.exec(project);
+  if (depsList) {
+    const item = /[\s,]+|#[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'/y;
+    item.lastIndex = depsList.index + depsList[0].length;
+    for (let match = item.exec(project); match; match = item.exec(project)) {
+      const dep = /^["']\s*([A-Za-z0-9_.-]+)/.exec(match[0]);
+      if (dep) harvestDependencyName(dep[1], `${rel}#project.dependencies`, bump3);
     }
   }
   const poetryDeps = sections.get("tool.poetry.dependencies");
@@ -44658,13 +44856,13 @@ function countDotTldBrands(text) {
 }
 function gitAuthors(root) {
   try {
-    const prefix = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "rev-parse", "--show-prefix"], {
+    const prefix = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "rev-parse", "--show-prefix"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3
     }).trim();
     const scope = prefix === "" ? [] : ["--", "."];
-    const out = (0, import_node_child_process.execFileSync)(gitCommand(), ["-C", root, "log", "--format=%an", "-n", "500", ...scope], {
+    const out = nodeChildProcess().execFileSync(gitCommand(), ["-C", root, "log", "--format=%an", "-n", "500", ...scope], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5e3
@@ -44720,18 +44918,19 @@ function harvestAliases(canonical, category) {
 function capitalize(s) {
   return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
-var import_node_child_process, import_node_fs9, import_node_path9, HARVEST_MAX_FILES, MAX_FILES, MAX_FILE_BYTES, MAX_EVIDENCE, ALWAYS_IGNORED_DIRS, READ_EXTENSIONS, SOURCE_EXTENSIONS, GENERIC_ROOT_NAMES, GENERIC_IDENTIFIERS, GENERIC_PREFIXES, HARVEST_STOPLIST, GENERIC_DEP_WORDS, PASCAL_RE, DOT_TLD_RE;
+var import_node_fs9, import_node_path8, HARVEST_MAX_FILES, MAX_FILES, MAX_FILE_BYTES, MAX_EVIDENCE, ALWAYS_IGNORED_DIRS, READ_EXTENSIONS, SOURCE_EXTENSIONS, GENERIC_ROOT_NAMES, GENERIC_IDENTIFIERS, GENERIC_PREFIXES, HARVEST_STOPLIST, GENERIC_DEP_WORDS, PASCAL_RE, DOT_TLD_RE;
 var init_harvest = __esm({
   "src/core/harvest.ts"() {
-    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs9 = __toESM(require_node_fs());
-    import_node_path9 = __toESM(require_node_path());
+    import_node_path8 = __toESM(require_node_path());
     init_collate();
     init_stoplist();
     init_suggest();
     init_record();
     init_repo_path();
     init_which();
+    init_errors3();
+    init_builtins();
     init_caps();
     HARVEST_MAX_FILES = 5e3;
     MAX_FILES = HARVEST_MAX_FILES;
@@ -46389,6 +46588,13 @@ var init_harvest = __esm({
   }
 });
 
+// builtin-cjs:node:child_process
+var require_node_child_process = __commonJS({
+  "builtin-cjs:node:child_process"(exports, module) {
+    module.exports = __require("node:child_process");
+  }
+});
+
 // src/core/import-sources.ts
 function resolveImportSourceDeps(deps = {}) {
   const d = defaultDeps();
@@ -46417,7 +46623,7 @@ function importAliases(canonical, category) {
   return harvestAliases(canonical, category);
 }
 function personCandidate(name, source, evidence, count = 1) {
-  const canonical = name.trim().replace(/\s+/g, " ");
+  const canonical = collapseWhitespace(name);
   if (canonical.length < 2 || canonical.length > 80) return void 0;
   if (/@/.test(canonical) || /\[bot\]$/i.test(canonical) || /\bbot\b/i.test(canonical)) return void 0;
   return {
@@ -46460,11 +46666,11 @@ function mergeCandidates(candidates) {
   return out;
 }
 function addressBookDirs(deps) {
-  const base = import_node_path10.default.join(deps.home, "Library", "Application Support", "AddressBook");
+  const base = import_node_path9.default.join(deps.home, "Library", "Application Support", "AddressBook");
   const dirs = [base];
   try {
-    for (const entry of deps.readDir(import_node_path10.default.join(base, "Sources"))) {
-      const full = import_node_path10.default.join(base, "Sources", entry);
+    for (const entry of deps.readDir(import_node_path9.default.join(base, "Sources"))) {
+      const full = import_node_path9.default.join(base, "Sources", entry);
       if (deps.isDirectory(full)) dirs.push(full);
     }
   } catch {
@@ -46474,7 +46680,7 @@ function addressBookDirs(deps) {
 function addressBookDb(deps) {
   for (const dir of addressBookDirs(deps)) {
     for (const name of ["AddressBook-v22.abcddb", "AddressBook.abcddb"]) {
-      const p = import_node_path10.default.join(dir, name);
+      const p = import_node_path9.default.join(dir, name);
       if (deps.exists(p)) return p;
     }
   }
@@ -46533,7 +46739,7 @@ function titleProperNouns(summary) {
   return out;
 }
 function calendarDir(deps) {
-  const dir = import_node_path10.default.join(deps.home, "Library", "Calendars");
+  const dir = import_node_path9.default.join(deps.home, "Library", "Calendars");
   return deps.exists(dir) ? dir : void 0;
 }
 function icsFiles(deps, dir) {
@@ -46548,7 +46754,7 @@ function icsFiles(deps, dir) {
     }
     for (const entry of entries2) {
       if (out.length >= MAX_ICS_FILES) return;
-      const full = import_node_path10.default.join(d, entry);
+      const full = import_node_path9.default.join(d, entry);
       if (entry.endsWith(".ics")) {
         const size = deps.fileSize(full);
         if (size !== void 0 && size <= MAX_ICS_BYTES) out.push(full);
@@ -46597,8 +46803,11 @@ function listImportSources() {
   return IMPORT_SOURCE_IDS.map((id) => SOURCES[id]);
 }
 function getImportSource(id) {
-  const found = Object.values(SOURCES).find((s) => s.id === id);
-  if (!found) throw new Error(`unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(", ")})`);
+  const found = listImportSources().find((s) => s.id === id);
+  if (!found) throw actionableError(
+    `unknown import source "${id}" (expected one of: ${IMPORT_SOURCE_IDS.join(", ")})`,
+    `pass one of those ids, e.g. lexicon import --guided --sources ${IMPORT_SOURCE_IDS[0]}`
+  );
   return found;
 }
 async function harvestImportSources(ids, deps = {}, opts = {}) {
@@ -46618,7 +46827,7 @@ async function applyImportCandidates(candidates, opts = {}) {
   const scope = opts.scope ?? "global";
   let added = 0;
   let merged = 0;
-  let path32;
+  let path30;
   for (const c of candidates) {
     const term = {
       canonical: c.canonical,
@@ -46627,23 +46836,25 @@ async function applyImportCandidates(candidates, opts = {}) {
       source: c.source
     };
     const result = await addTerm(term, { ...opts, scope });
-    path32 ??= result.file.path;
+    path30 ??= result.file.path;
     if (result.created) added += 1;
     else merged += 1;
   }
-  return { added, merged, skipped: 0, ...path32 !== void 0 ? { path: path32 } : {} };
+  return { added, merged, skipped: 0, ...path30 !== void 0 ? { path: path30 } : {} };
 }
-var import_node_child_process2, import_node_fs10, import_node_os4, import_node_path10, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
+var import_node_child_process, import_node_fs10, import_node_os4, import_node_path9, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
 var init_import_sources = __esm({
   "src/core/import-sources.ts"() {
-    import_node_child_process2 = __toESM(require_node_child_process());
+    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs10 = __toESM(require_node_fs());
     import_node_os4 = __toESM(require_node_os());
-    import_node_path10 = __toESM(require_node_path());
+    import_node_path9 = __toESM(require_node_path());
     init_record();
+    init_errors3();
     init_caps();
     init_harvest();
     init_store();
+    init_text();
     IMPORT_SOURCE_IDS = ["contacts", "calendar", "github", "email", "slack"];
     defaultDeps = () => ({
       platform: process.platform,
@@ -46665,7 +46876,7 @@ var init_import_sources = __esm({
           return void 0;
         }
       },
-      exec: ((file2, args) => (0, import_node_child_process2.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] }))
+      exec: (file2, args) => (0, import_node_child_process.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
     });
     CONTACTS_QUERY = "SELECT ZFIRSTNAME, ZLASTNAME, ZORGANIZATION FROM ZABCDCONTACT WHERE ZFIRSTNAME IS NOT NULL OR ZLASTNAME IS NOT NULL OR ZORGANIZATION IS NOT NULL;";
     contactsSource = {
@@ -46865,27 +47076,32 @@ function importCandidatePreview(candidate) {
   };
 }
 function importCandidateId(candidate) {
-  return (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify(importCandidatePreview(candidate))).digest("hex");
+  return sha256Hex(JSON.stringify(importCandidatePreview(candidate)));
 }
 function importPreviewDigest(sources, candidates, destination) {
-  return (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify({
+  return sha256Hex(JSON.stringify({
     sources: [...new Set(sources)].sort(compareText),
     destination,
     candidates: candidates.map(importCandidatePreview)
-  })).digest("hex");
+  }));
 }
 function selectImportCandidates(candidates, approvedIds) {
   const byId = new Map(candidates.map((candidate) => [importCandidateId(candidate), candidate]));
+  const selected = [];
+  const seen = /* @__PURE__ */ new Set();
   for (const id of approvedIds) {
-    if (!byId.has(id)) throw new Error("approved candidate is absent from the preview; preview again before importing");
+    const candidate = byId.get(id);
+    if (!candidate) throw new Error("approved candidate is absent from the preview; preview again before importing");
+    if (seen.has(id)) continue;
+    seen.add(id);
+    selected.push(candidate);
   }
-  return [...new Set(approvedIds)].map((id) => byId.get(id));
+  return selected;
 }
-var import_node_crypto2;
 var init_import_preview = __esm({
   "src/core/import-preview.ts"() {
-    import_node_crypto2 = __toESM(require_node_crypto());
     init_collate();
+    init_hash();
   }
 });
 
@@ -46945,7 +47161,7 @@ function listItem(value) {
   return value.includes(",") || value.trim().startsWith('"') ? `"${value.replace(/"/g, '""')}"` : value;
 }
 function joinAliasList(aliases) {
-  return aliases.map((a) => a.includes(",") || a.trim().startsWith('"') ? `"${a.replace(/"/g, '""')}"` : a).join(", ");
+  return aliases.map(listItem).join(", ");
 }
 function mdCell(value) {
   return value.replace(/\|/g, (_pipe2, at) => at > 0 && value[at - 1] === "\\" ? "\u200B\\|" : "\\|").replace(/\r\n|[\n\r\u0085\u2028\u2029]/g, " ");
@@ -46973,12 +47189,13 @@ function uniqueTriggers(pairs, key = (a) => a) {
 }
 function sharedTriggerNote(dropped, what) {
   if (dropped.length === 0) return void 0;
-  return `left out ${dropped.length} ${what}${dropped.length === 1 ? "" : "s"} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
+  return `left out ${plural2(dropped.length, what)} another term already uses (the more used term keeps it): ${quotedNames(dropped.map((p) => `${p.alias} -> ${p.canonical}`))}`;
 }
 var CATEGORY_ORDER;
 var init_shared = __esm({
   "src/core/exporters/shared.ts"() {
     init_collate();
+    init_text();
     CATEGORY_ORDER = {
       brand: 0,
       person: 1,
@@ -47002,10 +47219,10 @@ function exportAssemblyai(lexicon, _opts = {}, sink) {
     else word_boost.push(canonical);
   }
   if (tooLong.length > 0) {
-    sink?.notes.push(`left out ${tooLong.length} phrase${tooLong.length === 1 ? "" : "s"} over AssemblyAI's ${ASSEMBLYAI_PHRASE_MAX_WORDS} words per phrase: ${quotedNames(tooLong)}`);
+    sink?.notes.push(`left out ${plural2(tooLong.length, "phrase")} over AssemblyAI's ${ASSEMBLYAI_PHRASE_MAX_WORDS} words per phrase: ${quotedNames(tooLong)}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "phrase")} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
   }
   return JSON.stringify({ word_boost, boost_param: "high" }, null, 2) + "\n";
 }
@@ -47013,6 +47230,7 @@ var ASSEMBLYAI_WORD_BOOST_MAX, ASSEMBLYAI_PHRASE_MAX_WORDS;
 var init_assemblyai = __esm({
   "src/core/exporters/assemblyai.ts"() {
     init_shared();
+    init_text();
     ASSEMBLYAI_WORD_BOOST_MAX = 1e3;
     ASSEMBLYAI_PHRASE_MAX_WORDS = 6;
   }
@@ -47023,7 +47241,7 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
   const additional_vocab = [];
   const overCap = [];
   for (const { term, canonical } of canonicalList(sortByImportance(lexicon.terms))) {
-    const content = canonical.replace(/\s+/g, " ").trim();
+    const content = collapseWhitespace(canonical);
     if (!content) continue;
     if (additional_vocab.length >= SPEECHMATICS_VOCAB_MAX) {
       overCap.push(canonical);
@@ -47031,14 +47249,14 @@ function exportSpeechmatics(lexicon, _opts = {}, sink) {
     }
     const sounds = [];
     for (const alias of term.aliases) {
-      const a = alias.normalize("NFC").replace(/\s+/g, " ").trim();
+      const a = collapseWhitespace(alias.normalize("NFC"));
       if (a && a !== content && !sounds.includes(a)) sounds.push(a);
     }
     additional_vocab.push(sounds.length > 0 ? { content, sounds_like: sounds } : { content });
   }
   if (overCap.length > 0) {
     sink?.notes.push(
-      `left out ${overCap.length} term${overCap.length === 1 ? "" : "s"} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`
+      `left out ${plural2(overCap.length, "term")} past Speechmatics' ${SPEECHMATICS_VOCAB_MAX} additional_vocab entries (the most used kept): ${quotedNames(overCap)}`
     );
   }
   return JSON.stringify({ additional_vocab }, null, 2) + "\n";
@@ -47047,6 +47265,7 @@ var SPEECHMATICS_VOCAB_MAX;
 var init_speechmatics = __esm({
   "src/core/exporters/speechmatics.ts"() {
     init_shared();
+    init_text();
     SPEECHMATICS_VOCAB_MAX = 1e3;
   }
 });
@@ -47057,7 +47276,7 @@ function exportAzure(lexicon, _opts = {}, sink) {
   const phraseList = all.slice(0, AZURE_PHRASES_MAX);
   const dropped = all.slice(AZURE_PHRASES_MAX);
   if (dropped.length > 0) {
-    sink?.notes.push(`left out ${dropped.length} phrase${dropped.length === 1 ? "" : "s"} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
+    sink?.notes.push(`left out ${plural2(dropped.length, "phrase")} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
   }
   return JSON.stringify({ phraseList }, null, 2) + "\n";
 }
@@ -47065,6 +47284,7 @@ var AZURE_PHRASES_MAX;
 var init_azure = __esm({
   "src/core/exporters/azure.ts"() {
     init_shared();
+    init_text();
     AZURE_PHRASES_MAX = 500;
   }
 });
@@ -47142,7 +47362,7 @@ function exportCsv(lexicon, _opts = {}, sink) {
   }
   if (guarded2.size > 0) {
     sink?.notes.push(
-      `wrote ${guarded2.size} value${guarded2.size === 1 ? "" : "s"} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded2])}`
+      `wrote ${plural2(guarded2.size, "value")} a spreadsheet would run as a formula with a leading ' so it shows as text (lexicon import keeps the '): ${quotedNames([...guarded2])}`
     );
   }
   if (sink) sink.rows = lines.length - 1;
@@ -47151,6 +47371,7 @@ function exportCsv(lexicon, _opts = {}, sink) {
 var init_csv = __esm({
   "src/core/exporters/csv.ts"() {
     init_shared();
+    init_text();
   }
 });
 
@@ -47162,7 +47383,7 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
   const keytermRepeats = [];
   const overCap = [];
   for (const { canonical } of ordered) {
-    const k = canonical.replace(/\s+/g, " ").trim();
+    const k = collapseWhitespace(canonical);
     if (!k) continue;
     if (keytermSeen.has(k)) {
       keytermRepeats.push(canonical);
@@ -47177,7 +47398,7 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
   const collided = [];
   const onlyColons = [];
   for (const { term, canonical } of ordered) {
-    const keyword = canonical.replace(/:/g, " ").replace(/\s+/g, " ").trim();
+    const keyword = collapseWhitespace(canonical.replace(/:/g, " "));
     if (!keyword) {
       onlyColons.push(canonical);
       continue;
@@ -47190,16 +47411,16 @@ function exportDeepgram(lexicon, _opts = {}, sink) {
     keywords.push(`${keyword}:${isProperNounCategory(term.category) ? 2 : 1}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} name${overCap.length === 1 ? "" : "s"} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "name")} from keyterm past the ${DEEPGRAM_KEYTERM_MAX} kept (the most used; a conservative cap for Nova-3 keyterms): ${quotedNames(overCap)}`);
   }
   if (keytermRepeats.length > 0) {
-    sink?.notes.push(`left out ${keytermRepeats.length} name${keytermRepeats.length === 1 ? "" : "s"} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
+    sink?.notes.push(`left out ${plural2(keytermRepeats.length, "name")} from keyterm that read as one already listed once whitespace is collapsed: ${quotedNames(keytermRepeats)}`);
   }
   if (onlyColons.length > 0) {
-    sink?.notes.push(`left out ${onlyColons.length} name${onlyColons.length === 1 ? "" : "s"} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
+    sink?.notes.push(`left out ${plural2(onlyColons.length, "name")} from keywords that hold nothing but colons and whitespace (a colon becomes a space there): ${quotedNames(onlyColons)}`);
   }
   if (collided.length > 0) {
-    sink?.notes.push(`left out ${collided.length} name${collided.length === 1 ? "" : "s"} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
+    sink?.notes.push(`left out ${plural2(collided.length, "name")} from keywords that read as one already listed once its colon is a space: ${quotedNames(collided)}`);
   }
   return JSON.stringify({ keyterm, keywords }, null, 2) + "\n";
 }
@@ -47207,6 +47428,7 @@ var DEEPGRAM_KEYTERM_MAX;
 var init_deepgram = __esm({
   "src/core/exporters/deepgram.ts"() {
     init_shared();
+    init_text();
     DEEPGRAM_KEYTERM_MAX = 100;
   }
 });
@@ -47239,7 +47461,7 @@ function exportEspanso(lexicon, _opts = {}, sink) {
   }
   if (unrenderable.length > 0) {
     sink?.notes.push(
-      `left out ${unrenderable.length} pair${unrenderable.length === 1 ? "" : "s"} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`
+      `left out ${plural2(unrenderable.length, "pair")} espanso would not type as written (a canonical holding a literal \\{\\{ or \\}\\}): ${quotedNames(unrenderable)}`
     );
   }
   if (sink) sink.rows = matches.length;
@@ -47252,6 +47474,7 @@ var init_espanso = __esm({
   "src/core/exporters/espanso.ts"() {
     import_yaml3 = __toESM(require_dist2());
     init_shared();
+    init_text();
     ESPANSO_VAR_RE = /\{\{\s*(\w+)(\.(\w+))?\s*\}\}/;
   }
 });
@@ -47273,10 +47496,10 @@ function exportGoogle(lexicon, _opts = {}, sink) {
     phrases.push({ value: canonical, boost: isProperNounCategory(term.category) ? 20 : 10 });
   }
   if (tooLong.length > 0) {
-    sink?.notes.push(`left out ${tooLong.length} phrase${tooLong.length === 1 ? "" : "s"} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
+    sink?.notes.push(`left out ${plural2(tooLong.length, "phrase")} over Google's ${GOOGLE_PHRASE_MAX_CHARS} characters per phrase: ${quotedNames(tooLong)}`);
   }
   if (overCap.length > 0) {
-    sink?.notes.push(`left out ${overCap.length} phrase${overCap.length === 1 ? "" : "s"} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
+    sink?.notes.push(`left out ${plural2(overCap.length, "phrase")} past the ${GOOGLE_PHRASES_MAX} kept (the most used; a conservative cap under Google's phrase limit): ${quotedNames(overCap)}`);
   }
   return JSON.stringify({ adaptation: { phraseSets: [{ phrases }] } }, null, 2) + "\n";
 }
@@ -47284,6 +47507,7 @@ var GOOGLE_PHRASE_MAX_CHARS, GOOGLE_PHRASES_MAX;
 var init_google = __esm({
   "src/core/exporters/google.ts"() {
     init_shared();
+    init_text();
     GOOGLE_PHRASE_MAX_CHARS = 100;
     GOOGLE_PHRASES_MAX = 1e3;
   }
@@ -47354,7 +47578,7 @@ function exportMacos(lexicon, _opts = {}, sink) {
   }
   if (unencodable.length > 0) {
     sink?.notes.push(
-      `left out ${unencodable.length} pair${unencodable.length === 1 ? "" : "s"} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`
+      `left out ${plural2(unencodable.length, "pair")} holding a character XML cannot hold even as a reference (U+FFFE, U+FFFF or an unpaired surrogate): ${quotedNames(unencodable.map((p) => `${p.alias} -> ${p.canonical}`))}`
     );
   }
   const { kept, dropped } = uniqueTriggers(pairs, (a) => a.toLowerCase());
@@ -47382,6 +47606,7 @@ var init_macos = __esm({
     init_schema();
     init_shared();
     init_xml();
+    init_text();
   }
 });
 
@@ -47421,7 +47646,7 @@ function exportWhisperPrompt(lexicon, opts = {}, sink) {
   const fitPreferred = Boolean(preferred?.size);
   const ranked = preferred?.size ? [...ordered.filter((term) => preferred.has(term.canonical)), ...ordered.filter((term) => !preferred.has(term.canonical))] : ordered;
   for (const { canonical } of canonicalList(ranked)) {
-    const name = canonical.replace(/\s+/g, " ").trim();
+    const name = collapseWhitespace(canonical);
     if (!name) continue;
     if (seen.has(name)) {
       repeats.push(canonical);
@@ -47450,17 +47675,17 @@ function exportWhisperPrompt(lexicon, opts = {}, sink) {
   }
   if (repeats.length > 0) {
     sink?.notes.push(
-      `left out ${repeats.length} name${repeats.length === 1 ? "" : "s"} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`
+      `left out ${plural2(repeats.length, "name")} that read as one already listed once whitespace is collapsed: ${quotedNames(repeats)}`
     );
   }
   if (pastDefault.length > 0) {
     sink?.notes.push(
-      `left out ${pastDefault.length} name${pastDefault.length === 1 ? "" : "s"} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`
+      `left out ${plural2(pastDefault.length, "name")} past the ${WHISPER_PROMPT_DEFAULT_LIMIT} a prompt holds by default (the most used kept): ${quotedNames(pastDefault)}`
     );
   }
   if (dropped.length > 0) {
     sink?.notes.push(
-      `left out ${dropped.length} name${dropped.length === 1 ? "" : "s"} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`
+      `left out ${plural2(dropped.length, "name")} past the ${WHISPER_PROMPT_TOKEN_BUDGET} prompt tokens Whisper reads (an offline estimate): ${quotedNames(dropped)}`
     );
   }
   if (sink) sink.names = kept.length;
@@ -47470,6 +47695,7 @@ var WHISPER_PROMPT_DEFAULT_LIMIT, WHISPER_PROMPT_TOKEN_BUDGET, utf8;
 var init_whisperPrompt = __esm({
   "src/core/exporters/whisperPrompt.ts"() {
     init_shared();
+    init_text();
     WHISPER_PROMPT_DEFAULT_LIMIT = 100;
     WHISPER_PROMPT_TOKEN_BUDGET = 223;
     utf8 = new TextEncoder();
@@ -47505,10 +47731,10 @@ var init_superwhisper = __esm({
 function escapeField(field, separators) {
   let out = "";
   for (let i = 0; i < field.length; i++) {
-    const c = field[i];
+    const c = field.charAt(i);
     const next = field[i + 1];
     if (separators.includes(c)) out += `\\${c}`;
-    else if (c === "=" && (i === 0 || /\s/.test(field[i - 1]))) out += "\\=";
+    else if (c === "=" && (i === 0 || /\s/.test(field.charAt(i - 1)))) out += "\\=";
     else if (c === "\\" && (next === void 0 || ESCAPABLE.includes(next))) out += "\\\\";
     else out += c;
   }
@@ -47547,7 +47773,7 @@ function exportWispr(lexicon, _opts = {}, sink) {
   for (const { alias, canonical } of kept) lines.push(`${csvField(alias)},${csvField(canonical)}`);
   if (leftOut.length > 0) {
     sink?.notes.push(
-      `left out ${leftOut.length} pair${leftOut.length === 1 ? "" : "s"} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`
+      `left out ${plural2(leftOut.length, "pair")} a spreadsheet would run as a formula (a cell starting with = + - @, after any spaces, or with a tab or a carriage return): ${quotedNames(leftOut)}`
     );
   }
   const shared = sharedTriggerNote(dropped, "word");
@@ -47558,12 +47784,13 @@ function exportWispr(lexicon, _opts = {}, sink) {
 var init_wispr = __esm({
   "src/core/exporters/wispr.ts"() {
     init_shared();
+    init_text();
   }
 });
 
 // src/core/exporters/index.ts
 function isExportFormat(value) {
-  return EXPORT_FORMATS.includes(value);
+  return EXPORT_FORMATS.some((f) => f === value);
 }
 function suggestExportFormat(value) {
   const typed = value.trim().toLowerCase();
@@ -47603,7 +47830,10 @@ function exportLexicon(lexicon, format, opts = {}) {
 function exportLexiconWithNotes(lexicon, format, opts = {}) {
   const exporter = EXPORTERS[format];
   if (!exporter) {
-    throw new Error(`Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(", ")}`);
+    throw actionableError(
+      `Unknown export format "${format}". Known: ${EXPORT_FORMATS.join(", ")}`,
+      "pass one of the known formats, e.g. lexicon export claude-md (lexicon export --help lists them)"
+    );
   }
   const sink = { notes: [] };
   const text = exporter(applyOptions(lexicon, opts, format), opts, sink);
@@ -47653,6 +47883,7 @@ var init_exporters = __esm({
     init_text3();
     init_whisperPrompt();
     init_wispr();
+    init_errors3();
     EXPORT_FORMAT_INFO = {
       "wispr": { description: "Wispr Flow dictionary CSV", ext: "csv" },
       "superwhisper": { description: "Superwhisper replacements JSON", ext: "json" },
@@ -47698,12 +47929,22 @@ function guardYamlImport(content) {
   let quoted = false;
   for (const token of new import_yaml4.Lexer().lex(content)) {
     if (token === "[" || token === "{") {
-      if (++depth > 128) throw new Error("YAML import exceeds the maximum flow nesting depth of 128");
+      if (++depth > 128) {
+        throw actionableError(
+          "YAML import exceeds the maximum flow nesting depth of 128",
+          "rewrite the deeply nested part in block style (indentation, not [ ] { }), then run lexicon import <file> --dry-run again to check it"
+        );
+      }
     } else if (token === "]" || token === "}") {
       depth = Math.max(0, depth - 1);
     }
     const nextQuoted = token.startsWith('"') || token.startsWith("'");
-    if (quoted && nextQuoted) throw new Error("YAML import has adjacent quoted scalars without a separator");
+    if (quoted && nextQuoted) {
+      throw actionableError(
+        "YAML import has adjacent quoted scalars without a separator",
+        "a comma or colon is missing between two quoted strings; fix that line, then run lexicon import <file> --dry-run again to check it"
+      );
+    }
     quoted = nextQuoted;
   }
 }
@@ -47711,6 +47952,7 @@ var import_yaml4;
 var init_yaml_guard = __esm({
   "src/core/importers/yaml-guard.ts"() {
     import_yaml4 = __toESM(require_dist2());
+    init_errors3();
   }
 });
 
@@ -47753,15 +47995,21 @@ function detectImportEncoding(bytes) {
 function sourceName(source) {
   return source.label ?? source.path ?? "the input";
 }
+function importPreview(source) {
+  return source.path === void 0 ? "lexicon import <file> --dry-run" : commandLine(["lexicon", "import", source.path, "--dry-run"]);
+}
 function howToConvert(source, from) {
   const p = source.path;
   if (p === void 0) {
     return `Convert it to UTF-8 before piping it in, for example with \`iconv -f ${from} -t UTF-8\`.`;
   }
+  const saveCopy = "Open the export using its original encoding and save a UTF-8 copy.";
+  if (sanitizeForDisplayMax(p, Infinity) !== p) return saveCopy;
+  const psEncoding = { "UTF-32LE": "utf32", "UTF-32BE": "bigendianutf32", "WINDOWS-1252": "1252" }[from];
   return [
-    "Convert it to UTF-8 first and import the converted file:",
-    `  iconv -f ${from} -t UTF-8 "${p}" > "${p}.utf8.txt"`,
-    `  PowerShell: Get-Content -Raw "${p}" | Set-Content -Encoding utf8 "${p}.utf8.txt"`
+    `${saveCopy} If the source encoding is ${from}, you can also use these commands.`,
+    `  POSIX shell preview: iconv -f ${from} -t UTF-8 < ${posixShellWord(p)} | lexicon import - --dry-run`,
+    `  PowerShell 7: Get-Content -Raw -Encoding ${psEncoding} -LiteralPath ${powerShellWord(p)} | Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath ${powerShellWord(p + ".utf8.txt")}`
   ].join("\n");
 }
 function importEncodingError(source, encoding) {
@@ -47770,10 +48018,11 @@ function importEncodingError(source, encoding) {
     case "utf-32le":
     case "utf-32be":
       return new Error(`${name} is UTF-32 text, which lexicon does not read.
-${howToConvert(source, "UTF-32")}`);
+${howToConvert(source, encoding === "utf-32le" ? "UTF-32LE" : "UTF-32BE")}`);
     case "not-text":
-      return new Error(
-        `${name} contains NUL bytes, so it is not a text file lexicon can import. If it is a Unicode export, save it as UTF-8 and import that.`
+      return actionableError(
+        `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. If it is a Unicode export, save it as UTF-8 and import that.`,
+        `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`
       );
     default:
       return new Error(
@@ -47790,22 +48039,38 @@ function decodeImportBytes(bytes, source = {}) {
       return { text: buf.toString("utf8"), encoding };
     case "utf-16le":
     case "utf-16be": {
+      const complete = buf.subarray(0, buf.length - buf.length % 2);
+      const le = encoding === "utf-16le" ? complete : Buffer.from(complete).swap16();
+      const text = stripBom(le.toString("utf16le"));
+      if (BINARY_CONTROL.test(text)) throw importEncodingError(source, "not-text");
       if (buf.length % 2 !== 0) {
-        throw new Error(`${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`);
+        throw actionableError(
+          `${sourceName(source)} is incomplete UTF-16 text: its final code unit is missing a byte. Save or export a complete UTF-8 or UTF-16 copy before importing.`,
+          `the file was cut short (an interrupted copy or download): export it again from the app, then preview it with: ${importPreview(source)}`
+        );
       }
-      const le = encoding === "utf-16le" ? buf : Buffer.from(buf).swap16();
-      return { text: stripBom(le.toString("utf16le")), encoding };
+      if (/[\uD800-\uDFFF]/u.test(text)) {
+        throw actionableError(
+          `${sourceName(source)} contains invalid UTF-16 text: an unpaired surrogate. Save or export a complete UTF-8 or UTF-16 copy before importing.`,
+          `the file is damaged text, not a dictionary export: export it again from the app, then preview it with: ${importPreview(source)}`
+        );
+      }
+      return { text, encoding };
     }
     default:
       throw importEncodingError(source, encoding);
   }
 }
-var REPLACEMENT_CHAR, SAMPLE_BYTES;
+var REPLACEMENT_CHAR, SAMPLE_BYTES, BINARY_CONTROL;
 var init_encoding = __esm({
   "src/core/importers/encoding.ts"() {
-    init_text2();
+    init_text();
+    init_errors3();
+    init_shell();
+    init_schema();
     REPLACEMENT_CHAR = "\uFFFD";
     SAMPLE_BYTES = 4096;
+    BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
   }
 });
 
@@ -47867,8 +48132,9 @@ function parseCsv(content) {
     }
   }
   if (inQuotes) {
-    throw new Error(
-      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`
+    throw actionableError(
+      `the quoted field that opens on line ${quoteLine} never closes, so every line after it would be read as part of it; close the quote (a quote inside a quoted field is written as "")`,
+      `fix line ${quoteLine} in an editor, then preview the file with: lexicon import <file> --dry-run; nothing was imported`
     );
   }
   if (field !== "" || fields.length > 0 || sawQuote) endRecord();
@@ -47876,7 +48142,8 @@ function parseCsv(content) {
 }
 var init_csv_parse = __esm({
   "src/core/importers/csv-parse.ts"() {
-    init_text2();
+    init_text();
+    init_errors3();
   }
 });
 
@@ -47895,12 +48162,13 @@ function rowFor(line2, canonical, aliases, extra = {}) {
   if (extra.notes?.trim()) term.notes = extra.notes.trim();
   return { row: { line: line2, term } };
 }
-var INVALID_IMPORT_NEXT_STEP;
+var INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP;
 var init_shared2 = __esm({
   "src/core/importers/shared.ts"() {
     init_types();
     init_record();
-    INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax at the position shown, then preview it with: lexicon import <file> --dry-run";
+    INVALID_IMPORT_NEXT_STEP = "re-export the file from the app, or fix the syntax the message above names, then preview it with: lexicon import <file> --dry-run";
+    WRONG_IMPORT_FORMAT_NEXT_STEP = "the file is not an export in that format: leave the format out so lexicon detects it (lexicon import <file> --dry-run), or see the formats with lexicon import --help";
   }
 });
 
@@ -47918,7 +48186,8 @@ function parseCsvImport(content) {
     columns = {};
     records[0].fields.forEach((name, i) => {
       const key = name.trim().toLowerCase();
-      if (KNOWN_HEADERS.includes(key)) columns[key] = i;
+      const header = KNOWN_HEADERS.find((h) => h === key);
+      if (header !== void 0) columns[header] = i;
     });
     start = 1;
   }
@@ -47953,7 +48222,11 @@ function looksLikeEspanso(content) {
 }
 function parseEspansoImport(content) {
   const text = stripBom(content);
-  guardYamlImport(text);
+  try {
+    guardYamlImport(text);
+  } catch (err) {
+    throw actionableError(`espanso: invalid YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+  }
   const lineCounter = new import_yaml5.LineCounter();
   const doc = (0, import_yaml5.parseDocument)(text, { lineCounter });
   if (doc.errors.length > 0) {
@@ -47962,13 +48235,13 @@ function parseEspansoImport(content) {
   const root = doc.contents;
   const matches = (0, import_yaml5.isMap)(root) ? root.get("matches", true) : void 0;
   if (!(0, import_yaml5.isSeq)(matches)) {
-    throw new Error("espanso: expected a top-level `matches:` list");
+    throw actionableError("espanso: expected a top-level `matches:` list", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   matches.items.forEach((node2, i) => {
     const offset = (0, import_yaml5.isNode)(node2) && node2.range ? node2.range[0] : void 0;
     const line2 = offset === void 0 ? i + 1 : lineCounter.linePos(offset).line;
-    const entry = (0, import_yaml5.isNode)(node2) ? node2.toJSON() : node2;
+    const entry = (0, import_yaml5.isMap)(node2) ? node2.toJSON() : void 0;
     if (!isRecord(entry)) {
       out.skipped.push({ line: line2, reason: "match is not a mapping" });
       return;
@@ -48020,7 +48293,7 @@ var init_espanso2 = __esm({
     import_yaml5 = __toESM(require_dist2());
     init_shared2();
     init_errors3();
-    init_text2();
+    init_text();
   }
 });
 
@@ -48036,7 +48309,15 @@ function parseJsonImport(content) {
   } catch (err) {
     throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
-  const lexicon = parseLexicon(raw);
+  let lexicon;
+  try {
+    lexicon = parseLexicon(raw);
+  } catch (err) {
+    throw actionableError(
+      errorMessage(err),
+      'a json import is a lexicon document, { "version": 1, "terms": [{ "canonical": "Ashlr.AI", "aliases": ["Ashler"] }] }: fix the fields listed, or leave the format out so lexicon detects it: lexicon import <file> --dry-run'
+    );
+  }
   const rows = lexicon.terms.map((t, i) => {
     const { scope: _scope, createdAt: _createdAt, hits: _hits, ...rest } = t;
     const term = { ...rest };
@@ -48051,7 +48332,7 @@ var init_json3 = __esm({
     init_yaml_guard();
     init_schema();
     init_shared2();
-    init_text2();
+    init_text();
     init_errors3();
   }
 });
@@ -48112,7 +48393,7 @@ function scanPairs(body) {
 function parseMacosImport(content) {
   const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
-    throw new Error("macos: expected an Apple Text Replacement plist (XML)");
+    throw actionableError("macos: expected an Apple Text Replacement plist (XML)", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   let line2 = 1;
@@ -48150,8 +48431,9 @@ function parseMacosImport(content) {
 var init_macos2 = __esm({
   "src/core/importers/macos.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     init_xml();
+    init_errors3();
   }
 });
 
@@ -48303,7 +48585,7 @@ var init_markdown2 = __esm({
   "src/core/importers/markdown.ts"() {
     init_claudeMd();
     init_shared2();
-    init_text2();
+    init_text();
     BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
     SEPARATOR_CELL = /^:?-{3,}:?$/;
     HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -48324,7 +48606,7 @@ function parseSuperwhisperImport(content) {
   }
   const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.replacements : void 0;
   if (!Array.isArray(list)) {
-    throw new Error("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })");
+    throw actionableError("superwhisper: expected a JSON array of { original, replacement } (or { replacements: [...] })", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   list.forEach((entry, i) => {
@@ -48351,7 +48633,7 @@ function parseSuperwhisperImport(content) {
 var init_superwhisper2 = __esm({
   "src/core/importers/superwhisper.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     init_errors3();
     init_shared2();
   }
@@ -48361,12 +48643,13 @@ var init_superwhisper2 = __esm({
 function lexLine(text) {
   const out = [];
   for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
     const next = text[i + 1];
-    if (text[i] === "\\" && next !== void 0 && TEXT_ESCAPABLE.includes(next)) {
+    if (c === "\\" && next !== void 0 && TEXT_ESCAPABLE.includes(next)) {
       out.push({ c: next, escaped: true });
       i++;
     } else {
-      out.push({ c: text[i], escaped: false });
+      out.push({ c, escaped: false });
     }
   }
   return out;
@@ -48418,7 +48701,7 @@ var ESCAPED_HASH, TEXT_ESCAPABLE, isSpace3, isBare, joined;
 var init_text4 = __esm({
   "src/core/importers/text.ts"() {
     init_shared2();
-    init_text2();
+    init_text();
     ESCAPED_HASH = /^\\+#/;
     TEXT_ESCAPABLE = "\\|,:=";
     isSpace3 = (ch) => ch !== void 0 && !ch.escaped && /\s/.test(ch.c);
@@ -48453,7 +48736,7 @@ var init_wispr2 = __esm({
 
 // src/core/importers/index.ts
 function isImportFormat(value) {
-  return IMPORT_FORMATS.includes(value);
+  return IMPORT_FORMATS.some((f) => f === value);
 }
 function detectImportFormat(content, filename) {
   const text = stripBom(content);
@@ -48476,8 +48759,9 @@ function detectImportFormat(content, filename) {
     if (parsed !== void 0) {
       if (looksLikeSuperwhisper(parsed)) return "superwhisper";
       if (looksLikeLexiconJson(parsed)) return "json";
-      throw new Error(
-        "could not detect the import format: JSON is neither a Superwhisper replacements list nor a lexicon file (use --format)"
+      throw actionableError(
+        "could not detect the import format: the JSON is neither a Superwhisper replacements list nor a lexicon file",
+        `name the format with --format, for example: ${previewWithFormat(filename, "superwhisper")} (formats: ${IMPORT_FORMATS.filter((f) => f !== "auto").join(", ")})`
       );
     }
   }
@@ -48500,15 +48784,23 @@ function detectImportFormat(content, filename) {
   if (ext === "csv") return "wispr";
   if (ext === "yml" || ext === "yaml") return "espanso";
   if (jsonError2 !== void 0 && ext !== "txt") {
-    throw new Error(
-      `could not detect the import format: the content starts like JSON but does not parse (${jsonError2}); fix the file or pass the format explicitly`
+    throw actionableError(
+      `could not detect the import format: the content starts like JSON but does not parse (${jsonError2})`,
+      `fix the JSON at that position in an editor, or, if it is not JSON, name the format: ${previewWithFormat(filename, "text")}`
     );
   }
   return "text";
 }
+function previewWithFormat(filename, format) {
+  if (!filename) return `lexicon import <file> --format ${format} --dry-run`;
+  return commandLine(["lexicon", "import", filename, "--format", format, "--dry-run"]);
+}
 function importLexicon(content, format, opts = {}) {
   if (!isImportFormat(format)) {
-    throw new Error(`Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(", ")}`);
+    throw actionableError(
+      `Unknown import format "${String(format)}". Known: ${IMPORT_FORMATS.join(", ")}`,
+      "pass one of the known formats with --format, or --format auto to detect it from the file, e.g. lexicon import <file> --format auto --dry-run"
+    );
   }
   const resolved = format === "auto" ? detectImportFormat(content, opts.filename) : format;
   const raw = PARSERS[resolved](content);
@@ -48521,53 +48813,47 @@ function assertNoLostCharacters(terms, filename) {
     const lost = [term.canonical, ...term.aliases].find((s) => s.includes(REPLACEMENT_CHAR));
     if (lost === void 0) continue;
     const where = filename ? `the imported file ${filename}` : "the imported text";
-    throw new Error(
-      `${where} was not UTF-8: "${lost}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling. Save the source as UTF-8 and import it again.`
+    const shown = lost.length > 40 ? `${lost.slice(0, 40)}\u2026` : lost;
+    throw actionableError(
+      `${where} was not UTF-8: "${shown}" contains the replacement character "${REPLACEMENT_CHAR}", so the original spelling is already lost and importing it would record the wrong spelling.`,
+      "save the source as UTF-8 (in most editors: Save As, encoding UTF-8; or iconv -f <encoding> -t UTF-8 <file> > fixed.txt), then run the import again"
     );
   }
-}
-function unionIgnoringCase(have, more) {
-  const out = [...have ?? []];
-  const seen = new Set(out.map((s) => s.toLowerCase()));
-  for (const s of more) {
-    const key = s.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(s);
-  }
-  return out;
 }
 function mergeRows(rows, source) {
   const byKey = /* @__PURE__ */ new Map();
   const skipped = [];
+  const union2 = (into, seen, values) => {
+    for (const raw of values) {
+      const value = raw.trim();
+      const k = spellingKey(value);
+      if (!value || seen.has(k)) continue;
+      seen.add(k);
+      into.push(value);
+    }
+  };
   for (const { line: line2, term } of rows) {
     const canonical = term.canonical.trim();
     if (!canonical) {
       skipped.push({ line: line2, reason: "empty canonical" });
       continue;
     }
-    const key = canonical.toLowerCase();
-    let target = byKey.get(key);
-    if (!target) {
-      target = { canonical, aliases: [], source: source ?? term.source ?? "import" };
-      byKey.set(key, target);
+    const key = spellingKey(canonical);
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = { term: { canonical, aliases: [], source: source ?? term.source ?? "import" }, aliases: /* @__PURE__ */ new Set([key]), never: /* @__PURE__ */ new Set(), context: /* @__PURE__ */ new Set() };
+      byKey.set(key, entry);
     }
-    const seen = new Set(target.aliases.map((a) => a.toLowerCase()));
-    for (const alias of term.aliases) {
-      const a = alias.trim();
-      const k = a.toLowerCase();
-      if (!a || k === key || seen.has(k)) continue;
-      seen.add(k);
-      target.aliases.push(a);
-    }
+    const target = entry.term;
+    union2(target.aliases, entry.aliases, term.aliases);
     if (term.phonetic && !target.phonetic) target.phonetic = term.phonetic;
     if (term.category && !target.category) target.category = term.category;
     if (term.notes && !target.notes) target.notes = term.notes;
     if (term.caseSensitive !== void 0 && target.caseSensitive === void 0) target.caseSensitive = term.caseSensitive;
-    if (term.never?.length) target.never = unionIgnoringCase(target.never, term.never);
-    if (term.context?.length) target.context = unionIgnoringCase(target.context, term.context);
+    if (term.never?.length) union2(target.never ??= [], entry.never, term.never);
+    if (term.context?.length) union2(target.context ??= [], entry.context, term.context);
   }
-  return { terms: [...byKey.values()], skipped };
+  return { terms: [...byKey.values()].map((e) => e.term), skipped };
 }
 var import_yaml7, IMPORT_FORMAT_INFO, PARSERS;
 var init_importers = __esm({
@@ -48576,6 +48862,7 @@ var init_importers = __esm({
     import_yaml7 = __toESM(require_dist2());
     init_yaml_guard();
     init_encoding();
+    init_spellings();
     init_csv2();
     init_csv_parse();
     init_espanso2();
@@ -48585,8 +48872,9 @@ var init_importers = __esm({
     init_superwhisper2();
     init_text4();
     init_wispr2();
-    init_text2();
+    init_text();
     init_errors3();
+    init_shell();
     init_encoding();
     IMPORT_FORMAT_INFO = {
       "auto": { description: "Detect the format from the content (default)" },
@@ -48635,7 +48923,7 @@ function unchangedTermNote(canonical) {
   return `Nothing was added: ${JSON.stringify(canonical)} already has every alias and field given.`;
 }
 function said(s) {
-  return s.trim().replace(/\s+/g, " ");
+  return collapseWhitespace(s);
 }
 function sameSpelling(a, b) {
   return said(a).toLowerCase().normalize("NFC") === said(b).toLowerCase().normalize("NFC");
@@ -48655,6 +48943,7 @@ function reversedCorrectionNote(heard, meant, canonical, scope, audience = "cli"
 var init_conflict_note = __esm({
   "src/core/conflict-note.ts"() {
     init_shell2();
+    init_text();
   }
 });
 
@@ -48699,7 +48988,10 @@ function spellingsAlike(heard, meant) {
   const a = h.join("");
   const b = m.join("");
   if (a === "" || b === "" || a === b) return true;
-  if (new RegExp("\\p{N}", "u").test(a) || new RegExp("\\p{N}", "u").test(b)) return true;
+  const aHasNumber = new RegExp("\\p{N}", "u").test(a);
+  const bHasNumber = new RegExp("\\p{N}", "u").test(b);
+  if (aHasNumber && bHasNumber && a.replace(new RegExp("\\p{N}+", "gu"), "") === b.replace(new RegExp("\\p{N}+", "gu"), "")) return false;
+  if (aHasNumber || bHasNumber) return true;
   const sim = similarity(a, b);
   if (sim >= MIN_CORRECTION_SIMILARITY) return true;
   const ka = phoneticKey(a);
@@ -48716,20 +49008,20 @@ function nameWord(token) {
 function namesSoundAlike(heard, meant, lexicon) {
   const hTokens = heard.split(/\s+/).filter((t) => t.length > 0);
   const mTokens = meant.split(/\s+/).filter((t) => t.length > 0);
-  const fold2 = (t) => spellingWords(t).join("");
-  const mFolded = new Set(mTokens.map(fold2));
-  const hFolded = new Set(hTokens.map(fold2));
-  const hRest = hTokens.filter((t) => !mFolded.has(fold2(t)));
-  const mRest = mTokens.filter((t) => !hFolded.has(fold2(t)));
+  const fold = (t) => spellingWords(t).join("");
+  const mFolded = new Set(mTokens.map(fold));
+  const hFolded = new Set(hTokens.map(fold));
+  const hRest = hTokens.filter((t) => !mFolded.has(fold(t)));
+  const mRest = mTokens.filter((t) => !hFolded.has(fold(t)));
   if (hRest.length !== 1 || mRest.length !== 1) return false;
   const [h] = hRest;
   const [m] = mRest;
   if (!nameWord(h) || !nameWord(m)) return false;
-  if (STOPLIST.has(fold2(h))) return false;
-  const kh = looseKey(fold2(h));
-  const km = looseKey(fold2(m));
+  if (STOPLIST.has(fold(h))) return false;
+  const kh = looseKey(fold(h));
+  const km = looseKey(fold(m));
   if (kh === "" || km === "") return false;
-  if (kh === km && !STOPLIST.has(fold2(m))) return true;
+  if (kh === km && !STOPLIST.has(fold(m))) return true;
   if (!lexicon) return false;
   const owner = lexicon.terms.find((t) => sameText(t.canonical, meant) || t.aliases.some((a) => sameText(a, meant)));
   if (!owner) return false;
@@ -48738,7 +49030,7 @@ function namesSoundAlike(heard, meant, lexicon) {
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
 function parseCorrection(text, opts = {}) {
-  const input2 = text.replace(/\s+/g, " ").trim();
+  const input2 = collapseWhitespace(text);
   if (!input2) return void 0;
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
     if (!needle.test(input2)) continue;
@@ -48773,49 +49065,45 @@ function parseCorrection(text, opts = {}) {
   }
   return void 0;
 }
-function foldText(s) {
-  return s.trim().toLowerCase().normalize("NFC");
-}
 function sameText(a, b) {
-  return foldText(a) === foldText(b);
+  return spellingKey(a) === spellingKey(b);
 }
 function termFor(lexicon, meant) {
   return lexicon.terms.find((t) => sameText(t.canonical, meant)) ?? lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
 }
-function dedupeCaseInsensitive2(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of values) {
-    const v = raw.trim();
-    if (!v) continue;
-    const key = foldText(v);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(v);
-  }
-  return out;
-}
 async function learnCorrection(c, opts = {}) {
-  const heard = c.heard.trim().replace(/\s+/g, " ");
-  const meant = c.meant.trim().replace(/\s+/g, " ");
-  if (!meant) throw new InputError("the intended spelling (meant) must not be empty");
+  const heard = collapseWhitespace(c.heard);
+  const meant = collapseWhitespace(c.meant);
+  if (!meant) {
+    throw Object.assign(new InputError("the intended spelling (meant) must not be empty"), {
+      nextStep: "pass the intended spelling too: lexicon learn <heard> <meant>, or learn_correction { heard, meant } over MCP"
+    });
+  }
   if (!heard) {
-    throw new InputError(
-      `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`
+    throw Object.assign(
+      new InputError(
+        `nothing to learn: give the misspelled form that was heard for "${meant}" (heard, e.g. "Ashler")`
+      ),
+      { nextStep: "pass the misspelling first and the intended spelling second: lexicon learn <heard> <meant>" }
     );
   }
   const tooLong = [...heard.length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...meant.length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
   if (tooLong.length > 0) {
-    throw new InputError(
-      `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
+    throw Object.assign(
+      new InputError(
+        `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
+      ),
+      { nextStep: "pass only the two spellings, not the sentence: lexicon learn <heard> <meant>" }
     );
   }
   if (heard === meant) {
-    throw new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`);
+    throw Object.assign(new InputError(`"${heard}" and "${meant}" are the same spelling; nothing to learn`), {
+      nextStep: "the same word corrects nothing: pass the misspelling first and the intended spelling second, for example: lexicon learn Ashler Ashlr.AI"
+    });
   }
-  const { scope, leaveUntrusted, ...storeOpts3 } = opts;
-  const loaded = await loadLexicon(storeOpts3);
-  const writeOpts = { ...storeOpts3, ...leaveUntrusted ? { leaveUntrusted } : {} };
+  const { scope, leaveUntrusted, ...storeOpts2 } = opts;
+  const loaded = await loadLexicon(storeOpts2);
+  const writeOpts = { ...storeOpts2, ...leaveUntrusted ? { leaveUntrusted } : {} };
   if (sameText(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
   const existing = termFor(loaded.merged, meant);
   const conflict = conflictFor(loaded.merged, heard, existing?.canonical ?? meant);
@@ -48839,7 +49127,7 @@ async function learnCorrection(c, opts = {}) {
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
   }
-  const aliases = dedupeCaseInsensitive2([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
+  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
   const saved = await addTerm(
     { canonical: meant, aliases, source: "learned" },
     { ...writeOpts, scope: scope ?? "global" }
@@ -48869,7 +49157,7 @@ function untrustedClaim(loaded, heard, target) {
   if (!skipped || !conflictFor(skipped.lexicon, heard, target)) return void 0;
   return { path: skipped.path, trust: loaded.projectTrust === "changed" ? "changed" : "untrusted" };
 }
-async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
+async function learnCaseOnly(heard, meant, loaded, storeOpts2, scope) {
   const byCanonical = loaded.merged.terms.find((t) => sameText(t.canonical, meant));
   const target = byCanonical?.canonical ?? meant;
   const conflict = conflictFor(loaded.merged, heard, target);
@@ -48878,13 +49166,16 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
   if (!byCanonical) {
     const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
     if (viaAlias) {
-      throw new InputError(
-        `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`
+      throw Object.assign(
+        new InputError(
+          `"${meant}" is an alias of "${viaAlias.canonical}", so it is corrected to that; if "${meant}" is its own name, first drop that alias from "${viaAlias.canonical}" (lexicon review or lexicon edit; removing the term would delete it)`
+        ),
+        { nextStep: `drop the alias first: lexicon remove "${viaAlias.canonical}" --alias "${meant}", then learn it again` }
       );
     }
     const saved2 = await addTerm(
       { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameText(a, meant)), source: "learned" },
-      { ...storeOpts3, scope: scope ?? "global" }
+      { ...storeOpts2, scope: scope ?? "global" }
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
   }
@@ -48897,7 +49188,7 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts3, scope) {
   const base = onDisk ?? byCanonical;
   const saved = await addTerm(
     { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameText(a, meant)) },
-    { ...storeOpts3, scope: termScope, merge: false }
+    { ...storeOpts2, scope: termScope, merge: false }
   );
   return { term: saved.term, created: false, file: saved.file, aliasAdded: true, ...withConflict };
 }
@@ -48925,9 +49216,11 @@ var init_learn = __esm({
     init_caps();
     init_matcher();
     init_store();
+    init_spellings();
     init_errors3();
     init_collate();
     init_suggest();
+    init_text();
     init_conflict_note();
     MAX_BARE_WORDS = 4;
     MIN_SUGGEST_CONFIDENCE = 0.6;
@@ -48982,17 +49275,17 @@ var init_learn = __esm({
 
 // src/core/pending.ts
 function pendingPathFor(globalLexiconPath2) {
-  return import_node_path11.default.join(import_node_path11.default.dirname(globalLexiconPath2), PENDING_FILE_NAME);
+  return import_node_path10.default.join(import_node_path10.default.dirname(globalLexiconPath2), PENDING_FILE_NAME);
 }
 function pendingPath(opts = {}) {
   return pendingPathFor(resolvePaths(opts).global);
 }
 function norm(s) {
-  return s.trim().replace(/\s+/g, " ");
+  return collapseWhitespace(s);
 }
 function pendingId(heard, meant) {
   const key = `${norm(heard).toLowerCase()}\0${norm(meant).toLowerCase()}`;
-  return (0, import_node_crypto3.createHash)("sha256").update(key).digest("hex").slice(0, 8);
+  return sha256Hex(key).slice(0, 8);
 }
 function queueRefusal(heard, meant) {
   const h = norm(heard);
@@ -49010,14 +49303,11 @@ function alreadyKnown(lexicon, heard, meant) {
   );
 }
 function isEntry(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.heard === "string" && typeof e.meant === "string" && typeof e.source === "string" && typeof e.count === "number" && typeof e.firstSeen === "string" && typeof e.lastSeen === "string";
+  if (!isRecord(v)) return false;
+  return typeof v.id === "string" && typeof v.heard === "string" && typeof v.meant === "string" && typeof v.source === "string" && typeof v.count === "number" && typeof v.firstSeen === "string" && typeof v.lastSeen === "string";
 }
 function isRejected(v) {
-  if (!v || typeof v !== "object") return false;
-  const e = v;
-  return typeof e.id === "string" && typeof e.rejectedAt === "string";
+  return isRecord(v) && typeof v.id === "string" && typeof v.rejectedAt === "string";
 }
 async function readPending(file2) {
   return (await readPendingFile(file2)).entries;
@@ -49039,17 +49329,27 @@ async function readPendingFile(file2) {
     throw new PendingFileError(`${file2} is not valid YAML`);
   }
   if (doc === null || doc === void 0) return { entries: [], rejected: [] };
-  const list = doc.pending;
-  if (typeof doc !== "object" || list !== void 0 && !Array.isArray(list)) {
+  if (!isRecord(doc) || doc.pending !== void 0 && !Array.isArray(doc.pending)) {
     throw new PendingFileError(`${file2} does not hold a pending list`);
   }
-  const entries2 = list ?? [];
-  if (!entries2.every(isEntry)) throw new PendingFileError(`${file2} has an entry that is not a pending alias`);
-  const rej = doc.rejected;
-  if (rej !== void 0 && (!Array.isArray(rej) || !rej.every(isRejected))) {
+  const rawPending = doc.pending ?? [];
+  const entries2 = [];
+  for (const item of rawPending) {
+    if (!isEntry(item)) throw new PendingFileError(`${file2} has an entry that is not a pending alias`);
+    entries2.push(item);
+  }
+  const rawRejected = doc.rejected;
+  if (rawRejected !== void 0 && !Array.isArray(rawRejected)) {
     throw new PendingFileError(`${file2} has a rejected list that is not id and rejectedAt pairs`);
   }
-  return { entries: entries2, rejected: rej ?? [] };
+  const rejected = [];
+  for (const item of rawRejected ?? []) {
+    if (!isRejected(item)) {
+      throw new PendingFileError(`${file2} has a rejected list that is not id and rejectedAt pairs`);
+    }
+    rejected.push(item);
+  }
+  return { entries: entries2, rejected };
 }
 async function writePending(file2, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
@@ -49129,7 +49429,8 @@ async function rejectPending(sel, opts = {}) {
 }
 function withLexiconWriteLocks(opts, fn) {
   const paths = resolvePaths(opts);
-  const inner = paths.project ? () => withLexiconLock(paths.project, fn) : fn;
+  const projectPath = paths.project;
+  const inner = projectPath ? () => withLexiconLock(projectPath, fn) : fn;
   return withLexiconLock(paths.global, inner);
 }
 async function acceptPending(sel, opts = {}, learn = learnCorrection) {
@@ -49152,22 +49453,25 @@ async function acceptPending(sel, opts = {}, learn = learnCorrection) {
     return { accepted, unknown: unknown2, file: file2 };
   }));
 }
-var import_node_crypto3, import_node_fs11, import_node_path11, import_yaml8, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
+var import_node_fs11, import_node_path10, import_yaml8, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
 var init_pending = __esm({
   "src/core/pending.ts"() {
-    import_node_crypto3 = __toESM(require_node_crypto());
     import_node_fs11 = __toESM(require_node_fs());
-    import_node_path11 = __toESM(require_node_path());
+    import_node_path10 = __toESM(require_node_path());
     import_yaml8 = __toESM(require_dist2());
     init_atomic();
     init_learn();
     init_store();
     init_errors3();
+    init_hash();
+    init_record();
+    init_text();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
     MAX_REJECTED = 500;
     PendingFileError = class extends Error {
+      nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
     };
     HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
   }
@@ -49232,7 +49536,7 @@ function emptyLexiconNote(step = 'add one with: lexicon add "Ashlr.AI" Ashler, o
 }
 function noTermMatchesNote(context) {
   const lister = context.lister ?? CLI_TERM_LISTER;
-  const terms = `${context.total} term${context.total === 1 ? "" : "s"}`;
+  const terms = plural2(context.total, "term");
   return `No term matches ${context.filter}; the lexicon has ${terms} in all, which ${lister.name} without ${context.filters === 1 ? "it" : "them"} ${lister.verb}.`;
 }
 function pageTermList(items, request = {}) {
@@ -49283,6 +49587,7 @@ var FIRST_TERM_STEP, TRUST_STEP, CLI_TRUST_VOICE, CLI_TERM_LISTER, CLI_EXPORT_ST
 var init_notes = __esm({
   "src/core/notes.ts"() {
     init_exporters();
+    init_text();
     FIRST_TERM_STEP = "run `lexicon setup`, or add one with: lexicon learn <heard> <meant>";
     TRUST_STEP = "review it and run `lexicon trust`";
     CLI_TRUST_VOICE = { who: "", trust: "`lexicon trust`" };
@@ -49298,7 +49603,7 @@ var init_notes = __esm({
 
 // src/core/suggestTerms.ts
 function voiceHistoryPath(globalPath) {
-  return import_node_path12.default.join(import_node_path12.default.dirname(globalPath), "voice", "history.jsonl");
+  return import_node_path11.default.join(import_node_path11.default.dirname(globalPath), "voice", "history.jsonl");
 }
 async function loadVoiceHistory(globalPath) {
   const resolved = globalPath ?? resolvePaths().global;
@@ -49326,29 +49631,17 @@ async function readHistoryTail(file2, max) {
   }
 }
 function toHistoryEntry(value) {
-  if (typeof value !== "object" || value === null) return void 0;
-  const v = value;
-  if (typeof v.raw !== "string" || typeof v.output !== "string") return void 0;
-  const entry = { at: typeof v.at === "string" ? v.at : "", raw: v.raw, output: v.output };
-  if (typeof v.model === "string") entry.model = v.model;
-  const ms = v.ms;
-  if (typeof ms === "object" && ms !== null) {
-    const m = ms;
-    if (typeof m.record === "number" && typeof m.transcribe === "number" && typeof m.normalize === "number") {
-      entry.ms = { record: m.record, transcribe: m.transcribe, normalize: m.normalize };
+  if (!isRecord(value)) return void 0;
+  if (typeof value.raw !== "string" || typeof value.output !== "string") return void 0;
+  const entry = { at: typeof value.at === "string" ? value.at : "", raw: value.raw, output: value.output };
+  if (typeof value.model === "string") entry.model = value.model;
+  const ms = value.ms;
+  if (isRecord(ms)) {
+    if (typeof ms.record === "number" && typeof ms.transcribe === "number" && typeof ms.normalize === "number") {
+      entry.ms = { record: ms.record, transcribe: ms.transcribe, normalize: ms.normalize };
     }
   }
   return entry;
-}
-function fold(s) {
-  const base = /[^\x00-\x7f]/.test(s) ? s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "") : s;
-  return base.toLowerCase();
-}
-function alphaOnly2(s) {
-  return fold(s).replace(/[^\p{L}]+/gu, "");
-}
-function collapse2(s) {
-  return fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
 }
 function isOrdinaryWord(lower2) {
   return new RegExp("^\\p{Ll}+$", "u").test(lower2) && (STOPLIST.has(lower2) || FUNCTION_WORDS.has(lower2));
@@ -49393,15 +49686,13 @@ function blankSkipped(text) {
 function tokenize2(text) {
   const blanked = /[`/@:]/.test(text) ? blankSkipped(text) : text;
   const toks = [];
-  TOKEN_RE2.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_RE2.exec(blanked)) !== null) {
-    const raw = m[0].replace(TRAILING_PUNCT_RE, "");
+  for (const m of rawTokenMatches(blanked)) {
+    const raw = trimTrailingPunct(m[0]);
     if (raw.length === 0) continue;
     const start = m.index;
     const end = start + raw.length;
-    const base = POSSESSIVE_RE2.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
-    const lower2 = fold(base);
+    const base = POSSESSIVE_RE.test(raw) && raw.length > 2 ? raw.slice(0, -2) : raw;
+    const lower2 = foldLower(base);
     const prev = toks[toks.length - 1];
     const gap = prev ? blanked.slice(prev.end, start) : "";
     if (prev) prev.joinsNext = /^\s+$/.test(gap);
@@ -49427,7 +49718,7 @@ function buildCatalogue(index) {
   let maxCollapsedLength = 0;
   for (const entries2 of index.exact.values()) {
     for (const entry of entries2) {
-      const alpha = alphaOnly2(entry.normLower);
+      const alpha = alphaOnly(entry.normLower);
       const key = alpha.length >= 3 ? doubleMetaphone(alpha)[0] : "";
       const item = { entry, alpha, key };
       if (key.length >= 3) push(byKey, key, item);
@@ -49442,7 +49733,7 @@ function buildCatalogue(index) {
     }
   }
   for (const term of index.lexicon.terms) {
-    for (const word of fold(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
+    for (const word of foldLower(term.canonical).split(/[^\p{L}\p{N}]+/u)) if (word) known.add(word);
   }
   return { index, byKey, byPrefix, known, canonicalByForm, maxCollapsedLength, nearCache: /* @__PURE__ */ new Map() };
 }
@@ -49508,14 +49799,14 @@ function windows(text, toks, maxCollapsed) {
       if (length > maxCollapsed + 4) break;
       if (!last.stop && !last.fn) anyContent = true;
       if (!anyContent) continue;
-      if (n === 1 && alphaOnly2(last.lower).length < 3) continue;
+      if (n === 1 && alphaOnly(last.lower).length < 3) continue;
       if (n > 1 && (toks[i].fn || last.fn || DIGITS_RE.test(toks[i].lower) || DIGITS_RE.test(last.lower))) continue;
       const first = toks[i];
       const raw = text.slice(first.start, last.end);
       const base = text.slice(first.start, last.start) + last.base;
-      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: fold(base).replace(/\s+/g, " ") });
+      out.push({ from: i, to: j, start: first.start, end: first.start + base.length, text: base, lower: foldLower(base).replace(/\s+/g, " ") });
       if (raw !== base) {
-        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: fold(raw).replace(/\s+/g, " ") });
+        out.push({ from: i, to: j, start: first.start, end: last.end, text: raw, lower: foldLower(raw).replace(/\s+/g, " ") });
       }
     }
   }
@@ -49560,7 +49851,7 @@ function diffTokens(a, b) {
   return { hunks, pairs };
 }
 function bump2(map2, canonical, word, count, evidence, confidence = 0, still = false) {
-  const key = `${fold(canonical)}\0${fold(word)}`;
+  const key = `${foldLower(canonical)}\0${foldLower(word)}`;
   let b = map2.get(key);
   if (!b) {
     b = { canonical, word, count: 0, evidence: [], confidenceSum: 0, still: false };
@@ -49575,7 +49866,7 @@ function bump2(map2, canonical, word, count, evidence, confidence = 0, still = f
   }
 }
 function dedupeKey(s) {
-  return `${s.kind}\0${fold(s.canonical)}\0${fold(s.alias ?? "")}`;
+  return `${s.kind}\0${foldLower(s.canonical)}\0${foldLower(s.alias ?? "")}`;
 }
 function mergeSuggestions(list) {
   const byKey = /* @__PURE__ */ new Map();
@@ -49638,7 +49929,7 @@ async function suggestTerms(input2) {
   for (const line2 of lines.values()) {
     const rawToks = tokenize2(line2.raw);
     for (const t of rawToks) seenTokens.add(t.lower);
-    const outputLower = fold(line2.output);
+    const outputLower = foldLower(line2.output);
     const changed = line2.raw !== line2.output;
     const near = [];
     for (const win of windows(line2.raw, rawToks, cat.maxCollapsedLength)) {
@@ -49685,7 +49976,7 @@ async function suggestTerms(input2) {
               for (let x = 0; x < r && aligned; x++) aligned = pairs.get(h.a1 + x) === h.b1 + x;
               if (!aligned) continue;
               const outText = line2.output.slice(outToks[b0].start, outToks[b1 - 1].end);
-              const term = cat.canonicalByForm.get(fold(outText)) ?? cat.canonicalByForm.get(collapse2(outText));
+              const term = cat.canonicalByForm.get(foldLower(outText)) ?? cat.canonicalByForm.get(collapse(outText));
               if (term) found = { term, a0, a1 };
             }
           }
@@ -49693,9 +49984,9 @@ async function suggestTerms(input2) {
           const start = rawToks[found.a0].start;
           const end = rawToks[found.a1 - 1].end;
           const original = line2.raw.slice(start, end);
-          const originalLower = fold(original).replace(/\s+/g, " ");
-          if (cat.known.has(originalLower) || cat.known.has(collapse2(original))) continue;
-          const current = reps.find((r) => r.start < end && start < r.end && fold(r.canonical) === fold(found.term.canonical));
+          const originalLower = foldLower(original).replace(/\s+/g, " ");
+          if (cat.known.has(originalLower) || cat.known.has(collapse(original))) continue;
+          const current = reps.find((r) => r.start < end && start < r.end && foldLower(r.canonical) === foldLower(found.term.canonical));
           if (current?.reason === "alias") continue;
           const still = current !== void 0;
           const ev = () => snippet(line2.raw, start, end);
@@ -49722,9 +50013,9 @@ async function suggestTerms(input2) {
       const first = run[0];
       const last = run[run.length - 1];
       const phrase = line2.output.slice(first.start, last.start) + last.base;
-      const phraseLower = fold(phrase).replace(/\s+/g, " ");
-      if (alphaOnly2(phraseLower).length < 4) continue;
-      if (cat.known.has(phraseLower) || cat.known.has(collapse2(phrase))) continue;
+      const phraseLower = foldLower(phrase).replace(/\s+/g, " ");
+      if (alphaOnly(phraseLower).length < 4) continue;
+      if (cat.known.has(phraseLower) || cat.known.has(collapse(phrase))) continue;
       if (nearest(cat, phraseLower)) continue;
       bump2(termBuckets, phrase, "", line2.count, () => snippet(line2.output, first.start, last.end));
     }
@@ -49758,19 +50049,19 @@ async function suggestTerms(input2) {
   }
   const guessed = /* @__PURE__ */ new Map();
   for (const b of promoteBuckets.values()) {
-    const key = fold(b.canonical);
+    const key = foldLower(b.canonical);
     let g = guessed.get(key);
     if (!g) {
       g = { canonical: b.canonical, words: /* @__PURE__ */ new Set(), count: 0, evidence: [] };
       guessed.set(key, g);
     }
-    g.words.add(fold(b.word));
+    g.words.add(foldLower(b.word));
     g.count += b.count;
     for (const e of b.evidence) if (g.evidence.length < MAX_EVIDENCE2 && !g.evidence.includes(e)) g.evidence.push(e);
   }
   for (const g of guessed.values()) {
     if (g.words.size < PHONETIC_MIN_GARBLES || g.count < PHONETIC_MIN_COUNT) continue;
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(g.canonical));
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(g.canonical));
     if (!term || (term.phonetic ?? "").trim() !== "") continue;
     const hint = syllableHint(term.canonical);
     if (!hint) continue;
@@ -49789,20 +50080,20 @@ async function suggestTerms(input2) {
       kind: "alias",
       canonical: b.canonical,
       alias: b.word,
-      reason: `rewritten to ${b.canonical} ${b.count} time${b.count === 1 ? "" : "s"} before; the current rules no longer match it`,
+      reason: `rewritten to ${b.canonical} ${plural2(b.count, "time")} before; the current rules no longer match it`,
       confidence: round(Math.min(0.75, 0.5 + 0.1 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count
     });
   }
   for (const b of neverBuckets.values()) {
-    const term = lexicon.terms.find((t) => fold(t.canonical) === fold(b.canonical));
-    if (term?.never?.some((w) => fold(w) === fold(b.word))) continue;
+    const term = lexicon.terms.find((t) => foldLower(t.canonical) === foldLower(b.canonical));
+    if (term?.never?.some((w) => foldLower(w) === foldLower(b.word))) continue;
     suggestions.push({
       kind: "never",
       canonical: b.canonical,
       alias: b.word,
-      reason: b.still ? `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? "" : "s"}; the current rules still do it` : `ordinary word rewritten by guess ${b.count} time${b.count === 1 ? "" : "s"} under earlier rules`,
+      reason: b.still ? `ordinary word rewritten by guess ${plural2(b.count, "time")}; the current rules still do it` : `ordinary word rewritten by guess ${plural2(b.count, "time")} under earlier rules`,
       confidence: round(b.still ? 0.7 : Math.min(0.65, 0.5 + 0.05 * Math.min(b.count, 3))),
       evidence: b.evidence,
       count: b.count
@@ -49822,9 +50113,9 @@ async function suggestTerms(input2) {
   }
   if (input2.cwd) {
     const candidates = await harvestRepo(input2.cwd, { limit: HARVEST_LIMIT, minCount: HARVEST_MIN_COUNT });
-    const repoName = import_node_path12.default.basename(import_node_path12.default.resolve(input2.cwd)) || input2.cwd;
+    const repoName = import_node_path11.default.basename(import_node_path11.default.resolve(input2.cwd)) || input2.cwd;
     for (const c of candidates) {
-      if (cat.known.has(fold(c.canonical)) || cat.known.has(collapse2(c.canonical))) continue;
+      if (cat.known.has(foldLower(c.canonical)) || cat.known.has(collapse(c.canonical))) continue;
       suggestions.push({
         kind: "term",
         canonical: c.canonical,
@@ -49846,7 +50137,7 @@ async function suggestTerms(input2) {
     if (days < STALE_AFTER_DAYS) continue;
     const forms = [term.canonical, ...term.aliases];
     const seen = forms.some((f) => {
-      const words = fold(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
+      const words = foldLower(f).split(/[^\p{L}\p{N}.'’-]+/u).filter((w) => w.length > 0);
       return words.length > 0 && words.every((w) => seenTokens.has(w) || seenTokens.has(w.replace(/[^\p{L}\p{N}]+/gu, "")));
     });
     if (seen) continue;
@@ -49909,22 +50200,26 @@ function withTarget(s, loaded) {
   const scope = held?.scope === "project" && loaded.project ? "project" : "global";
   return { ...s, scope, path: scope === "project" && loaded.project ? loaded.project.path : loaded.global.path };
 }
-var import_node_path12, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, TOKEN_RE2, TRAILING_PUNCT_RE, POSSESSIVE_RE2, SKIP_RES, DIGITS_RE, VOWELS2;
+var import_node_path11, import_fastest_levenshtein4, STALE_AFTER_DAYS, MAX_EVIDENCE2, EVIDENCE_MAX_CHARS, MAX_HISTORY_LINES, VOICE_HISTORY_READ_MAX_BYTES, MAX_WINDOW2, NEAR_MIN_SCORE, KEY_MATCH_SCORE, ALIAS_MIN_COUNT, PROMOTE_MIN_COUNT, TERM_MIN_COUNT, PHONETIC_MIN_GARBLES, PHONETIC_MIN_COUNT, PHONETIC_MAX_CONFIDENCE, HARVEST_LIMIT, HARVEST_MIN_COUNT, HARVEST_MAX_CONFIDENCE, MAX_DIFF_TOKENS, DAY_MS, SKIP_RES, DIGITS_RE, VOWELS2;
 var init_suggestTerms = __esm({
   "src/core/suggestTerms.ts"() {
     init_caps();
-    import_node_path12 = __toESM(require_node_path());
+    import_node_path11 = __toESM(require_node_path());
     init_double_metaphone();
     import_fastest_levenshtein4 = __toESM(require_mod());
     init_harvest();
     init_matcher();
     init_build();
+    init_text2();
+    init_tokenize();
     init_tuning();
     init_schema();
     init_collate();
     init_store();
     init_suggest();
     init_bounded_read();
+    init_record();
+    init_text();
     STALE_AFTER_DAYS = 30;
     MAX_EVIDENCE2 = 5;
     EVIDENCE_MAX_CHARS = 120;
@@ -49944,9 +50239,6 @@ var init_suggestTerms = __esm({
     HARVEST_MAX_CONFIDENCE = 0.7;
     MAX_DIFF_TOKENS = 200;
     DAY_MS = 24 * 60 * 60 * 1e3;
-    TOKEN_RE2 = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
-    TRAILING_PUNCT_RE = /[.'’\-]+$/u;
-    POSSESSIVE_RE2 = /['’][sS]$/u;
     SKIP_RES = [
       /```[\s\S]*?(?:```|$)/g,
       /`[^`\n]*`/g,
@@ -50042,8 +50334,9 @@ __export(registry_exports, {
 function parseRegistryRef(s) {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
-    throw new Error(
-      `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`
+    throw actionableError(
+      `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
+      "a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>"
     );
   }
   return {
@@ -50057,7 +50350,10 @@ function isRegistryRef(s) {
   return s.includes("/");
 }
 function tooLargeError(what) {
-  return new Error(`registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`);
+  return actionableError(
+    `registry: ${what} exceeds the ${MAX_REGISTRY_FILE_BYTES} byte limit (refusing to read it)`,
+    `pass --registry a smaller index or pack file, or ask its publisher to trim it under ${MAX_REGISTRY_FILE_BYTES} bytes; lexicon pack list shows the packs that need none`
+  );
 }
 function sourceLabel(source) {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(source) ? safeUrlLabel(source) : source;
@@ -50067,14 +50363,18 @@ function assertSecureRegistryUrl(url2) {
   try {
     parsed = new URL(url2);
   } catch {
-    throw new Error(`registry: not a valid URL: ${safeUrlLabel(url2)}`);
+    throw actionableError(
+      `registry: not a valid URL: ${safeUrlLabel(url2)}`,
+      "pass --registry an https:// URL of a registry index (e.g. https://example.com/index.json) or a local index file path"
+    );
   }
   if (parsed.protocol === "https:") return;
   const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   const loopback = host === "localhost" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
   if (parsed.protocol === "http:" && loopback) return;
-  throw new Error(
-    `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`
+  throw actionableError(
+    `registry: refusing ${parsed.protocol}//${parsed.host}: a registry index or pack file is fetched over https:// only (plain http:// only from this machine), because the index is what vouches for each pack's checksum`,
+    parsed.protocol === "http:" ? `use the https:// address of the same index: --registry ${safeUrlLabel(url2).replace(/^http:/i, "https:")}, or download the index and pass its local path` : "pass --registry an https:// URL or a local index file path"
   );
 }
 async function boundedFetch(url2) {
@@ -50117,15 +50417,17 @@ async function boundedFetch(url2) {
 async function defaultFetchText(url2) {
   return (await boundedFetch(url2)).toString("utf8");
 }
-async function defaultFetchBytes(url2) {
-  return boundedFetch(url2);
-}
 async function readLocalRegistryFile(file2, what) {
   try {
     return (await readBoundedRegularFile(file2, MAX_REGISTRY_FILE_BYTES)).bytes;
   } catch (err) {
     if (isBoundedReadError(err)) {
-      if (err.reason === "not-regular") throw new Error(`registry: ${what} at ${file2} is not a regular file (refusing to read it)`);
+      if (err.reason === "not-regular") {
+        throw actionableError(
+          `registry: ${what} at ${file2} is not a regular file (refusing to read it)`,
+          "pass --registry the index or pack file itself (a JSON or YAML file), not a directory, device or FIFO"
+        );
+      }
       throw tooLargeError(`${what} at ${file2}`);
     }
     throw err;
@@ -50141,7 +50443,7 @@ function resolvedDeps(deps) {
     },
     fetchBytes: async (url2) => {
       assertSecureRegistryUrl(url2);
-      const bytes = await (deps.fetchBytes ?? defaultFetchBytes)(url2);
+      const bytes = await (deps.fetchBytes ?? boundedFetch)(url2);
       if (bytes.length > MAX_REGISTRY_FILE_BYTES) throw tooLargeError(`GET ${safeUrlLabel(url2)}`);
       return bytes;
     }
@@ -50152,19 +50454,19 @@ function parseIndexYaml(text, source) {
   try {
     raw = (0, import_yaml9.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`invalid registry index at ${sourceLabel(source)}:
-${lines.join("\n")}`);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}:
+${lines.join("\n")}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const seen = /* @__PURE__ */ new Set();
   const packs = [];
   for (const e of parsed.data.packs) {
     const ref = `${e.author}/${e.name}`;
-    if (seen.has(ref)) throw new Error(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`);
+    if (seen.has(ref)) throw actionableError(`invalid registry index at ${sourceLabel(source)}: "${ref}" is listed twice`, INVALID_REGISTRY_INDEX_NEXT_STEP);
     seen.add(ref);
     packs.push({ ref, ...e });
   }
@@ -50180,7 +50482,7 @@ async function loadRegistryIndex(source, deps = {}) {
     return { index: parseIndexYaml(text2, trimmed), base };
   }
   const file2 = trimmed.startsWith("file://") ? trimmed.slice("file://".length) : trimmed;
-  const abs = import_node_path13.default.resolve(file2);
+  const abs = import_node_path12.default.resolve(file2);
   let text;
   try {
     text = (await readLocalRegistryFile(abs, "index")).toString("utf8");
@@ -50193,30 +50495,29 @@ async function loadRegistryIndex(source, deps = {}) {
     }
     throw err;
   }
-  return { index: parseIndexYaml(text, abs), base: import_node_path13.default.dirname(abs) + import_node_path13.default.sep };
+  return { index: parseIndexYaml(text, abs), base: import_node_path12.default.dirname(abs) + import_node_path12.default.sep };
 }
 function resolvePackUrl(entry, base) {
   if (/^https?:\/\//i.test(entry.url)) return entry.url;
   if (/^https?:\/\//i.test(base)) {
-    if (import_node_path13.default.isAbsolute(entry.url) || import_node_path13.default.win32.isAbsolute(entry.url) || /^[a-z][a-z0-9+.-]*:/i.test(entry.url)) {
-      throw new Error(
-        `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`
+    if (import_node_path12.default.isAbsolute(entry.url) || import_node_path12.default.win32.isAbsolute(entry.url) || /^[a-z][a-z0-9+.-]*:/i.test(entry.url)) {
+      throw actionableError(
+        `registry entry ${entry.ref} names a local file or a non-http URL; a remote index may only name https:// URLs or paths relative to itself (refusing to install)`,
+        REJECTED_COMMUNITY_PACK_NEXT_STEP
       );
     }
     return base + entry.url.replace(/^\.\//, "");
   }
   if (entry.url.startsWith("file://")) return entry.url.slice("file://".length);
-  if (import_node_path13.default.isAbsolute(entry.url)) return entry.url;
-  return import_node_path13.default.resolve(base, entry.url);
-}
-function sha256Hex(data) {
-  return (0, import_node_crypto4.createHash)("sha256").update(data).digest("hex");
+  if (import_node_path12.default.isAbsolute(entry.url)) return entry.url;
+  return import_node_path12.default.resolve(base, entry.url);
 }
 function verifyPackChecksum(data, expected, ref) {
   const actual = sha256Hex(data);
   if (actual.toLowerCase() !== expected.toLowerCase()) {
-    throw new Error(
-      `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`
+    throw actionableError(
+      `checksum mismatch for ${ref}: index says ${expected}, downloaded file is ${actual} (the index entry or the file changed; refusing to install)`,
+      REJECTED_COMMUNITY_PACK_NEXT_STEP
     );
   }
 }
@@ -50264,46 +50565,50 @@ function registryIdentity(opts) {
     return import_node_fs12.realpathSync.native(file2);
   } catch {
     try {
-      return import_node_path13.default.join(import_node_fs12.realpathSync.native(import_node_path13.default.dirname(file2)), import_node_path13.default.basename(file2));
+      return import_node_path12.default.join(import_node_fs12.realpathSync.native(import_node_path12.default.dirname(file2)), import_node_path12.default.basename(file2));
     } catch {
-      return import_node_path13.default.resolve(file2);
+      return import_node_path12.default.resolve(file2);
     }
   }
 }
 function registryDir(opts = {}) {
-  const base = import_node_path13.default.join(import_node_path13.default.dirname(resolvePaths(opts).global), "registry");
-  return opts.scope === "project" ? import_node_path13.default.join(base, "projects", sha256Hex(registryIdentity(opts))) : base;
+  const base = import_node_path12.default.join(import_node_path12.default.dirname(resolvePaths(opts).global), "registry");
+  return opts.scope === "project" ? import_node_path12.default.join(base, "projects", sha256Hex(registryIdentity(opts))) : base;
 }
 function stateFile(opts = {}) {
-  return import_node_path13.default.join(registryDir(opts), "registry.json");
+  return import_node_path12.default.join(registryDir(opts), "registry.json");
 }
 function cachedPackPath(ref, opts = {}) {
   const { author, name } = parseRegistryRef(ref);
-  return import_node_path13.default.join(registryDir(opts), "packs", author, `${name}.yaml`);
+  return import_node_path12.default.join(registryDir(opts), "packs", author, `${name}.yaml`);
 }
 async function readRegistryState(opts = {}) {
+  const file2 = stateFile(opts);
+  const broken = (why) => actionableError(
+    `registry state at ${file2} ${why}`,
+    `move it aside (mv ${shellWord(file2)} ${shellWord(`${file2}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`
+  );
+  let raw;
   try {
-    const raw = await import_node_fs12.promises.readFile(stateFile(opts), "utf8");
-    const parsed = JSON.parse(raw);
-    if (isRecord(parsed)) {
-      const identity = parsed;
-      if (identity.target !== registryIdentity(opts) || identity.scope !== (opts.scope ?? "global")) {
-        throw new Error("registry state belongs to a different or unknown installation scope; inspect its scope metadata before modifying packs");
-      }
-      const packs = parsed.packs;
-      if (packs !== void 0 && (typeof packs !== "object" || packs === null || Array.isArray(packs))) {
-        throw new Error("bad shape");
-      }
-      return { packs: packs ?? {} };
-    }
-    throw new Error("bad shape");
+    raw = await import_node_fs12.promises.readFile(file2, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { packs: {} };
-    if (err instanceof Error && err.message === "bad shape") {
-      throw new Error(`invalid registry state at ${stateFile(opts)}: expected { "packs": { "<author>/<name>": {...} } }`);
-    }
     throw err;
   }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw broken("is not valid JSON");
+  }
+  if (!isRecord(parsed)) throw broken("is not a JSON object");
+  if (parsed.target !== registryIdentity(opts) || parsed.scope !== (opts.scope ?? "global")) {
+    throw broken('belongs to a different or unknown installation scope (its "target" or "scope" does not match this lexicon)');
+  }
+  if (parsed.packs === void 0) return { packs: {} };
+  const validated = RegistryPacksSchema.safeParse(parsed.packs);
+  if (!validated.success) throw broken('is invalid: expected { "packs": { "<author>/<name>": {...} } }');
+  return { packs: validated.data };
 }
 async function writeRegistryState(state, opts = {}) {
   await import_node_fs12.promises.mkdir(registryDir(opts), { recursive: true });
@@ -50324,7 +50629,7 @@ function canonicalRegistrySource(source) {
     }
   }
   const file2 = s.startsWith("file://") ? s.slice("file://".length) : s;
-  return import_node_path13.default.isAbsolute(file2) ? import_node_path13.default.resolve(file2) : void 0;
+  return import_node_path12.default.isAbsolute(file2) ? import_node_path12.default.resolve(file2) : void 0;
 }
 async function userRegistrySources(opts = {}) {
   const out = /* @__PURE__ */ new Set();
@@ -50351,9 +50656,10 @@ async function assertUserRegistry(source, opts = {}) {
   const allowed = await userRegistrySources(opts);
   const c = canonicalRegistrySource(source);
   if (c && allowed.includes(c)) return;
-  const shown = JSON.stringify(source.length > 200 ? `${source.slice(0, 200)}...` : source);
-  throw new Error(
-    `registry ${shown} is not one the user registered, so it was not read. ` + (allowed.length > 0 ? `Registered: ${allowed.join(", ")}. ` : "No registry is registered. ") + `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`
+  const shownSource = source.length > 200 ? `${source.slice(0, 200)}...` : source;
+  throw actionableError(
+    `registry ${JSON.stringify(shownSource)} is not one the user registered, so it was not read. ` + (allowed.length > 0 ? `Registered: ${allowed.join(", ")}. ` : "No registry is registered. ") + `A registry counts once the user installs a pack from it themselves (lexicon pack add <author>/<name> --registry <index>, or npx @ashlr/lexicon pack add ...) or lists it in ${REGISTRIES_ENV} in the MCP server's environment.`,
+    `ask the user to register it: lexicon pack add <author>/<name> --registry ${shownSource || "<index>"}, or list it in ${REGISTRIES_ENV} in the MCP server's environment`
   );
 }
 function registryRecordMismatch(loaded, scope, recorded) {
@@ -50392,22 +50698,22 @@ async function downloadPack(entry, base, deps = {}) {
 function recordedRegistrySource(source) {
   const s = source.trim();
   if (/^https?:\/\//i.test(s)) return s;
-  return import_node_path13.default.resolve(s.startsWith("file://") ? s.slice("file://".length) : s);
+  return import_node_path12.default.resolve(s.startsWith("file://") ? s.slice("file://".length) : s);
 }
 async function writeCache(ref, bytes, opts) {
   const dest = cachedPackPath(ref, opts);
-  await import_node_fs12.promises.mkdir(import_node_path13.default.dirname(dest), { recursive: true });
+  await import_node_fs12.promises.mkdir(import_node_path12.default.dirname(dest), { recursive: true });
   await writeFileAtomic(dest, bytes.toString("utf8"), { mode: 384 });
   return dest;
 }
 function validatedPack(bytes, entry) {
   verifyPackChecksum(bytes, entry.checksum, entry.ref);
-  if (bytes.length > MAX_LEXICON_BYTES) throw new Error("community pack exceeds the lexicon size limit");
+  if (bytes.length > MAX_LEXICON_BYTES) throw actionableError("community pack exceeds the lexicon size limit", REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const pack = parsePackText(text, entry.url, entry.name);
-  if (pack.title !== entry.title) throw new Error(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`);
+  if (pack.title !== entry.title) throw actionableError(`pack file does not match the index entry for ${entry.ref} (name/title differ; refusing to install)`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   const validation = validateCommunityPack(pack);
-  if (validation.errors.length) throw new Error(`community pack rejected: ${validation.errors.join("; ")}`);
+  if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join("; ")}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
 async function snapshot(file2) {
@@ -50424,7 +50730,10 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
   return withLexiconLock(target, async () => {
     const state = await readRegistryState(opts);
     if (expectedInstalledChecksum !== void 0 && (state.packs[entry.ref]?.checksum !== expectedInstalledChecksum || !expectedInstalledStateDigest || installedStateDigest(state.packs[entry.ref]) !== expectedInstalledStateDigest)) {
-      throw new Error("installed pack changed after preview; preview and approve it again");
+      throw actionableError(
+        "installed pack changed after preview; preview and approve it again",
+        "run the preview again to get a fresh approval: lexicon pack update (the record it showed is out of date)"
+      );
     }
     const files = [target, cachedPackPath(entry.ref, opts), stateFile(opts)];
     if (opts.dryRun) {
@@ -50448,8 +50757,9 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i].toString("utf8"));
+          const prev = before[i];
+          if (prev === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString("utf8"));
         }
         if (opts.scope === "project" && !opts.leaveUntrusted) await restoreTrustEntry(target, pinBefore, opts);
       } catch (rollback) {
@@ -50548,7 +50858,10 @@ async function applyRegistryUpdate(preview, indexSource, opts = {}, deps = {}) {
   }
   try {
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? "")) {
-      throw new Error("update approval does not match this scope or content; preview and approve it again");
+      throw actionableError(
+        "update approval does not match this scope or content; preview and approve it again",
+        "run the preview again and approve from its fresh output: lexicon pack update --dry-run"
+      );
     }
     const bytes = await downloadPack(entry, base, deps);
     const pack = validatedPack(bytes, entry);
@@ -50563,7 +50876,7 @@ async function applyRegistryUpdate(preview, indexSource, opts = {}, deps = {}) {
       dropped: preview.removed
     };
   } catch (err) {
-    return { ref, status: "failed", error: errorMessage(err) };
+    return { ref, status: "failed", error: [errorMessage(err), nextStepOf(err)].filter((s) => s !== void 0).join("; ") };
   }
 }
 async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
@@ -50582,7 +50895,10 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
     let pack = await readCachedPack(parsed.ref, scoped, pinned.checksum);
     if (!pack) {
       if (!indexSource) {
-        throw new Error(`no cached pack file for ${parsed.ref}; pass --registry to recover the pinned original before removal`);
+        throw actionableError(
+          `no cached pack file for ${parsed.ref}, so lexicon cannot tell which terms the pack added; nothing was removed`,
+          `pass the index it was installed from: lexicon pack remove ${parsed.ref} --registry <index>`
+        );
       }
       const { index, base } = await loadRegistryIndex(indexSource, deps);
       const entry = findRegistryEntry(index, parsed.ref);
@@ -50608,8 +50924,9 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
     } catch (err) {
       try {
         for (let i = files.length - 1; i >= 0; i--) {
-          if (before[i] === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], before[i].toString("utf8"));
+          const prev = before[i];
+          if (prev === void 0) await import_node_fs12.promises.rm(files[i], { force: true });
+          else await writeFileAtomic(files[i], prev.toString("utf8"));
         }
         if (scoped.scope === "project") await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
@@ -50646,12 +50963,11 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_crypto4, import_node_fs12, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, RegistryPackStateSchema, REGISTRIES_ENV;
+var import_node_fs12, import_node_path12, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
-    import_node_crypto4 = __toESM(require_node_crypto());
     import_node_fs12 = __toESM(require_node_fs());
-    import_node_path13 = __toESM(require_node_path());
+    import_node_path12 = __toESM(require_node_path());
     import_yaml9 = __toESM(require_dist2());
     init_zod();
     init_harvest();
@@ -50660,11 +50976,13 @@ var init_registry = __esm({
     init_store();
     init_trust();
     init_atomic();
+    init_hash();
     init_stoplist();
     init_errors3();
     init_record();
     init_redact();
     init_bounded_read();
+    init_shell();
     REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
     RegistryIndexEntrySchema = object({
       author: string2().regex(/^[a-z0-9][a-z0-9-]{0,38}$/),
@@ -50688,6 +51006,8 @@ var init_registry = __esm({
     MAX_REGISTRY_FILE_BYTES = 2 * 1024 * 1024;
     REGISTRY_FETCH_TIMEOUT_MS = 3e4;
     REGISTRY_FETCH_NEXT_STEP = "check your network connection and the --registry address (open it in a browser, or: curl -I <url>), or pass a local index file instead: lexicon pack search <query> --registry ./index.json";
+    INVALID_REGISTRY_INDEX_NEXT_STEP = "fix the index (YAML or JSON: packs is a list of { author, name, title, url, checksum, ... } entries, each author/name once), or point --registry at another index; starter packs need none: lexicon pack list";
+    REJECTED_COMMUNITY_PACK_NEXT_STEP = "nothing was written: report it to the registry maintainer, or check your own pack with lexicon pack validate <file>; the starter packs are in lexicon pack list";
     RegistryPackStateSchema = object({
       checksum: string2().regex(/^[0-9a-f]{64}$/i),
       version: string2().max(32),
@@ -50695,6 +51015,7 @@ var init_registry = __esm({
       indexSource: string2().min(1),
       installedAt: string2().datetime()
     }).strict();
+    RegistryPacksSchema = record(string2(), RegistryPackStateSchema);
     REGISTRIES_ENV = "LEXICON_REGISTRIES";
   }
 });
@@ -50702,26 +51023,18 @@ var init_registry = __esm({
 // src/core/packs.ts
 function packAlreadyInstalledNote(name, result, show = (s) => s) {
   const { terms, aliases } = result.pack;
-  return `${show(name)} is already installed in ${show(result.path)} (${terms} term${terms === 1 ? "" : "s"}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
-}
-function findPackageRoot2(from = import.meta.url) {
-  let dir = from.startsWith("file:") ? import_node_path14.default.dirname((0, import_node_url2.fileURLToPath)(from)) : import_node_path14.default.resolve(from);
-  for (; ; ) {
-    try {
-      const parsed = JSON.parse((0, import_node_fs13.readFileSync)(import_node_path14.default.join(dir, "package.json"), "utf8"));
-      if (isRecord(parsed) && parsed.name === PACKAGE_NAME2) return dir;
-    } catch {
-    }
-    const parent = import_node_path14.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
+  return `${show(name)} is already installed in ${show(result.path)} (${plural2(terms, "term")}, ${aliases} ${aliases === 1 ? "alias" : "aliases"}); nothing was added`;
 }
 function packsDir(opts = {}) {
-  if (opts.dir) return import_node_path14.default.resolve(opts.dir);
-  const root = findPackageRoot2();
-  if (!root) throw new Error(`could not locate the ${PACKAGE_NAME2} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`);
-  return import_node_path14.default.join(root, PACKS_DIR_NAME);
+  if (opts.dir) return import_node_path13.default.resolve(opts.dir);
+  const root = findPackageRoot();
+  if (!root) {
+    throw actionableError(
+      `could not locate the ${PACKAGE_NAME} package root (no package.json above ${(0, import_node_url2.fileURLToPath)(import.meta.url)})`,
+      `the install is incomplete; reinstall with: npm install -g ${PACKAGE_NAME}@latest`
+    );
+  }
+  return import_node_path13.default.join(root, PACKS_DIR_NAME);
 }
 async function packNames(dir) {
   let entries2;
@@ -50733,26 +51046,29 @@ async function packNames(dir) {
   }
   return entries2.filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -".yaml".length)).filter((n) => PACK_NAME_RE.test(n)).sort(compareText);
 }
+function invalidPack(message) {
+  return actionableError(message, "fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack");
+}
 function parsePack(raw, file2, expectedName) {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
     const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
-    throw new Error(`Invalid pack at ${file2}:
+    throw invalidPack(`Invalid pack at ${file2}:
 ${lines.join("\n")}`);
   }
   if (expectedName !== void 0 && head.data.name !== expectedName) {
-    throw new Error(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
+    throw invalidPack(`Invalid pack at ${file2}: name "${head.data.name}" does not match the file name "${expectedName}"`);
   }
   let lexicon;
   try {
     lexicon = parseLexicon({ version: head.data.version, terms: head.data.terms });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   const seen = /* @__PURE__ */ new Set();
   for (const term of lexicon.terms) {
     const key = term.canonical.toLowerCase();
-    if (seen.has(key)) throw new Error(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
+    if (seen.has(key)) throw invalidPack(`Invalid pack at ${file2}: "${term.canonical}" is listed twice`);
     seen.add(key);
   }
   return {
@@ -50769,7 +51085,7 @@ ${lines.join("\n")}`);
   };
 }
 async function loadPackFile(file2, expectedName) {
-  const name = expectedName ?? import_node_path14.default.basename(file2, ".yaml");
+  const name = expectedName ?? import_node_path13.default.basename(file2, ".yaml");
   if (!PACK_NAME_RE.test(name)) throw new PackNotFoundError(name, []);
   let text;
   try {
@@ -50785,14 +51101,14 @@ function parsePackText(text, file2, expectedName) {
   try {
     raw = (0, import_yaml10.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Invalid pack at ${file2}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file2}: ${errorMessage(err)}`);
   }
   return parsePack(raw, file2, expectedName);
 }
 async function loadPack(name, opts = {}) {
   const dir = packsDir(opts);
   if (!PACK_NAME_RE.test(name)) throw new PackNotFoundError(name, await packNames(dir));
-  const file2 = import_node_path14.default.join(dir, `${name}.yaml`);
+  const file2 = import_node_path13.default.join(dir, `${name}.yaml`);
   try {
     return await loadPackFile(file2, name);
   } catch (err) {
@@ -50810,22 +51126,12 @@ async function listPacks(opts = {}) {
   for (const name of await packNames(dir)) out.push(info(await loadPack(name, opts)));
   return out;
 }
-function dedupe(values) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const v of values) {
-    if (seen.has(v)) continue;
-    seen.add(v);
-    out.push(v);
-  }
-  return out;
-}
 function installedPacks(loaded) {
-  return dedupe([...loaded.global.lexicon.settings?.packs ?? [], ...loaded.project?.lexicon.settings?.packs ?? []]);
+  return [.../* @__PURE__ */ new Set([...loaded.global.lexicon.settings?.packs ?? [], ...loaded.project?.lexicon.settings?.packs ?? []])];
 }
 async function writePacksSetting(file2, packs, opts, leaveUntrusted = false) {
   const settings = { ...file2.lexicon.settings ?? {}, packs };
-  for (const key of Object.keys(settings)) {
+  for (const key of SETTINGS_KEYS) {
     const value = settings[key];
     if (value === void 0 || Array.isArray(value) && value.length === 0) delete settings[key];
   }
@@ -50849,31 +51155,31 @@ async function readTextIfAny(file2) {
 async function installLoadedPack(pack, recordAs, opts = {}) {
   const scope = opts.scope ?? "global";
   const leaveUntrusted = opts.leaveUntrusted === true;
-  const storeOpts3 = {
+  const storeOpts2 = {
     ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
     ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
     ...opts.dryRun === true ? { dryRun: true } : {}
   };
-  const targetPath = await resolveScopeWritePath(scope, { ...storeOpts3, leaveUntrusted });
+  const targetPath = await resolveScopeWritePath(scope, { ...storeOpts2, leaveUntrusted });
   const apply = async () => {
     const incoming = pack.lexicon.terms.map((term) => {
       const t = { ...term, aliases: [...term.aliases], source: "pack" };
       if (term.never) t.never = [...term.never];
       return t;
     });
-    if (incoming.length === 0) throw new Error(`pack "${pack.name}" has no terms`);
+    if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, "nothing to install: pick another pack (lexicon pack list), or add terms to this one first");
     const before = await readTextIfAny(targetPath);
     const current = await readLexiconFile(targetPath, scope);
-    const packs = dedupe([...current.lexicon.settings?.packs ?? [], recordAs]);
+    const packs = [.../* @__PURE__ */ new Set([...current.lexicon.settings?.packs ?? [], recordAs])];
     parseLexicon({ ...current.lexicon, settings: { ...current.lexicon.settings, packs } });
-    const { file: file2, results } = await addTerms(incoming, { ...storeOpts3, scope, leaveUntrusted });
+    const { file: file2, results } = await addTerms(incoming, { ...storeOpts2, scope, leaveUntrusted });
     const added = results.filter((r) => r.created).length;
     const merged = results.length - added;
     if (opts.dryRun) {
       const alreadyInstalled3 = before !== void 0 && results.every((r) => r.unchanged === true) && packs.length === (file2.lexicon.settings?.packs ?? []).length;
       return { pack: info(pack), added, merged, path: file2.path, scope, alreadyInstalled: alreadyInstalled3 };
     }
-    await writePacksSetting(file2, packs, storeOpts3, leaveUntrusted);
+    await writePacksSetting(file2, packs, storeOpts2, leaveUntrusted);
     const alreadyInstalled2 = before !== void 0 && before === await readTextIfAny(file2.path);
     return { pack: info(pack), added, merged, path: file2.path, scope, alreadyInstalled: alreadyInstalled2 };
   };
@@ -50907,13 +51213,13 @@ async function canonicalsOfPacks(names, scope, opts) {
   return out;
 }
 async function uninstallLoadedPack(pack, recordAs, opts = {}) {
-  const storeOpts3 = {
+  const storeOpts2 = {
     ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
     ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
     ...opts.dryRun === true ? { dryRun: true } : {}
   };
   const packTerms = new Map(pack.lexicon.terms.map((t) => [lower(t.canonical), t]));
-  const paths = resolvePaths(storeOpts3);
+  const paths = resolvePaths(storeOpts2);
   const targets = [];
   if (opts.scope !== "global" && paths.project) targets.push({ path: paths.project, scope: "project" });
   if (opts.scope !== "project") targets.push({ path: paths.global, scope: "global" });
@@ -50926,8 +51232,8 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
       const file2 = await readLexiconFile(target.path, target.scope);
       if (!file2.exists) return;
       const listed = (file2.lexicon.settings?.packs ?? []).includes(recordAs);
-      const others = await canonicalsOfPacks((file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), target.scope, { ...storeOpts3, ...opts.dir !== void 0 ? { dir: opts.dir } : {} });
-      const hits = await readHitsFor(file2, storeOpts3);
+      const others = await canonicalsOfPacks((file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), target.scope, { ...storeOpts2, ...opts.dir !== void 0 ? { dir: opts.dir } : {} });
+      const hits = await readHitsFor(file2, storeOpts2);
       const remaining = file2.lexicon.terms.filter((term) => {
         const packTerm = packTerms.get(lower(term.canonical));
         if (!packTerm || term.source !== "pack") return true;
@@ -50944,11 +51250,11 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
       });
       if (remaining.length === file2.lexicon.terms.length && !listed) return;
       if (file2.scope === "project") {
-        const status = await isTrusted(file2, storeOpts3);
+        const status = await isTrusted(file2, storeOpts2);
         if (status !== "trusted") throw new ProjectTrustError(file2.path, status);
       }
       file2.lexicon.terms = remaining;
-      if (!opts.dryRun) await writePacksSetting(file2, (file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), storeOpts3);
+      if (!opts.dryRun) await writePacksSetting(file2, (file2.lexicon.settings?.packs ?? []).filter((p) => p !== recordAs), storeOpts2);
       written.push(file2.path);
     });
   }
@@ -50957,11 +51263,11 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs13, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PACKAGE_NAME2, PackFileSchema;
+var import_node_fs13, import_node_path13, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, SETTINGS_KEYS;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs13 = __toESM(require_node_fs());
-    import_node_path14 = __toESM(require_node_path());
+    import_node_path13 = __toESM(require_node_path());
     import_node_url2 = __toESM(require_node_url());
     import_yaml10 = __toESM(require_dist2());
     init_zod();
@@ -50970,7 +51276,8 @@ var init_packs = __esm({
     init_store();
     init_trust();
     init_errors3();
-    init_record();
+    init_package();
+    init_text();
     PACKS_DIR_NAME = "packs";
     PACK_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     DEFAULT_PACKS = ["developer", "ai", "voice-tools"];
@@ -50982,7 +51289,6 @@ var init_packs = __esm({
         this.pack = name;
       }
     };
-    PACKAGE_NAME2 = "@ashlr/lexicon";
     PackFileSchema = object({
       name: string2().regex(PACK_NAME_RE, "pack name must be lowercase letters, digits and dashes"),
       title: string2().trim().min(1).max(80),
@@ -50993,6 +51299,7 @@ var init_packs = __esm({
       homepage: string2().trim().max(200).default(""),
       terms: array(unknown()).min(1, "a pack needs at least one term")
     });
+    SETTINGS_KEYS = ["minConfidence", "phonetic", "fuzzy", "protectedWords", "skipCode", "packs"];
   }
 });
 
@@ -51000,14 +51307,14 @@ var init_packs = __esm({
 function isEmptyLexicon(lexicon) {
   return lexicon.terms.length === 0;
 }
-function squash2(s) {
+function squash(s) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 function demoAliasOf(term) {
-  const canonical = squash2(term.canonical);
+  const canonical = squash(term.canonical);
   const pool = term.aliases.length > 0 ? term.aliases : suggestAliases(term.canonical);
-  const usable = pool.map((a) => a.trim()).filter((a) => a !== "" && squash2(a) !== canonical && squash2(a) !== "").sort((a, b) => a.length - b.length);
-  const distinct = usable.filter((a) => !canonical.includes(squash2(a)) && !squash2(a).includes(canonical));
+  const usable = pool.map((a) => a.trim()).filter((a) => a !== "" && squash(a) !== canonical && squash(a) !== "").sort((a, b) => a.length - b.length);
+  const distinct = usable.filter((a) => !canonical.includes(squash(a)) && !squash(a).includes(canonical));
   return distinct[0] ?? usable[0];
 }
 function isPerson(term) {
@@ -51268,7 +51575,7 @@ __export(core_exports3, {
   exportText: () => exportText,
   exportWhisperPrompt: () => exportWhisperPrompt,
   exportWispr: () => exportWispr,
-  findPackageRoot: () => findPackageRoot2,
+  findPackageRoot: () => findPackageRoot,
   findRegistryEntry: () => findRegistryEntry,
   findRegistryRecordMismatch: () => findRegistryRecordMismatch,
   findReplacements: () => findReplacements,
@@ -51366,6 +51673,7 @@ __export(core_exports3, {
   readRegistryState: () => readRegistryState,
   readTrustRegistry: () => readTrustRegistry,
   recordHits: () => recordHits,
+  recordHitsInBackground: () => recordHitsInBackground,
   recordedRegistrySource: () => recordedRegistrySource,
   refreshIndexCache: () => refreshIndexCache,
   refreshTrust: () => refreshTrust,
@@ -51467,6 +51775,13 @@ var init_defaults = __esm({
   }
 });
 
+// builtin-cjs:node:crypto
+var require_node_crypto = __commonJS({
+  "builtin-cjs:node:crypto"(exports, module) {
+    module.exports = __require("node:crypto");
+  }
+});
+
 // builtin-cjs:node:net
 var require_node_net = __commonJS({
   "builtin-cjs:node:net"(exports, module) {
@@ -51499,12 +51814,12 @@ __export(config_exports, {
   writeServeConfig: () => writeServeConfig
 });
 function getServePath(opts = {}) {
-  return import_node_path18.default.join(import_node_path18.default.dirname(resolvePaths(opts).global), SERVE_FILE_NAME);
+  return import_node_path17.default.join(import_node_path17.default.dirname(resolvePaths(opts).global), SERVE_FILE_NAME);
 }
 function parseServeConfig(raw) {
   if (typeof raw !== "object" || raw === null) return void 0;
   const { port, token, createdAt, allowedOrigins } = raw;
-  if (typeof token !== "string" || !TOKEN_RE3.test(token)) return void 0;
+  if (typeof token !== "string" || !TOKEN_RE2.test(token)) return void 0;
   const config2 = {
     port: typeof port === "number" && Number.isInteger(port) && port >= 0 && port <= 65535 ? port : DEFAULT_PORT,
     token,
@@ -51612,13 +51927,14 @@ async function keepOwnerOnly(file2) {
   try {
     await import_node_fs16.promises.chmod(file2, SERVE_FILE_MODE);
   } catch (err) {
-    throw new Error(
-      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}; run: chmod 600 ${file2}`
+    throw actionableError(
+      `${file2} holds the local API token and is readable by other users (mode ${mode.toString(8)}), and it could not be made private: ${errorMessage(err)}`,
+      `make the token file owner-only: chmod 600 ${posixShellWord(file2)}, then run the command again`
     );
   }
 }
 function generateToken() {
-  return (0, import_node_crypto5.randomBytes)(16).toString("hex");
+  return (0, import_node_crypto.randomBytes)(16).toString("hex");
 }
 function tokenProblem(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "it is not a JSON object";
@@ -51641,8 +51957,9 @@ async function ensureServeConfig(opts = {}, hooks = {}) {
       try {
         raw = parseServeJson(text);
       } catch (err) {
-        throw new Error(
-          `${file2} is not valid JSON (${errorMessage(err)}); fix it, or delete it to have lexicon serve make a new token (paired clients then need the new one: lexicon serve --pair or --show)`
+        throw actionableError(
+          `${file2} is not valid JSON (${errorMessage(err)}); it was left untouched so paired clients are not silently disconnected`,
+          `fix the JSON in ${posixShellWord(file2)}, or remove it (rm ${posixShellWord(file2)}) so lexicon serve creates a fresh token (paired clients then need: lexicon serve --pair or lexicon serve --show)`
         );
       }
       const existing = parseServeConfig(raw);
@@ -51711,21 +52028,22 @@ async function probeHealth(baseUrl, opts = {}) {
   const given = typeof body === "object" && body !== null ? body.error : void 0;
   return { state: "failing", status: res.status, error: typeof given === "string" ? redactSecrets(given, [opts.token]) : `HTTP ${res.status}` };
 }
-var import_node_crypto5, import_node_net, import_node_fs16, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE3, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
+var import_node_crypto, import_node_net, import_node_fs16, import_node_path17, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE2, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
 var init_config = __esm({
   "src/serve/config.ts"() {
     init_defaults();
-    import_node_crypto5 = __toESM(require_node_crypto());
+    import_node_crypto = __toESM(require_node_crypto());
     import_node_net = __toESM(require_node_net());
     import_node_fs16 = __toESM(require_node_fs());
-    import_node_path18 = __toESM(require_node_path());
+    import_node_path17 = __toESM(require_node_path());
     init_core3();
     init_redact();
     init_atomic();
     init_json();
     init_record();
     init_errors3();
-    init_text2();
+    init_shell();
+    init_text();
     SERVE_FILE_MODE = 384;
     SERVE_FILE_NAME = "serve.json";
     EXTENSION_ORIGIN_PREFIXES = [
@@ -51733,7 +52051,7 @@ var init_config = __esm({
       "moz-extension://",
       "safari-web-extension://"
     ];
-    TOKEN_RE3 = /^[0-9a-fA-F]{32,128}$/;
+    TOKEN_RE2 = /^[0-9a-fA-F]{32,128}$/;
     MISSING_REASON = "does not exist; lexicon serve creates it";
     SERVE_STATUS_HINTS = {
       failing: "The server is running but cannot serve the lexicon; fix what `error` names (often a lexicon file that does not parse) and check again. Starting another server will not help.",
@@ -51744,12 +52062,716 @@ var init_config = __esm({
   }
 });
 
-// src/cli/dry-run-plan.ts
-function dryRunPlan(dryRun) {
-  return dryRun === true ? { plan: true, dryRun: true } : {};
+// src/cli/companions.ts
+function companionEnv(env = process.env) {
+  const out = {};
+  for (const name of COMPANION_ENV_NAMES) {
+    const value = envValue(env, name);
+    if (value !== void 0) out[name] = value;
+  }
+  out["NO_COLOR"] = "1";
+  return out;
 }
-var init_dry_run_plan = __esm({
-  "src/cli/dry-run-plan.ts"() {
+function spawnHandshake(command, timeoutMs, env) {
+  return new Promise((resolve5) => {
+    let stdout = "";
+    let done = false;
+    const finish = (r) => {
+      if (!done) {
+        done = true;
+        resolve5(r);
+      }
+    };
+    let child;
+    try {
+      child = (0, import_node_child_process2.spawn)(command, ["--ashlr-handshake", "--json"], {
+        env,
+        stdio: ["ignore", "pipe", "ignore"]
+      });
+    } catch {
+      finish({ kind: "missing" });
+      return;
+    }
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish({ kind: "timeout" });
+    }, timeoutMs);
+    child.stdout?.on("data", (d) => {
+      if (stdout.length < 64e3) stdout += String(d);
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      finish(
+        err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }
+      );
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      finish({ kind: "ran", code, stdout });
+    });
+  });
+}
+function companionNextSteps(r) {
+  const command = DOCTOR_FIX_COMMANDS.get(r.name);
+  if (command !== void 0 && r.state === "degraded" && r.health !== null && r.health !== "ok" && r.capabilities.includes(DOCTOR_FIX_CAPABILITY)) {
+    return [doctorFixStep(command)];
+  }
+  return [];
+}
+function parseCompanion(c, run) {
+  const base = {
+    name: c.name,
+    command: c.command,
+    version: null,
+    capabilities: [],
+    health: null,
+    next_steps: []
+  };
+  const docs = `https://github.com/${c.repo}#readme`;
+  const unreadable = `\`${c.command} --ashlr-handshake --json\` printed output doctor cannot read`;
+  if (run.kind === "missing")
+    return {
+      ...base,
+      state: "missing",
+      fix: `optional: install ${c.name} (\`${c.command}\`), see ${docs}`
+    };
+  if (run.kind === "timeout")
+    return {
+      ...base,
+      state: "unknown",
+      fix: `\`${c.command} --ashlr-handshake --json\` did not answer in time`
+    };
+  const text = run.stdout.trim();
+  let v;
+  let parsed = true;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    parsed = false;
+  }
+  if (!parsed && !text.startsWith("{")) {
+    return {
+      ...base,
+      state: "outdated",
+      fix: `upgrade ${c.name}: \`${c.command}\` does not answer --ashlr-handshake (see ${docs})`
+    };
+  }
+  if (!parsed || v === null || typeof v !== "object" || Array.isArray(v))
+    return { ...base, state: "unknown", fix: unreadable };
+  const h = v;
+  if (h.kind !== "ashlr.handshake" || h.schema_version !== 1)
+    return { ...base, state: "unknown", fix: unreadable };
+  const health = typeof h.health?.status === "string" ? h.health.status : "unknown";
+  const result = {
+    ...base,
+    state: health === "ok" ? "ready" : "degraded",
+    version: typeof h.version === "string" ? h.version : null,
+    capabilities: Array.isArray(h.capabilities) ? h.capabilities.filter((x) => typeof x === "string") : [],
+    health,
+    fix: health === "ok" ? null : `run \`${c.command} --ashlr-handshake --json\` to see which check is not ok`
+  };
+  result.next_steps = companionNextSteps(result);
+  if (result.next_steps.length > 0)
+    result.fix = `run \`${DOCTOR_FIX_COMMANDS.get(c.name)} doctor --fix\` to preview safe repairs (writes nothing); add --apply to make them`;
+  return result;
+}
+async function detectCompanions(runner = defaultCompanionRunner, companions = DOCTOR_COMPANIONS, timeoutMs = COMPANION_TIMEOUT_MS) {
+  return Promise.all(
+    companions.map(
+      async (c) => parseCompanion(
+        c,
+        await runner(c.command, timeoutMs).catch(
+          () => ({ kind: "missing" })
+        )
+      )
+    )
+  );
+}
+function companionCheckMessage(r) {
+  const caps = r.capabilities.length > 0 ? ` [${r.capabilities.join(", ")}]` : "";
+  const detail = r.state === "ready" ? `${r.version ?? "?"} ready${caps}` : r.state === "degraded" ? `${r.version ?? "?"} health: ${r.health ?? "unknown"}${caps}` : r.state === "outdated" ? "installed, too old for --ashlr-handshake" : r.state === "unknown" ? "installed, handshake unreadable or timed out" : "not installed";
+  return `companion ${r.name} (optional, report-only): ${detail}${r.fix ? `; ${r.fix}` : ""}`;
+}
+var import_node_child_process2, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
+var init_companions = __esm({
+  "src/cli/companions.ts"() {
+    import_node_child_process2 = __toESM(require_node_child_process());
+    init_which();
+    DOCTOR_COMPANIONS = [
+      { name: "locus", command: "locus", repo: "ashlrai/locus" },
+      { name: "ashlr-md", command: "mdopener-mcp", repo: "ashlrai/ashlr-md" }
+    ];
+    COMPANION_TIMEOUT_MS = 2e3;
+    DOCTOR_FIX_CAPABILITY = "doctor-fix";
+    DOCTOR_FIX_COMMANDS = /* @__PURE__ */ new Map([
+      ["locus", "locus"],
+      ["ashlr-md", "mdopener-mcp"]
+    ]);
+    doctorFixStep = (command) => `${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
+    COMPANION_ENV_NAMES = [
+      "PATH",
+      "HOME",
+      "USER",
+      "LANG",
+      "LC_ALL",
+      "TMPDIR",
+      "SYSTEMROOT",
+      "PATHEXT",
+      "COMSPEC",
+      "USERPROFILE",
+      "APPDATA",
+      "LOCALAPPDATA",
+      "HOMEDRIVE",
+      "HOMEPATH"
+    ];
+    makeCompanionRunner = (env = process.env) => (command, timeoutMs) => spawnHandshake(command, timeoutMs, companionEnv(env));
+    defaultCompanionRunner = (command, timeoutMs) => spawnHandshake(command, timeoutMs, companionEnv());
+  }
+});
+
+// src/daemon/clipboard-backends.ts
+function utf8LocaleEnv(env = process.env) {
+  const named = (k) => (env[k] ?? "") !== "";
+  if (named("LC_ALL") || named("LC_CTYPE") || named("LANG")) return env;
+  return { ...env, LANG: "en_US.UTF-8", LC_CTYPE: "en_US.UTF-8" };
+}
+function isClipboardTimeout(err) {
+  return err instanceof Error && err.name === "ClipboardTimeoutError";
+}
+function isClipboardTooLarge(err) {
+  return err instanceof Error && err.name === "ClipboardTooLargeError";
+}
+function defaultClipboardExec(cmd, args, stdin, opts = {}) {
+  const isWrite = stdin !== void 0;
+  const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === "number" ? { timeoutMs: opts, env: void 0 } : opts;
+  return new Promise((resolve5, reject) => {
+    const child = (0, import_node_child_process3.spawn)(cmd, [...args], {
+      stdio: [isWrite ? "pipe" : "ignore", isWrite ? "ignore" : "pipe", "pipe"],
+      windowsHide: true,
+      ...env ? { env } : {}
+    });
+    const out = [];
+    const errChunks = [];
+    let size = 0;
+    let settled = false;
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      fail2(new ClipboardTimeoutError(cmd, timeoutMs));
+    }, timeoutMs);
+    const fail2 = (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(e);
+    };
+    child.once("error", fail2);
+    child.stdout?.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_CLIPBOARD_READ_BYTES) {
+        child.kill();
+        fail2(new ClipboardTooLargeError(cmd, MAX_CLIPBOARD_READ_BYTES));
+        return;
+      }
+      out.push(chunk);
+    });
+    let errSize = 0;
+    child.stderr?.on("data", (chunk) => {
+      const room = MAX_CLIPBOARD_WRITE_STDERR_BYTES - errSize;
+      if (room <= 0) return;
+      const kept = chunk.length > room ? chunk.subarray(0, room) : chunk;
+      errChunks.push(kept);
+      errSize += kept.length;
+    });
+    const finish = (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (code === 0) resolve5(Buffer.concat(out).toString("utf8"));
+      else reject(new ExecError(cmd, code, Buffer.concat(errChunks).toString("utf8")));
+    };
+    child.once(isWrite ? "exit" : "close", (code) => {
+      if (settled) return;
+      if (!isWrite || code === 0 || !child.stderr || child.stderr.readableEnded) {
+        child.stderr?.destroy();
+        finish(code);
+        return;
+      }
+      clearTimeout(timer);
+      const stderr = child.stderr;
+      const done = () => {
+        clearTimeout(grace);
+        stderr.destroy();
+        finish(code);
+      };
+      const grace = setTimeout(done, WRITE_STDERR_GRACE_MS);
+      stderr.once("end", done);
+      stderr.once("error", done);
+    });
+    if (isWrite && child.stdin) {
+      child.stdin.once("error", () => void 0);
+      child.stdin.end(stdin, "utf8");
+    }
+  });
+}
+async function readOrEmpty(exec, cmd, args, opts) {
+  try {
+    return await (opts ? exec(cmd, args, void 0, opts) : exec(cmd, args));
+  } catch (e) {
+    if (isEnoent(e) || isClipboardTooLarge(e) || isClipboardTimeout(e)) throw e;
+    if (e instanceof ExecError && /display|DISPLAY|WAYLAND_DISPLAY|compositor|not allowed|permission/i.test(e.stderr)) throw e;
+    return "";
+  }
+}
+function pbcopyBackend(exec = defaultClipboardExec, env = process.env) {
+  const opts = { env: utf8LocaleEnv(env) };
+  return {
+    name: "pbcopy",
+    description: "pbpaste / pbcopy (macOS)",
+    read: () => readOrEmpty(exec, "pbpaste", [], opts),
+    write: async (text) => {
+      await exec("pbcopy", [], text, opts);
+    }
+  };
+}
+function wlBackend(exec = defaultClipboardExec) {
+  return {
+    name: "wl",
+    description: "wl-paste --no-newline --type text / wl-copy --type text/plain (Wayland, wl-clipboard)",
+    // `--type text` asks for any text type: without it wl-paste hands over the
+    // first offered type when no text is offered, so a copied image came back
+    // as PNG bytes. With no text on offer it exits non-zero, which reads as ''.
+    read: () => readOrEmpty(exec, "wl-paste", ["--no-newline", "--type", "text"]),
+    // `--type text/plain`: without it wl-copy guesses the type from the bytes
+    // (with xdg-mime when installed), so a correction that looked like markup
+    // or a file path could be offered as another type and paste as nothing
+    // in a text field. A text type also makes wl-copy offer the usual text
+    // aliases (UTF8_STRING, text/plain;charset=utf-8, ...). The other
+    // backends write text already: pbcopy, xclip -i (UTF8_STRING), xsel and
+    // Set-Clipboard take nothing but text.
+    write: async (text) => {
+      await exec("wl-copy", ["--type", "text/plain"], text);
+    }
+  };
+}
+function xclipBackend(exec = defaultClipboardExec) {
+  return {
+    name: "xclip",
+    description: "xclip -selection clipboard -o / -i (X11)",
+    read: () => readOrEmpty(exec, "xclip", ["-selection", "clipboard", "-o"]),
+    write: async (text) => {
+      await exec("xclip", ["-selection", "clipboard", "-i"], text);
+    }
+  };
+}
+function xselBackend(exec = defaultClipboardExec) {
+  return {
+    name: "xsel",
+    description: "xsel --clipboard --output / --input (X11)",
+    read: () => readOrEmpty(exec, "xsel", ["--clipboard", "--output"]),
+    write: async (text) => {
+      await exec("xsel", ["--clipboard", "--input"], text);
+    }
+  };
+}
+function powershellBackend(exec = defaultClipboardExec, shell = "powershell") {
+  let crlf = false;
+  const run = exec === defaultClipboardExec ? (cmd, args, stdin) => defaultClipboardExec(cmd, args, stdin, POWERSHELL_EXEC_TIMEOUT_MS) : exec;
+  const readScript = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::Out.Write([string](Get-Clipboard -Raw))";
+  const writeScript = "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false; $t = [Console]::In.ReadToEnd(); Set-Clipboard -Value $t";
+  return {
+    name: "powershell",
+    description: `${shell} Get-Clipboard -Raw / Set-Clipboard (Windows)`,
+    read: async () => {
+      const raw = stripBom(await readOrEmpty(run, shell, ["-NoProfile", "-NonInteractive", "-Command", readScript]));
+      crlf = raw.includes("\r\n") && !/(^|[^\r])\n/.test(raw);
+      return crlf ? raw.replace(/\r\n/g, "\n") : raw;
+    },
+    write: async (text) => {
+      const payload = crlf ? text.replace(/\r?\n/g, "\r\n") : text;
+      await run(shell, ["-NoProfile", "-NonInteractive", "-Command", writeScript], payload);
+    }
+  };
+}
+async function detectClipboardBackend(platform = process.platform, env = process.env, which, exec = defaultClipboardExec) {
+  const has = which ?? (async (bin) => await findOnPath(bin, { env, platform }) !== void 0);
+  switch (platform) {
+    case "darwin": {
+      if (!await has("pbpaste") || !await has("pbcopy")) {
+        throw actionableError("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)", NO_CLIPBOARD_NEXT_STEP);
+      }
+      return pbcopyBackend(exec, env);
+    }
+    case "win32": {
+      if (await has("powershell")) return powershellBackend(exec, "powershell");
+      if (await has("pwsh")) return powershellBackend(exec, "pwsh");
+      throw actionableError("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)", NO_CLIPBOARD_NEXT_STEP);
+    }
+    case "linux":
+    case "freebsd":
+    case "openbsd":
+    case "netbsd":
+    case "sunos":
+    case "aix": {
+      if (env.WAYLAND_DISPLAY && await has("wl-paste") && await has("wl-copy")) return wlBackend(exec);
+      if (await has("xclip")) return xclipBackend(exec);
+      if (await has("xsel")) return xselBackend(exec);
+      const session = env.WAYLAND_DISPLAY ? "Wayland session" : env.DISPLAY ? "X11 session" : "no DISPLAY or WAYLAND_DISPLAY set";
+      throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
+    }
+    default:
+      throw new Error(
+        `clipboard daemon does not support platform "${platform}"; pass --backend <${CLIPBOARD_BACKEND_NAMES.join("|")}> if one of those tools works here, or pipe the text through lexicon normalize instead`
+      );
+  }
+}
+var import_node_child_process3, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
+var init_clipboard_backends = __esm({
+  "src/daemon/clipboard-backends.ts"() {
+    import_node_child_process3 = __toESM(require_node_child_process());
+    init_which();
+    init_errors3();
+    init_text();
+    CLIPBOARD_BACKEND_NAMES = ["pbcopy", "wl", "xclip", "xsel", "powershell"];
+    ExecError = class extends Error {
+      constructor(cmd, exitCode, stderr) {
+        super(`${cmd} exited with code ${exitCode ?? "null"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`);
+        this.cmd = cmd;
+        this.exitCode = exitCode;
+        this.stderr = stderr;
+        this.name = "ExecError";
+      }
+      cmd;
+      exitCode;
+      stderr;
+    };
+    MAX_CLIPBOARD_READ_BYTES = 64 * 1024;
+    ClipboardTooLargeError = class extends Error {
+      constructor(cmd, limit) {
+        super(`${cmd}: clipboard holds more than ${limit} bytes`);
+        this.cmd = cmd;
+        this.limit = limit;
+        this.name = "ClipboardTooLargeError";
+      }
+      cmd;
+      limit;
+    };
+    CLIPBOARD_EXEC_TIMEOUT_MS = 5e3;
+    POWERSHELL_EXEC_TIMEOUT_MS = 2e4;
+    ClipboardTimeoutError = class extends Error {
+      constructor(cmd, timeoutMs) {
+        super(`${cmd} did not finish within ${timeoutMs} ms and was stopped (the app holding the clipboard may not be answering)`);
+        this.cmd = cmd;
+        this.timeoutMs = timeoutMs;
+        this.name = "ClipboardTimeoutError";
+      }
+      cmd;
+      timeoutMs;
+    };
+    MAX_CLIPBOARD_WRITE_STDERR_BYTES = 4 * 1024;
+    WRITE_STDERR_GRACE_MS = 200;
+    NO_CLIPBOARD_NEXT_STEP = 'once the tool is on PATH, confirm with lexicon daemon --which; until then correct text without the clipboard: echo "ping ashler" | lexicon normalize';
+    LINUX_INSTALL_HINT = "install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)";
+  }
+});
+
+// builtin-cjs:node:stream
+var require_node_stream = __commonJS({
+  "builtin-cjs:node:stream"(exports, module) {
+    module.exports = __require("node:stream");
+  }
+});
+
+// builtin-cjs:node:stream/promises
+var require_promises = __commonJS({
+  "builtin-cjs:node:stream/promises"(exports, module) {
+    module.exports = __require("node:stream/promises");
+  }
+});
+
+// src/voice/models.ts
+function repoModelsDir() {
+  const root = findPackageRoot(import.meta.url);
+  return root ? import_node_path18.default.join(root, "bench", "audio", "models") : void 0;
+}
+function modelFileName(name) {
+  return `ggml-${name}.bin`;
+}
+function modelUrl(name) {
+  return `${MODEL_BASE_URL}/${modelFileName(name)}`;
+}
+function modelsDir(globalPath, env = process.env) {
+  const raw = env.LEXICON_WHISPER_MODELS;
+  if (!raw) return import_node_path18.default.join(import_node_path18.default.dirname(globalPath), "models");
+  const dir = expandTilde(raw);
+  if (!import_node_path18.default.isAbsolute(dir)) {
+    throw actionableError(
+      `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`,
+      "set LEXICON_WHISPER_MODELS to an absolute directory (or ~/...), or unset it to use the default"
+    );
+  }
+  return dir;
+}
+function expandTilde(spec, homeArg) {
+  if (spec !== "~" && !spec.startsWith("~/") && !(process.platform === "win32" && spec.startsWith("~\\"))) return spec;
+  const home = homeArg === void 0 ? homeDir() : usableHome(homeArg);
+  if (spec === "~") return home;
+  if (spec.startsWith("~/")) return import_node_path18.default.join(home, spec.slice(2));
+  if (process.platform === "win32" && spec.startsWith("~\\")) return import_node_path18.default.join(home, spec.slice(2));
+  return spec;
+}
+function isModelPath(value) {
+  return value.endsWith(".bin") || value.includes("/") || value.includes("\\") || value.startsWith(".") || value.startsWith("~");
+}
+function inspectModelFile(p) {
+  let size;
+  try {
+    const st = (0, import_node_fs17.statSync)(p);
+    if (!st.isFile()) return "missing";
+    size = st.size;
+  } catch {
+    return "missing";
+  }
+  if (size === 0) return "the file is empty";
+  const head = Buffer.alloc(GGML_MAGIC.length);
+  let read = 0;
+  try {
+    const fd = (0, import_node_fs17.openSync)(p, "r");
+    try {
+      read = (0, import_node_fs17.readSync)(fd, head, 0, head.length, 0);
+    } finally {
+      (0, import_node_fs17.closeSync)(fd);
+    }
+  } catch (e) {
+    return `it cannot be read (${errorMessage(e)})`;
+  }
+  if (read < GGML_MAGIC.length || !head.equals(GGML_MAGIC)) return "it is not a ggml whisper model (it does not start with the ggml magic bytes)";
+  return void 0;
+}
+function modelHashPath(modelPath) {
+  return `${modelPath}${MODEL_HASH_SUFFIX}`;
+}
+function sha256OfFile(p) {
+  const hash2 = (0, import_node_crypto2.createHash)("sha256");
+  const buf = Buffer.alloc(1024 * 1024);
+  const fd = (0, import_node_fs17.openSync)(p, "r");
+  try {
+    for (; ; ) {
+      const n = (0, import_node_fs17.readSync)(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      hash2.update(buf.subarray(0, n));
+    }
+  } finally {
+    (0, import_node_fs17.closeSync)(fd);
+  }
+  return hash2.digest("hex");
+}
+function writeModelHashRecord(modelPath, sha256, ino) {
+  try {
+    const st = (0, import_node_fs17.statSync)(modelPath);
+    if (ino !== void 0 && st.ino !== ino) return;
+    const record2 = { version: MODEL_HASH_VERSION, sha256, size: st.size, mtimeMs: st.mtimeMs };
+    (0, import_node_fs17.writeFileSync)(modelHashPath(modelPath), `${JSON.stringify(record2)}
+`, { mode: 420 });
+  } catch {
+  }
+}
+function readModelHashRecord(modelPath) {
+  try {
+    const raw = JSON.parse((0, import_node_fs17.readFileSync)(modelHashPath(modelPath), "utf8"));
+    const r = raw;
+    if (r && r.version === MODEL_HASH_VERSION && typeof r.sha256 === "string" && /^[0-9a-f]{64}$/.test(r.sha256) && typeof r.size === "number" && typeof r.mtimeMs === "number") {
+      return r;
+    }
+  } catch {
+  }
+  return void 0;
+}
+function checkModelHashRecord(modelPath) {
+  const record2 = readModelHashRecord(modelPath);
+  if (!record2) return void 0;
+  let st;
+  try {
+    st = (0, import_node_fs17.statSync)(modelPath);
+  } catch {
+    return void 0;
+  }
+  if (st.size === record2.size && st.mtimeMs === record2.mtimeMs) return void 0;
+  const fix = `delete it to download it again, or delete ${modelHashPath(modelPath)} to keep using it as it is`;
+  if (st.size !== record2.size) return `${MODEL_CHANGED_PREFIX} (${st.size} bytes now, ${record2.size} then); ${fix}`;
+  let actual;
+  try {
+    actual = sha256OfFile(modelPath);
+  } catch {
+    return void 0;
+  }
+  if (actual !== record2.sha256) return `${MODEL_CHANGED_PREFIX} (its sha256 is ${actual}, not the ${record2.sha256} recorded); ${fix}`;
+  writeModelHashRecord(modelPath, actual);
+  return void 0;
+}
+function inspectAndVerify(p) {
+  return inspectModelFile(p) ?? checkModelHashRecord(p);
+}
+function resolveModel(spec, opts) {
+  const exists = opts.exists;
+  const inspect = opts.inspect ?? (exists ? (p) => exists(p) ? void 0 : "missing" : inspectAndVerify);
+  const flagged = (problem) => problem.startsWith(MODEL_CHANGED_PREFIX) ? { problem, modified: true } : { problem };
+  if (isModelPath(spec)) {
+    const abs = import_node_path18.default.resolve(expandTilde(spec));
+    const base = import_node_path18.default.basename(abs);
+    const name = base.replace(/^ggml-/, "").replace(/\.bin$/, "");
+    const found = inspect(abs);
+    return { name, path: abs, present: found === void 0, ...found !== void 0 && found !== "missing" ? flagged(found) : {} };
+  }
+  const file2 = modelFileName(spec);
+  const primary = import_node_path18.default.join(modelsDir(opts.globalPath, opts.env), file2);
+  const atPrimary = inspect(primary);
+  if (atPrimary === void 0) return { name: spec, path: primary, present: true, url: modelUrl(spec) };
+  for (const dir of opts.fallbackDirs ?? (REPO_MODELS_DIR ? [REPO_MODELS_DIR] : [])) {
+    const candidate = import_node_path18.default.join(dir, file2);
+    if (inspect(candidate) === void 0) return { name: spec, path: candidate, present: true, foundIn: dir, url: modelUrl(spec) };
+  }
+  return { name: spec, path: primary, present: false, url: modelUrl(spec), ...atPrimary !== "missing" ? flagged(atPrimary) : {} };
+}
+var import_node_crypto2, import_node_fs17, import_node_path18, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
+var init_models = __esm({
+  "src/voice/models.ts"() {
+    import_node_crypto2 = __toESM(require_node_crypto());
+    import_node_fs17 = __toESM(require_node_fs());
+    init_xdg();
+    import_node_path18 = __toESM(require_node_path());
+    import_node_stream = __toESM(require_node_stream());
+    import_promises = __toESM(require_promises());
+    init_package();
+    init_errors3();
+    DEFAULT_MODEL = "base.en";
+    MODEL_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
+    REPO_MODELS_DIR = repoModelsDir();
+    MODEL_HASH_SUFFIX = ".sha256.json";
+    MODEL_HASH_VERSION = 1;
+    MODEL_CHANGED_PREFIX = "it changed since Lexicon downloaded it";
+    GGML_MAGIC = Buffer.from([108, 109, 103, 103]);
+    STALE_PART_MS = 10 * 60 * 1e3;
+  }
+});
+
+// src/voice/process.ts
+function installHint(platform, missing = { ffmpeg: true, whisper: true }) {
+  const key = platform === "darwin" || platform === "linux" || platform === "win32" ? platform : "other";
+  if (missing.ffmpeg && !missing.whisper) return INSTALL_HINTS_BY_TOOL[key].ffmpeg;
+  if (missing.whisper && !missing.ffmpeg) return INSTALL_HINTS_BY_TOOL[key].whisper;
+  return INSTALL_HINTS[key];
+}
+var import_node_child_process4, import_node_fs18, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
+var init_process = __esm({
+  "src/voice/process.ts"() {
+    import_node_child_process4 = __toESM(require_node_child_process());
+    import_node_fs18 = __toESM(require_node_fs());
+    MAX_OUTPUT = 16 * 1024 * 1024;
+    WHISPER_BIN_NAMES = ["whisper-cli", "whisper-cpp"];
+    INSTALL_HINTS = {
+      darwin: "brew install ffmpeg whisper-cpp",
+      linux: "sudo apt install ffmpeg, then build whisper.cpp (https://github.com/ggml-org/whisper.cpp) and set LEXICON_WHISPER_BIN=/path/to/whisper-cli",
+      win32: "winget install Gyan.FFmpeg, then download whisper.cpp binaries and set LEXICON_WHISPER_BIN=C:\\path\\to\\whisper-cli.exe",
+      other: "install ffmpeg and whisper.cpp, then set LEXICON_WHISPER_BIN=/path/to/whisper-cli"
+    };
+    INSTALL_HINTS_BY_TOOL = {
+      darwin: { ffmpeg: "brew install ffmpeg", whisper: "brew install whisper-cpp" },
+      linux: {
+        ffmpeg: "sudo apt install ffmpeg",
+        whisper: "build whisper.cpp (https://github.com/ggml-org/whisper.cpp) and set LEXICON_WHISPER_BIN=/path/to/whisper-cli"
+      },
+      win32: {
+        ffmpeg: "winget install Gyan.FFmpeg",
+        whisper: "download whisper.cpp binaries and set LEXICON_WHISPER_BIN=C:\\path\\to\\whisper-cli.exe"
+      },
+      other: { ffmpeg: "install ffmpeg", whisper: "install whisper.cpp, then set LEXICON_WHISPER_BIN=/path/to/whisper-cli" }
+    };
+  }
+});
+
+// src/cli/doctor-config-read.ts
+async function readDoctorConfigText(file2) {
+  let inspected = false;
+  let handle;
+  try {
+    const before = await import_node_fs19.promises.lstat(file2, { bigint: true });
+    inspected = true;
+    if (!before.isFile() || before.isSymbolicLink()) return { status: "unconfirmed", reason: "nonregular" };
+    if (before.size > BigInt(DOCTOR_CONFIG_MAX_BYTES)) return { status: "unconfirmed", reason: "too-large" };
+    const noFollow = typeof import_node_fs19.constants.O_NOFOLLOW === "number" ? import_node_fs19.constants.O_NOFOLLOW : 0;
+    const nonBlock = typeof import_node_fs19.constants.O_NONBLOCK === "number" ? import_node_fs19.constants.O_NONBLOCK : 0;
+    handle = await import_node_fs19.promises.open(file2, import_node_fs19.constants.O_RDONLY | noFollow | nonBlock);
+    try {
+      const opened = await handle.stat({ bigint: true });
+      if (!opened.isFile() || !same2(before, opened)) return { status: "unconfirmed", reason: "changed" };
+      const size = Number(opened.size);
+      const bytes = Buffer.alloc(size + 1);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      if (offset !== size || !same2(opened, await handle.stat({ bigint: true })) || !same2(opened, await import_node_fs19.promises.lstat(file2, { bigint: true }))) return { status: "unconfirmed", reason: "changed" };
+      try {
+        return { status: "read", text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size)) };
+      } catch {
+        return { status: "unconfirmed", reason: "invalid-utf8" };
+      }
+    } finally {
+      await handle.close();
+      handle = void 0;
+    }
+  } catch (error62) {
+    return !inspected && isEnoent(error62) ? { status: "missing" } : { status: "unconfirmed", reason: "unreadable" };
+  }
+}
+async function readDoctorConfigJson(file2) {
+  const read = await readDoctorConfigText(file2);
+  if (read.status === "missing") return { exists: false };
+  if (read.status === "unconfirmed") return { exists: true, error: read.reason };
+  try {
+    return { exists: true, value: read.text.trim() === "" ? {} : parseJsonc(read.text) };
+  } catch {
+    return { exists: true, error: "invalid-json" };
+  }
+}
+var import_node_fs19, DOCTOR_CONFIG_MAX_BYTES, same2;
+var init_doctor_config_read = __esm({
+  "src/cli/doctor-config-read.ts"() {
+    import_node_fs19 = __toESM(require_node_fs());
+    init_errors3();
+    init_jsonc();
+    DOCTOR_CONFIG_MAX_BYTES = 1024 * 1024;
+    same2 = (a, b) => a.dev === b.dev && a.ino === b.ino && a.mode === b.mode && a.uid === b.uid && a.gid === b.gid && a.nlink === b.nlink && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+  }
+});
+
+// src/cli/phantom-presence.ts
+function probePhantomCli(exec) {
+  let out;
+  try {
+    out = exec("phantom", ["--version"]);
+  } catch (err) {
+    return isEnoent(err) ? { state: "absent" } : { state: "error" };
+  }
+  const version2 = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]{1,32})?/.exec(out)?.[0];
+  return version2 ? { state: "present", version: version2 } : { state: "error" };
+}
+function inPhantomExecSession(env) {
+  const port = (env["PHANTOM_PROXY_PORT"] ?? "").trim();
+  const valid = /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+  return valid && (env["PHANTOM_PROXY_TOKEN"] ?? "").trim() !== "";
+}
+function checkPhantomPresence(probe) {
+  const cli = probePhantomCli(probe.exec);
+  const session = inPhantomExecSession(probe.env) ? "; running under phantom exec" : "";
+  const cliText = cli.state === "present" ? `phantom ${cli.version} on PATH` : cli.state === "absent" ? "phantom not on PATH" : "phantom --version failed";
+  return { level: "info", message: `phantom (optional, report-only): ${cliText}${session}` };
+}
+var init_phantom_presence = __esm({
+  "src/cli/phantom-presence.ts"() {
+    init_errors3();
   }
 });
 
@@ -52923,8 +53945,8 @@ var require_command = __commonJS({
   "node_modules/commander/lib/command.js"(exports) {
     var EventEmitter = require_node_events().EventEmitter;
     var childProcess = require_node_child_process();
-    var path32 = require_node_path();
-    var fs25 = require_node_fs();
+    var path30 = require_node_path();
+    var fs24 = require_node_fs();
     var process3 = require_node_process();
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -53918,7 +54940,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} subcommandName
        */
       _checkForMissingExecutable(executableFile, executableDir, subcommandName) {
-        if (fs25.existsSync(executableFile)) return;
+        if (fs24.existsSync(executableFile)) return;
         const executableDirMessage = executableDir ? `searched for local subcommand relative to directory '${executableDir}'` : "no directory for search for local subcommand, use .executableDir() to supply a custom directory";
         const executableMissing = `'${executableFile}' does not exist
  - if '${subcommandName}' is not meant to be an executable command, remove description parameter from '.command()' and use '.description()' instead
@@ -53936,11 +54958,11 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
-          const localBin = path32.resolve(baseDir, baseName);
-          if (fs25.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path32.extname(baseName))) return void 0;
+          const localBin = path30.resolve(baseDir, baseName);
+          if (fs24.existsSync(localBin)) return localBin;
+          if (sourceExt.includes(path30.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs25.existsSync(`${localBin}${ext}`)
+            (ext) => fs24.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -53952,21 +54974,21 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs25.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs24.realpathSync(this._scriptPath);
           } catch {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path32.resolve(
-            path32.dirname(resolvedScriptPath),
+          executableDir = path30.resolve(
+            path30.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile(executableDir, executableFile);
           if (!localFile && !subcommand._executableFile && this._scriptPath) {
-            const legacyName = path32.basename(
+            const legacyName = path30.basename(
               this._scriptPath,
-              path32.extname(this._scriptPath)
+              path30.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile(
@@ -53977,7 +54999,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path32.extname(executableFile));
+        launchWithNode = sourceExt.includes(path30.extname(executableFile));
         let proc;
         if (process3.platform !== "win32") {
           if (launchWithNode) {
@@ -54892,7 +55914,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path32.basename(filename, path32.extname(filename));
+        this._name = path30.basename(filename, path30.extname(filename));
         return this;
       }
       /**
@@ -54906,9 +55928,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path33) {
-        if (path33 === void 0) return this._executableDir;
-        this._executableDir = path33;
+      executableDir(path31) {
+        if (path31 === void 0) return this._executableDir;
+        this._executableDir = path31;
         return this;
       }
       /**
@@ -55222,12 +56244,6 @@ function printJsonError(io, error62, nextStep) {
   io.stdout(`${JSON.stringify(jsonError(error62, nextStep), null, 2)}
 `);
 }
-function wholeNumber(value) {
-  const text = value.trim();
-  if (!/^[0-9]+$/.test(text)) return void 0;
-  const n = Number(text);
-  return Number.isSafeInteger(n) ? n : void 0;
-}
 var DEFAULT_NEXT_STEP, CliRefusal;
 var init_args = __esm({
   "src/cli/args.ts"() {
@@ -55245,11 +56261,10 @@ var init_args = __esm({
 });
 
 // src/cli/exit-codes.ts
-var EXIT_USAGE, EXIT_NOT_FOUND, EXIT_FAILURE;
+var EXIT_USAGE, EXIT_FAILURE;
 var init_exit_codes = __esm({
   "src/cli/exit-codes.ts"() {
     EXIT_USAGE = 1;
-    EXIT_NOT_FOUND = 1;
     EXIT_FAILURE = 1;
   }
 });
@@ -55258,6 +56273,13 @@ var init_exit_codes = __esm({
 function resolveCwd(opts) {
   return import_node_path19.default.resolve(opts.cwd ?? process.cwd());
 }
+function storeOpts(opts, cwd, dryRun = false) {
+  return {
+    cwd,
+    ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
+    ...dryRun ? { dryRun: true } : {}
+  };
+}
 function styler(output2 = process.stdout, env = process.env) {
   const on = () => Boolean(output2?.isTTY) && !env.NO_COLOR;
   const paint = (code) => (s) => on() ? `\x1B[${code}m${s}\x1B[0m` : s;
@@ -55265,9 +56287,6 @@ function styler(output2 = process.stdout, env = process.env) {
 }
 function shownCommand(words, platform = process.platform) {
   return sanitizeForDisplayMax(commandLine(words, platform), Number.POSITIVE_INFINITY);
-}
-function shownWord(word, platform = process.platform) {
-  return sanitizeForDisplayMax(shellWord(word, platform), Number.POSITIVE_INFINITY);
 }
 function safeLines(s) {
   return s.split("\n").map(safe).join("\n");
@@ -55284,8 +56303,19 @@ function safeError(s) {
   if (lines.length > ERROR_MAX_LINES) shown.push(`  ... and ${plural2(lines.length - ERROR_MAX_LINES, "more line")}`);
   return shown.join("\n");
 }
-function plural2(n, word) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+async function readStdinBytes(limit) {
+  if (process.stdin.isTTY) {
+    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (limit && total > limit.maxBytes) throw limit.tooLarge();
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
 }
 function indent(s, prefix) {
   return s.split("\n").map((l) => prefix + l).join("\n");
@@ -55293,10 +56323,6 @@ function indent(s, prefix) {
 function tildify(p, home) {
   const rel = import_node_path19.default.relative(home, p);
   return rel && !rel.startsWith("..") && !import_node_path19.default.isAbsolute(rel) ? `~/${rel.split(import_node_path19.default.sep).join("/")}` : p;
-}
-function ensureNewline(s) {
-  return s.endsWith("\n") || s === "" ? s : `${s}
-`;
 }
 function renderTable(rows, header, opts = {}) {
   const pathColumns = new Set(opts.pathColumns ?? []);
@@ -55320,51 +56346,85 @@ function renderTable(rows, header, opts = {}) {
   return `${out.join("\n")}
 `;
 }
-function fail(io, err, json2, code = EXIT_FAILURE) {
+function errorNextStep(err) {
   const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
-  if (json2) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0));
+  return unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : void 0);
+}
+function debugStack(io, err) {
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}
+`);
+}
+function fail(io, err, json2, code = EXIT_FAILURE) {
+  const message = systemErrorMessage(err) ?? errorMessage(err);
+  const hint = errorNextStep(err);
+  if (json2) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}
 `);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
-  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}
-`);
+  debugStack(io, err);
   return code;
 }
+function systemErrorMessage(err) {
+  const code = errorCode(err);
+  if (code === void 0) return void 0;
+  const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
+  if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return void 0;
+  const [, , reason, syscall, from, to] = match;
+  return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === void 0 ? "" : ` to ${to}`}: ${reason} (${code})`;
+}
 function debugRequested(argv = process.argv, env = process.env) {
-  return argv.slice(2).includes("--debug") || env.LEXICON_DEBUG === "1";
+  const end = argv.indexOf("--", 2);
+  return env.LEXICON_DEBUG === "1" || argv.slice(2, end === -1 ? void 0 : end).includes("--debug");
+}
+function pathExists(file2) {
+  try {
+    (0, import_node_fs20.statSync)(file2);
+    return true;
+  } catch (err) {
+    return errorCode(err) !== "ENOENT";
+  }
 }
 function systemErrorHint(err) {
   const code = errorCode(err);
   if (code === "EACCES" && err.syscall === "listen") {
     return "that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)";
   }
-  return code === void 0 ? void 0 : SYSTEM_ERROR_HINTS[code];
+  if (code === "ENOENT" && err.syscall === "mkdir") {
+    return "that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again";
+  }
+  if (code === void 0 || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return void 0;
+  const { path: file2, port } = err;
+  const template = (code === "EACCES" || code === "EPERM") && typeof file2 === "string" && file2 && !pathExists(file2) ? CREATE_REFUSED_HINT : SYSTEM_ERROR_HINTS[code];
+  return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+    if (placeholder === "<port>") return typeof port === "number" ? String(port) : placeholder;
+    if (typeof file2 !== "string" || !file2) return placeholder;
+    const target = placeholder === "<dir>" ? import_node_path19.default.dirname(file2) : file2;
+    const word = shellWord(target.startsWith("-") ? `./${target}` : target);
+    return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
+  });
 }
 function ownNextStep(err) {
   if (err instanceof Error && err.name === "PackNotFoundError") return PACK_NOT_FOUND_NEXT_STEP;
   return nextStepOf(err);
 }
-function emptyCanonical(command) {
-  return new CliRefusal(
-    "canonical must not be empty; nothing was added",
-    `pass the spelling you want written, e.g. lexicon ${command} "Ashlr.AI" ${command === "add" ? "Ashler Ashlar" : "--heard Ashler"}`
-  );
-}
 function jsonOk(doc) {
   return { ok: true, ...doc };
 }
-function parseCategory(value) {
+function parseCategory(value, usage) {
   if (value === void 0) return void 0;
   const lower2 = value.trim().toLowerCase();
   if (!TERM_CATEGORIES.includes(lower2)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(", ")})`,
-      `pass one of ${TERM_CATEGORIES.join(", ")} to --category, or leave --category out`
+      `use one of the listed categories, for example: ${usage} --category brand`
     );
   }
   return lower2;
+}
+function parseCategoryLoose(value) {
+  const lower2 = value.trim().toLowerCase();
+  return TERM_CATEGORIES.includes(lower2) ? lower2 : void 0;
 }
 function refuse(io, json2, error62, nextStep, code = EXIT_USAGE) {
   if (json2) printJsonError(io, error62, nextStep);
@@ -55381,39 +56441,10 @@ function unreadableLexiconHint(message) {
   const edit = unreadableLexiconEdit(message);
   return edit ? `the command stopped and nothing was changed; fix that file first (run: ${edit}), then check it with: lexicon doctor` : void 0;
 }
-function warnSkippedProject(loaded, io) {
-  if (!loaded.skippedProject) return;
-  const where = safe(loaded.skippedProject.path);
-  io.stderr(
-    loaded.projectTrust === "changed" ? `lexicon: project lexicon changed since you trusted it, so it was skipped: ${where} (review it, then run: lexicon trust)
-` : `lexicon: untrusted project lexicon skipped: ${where} (run: lexicon trust)
-`
-  );
-}
-function skippedProjectJson(loaded, consequence) {
-  const note = skippedProjectNote(loaded, consequence);
-  if (!loaded.skippedProject || note === void 0) return {};
-  return { projectTrust: loaded.projectTrust, skippedProject: loaded.skippedProject.path, note };
-}
-function stillInLine(canonical, holder) {
-  const command = shownCommand(["lexicon", "remove", canonical, `--${holder.scope}`]);
-  return `warn: ${safe(canonical)} is still in the ${holder.scope} lexicon (${safeMessage(holder.path)}) and keeps correcting from there; to remove that copy too: ${command}`;
-}
-function untrustedLine(canonical, holder) {
-  const why = holder.trust === "changed" ? "changed since trusted" : "untrusted";
-  return `warn: ${safe(canonical)} is also in the ${why} project lexicon (${safeMessage(holder.path)}), which is not loaded or edited; it corrects from there once that file is trusted, so review it before running lexicon trust`;
-}
-function untrustedAliasLine(canonical, alias, holder) {
-  const why = holder.trust === "changed" ? "changed since trusted" : "untrusted";
-  return `warn: ${safe(alias)} is also an alias of ${safe(canonical)} in the ${why} project lexicon (${safeMessage(holder.path)}), which is not loaded or edited; it corrects from there once that file is trusted, so review it before running lexicon trust`;
-}
-function conflictLine(c) {
-  return c.as === "alias" ? `warn: ${safe(c.spelling)} is also an alias of ${safe(c.canonical)} (${c.scope}), so it may still be corrected to that; to drop it: ${shownCommand(["lexicon", "remove", c.canonical, "--alias", c.spelling, `--${c.scope}`])}` : `warn: ${safe(c.spelling)} is its own term (${c.scope}), so it may still be kept as written; to drop that term: ${shownCommand(["lexicon", "remove", c.canonical, `--${c.scope}`])}`;
-}
-var import_node_fs17, import_node_path19, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, SYSTEM_ERROR_HINTS, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
+var import_node_fs20, import_node_path19, bold, dim, red, green, yellow, safe, ERROR_LINE_MAX_CHARS, ERROR_MAX_LINES, SYSCALL_ACTIONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT, PACK_NOT_FOUND_NEXT_STEP, PROJECT_TRUST_NEXT_STEP;
 var init_io = __esm({
   "src/cli/io.ts"() {
-    import_node_fs17 = __toESM(require_node_fs());
+    import_node_fs20 = __toESM(require_node_fs());
     import_node_path19 = __toESM(require_node_path());
     init_core3();
     init_errors3();
@@ -55421,10 +56452,30 @@ var init_io = __esm({
     init_exit_codes();
     init_lexicon_edit_hint();
     init_args();
+    init_text();
     ({ bold, dim, red, green, yellow } = styler(process.stdout));
     safe = sanitizeForDisplay;
     ERROR_LINE_MAX_CHARS = 4096;
     ERROR_MAX_LINES = 12;
+    SYSCALL_ACTIONS = {
+      open: "open",
+      read: "read",
+      write: "write",
+      mkdir: "create folder",
+      rmdir: "remove folder",
+      scandir: "list folder",
+      opendir: "list folder",
+      stat: "read",
+      lstat: "read",
+      access: "read",
+      rename: "move",
+      unlink: "remove",
+      copyfile: "copy",
+      chmod: "change permissions of",
+      symlink: "link",
+      realpath: "resolve",
+      utime: "touch"
+    };
     SYSTEM_ERROR_HINTS = {
       EACCES: "permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
       EPERM: "the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
@@ -55443,52 +56494,16 @@ var init_io = __esm({
       ENOTFOUND: "the host name did not resolve: check your network connection and the address, then run the command again",
       ETIMEDOUT: "the connection timed out: check your network connection, then run the command again"
     };
+    CREATE_REFUSED_HINT = "permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor";
     PACK_NOT_FOUND_NEXT_STEP = "run lexicon pack list to see the starter packs; a community pack is <author>/<name> with --registry <index> (lexicon pack search finds one)";
-    PROJECT_TRUST_NEXT_STEP = "review the project lexicon and run lexicon trust, then run the command again; or write to the global lexicon instead";
-  }
-});
-
-// src/cli/cli-entry.ts
-function resolveCliEntry(opts = {}) {
-  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path20.default.resolve(opts.cliPath);
-  const env = opts.env ?? process.env;
-  const override = env[CLI_ENV_VAR];
-  if (override !== void 0 && override.trim() !== "") return import_node_path20.default.resolve(override.trim());
-  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
-  const built2 = root ? import_node_path20.default.join(root, "dist", "cli", "index.js") : void 0;
-  if (built2 && (0, import_node_fs18.existsSync)(built2)) return built2;
-  const onPath = findOnPathSync("lexicon", { env });
-  if (onPath) {
-    let real = onPath;
-    try {
-      real = (0, import_node_fs18.realpathSync)(onPath);
-    } catch {
-    }
-    if (/\.(?:[cm]?js)$/i.test(real)) return real;
-    throw new Error(
-      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`
-    );
-  }
-  throw new Error(
-    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
-  );
-}
-var import_node_fs18, import_node_path20, CLI_ENV_VAR;
-var init_cli_entry = __esm({
-  "src/cli/cli-entry.ts"() {
-    import_node_fs18 = __toESM(require_node_fs());
-    import_node_path20 = __toESM(require_node_path());
-    init_which();
-    init_package();
-    init_package();
-    CLI_ENV_VAR = "LEXICON_CLI";
+    PROJECT_TRUST_NEXT_STEP = "run lexicon trust to review the project lexicon (it lists the terms before asking), then run the command again; or run the command without --project to write to the global lexicon";
   }
 });
 
 // src/cli/claude-settings.ts
 function claudeConfigDir(env = process.env, home) {
   const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? override : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
+  return override ? override : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude");
 }
 function findInstalledLexiconPlugin(settings, installedPlugins) {
   const isLexicon = (id) => /^lexicon@/i.test(id);
@@ -55587,10 +56602,10 @@ function parseClaudeMcpGet(out) {
 }
 function claudeUserConfigPath(env = process.env, home) {
   const override = env.CLAUDE_CONFIG_DIR?.trim();
-  return override ? import_node_path21.default.join(override, ".claude.json") : import_node_path21.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
+  return override ? import_node_path20.default.join(override, ".claude.json") : import_node_path20.default.join(home === void 0 ? homeDir() : usableHome(home), ".claude.json");
 }
 function claudeRegistrationFile(scope, files) {
-  return scope === "user" ? files.userConfig : import_node_path21.default.join(files.cwd, ".mcp.json");
+  return scope === "user" ? files.userConfig : import_node_path20.default.join(files.cwd, ".mcp.json");
 }
 async function readClaudeRegistrationAt(scope, files) {
   const read = await readJsonFile(claudeRegistrationFile(scope, files));
@@ -55609,14 +56624,14 @@ async function readClaudeRegistrationAt(scope, files) {
 function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPromptSubmit"]) {
   const base = isRecord(settings) ? structuredClone(settings) : {};
   if (base.hooks !== void 0 && !isRecord(base.hooks)) {
-    throw new Error("settings.hooks is not an object; refusing to overwrite it");
+    throw actionableError("settings.hooks is not an object; refusing to overwrite it", SETTINGS_HOOKS_NEXT_STEP);
   }
   const hooks = isRecord(base.hooks) ? base.hooks : {};
   let changed = false;
   for (const event of events) {
     const existing = hooks[event];
     if (existing !== void 0 && !Array.isArray(existing)) {
-      throw new Error(`settings.hooks.${event} is not an array; refusing to overwrite it`);
+      throw actionableError(`settings.hooks.${event} is not an array; refusing to overwrite it`, SETTINGS_HOOKS_NEXT_STEP);
     }
     const groups = Array.isArray(existing) ? existing : [];
     const ours = (h) => isRecord(h) && typeof h.command === "string" && (h.command === command || isInstalledLexiconHook(h.command));
@@ -55652,16 +56667,16 @@ function mergeHookIntoSettings(settings, command, timeout = 5, events = ["UserPr
 }
 function resolveIntegrationPaths(cliDir) {
   const pkgRoot = cliDir === void 0 ? findPackageRoot(import.meta.url) : void 0;
-  const dir = cliDir ?? (pkgRoot ? import_node_path21.default.join(pkgRoot, "dist", "cli") : import_node_path21.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
-  const root = import_node_path21.default.resolve(dir, "..", "..");
-  const bundledServer = import_node_path21.default.join(root, "plugin", "mcp-server.mjs");
-  const bundledHook = import_node_path21.default.join(root, "plugin", "hook.mjs");
-  if ((0, import_node_fs19.existsSync)(bundledServer) && (0, import_node_fs19.existsSync)(bundledHook)) {
+  const dir = cliDir ?? (pkgRoot ? import_node_path20.default.join(pkgRoot, "dist", "cli") : import_node_path20.default.dirname((0, import_node_url3.fileURLToPath)(import.meta.url)));
+  const root = import_node_path20.default.resolve(dir, "..", "..");
+  const bundledServer = import_node_path20.default.join(root, "plugin", "mcp-server.mjs");
+  const bundledHook = import_node_path20.default.join(root, "plugin", "hook.mjs");
+  if ((0, import_node_fs21.existsSync)(bundledServer) && (0, import_node_fs21.existsSync)(bundledHook)) {
     return { server: bundledServer, hook: bundledHook, bundled: true };
   }
   return {
-    server: import_node_path21.default.resolve(dir, "../mcp/server.js"),
-    hook: import_node_path21.default.resolve(dir, "../hooks/user-prompt-submit.js"),
+    server: import_node_path20.default.resolve(dir, "../mcp/server.js"),
+    hook: import_node_path20.default.resolve(dir, "../hooks/user-prompt-submit.js"),
     bundled: false
   };
 }
@@ -55679,7 +56694,7 @@ function hookTimeoutFor(launch) {
 }
 function launchCommandLine(launch, platform = process.platform) {
   const win = platform === "win32";
-  const p = win ? import_node_path21.default.win32 : import_node_path21.default.posix;
+  const p = win ? import_node_path20.default.win32 : import_node_path20.default.posix;
   const quote = (s) => {
     if (win) return /[\s"]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/"/g, "")}"` : s;
     return /[\s"'$`\\]/.test(s) || p.isAbsolute(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s;
@@ -55688,14 +56703,14 @@ function launchCommandLine(launch, platform = process.platform) {
 }
 function defaultExec(file2, args, opts = {}) {
   try {
-    return (0, import_node_child_process3.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
+    return (0, import_node_child_process5.execFileSync)(file2, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
   } catch (err) {
     throw execFailure(err);
   }
 }
 function defaultExecAsync(file2, args) {
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process3.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
+    const child = (0, import_node_child_process5.execFile)(file2, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
       if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
       else resolve5(stdout);
     });
@@ -55708,739 +56723,24 @@ function execFailure(err) {
   if (!detail) return err;
   return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
-var import_node_fs19, import_node_child_process3, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var import_node_fs21, import_node_child_process5, import_node_path20, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
   "src/cli/claude-settings.ts"() {
-    import_node_fs19 = __toESM(require_node_fs());
-    import_node_child_process3 = __toESM(require_node_child_process());
+    import_node_fs21 = __toESM(require_node_fs());
+    import_node_child_process5 = __toESM(require_node_child_process());
     init_xdg();
-    import_node_path21 = __toESM(require_node_path());
+    import_node_path20 = __toESM(require_node_path());
     import_node_url3 = __toESM(require_node_url());
     init_json();
     init_record();
     init_package();
-    init_cli_entry();
     init_errors3();
     HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
     LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
     INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
+    SETTINGS_HOOKS_NEXT_STEP = 'nothing was changed: edit the settings file so "hooks" is an object whose events are arrays (or move the file aside), then run lexicon install again';
     NPX_CACHE_SEGMENT = /[\\/]_npx[\\/]/;
     PLUGIN_CACHE_SEGMENT = /[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]lexicon[\\/]/;
-  }
-});
-
-// src/cli/companions.ts
-function envByName(env, name) {
-  if (env[name] !== void 0) return env[name];
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
-  return key === void 0 ? void 0 : env[key];
-}
-function companionEnv(env = process.env) {
-  const out = {};
-  for (const name of COMPANION_ENV_NAMES) {
-    const value = envByName(env, name);
-    if (value !== void 0) out[name] = value;
-  }
-  out["NO_COLOR"] = "1";
-  return out;
-}
-function spawnHandshake(command, timeoutMs, env) {
-  return new Promise((resolve5) => {
-    let stdout = "";
-    let done = false;
-    const finish = (r) => {
-      if (!done) {
-        done = true;
-        resolve5(r);
-      }
-    };
-    let child;
-    try {
-      child = (0, import_node_child_process4.spawn)(command, ["--ashlr-handshake", "--json"], {
-        env,
-        stdio: ["ignore", "pipe", "ignore"]
-      });
-    } catch {
-      finish({ kind: "missing" });
-      return;
-    }
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      finish({ kind: "timeout" });
-    }, timeoutMs);
-    child.stdout?.on("data", (d) => {
-      if (stdout.length < 64e3) stdout += String(d);
-    });
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      finish(
-        err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }
-      );
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      finish({ kind: "ran", code, stdout });
-    });
-  });
-}
-function companionNextSteps(r) {
-  const command = DOCTOR_FIX_COMMANDS.get(r.name);
-  if (command !== void 0 && r.state === "degraded" && r.health !== null && r.health !== "ok" && r.capabilities.includes(DOCTOR_FIX_CAPABILITY)) {
-    return [doctorFixStep(command)];
-  }
-  return [];
-}
-function parseCompanion(c, run) {
-  const base = {
-    name: c.name,
-    command: c.command,
-    version: null,
-    capabilities: [],
-    health: null,
-    next_steps: []
-  };
-  const docs = `https://github.com/${c.repo}#readme`;
-  const unreadable = `\`${c.command} --ashlr-handshake --json\` printed output doctor cannot read`;
-  if (run.kind === "missing")
-    return {
-      ...base,
-      state: "missing",
-      fix: `optional: install ${c.name} (\`${c.command}\`), see ${docs}`
-    };
-  if (run.kind === "timeout")
-    return {
-      ...base,
-      state: "unknown",
-      fix: `\`${c.command} --ashlr-handshake --json\` did not answer in time`
-    };
-  const text = run.stdout.trim();
-  let v;
-  let parsed = true;
-  try {
-    v = JSON.parse(text);
-  } catch {
-    parsed = false;
-  }
-  if (!parsed && !text.startsWith("{")) {
-    return {
-      ...base,
-      state: "outdated",
-      fix: `upgrade ${c.name}: \`${c.command}\` does not answer --ashlr-handshake (see ${docs})`
-    };
-  }
-  if (!parsed || v === null || typeof v !== "object" || Array.isArray(v))
-    return { ...base, state: "unknown", fix: unreadable };
-  const h = v;
-  if (h.kind !== "ashlr.handshake" || h.schema_version !== 1)
-    return { ...base, state: "unknown", fix: unreadable };
-  const health = typeof h.health?.status === "string" ? h.health.status : "unknown";
-  const result = {
-    ...base,
-    state: health === "ok" ? "ready" : "degraded",
-    version: typeof h.version === "string" ? h.version : null,
-    capabilities: Array.isArray(h.capabilities) ? h.capabilities.filter((x) => typeof x === "string") : [],
-    health,
-    fix: health === "ok" ? null : `run \`${c.command} --ashlr-handshake --json\` to see which check is not ok`
-  };
-  result.next_steps = companionNextSteps(result);
-  if (result.next_steps.length > 0)
-    result.fix = `run \`${DOCTOR_FIX_COMMANDS.get(c.name)} doctor --fix\` to preview safe repairs (writes nothing); add --apply to make them`;
-  return result;
-}
-async function detectCompanions(runner = defaultCompanionRunner, companions = DOCTOR_COMPANIONS, timeoutMs = COMPANION_TIMEOUT_MS) {
-  return Promise.all(
-    companions.map(
-      async (c) => parseCompanion(
-        c,
-        await runner(c.command, timeoutMs).catch(
-          () => ({ kind: "missing" })
-        )
-      )
-    )
-  );
-}
-function companionCheckMessage(r) {
-  const caps = r.capabilities.length > 0 ? ` [${r.capabilities.join(", ")}]` : "";
-  const detail = r.state === "ready" ? `${r.version ?? "?"} ready${caps}` : r.state === "degraded" ? `${r.version ?? "?"} health: ${r.health ?? "unknown"}${caps}` : r.state === "outdated" ? "installed, too old for --ashlr-handshake" : r.state === "unknown" ? "installed, handshake unreadable or timed out" : "not installed";
-  return `companion ${r.name} (optional, report-only): ${detail}${r.fix ? `; ${r.fix}` : ""}`;
-}
-var import_node_child_process4, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
-var init_companions = __esm({
-  "src/cli/companions.ts"() {
-    import_node_child_process4 = __toESM(require_node_child_process());
-    DOCTOR_COMPANIONS = [
-      { name: "locus", command: "locus", repo: "ashlrai/locus" },
-      { name: "ashlr-md", command: "mdopener-mcp", repo: "ashlrai/ashlr-md" }
-    ];
-    COMPANION_TIMEOUT_MS = 2e3;
-    DOCTOR_FIX_CAPABILITY = "doctor-fix";
-    DOCTOR_FIX_COMMANDS = /* @__PURE__ */ new Map([
-      ["locus", "locus"],
-      ["ashlr-md", "mdopener-mcp"]
-    ]);
-    doctorFixStep = (command) => `${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
-    COMPANION_ENV_NAMES = [
-      "PATH",
-      "HOME",
-      "USER",
-      "LANG",
-      "LC_ALL",
-      "TMPDIR",
-      "SYSTEMROOT",
-      "PATHEXT",
-      "COMSPEC",
-      "USERPROFILE",
-      "APPDATA",
-      "LOCALAPPDATA",
-      "HOMEDRIVE",
-      "HOMEPATH"
-    ];
-    makeCompanionRunner = (env = process.env) => (command, timeoutMs) => spawnHandshake(command, timeoutMs, companionEnv(env));
-    defaultCompanionRunner = (command, timeoutMs) => spawnHandshake(command, timeoutMs, companionEnv());
-  }
-});
-
-// src/daemon/clipboard-backends.ts
-function utf8LocaleEnv(env = process.env) {
-  const named = (k) => (env[k] ?? "") !== "";
-  if (named("LC_ALL") || named("LC_CTYPE") || named("LANG")) return env;
-  return { ...env, LANG: "en_US.UTF-8", LC_CTYPE: "en_US.UTF-8" };
-}
-function isClipboardTimeout(err) {
-  return err instanceof Error && err.name === "ClipboardTimeoutError";
-}
-function isClipboardTooLarge(err) {
-  return err instanceof Error && err.name === "ClipboardTooLargeError";
-}
-function defaultClipboardExec(cmd, args, stdin, opts = {}) {
-  const isWrite = stdin !== void 0;
-  const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === "number" ? { timeoutMs: opts, env: void 0 } : opts;
-  return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process5.spawn)(cmd, [...args], {
-      stdio: [isWrite ? "pipe" : "ignore", isWrite ? "ignore" : "pipe", "pipe"],
-      windowsHide: true,
-      ...env ? { env } : {}
-    });
-    const out = [];
-    const errChunks = [];
-    let size = 0;
-    let settled = false;
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      fail2(new ClipboardTimeoutError(cmd, timeoutMs));
-    }, timeoutMs);
-    const fail2 = (e) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(e);
-    };
-    child.once("error", fail2);
-    child.stdout?.on("data", (chunk) => {
-      size += chunk.length;
-      if (size > MAX_CLIPBOARD_READ_BYTES) {
-        child.kill();
-        fail2(new ClipboardTooLargeError(cmd, MAX_CLIPBOARD_READ_BYTES));
-        return;
-      }
-      out.push(chunk);
-    });
-    let errSize = 0;
-    child.stderr?.on("data", (chunk) => {
-      const room = MAX_CLIPBOARD_WRITE_STDERR_BYTES - errSize;
-      if (room <= 0) return;
-      const kept = chunk.length > room ? chunk.subarray(0, room) : chunk;
-      errChunks.push(kept);
-      errSize += kept.length;
-    });
-    const finish = (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (code === 0) resolve5(Buffer.concat(out).toString("utf8"));
-      else reject(new ExecError(cmd, code, Buffer.concat(errChunks).toString("utf8")));
-    };
-    child.once(isWrite ? "exit" : "close", (code) => {
-      if (settled) return;
-      if (!isWrite || code === 0 || !child.stderr || child.stderr.readableEnded) {
-        child.stderr?.destroy();
-        finish(code);
-        return;
-      }
-      clearTimeout(timer);
-      const stderr = child.stderr;
-      const done = () => {
-        clearTimeout(grace);
-        stderr.destroy();
-        finish(code);
-      };
-      const grace = setTimeout(done, WRITE_STDERR_GRACE_MS);
-      stderr.once("end", done);
-      stderr.once("error", done);
-    });
-    if (isWrite && child.stdin) {
-      child.stdin.once("error", () => void 0);
-      child.stdin.end(stdin, "utf8");
-    }
-  });
-}
-async function readOrEmpty(exec, cmd, args, opts) {
-  try {
-    return await (opts ? exec(cmd, args, void 0, opts) : exec(cmd, args));
-  } catch (e) {
-    if (isEnoent(e) || isClipboardTooLarge(e) || isClipboardTimeout(e)) throw e;
-    if (e instanceof ExecError && /display|DISPLAY|WAYLAND_DISPLAY|compositor|not allowed|permission/i.test(e.stderr)) throw e;
-    return "";
-  }
-}
-function pbcopyBackend(exec = defaultClipboardExec, env = process.env) {
-  const opts = { env: utf8LocaleEnv(env) };
-  return {
-    name: "pbcopy",
-    description: "pbpaste / pbcopy (macOS)",
-    read: () => readOrEmpty(exec, "pbpaste", [], opts),
-    write: async (text) => {
-      await exec("pbcopy", [], text, opts);
-    }
-  };
-}
-function wlBackend(exec = defaultClipboardExec) {
-  return {
-    name: "wl",
-    description: "wl-paste --no-newline --type text / wl-copy --type text/plain (Wayland, wl-clipboard)",
-    // `--type text` asks for any text type: without it wl-paste hands over the
-    // first offered type when no text is offered, so a copied image came back
-    // as PNG bytes. With no text on offer it exits non-zero, which reads as ''.
-    read: () => readOrEmpty(exec, "wl-paste", ["--no-newline", "--type", "text"]),
-    // `--type text/plain`: without it wl-copy guesses the type from the bytes
-    // (with xdg-mime when installed), so a correction that looked like markup
-    // or a file path could be offered as another type and paste as nothing
-    // in a text field. A text type also makes wl-copy offer the usual text
-    // aliases (UTF8_STRING, text/plain;charset=utf-8, ...). The other
-    // backends write text already: pbcopy, xclip -i (UTF8_STRING), xsel and
-    // Set-Clipboard take nothing but text.
-    write: async (text) => {
-      await exec("wl-copy", ["--type", "text/plain"], text);
-    }
-  };
-}
-function xclipBackend(exec = defaultClipboardExec) {
-  return {
-    name: "xclip",
-    description: "xclip -selection clipboard -o / -i (X11)",
-    read: () => readOrEmpty(exec, "xclip", ["-selection", "clipboard", "-o"]),
-    write: async (text) => {
-      await exec("xclip", ["-selection", "clipboard", "-i"], text);
-    }
-  };
-}
-function xselBackend(exec = defaultClipboardExec) {
-  return {
-    name: "xsel",
-    description: "xsel --clipboard --output / --input (X11)",
-    read: () => readOrEmpty(exec, "xsel", ["--clipboard", "--output"]),
-    write: async (text) => {
-      await exec("xsel", ["--clipboard", "--input"], text);
-    }
-  };
-}
-function powershellBackend(exec = defaultClipboardExec, shell = "powershell") {
-  let crlf = false;
-  const run = exec === defaultClipboardExec ? (cmd, args, stdin) => defaultClipboardExec(cmd, args, stdin, POWERSHELL_EXEC_TIMEOUT_MS) : exec;
-  const readScript = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::Out.Write([string](Get-Clipboard -Raw))";
-  const writeScript = "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false; $t = [Console]::In.ReadToEnd(); Set-Clipboard -Value $t";
-  return {
-    name: "powershell",
-    description: `${shell} Get-Clipboard -Raw / Set-Clipboard (Windows)`,
-    read: async () => {
-      const raw = stripBom(await readOrEmpty(run, shell, ["-NoProfile", "-NonInteractive", "-Command", readScript]));
-      crlf = raw.includes("\r\n") && !/(^|[^\r])\n/.test(raw);
-      return crlf ? raw.replace(/\r\n/g, "\n") : raw;
-    },
-    write: async (text) => {
-      const payload = crlf ? text.replace(/\r?\n/g, "\r\n") : text;
-      await run(shell, ["-NoProfile", "-NonInteractive", "-Command", writeScript], payload);
-    }
-  };
-}
-async function detectClipboardBackend(platform = process.platform, env = process.env, which, exec = defaultClipboardExec) {
-  const has = which ?? (async (bin) => await findOnPath(bin, { env, platform }) !== void 0);
-  switch (platform) {
-    case "darwin": {
-      if (!await has("pbpaste") || !await has("pbcopy")) {
-        throw new Error("pbpaste/pbcopy not found on PATH (they ship with macOS; check your PATH)");
-      }
-      return pbcopyBackend(exec, env);
-    }
-    case "win32": {
-      if (await has("powershell")) return powershellBackend(exec, "powershell");
-      if (await has("pwsh")) return powershellBackend(exec, "pwsh");
-      throw new Error("powershell.exe not found on PATH (it ships with Windows; check your PATH, or install PowerShell 7 as pwsh)");
-    }
-    case "linux":
-    case "freebsd":
-    case "openbsd":
-    case "netbsd":
-    case "sunos":
-    case "aix": {
-      if (env.WAYLAND_DISPLAY && await has("wl-paste") && await has("wl-copy")) return wlBackend(exec);
-      if (await has("xclip")) return xclipBackend(exec);
-      if (await has("xsel")) return xselBackend(exec);
-      const session = env.WAYLAND_DISPLAY ? "Wayland session" : env.DISPLAY ? "X11 session" : "no DISPLAY or WAYLAND_DISPLAY set";
-      throw new Error(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`);
-    }
-    default:
-      throw new Error(
-        `clipboard daemon does not support platform "${platform}"; pass --backend <${CLIPBOARD_BACKEND_NAMES.join("|")}> if one of those tools works here, or pipe the text through lexicon normalize instead`
-      );
-  }
-}
-var import_node_child_process5, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, LINUX_INSTALL_HINT;
-var init_clipboard_backends = __esm({
-  "src/daemon/clipboard-backends.ts"() {
-    import_node_child_process5 = __toESM(require_node_child_process());
-    init_which();
-    init_errors3();
-    init_text2();
-    CLIPBOARD_BACKEND_NAMES = ["pbcopy", "wl", "xclip", "xsel", "powershell"];
-    ExecError = class extends Error {
-      constructor(cmd, exitCode, stderr) {
-        super(`${cmd} exited with code ${exitCode ?? "null"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`);
-        this.cmd = cmd;
-        this.exitCode = exitCode;
-        this.stderr = stderr;
-        this.name = "ExecError";
-      }
-      cmd;
-      exitCode;
-      stderr;
-    };
-    MAX_CLIPBOARD_READ_BYTES = 64 * 1024;
-    ClipboardTooLargeError = class extends Error {
-      constructor(cmd, limit) {
-        super(`${cmd}: clipboard holds more than ${limit} bytes`);
-        this.cmd = cmd;
-        this.limit = limit;
-        this.name = "ClipboardTooLargeError";
-      }
-      cmd;
-      limit;
-    };
-    CLIPBOARD_EXEC_TIMEOUT_MS = 5e3;
-    POWERSHELL_EXEC_TIMEOUT_MS = 2e4;
-    ClipboardTimeoutError = class extends Error {
-      constructor(cmd, timeoutMs) {
-        super(`${cmd} did not finish within ${timeoutMs} ms and was stopped (the app holding the clipboard may not be answering)`);
-        this.cmd = cmd;
-        this.timeoutMs = timeoutMs;
-        this.name = "ClipboardTimeoutError";
-      }
-      cmd;
-      timeoutMs;
-    };
-    MAX_CLIPBOARD_WRITE_STDERR_BYTES = 4 * 1024;
-    WRITE_STDERR_GRACE_MS = 200;
-    LINUX_INSTALL_HINT = "install one: sudo apt install wl-clipboard (Wayland) or sudo apt install xclip (X11; xsel also works)";
-  }
-});
-
-// builtin-cjs:node:stream
-var require_node_stream = __commonJS({
-  "builtin-cjs:node:stream"(exports, module) {
-    module.exports = __require("node:stream");
-  }
-});
-
-// builtin-cjs:node:stream/promises
-var require_promises = __commonJS({
-  "builtin-cjs:node:stream/promises"(exports, module) {
-    module.exports = __require("node:stream/promises");
-  }
-});
-
-// src/voice/models.ts
-function repoModelsDir() {
-  const root = findPackageRoot(import.meta.url);
-  return root ? import_node_path22.default.join(root, "bench", "audio", "models") : void 0;
-}
-function modelFileName(name) {
-  return `ggml-${name}.bin`;
-}
-function modelUrl(name) {
-  return `${MODEL_BASE_URL}/${modelFileName(name)}`;
-}
-function modelsDir(globalPath, env = process.env) {
-  const raw = env.LEXICON_WHISPER_MODELS;
-  if (!raw) return import_node_path22.default.join(import_node_path22.default.dirname(globalPath), "models");
-  const dir = expandTilde(raw);
-  if (!import_node_path22.default.isAbsolute(dir)) {
-    throw new Error(
-      `LEXICON_WHISPER_MODELS must be an absolute path or start with ~/ (it is ${JSON.stringify(raw)}); a relative one would mean a different directory in every working directory`
-    );
-  }
-  return dir;
-}
-function expandTilde(spec, homeArg) {
-  if (spec !== "~" && !spec.startsWith("~/") && !(process.platform === "win32" && spec.startsWith("~\\"))) return spec;
-  const home = homeArg === void 0 ? homeDir() : usableHome(homeArg);
-  if (spec === "~") return home;
-  if (spec.startsWith("~/")) return import_node_path22.default.join(home, spec.slice(2));
-  if (process.platform === "win32" && spec.startsWith("~\\")) return import_node_path22.default.join(home, spec.slice(2));
-  return spec;
-}
-function isModelPath(value) {
-  return value.endsWith(".bin") || value.includes("/") || value.includes("\\") || value.startsWith(".") || value.startsWith("~");
-}
-function inspectModelFile(p) {
-  let size;
-  try {
-    const st = (0, import_node_fs20.statSync)(p);
-    if (!st.isFile()) return "missing";
-    size = st.size;
-  } catch {
-    return "missing";
-  }
-  if (size === 0) return "the file is empty";
-  const head = Buffer.alloc(GGML_MAGIC.length);
-  let read = 0;
-  try {
-    const fd = (0, import_node_fs20.openSync)(p, "r");
-    try {
-      read = (0, import_node_fs20.readSync)(fd, head, 0, head.length, 0);
-    } finally {
-      (0, import_node_fs20.closeSync)(fd);
-    }
-  } catch (e) {
-    return `it cannot be read (${errorMessage(e)})`;
-  }
-  if (read < GGML_MAGIC.length || !head.equals(GGML_MAGIC)) return "it is not a ggml whisper model (it does not start with the ggml magic bytes)";
-  return void 0;
-}
-function modelHashPath(modelPath) {
-  return `${modelPath}${MODEL_HASH_SUFFIX}`;
-}
-function sha256OfFile(p) {
-  const hash2 = (0, import_node_crypto6.createHash)("sha256");
-  const buf = Buffer.alloc(1024 * 1024);
-  const fd = (0, import_node_fs20.openSync)(p, "r");
-  try {
-    for (; ; ) {
-      const n = (0, import_node_fs20.readSync)(fd, buf, 0, buf.length, null);
-      if (n === 0) break;
-      hash2.update(buf.subarray(0, n));
-    }
-  } finally {
-    (0, import_node_fs20.closeSync)(fd);
-  }
-  return hash2.digest("hex");
-}
-function writeModelHashRecord(modelPath, sha256, ino) {
-  try {
-    const st = (0, import_node_fs20.statSync)(modelPath);
-    if (ino !== void 0 && st.ino !== ino) return;
-    const record2 = { version: MODEL_HASH_VERSION, sha256, size: st.size, mtimeMs: st.mtimeMs };
-    (0, import_node_fs20.writeFileSync)(modelHashPath(modelPath), `${JSON.stringify(record2)}
-`, { mode: 420 });
-  } catch {
-  }
-}
-function readModelHashRecord(modelPath) {
-  try {
-    const raw = JSON.parse((0, import_node_fs20.readFileSync)(modelHashPath(modelPath), "utf8"));
-    const r = raw;
-    if (r && r.version === MODEL_HASH_VERSION && typeof r.sha256 === "string" && /^[0-9a-f]{64}$/.test(r.sha256) && typeof r.size === "number" && typeof r.mtimeMs === "number") {
-      return r;
-    }
-  } catch {
-  }
-  return void 0;
-}
-function checkModelHashRecord(modelPath) {
-  const record2 = readModelHashRecord(modelPath);
-  if (!record2) return void 0;
-  let st;
-  try {
-    st = (0, import_node_fs20.statSync)(modelPath);
-  } catch {
-    return void 0;
-  }
-  if (st.size === record2.size && st.mtimeMs === record2.mtimeMs) return void 0;
-  const fix = `delete it to download it again, or delete ${modelHashPath(modelPath)} to keep using it as it is`;
-  if (st.size !== record2.size) return `${MODEL_CHANGED_PREFIX} (${st.size} bytes now, ${record2.size} then); ${fix}`;
-  let actual;
-  try {
-    actual = sha256OfFile(modelPath);
-  } catch {
-    return void 0;
-  }
-  if (actual !== record2.sha256) return `${MODEL_CHANGED_PREFIX} (its sha256 is ${actual}, not the ${record2.sha256} recorded); ${fix}`;
-  writeModelHashRecord(modelPath, actual);
-  return void 0;
-}
-function inspectAndVerify(p) {
-  return inspectModelFile(p) ?? checkModelHashRecord(p);
-}
-function resolveModel(spec, opts) {
-  const exists = opts.exists;
-  const inspect = opts.inspect ?? (exists ? (p) => exists(p) ? void 0 : "missing" : inspectAndVerify);
-  const flagged = (problem) => problem.startsWith(MODEL_CHANGED_PREFIX) ? { problem, modified: true } : { problem };
-  if (isModelPath(spec)) {
-    const abs = import_node_path22.default.resolve(expandTilde(spec));
-    const base = import_node_path22.default.basename(abs);
-    const name = base.replace(/^ggml-/, "").replace(/\.bin$/, "");
-    const found = inspect(abs);
-    return { name, path: abs, present: found === void 0, ...found !== void 0 && found !== "missing" ? flagged(found) : {} };
-  }
-  const file2 = modelFileName(spec);
-  const primary = import_node_path22.default.join(modelsDir(opts.globalPath, opts.env), file2);
-  const atPrimary = inspect(primary);
-  if (atPrimary === void 0) return { name: spec, path: primary, present: true, url: modelUrl(spec) };
-  for (const dir of opts.fallbackDirs ?? (REPO_MODELS_DIR ? [REPO_MODELS_DIR] : [])) {
-    const candidate = import_node_path22.default.join(dir, file2);
-    if (inspect(candidate) === void 0) return { name: spec, path: candidate, present: true, foundIn: dir, url: modelUrl(spec) };
-  }
-  return { name: spec, path: primary, present: false, url: modelUrl(spec), ...atPrimary !== "missing" ? flagged(atPrimary) : {} };
-}
-var import_node_crypto6, import_node_fs20, import_node_path22, import_node_stream, import_promises, DEFAULT_MODEL, MODEL_BASE_URL, REPO_MODELS_DIR, MODEL_HASH_SUFFIX, MODEL_HASH_VERSION, MODEL_CHANGED_PREFIX, GGML_MAGIC, STALE_PART_MS;
-var init_models = __esm({
-  "src/voice/models.ts"() {
-    import_node_crypto6 = __toESM(require_node_crypto());
-    import_node_fs20 = __toESM(require_node_fs());
-    init_xdg();
-    import_node_path22 = __toESM(require_node_path());
-    import_node_stream = __toESM(require_node_stream());
-    import_promises = __toESM(require_promises());
-    init_package();
-    init_errors3();
-    DEFAULT_MODEL = "base.en";
-    MODEL_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
-    REPO_MODELS_DIR = repoModelsDir();
-    MODEL_HASH_SUFFIX = ".sha256.json";
-    MODEL_HASH_VERSION = 1;
-    MODEL_CHANGED_PREFIX = "it changed since Lexicon downloaded it";
-    GGML_MAGIC = Buffer.from([108, 109, 103, 103]);
-    STALE_PART_MS = 10 * 60 * 1e3;
-  }
-});
-
-// src/voice/process.ts
-function installHint(platform, missing = { ffmpeg: true, whisper: true }) {
-  const key = platform === "darwin" || platform === "linux" || platform === "win32" ? platform : "other";
-  if (missing.ffmpeg && !missing.whisper) return INSTALL_HINTS_BY_TOOL[key].ffmpeg;
-  if (missing.whisper && !missing.ffmpeg) return INSTALL_HINTS_BY_TOOL[key].whisper;
-  return INSTALL_HINTS[key];
-}
-var import_node_child_process6, import_node_fs21, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
-var init_process = __esm({
-  "src/voice/process.ts"() {
-    import_node_child_process6 = __toESM(require_node_child_process());
-    import_node_fs21 = __toESM(require_node_fs());
-    MAX_OUTPUT = 16 * 1024 * 1024;
-    WHISPER_BIN_NAMES = ["whisper-cli", "whisper-cpp"];
-    INSTALL_HINTS = {
-      darwin: "brew install ffmpeg whisper-cpp",
-      linux: "sudo apt install ffmpeg, then build whisper.cpp (https://github.com/ggml-org/whisper.cpp) and set LEXICON_WHISPER_BIN=/path/to/whisper-cli",
-      win32: "winget install Gyan.FFmpeg, then download whisper.cpp binaries and set LEXICON_WHISPER_BIN=C:\\path\\to\\whisper-cli.exe",
-      other: "install ffmpeg and whisper.cpp, then set LEXICON_WHISPER_BIN=/path/to/whisper-cli"
-    };
-    INSTALL_HINTS_BY_TOOL = {
-      darwin: { ffmpeg: "brew install ffmpeg", whisper: "brew install whisper-cpp" },
-      linux: {
-        ffmpeg: "sudo apt install ffmpeg",
-        whisper: "build whisper.cpp (https://github.com/ggml-org/whisper.cpp) and set LEXICON_WHISPER_BIN=/path/to/whisper-cli"
-      },
-      win32: {
-        ffmpeg: "winget install Gyan.FFmpeg",
-        whisper: "download whisper.cpp binaries and set LEXICON_WHISPER_BIN=C:\\path\\to\\whisper-cli.exe"
-      },
-      other: { ffmpeg: "install ffmpeg", whisper: "install whisper.cpp, then set LEXICON_WHISPER_BIN=/path/to/whisper-cli" }
-    };
-  }
-});
-
-// src/cli/doctor-config-read.ts
-async function readDoctorConfigText(file2) {
-  let inspected = false;
-  let handle;
-  try {
-    const before = await import_node_fs22.promises.lstat(file2, { bigint: true });
-    inspected = true;
-    if (!before.isFile() || before.isSymbolicLink()) return { status: "unconfirmed", reason: "nonregular" };
-    if (before.size > BigInt(DOCTOR_CONFIG_MAX_BYTES)) return { status: "unconfirmed", reason: "too-large" };
-    const noFollow = typeof import_node_fs22.constants.O_NOFOLLOW === "number" ? import_node_fs22.constants.O_NOFOLLOW : 0;
-    const nonBlock = typeof import_node_fs22.constants.O_NONBLOCK === "number" ? import_node_fs22.constants.O_NONBLOCK : 0;
-    handle = await import_node_fs22.promises.open(file2, import_node_fs22.constants.O_RDONLY | noFollow | nonBlock);
-    try {
-      const opened = await handle.stat({ bigint: true });
-      if (!opened.isFile() || !same2(before, opened)) return { status: "unconfirmed", reason: "changed" };
-      const size = Number(opened.size);
-      const bytes = Buffer.alloc(size + 1);
-      let offset = 0;
-      while (offset < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      if (offset !== size || !same2(opened, await handle.stat({ bigint: true })) || !same2(opened, await import_node_fs22.promises.lstat(file2, { bigint: true }))) return { status: "unconfirmed", reason: "changed" };
-      try {
-        return { status: "read", text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size)) };
-      } catch {
-        return { status: "unconfirmed", reason: "invalid-utf8" };
-      }
-    } finally {
-      await handle.close();
-      handle = void 0;
-    }
-  } catch (error62) {
-    return !inspected && isEnoent(error62) ? { status: "missing" } : { status: "unconfirmed", reason: "unreadable" };
-  }
-}
-async function readDoctorConfigJson(file2) {
-  const read = await readDoctorConfigText(file2);
-  if (read.status === "missing") return { exists: false };
-  if (read.status === "unconfirmed") return { exists: true, error: read.reason };
-  try {
-    return { exists: true, value: read.text.trim() === "" ? {} : parseJsonc(read.text) };
-  } catch {
-    return { exists: true, error: "invalid-json" };
-  }
-}
-var import_node_fs22, DOCTOR_CONFIG_MAX_BYTES, same2;
-var init_doctor_config_read = __esm({
-  "src/cli/doctor-config-read.ts"() {
-    import_node_fs22 = __toESM(require_node_fs());
-    init_errors3();
-    init_jsonc();
-    DOCTOR_CONFIG_MAX_BYTES = 1024 * 1024;
-    same2 = (a, b) => a.dev === b.dev && a.ino === b.ino && a.mode === b.mode && a.uid === b.uid && a.gid === b.gid && a.nlink === b.nlink && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
-  }
-});
-
-// src/cli/phantom-presence.ts
-function probePhantomCli(exec) {
-  let out;
-  try {
-    out = exec("phantom", ["--version"]);
-  } catch (err) {
-    return isEnoent(err) ? { state: "absent" } : { state: "error" };
-  }
-  const version2 = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]{1,32})?/.exec(out)?.[0];
-  return version2 ? { state: "present", version: version2 } : { state: "error" };
-}
-function inPhantomExecSession(env) {
-  const port = (env["PHANTOM_PROXY_PORT"] ?? "").trim();
-  const valid = /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
-  return valid && (env["PHANTOM_PROXY_TOKEN"] ?? "").trim() !== "";
-}
-function checkPhantomPresence(probe) {
-  const cli = probePhantomCli(probe.exec);
-  const session = inPhantomExecSession(probe.env) ? "; running under phantom exec" : "";
-  const cliText = cli.state === "present" ? `phantom ${cli.version} on PATH` : cli.state === "absent" ? "phantom not on PATH" : "phantom --version failed";
-  return { level: "info", message: `phantom (optional, report-only): ${cliText}${session}` };
-}
-var init_phantom_presence = __esm({
-  "src/cli/phantom-presence.ts"() {
-    init_errors3();
   }
 });
 
@@ -56476,6 +56776,7 @@ __export(cmd_install_exports, {
   configPathFor: () => configPathFor,
   explainWrite: () => explainWrite,
   installApplyCommand: () => installApplyCommand,
+  isBlankOrComment: () => isBlankOrComment,
   isTomlTableHeader: () => isTomlTableHeader,
   lexiconServerEnv: () => lexiconServerEnv,
   mergeServerIntoJson: () => mergeServerIntoJson,
@@ -56491,7 +56792,7 @@ function lexiconServerEnv(env, cwd, names = PASSTHROUGH_ENV) {
   const out = {};
   for (const name of names) {
     const value = env[name]?.trim();
-    if (value) out[name] = import_node_path23.default.resolve(cwd, value);
+    if (value) out[name] = import_node_path21.default.resolve(cwd, value);
   }
   return Object.keys(out).length > 0 ? out : void 0;
 }
@@ -56502,7 +56803,7 @@ function resolveServerPath(cliDir) {
   return resolveIntegrationPaths(cliDir).server;
 }
 function pathFor(platform) {
-  return platform === "win32" ? import_node_path23.default.win32 : import_node_path23.default;
+  return platform === "win32" ? import_node_path21.default.win32 : import_node_path21.default;
 }
 function appData(ctx) {
   const value = ctx.env.APPDATA?.trim();
@@ -56510,37 +56811,37 @@ function appData(ctx) {
 }
 function codexHome(ctx) {
   const override = ctx.env.CODEX_HOME?.trim();
-  return override ? override : import_node_path23.default.join(ctx.home, ".codex");
+  return override ? override : import_node_path21.default.join(ctx.home, ".codex");
 }
 function geminiHome(ctx) {
   const override = ctx.env.GEMINI_CLI_HOME?.trim();
-  return import_node_path23.default.join(override ? override : ctx.home, ".gemini");
+  return import_node_path21.default.join(override ? override : ctx.home, ".gemini");
 }
 function configPathFor(client, ctx) {
   const { home, cwd, platform, project } = ctx;
   switch (client) {
     case "codex":
-      return project ? import_node_path23.default.join(cwd, ".codex", "config.toml") : import_node_path23.default.join(codexHome(ctx), "config.toml");
+      return project ? import_node_path21.default.join(cwd, ".codex", "config.toml") : import_node_path21.default.join(codexHome(ctx), "config.toml");
     case "cursor":
-      return project ? import_node_path23.default.join(cwd, ".cursor", "mcp.json") : import_node_path23.default.join(home, ".cursor", "mcp.json");
+      return project ? import_node_path21.default.join(cwd, ".cursor", "mcp.json") : import_node_path21.default.join(home, ".cursor", "mcp.json");
     case "windsurf":
       if (project) throw noProjectConfig("windsurf");
-      return import_node_path23.default.join(home, ".codeium", "windsurf", "mcp_config.json");
+      return import_node_path21.default.join(home, ".codeium", "windsurf", "mcp_config.json");
     case "gemini":
-      return project ? import_node_path23.default.join(cwd, ".gemini", "settings.json") : import_node_path23.default.join(geminiHome(ctx), "settings.json");
+      return project ? import_node_path21.default.join(cwd, ".gemini", "settings.json") : import_node_path21.default.join(geminiHome(ctx), "settings.json");
     case "claude-desktop": {
       if (project) throw noProjectConfig("claude-desktop");
       if (platform === "darwin") {
-        return import_node_path23.default.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
+        return import_node_path21.default.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
       }
-      if (platform === "win32") return import_node_path23.default.win32.join(appData(ctx), "Claude", "claude_desktop_config.json");
-      return import_node_path23.default.join(xdgConfigHome(ctx.env, home), "Claude", "claude_desktop_config.json");
+      if (platform === "win32") return import_node_path21.default.win32.join(appData(ctx), "Claude", "claude_desktop_config.json");
+      return import_node_path21.default.join(xdgConfigHome(ctx.env, home), "Claude", "claude_desktop_config.json");
     }
     case "vscode": {
-      if (project) return import_node_path23.default.join(cwd, ".vscode", "mcp.json");
-      if (platform === "darwin") return import_node_path23.default.join(home, "Library", "Application Support", "Code", "User", "mcp.json");
-      if (platform === "win32") return import_node_path23.default.win32.join(appData(ctx), "Code", "User", "mcp.json");
-      return import_node_path23.default.join(home, ".config", "Code", "User", "mcp.json");
+      if (project) return import_node_path21.default.join(cwd, ".vscode", "mcp.json");
+      if (platform === "darwin") return import_node_path21.default.join(home, "Library", "Application Support", "Code", "User", "mcp.json");
+      if (platform === "win32") return import_node_path21.default.win32.join(appData(ctx), "Code", "User", "mcp.json");
+      return import_node_path21.default.join(home, ".config", "Code", "User", "mcp.json");
     }
   }
 }
@@ -56621,7 +56922,7 @@ function targetFor(client, serverPath, ctx) {
   const env = lexiconServerEnv(ctx.env, ctx.cwd);
   const base = { command: launch.command, args: launch.args, ...env ? { env } : {} };
   const file2 = configPathFor(client, ctx);
-  const common = { client, label: labelFor(client), file: file2, rulesFile: rulesFileFor(client) };
+  const common = { client, label: labelFor(client), file: file2 };
   switch (client) {
     case "codex":
       return { ...common, format: "toml", key: "mcpServers", entry: base };
@@ -56806,10 +57107,10 @@ ${block}
 }
 async function readText2(file2) {
   try {
-    return { text: await import_node_fs23.promises.readFile(file2, "utf8"), existed: true };
+    return { text: await import_node_fs22.promises.readFile(file2, "utf8"), existed: true };
   } catch (err) {
     if (isEnoent(err)) return { text: "", existed: false };
-    throw new Error(`could not read ${file2}: ${errorMessage(err)}`);
+    throw Object.assign(new Error(`could not read ${file2}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file2 });
   }
 }
 async function writeText(file2, text) {
@@ -56827,20 +57128,31 @@ async function explainWrite(file2, write) {
     );
   }
 }
-async function applyJson(target) {
+async function applyJson(target, rerun) {
   const read = await readJsonFile(target.file);
   if (read.error !== void 0) {
     throw new CliRefusal(
       `${target.file} is not valid JSON (${read.error}); it was left as it is`,
-      "fix the syntax at that line in an editor (or move the file aside if you do not need it), then run the same lexicon install command again"
+      `fix the syntax at that line in an editor (or move the file aside if you do not need it), then run again: ${rerun}`
     );
   }
   const current = read.exists ? read.value : {};
   const addedKey = !(isRecord(current) && target.key in current);
-  const { next, changed } = mergeServerIntoJson(current, target.key, target.entry);
+  let merged;
+  try {
+    merged = mergeServerIntoJson(current, target.key, target.entry);
+  } catch (err) {
+    throw mergeRefusal(target, err, rerun);
+  }
+  const { next, changed } = merged;
   if (!changed) return { outcome: "unchanged" };
   await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
   return { outcome: read.exists ? "updated" : "created", addedKey };
+}
+function mergeRefusal(target, err, rerun) {
+  const message = errorMessage(err);
+  const fix = message.includes("different transport") ? `the "lexicon" entry under "${target.key}" points at a remote server; remove that entry (or rename it if you still use it)` : `make the file a JSON object whose "${target.key}" is an object of servers, each server an object (or move the file aside if you do not need it)`;
+  return new CliRefusal(`${target.file}: ${message}; nothing was changed`, `${fix}, then run again: ${rerun}`);
 }
 function mergeChanged(first, second) {
   return { next: second.next, changed: first.changed || second.changed };
@@ -56884,7 +57196,7 @@ function jsonSnippet(key, entry) {
 }
 function installApplyCommand(client, opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path23.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path21.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("install", client);
   if (opts.scope !== void 0) words.push("--scope", opts.scope);
   else if (opts.project) words.push("--project");
@@ -56945,11 +57257,12 @@ async function runInstallJson(client, opts, io, deps) {
     code = await installText(client, { ...opts, json: false }, buffer, { ...deps, onWritten });
   } catch (e) {
     const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? " --apply" : ""} --json again`;
     print(jsonError(message, nextStep));
     io.stderr(`lexicon: ${safeMessage(message)}
 lexicon: ${safeMessage(nextStep)}
 `);
+    debugStack(io, e);
     return 1;
   }
   if (err) io.stderr(err);
@@ -56968,8 +57281,8 @@ lexicon: ${safeMessage(nextStep)}
 async function installText(client, opts, io, deps) {
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
-  const home = opts.home ? import_node_path23.default.resolve(opts.home) : homeDir();
-  const cwd = import_node_path23.default.resolve(opts.cwd ?? process.cwd());
+  const home = opts.home ? import_node_path21.default.resolve(opts.home) : homeDir();
+  const cwd = resolveCwd(opts);
   const serverPath = resolveServerPath(deps.cliDir);
   const scope = opts.scope ?? (opts.project ? "project" : "user");
   if (scope !== "user" && scope !== "project") {
@@ -57008,7 +57321,7 @@ async function installText(client, opts, io, deps) {
       // `env`, the environment this install was given, not process.env, as
       // uninstall reads it: a CLAUDE_CONFIG_DIR only the process had sent the
       // hooks to a file the given environment (and uninstall) never names.
-      ...opts.home && !project ? { settingsPath: import_node_path23.default.join(claudeConfigDir(env, home), "settings.json") } : {},
+      ...opts.home && !project ? { settingsPath: import_node_path21.default.join(claudeConfigDir(env, home), "settings.json") } : {},
       ...opts.home ? { claudeUserConfig: claudeUserConfigPath(env, home) } : {},
       ...deps.onWritten ? { onWritten: deps.onWritten } : {},
       ...deps.exec ? { exec: deps.exec } : {},
@@ -57027,7 +57340,7 @@ async function installText(client, opts, io, deps) {
     line(io, indent(body, "   "));
   }
   if (opts.apply) {
-    const applied = target.format === "toml" ? await applyToml(target) : await applyJson(target);
+    const applied = target.format === "toml" ? await applyToml(target) : await applyJson(target, installApplyCommand(name, opts));
     const { outcome } = applied;
     deps.onWritten?.(target.file, outcome);
     if (outcome === "unchanged") {
@@ -57055,18 +57368,18 @@ async function installedLexiconPlugin(settingsPath, installedPluginsPath) {
   return findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
 }
 function claudeSettingsPathFor(scope, cwd, env = process.env) {
-  return scope === "project" ? import_node_path23.default.join(cwd, ".claude", "settings.json") : import_node_path23.default.join(claudeConfigDir(env), "settings.json");
+  return scope === "project" ? import_node_path21.default.join(cwd, ".claude", "settings.json") : import_node_path21.default.join(claudeConfigDir(env), "settings.json");
 }
 async function runInstallClaude(opts, io, deps = {}) {
   const scope = opts.scope ?? "user";
   if (scope !== "user" && scope !== "project") {
     throw badScope(scope);
   }
-  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, import_node_path23.default.resolve(opts.cwd ?? process.cwd()), deps.env ?? process.env);
+  const settingsPath = deps.settingsPath ?? claudeSettingsPathFor(scope, resolveCwd(opts), deps.env ?? process.env);
   if (scope === "user") {
     const pluginId = await installedLexiconPlugin(
       settingsPath,
-      deps.installedPluginsPath ?? import_node_path23.default.join(import_node_path23.default.dirname(settingsPath), "plugins", "installed_plugins.json")
+      deps.installedPluginsPath ?? import_node_path21.default.join(import_node_path21.default.dirname(settingsPath), "plugins", "installed_plugins.json")
     );
     if (pluginId) {
       line(
@@ -57076,13 +57389,13 @@ async function runInstallClaude(opts, io, deps = {}) {
       return 0;
     }
   }
-  if (opts.apply) await readHookSettings(settingsPath);
+  if (opts.apply) await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
   const { server: serverPath, hook: hookPath, bundled } = resolveIntegrationPaths(deps.cliDir);
-  const claudeCwd = import_node_path23.default.resolve(opts.cwd ?? process.cwd());
+  const claudeCwd = resolveCwd(opts);
   const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd: claudeCwd }));
   let failed = false;
   const serverLaunch = launchFor(serverPath, "mcp");
-  const serverEnv = lexiconServerEnv(deps.env ?? process.env, import_node_path23.default.resolve(opts.cwd ?? process.cwd()));
+  const serverEnv = lexiconServerEnv(deps.env ?? process.env, resolveCwd(opts));
   const envArgs = Object.entries(serverEnv ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   const mcpArgs = ["mcp", "add", ...envArgs, "--scope", scope, "lexicon", "--", serverLaunch.command, ...serverLaunch.args];
   line(io, bold("1. Register the MCP server"));
@@ -57090,7 +57403,7 @@ async function runInstallClaude(opts, io, deps = {}) {
   if (serverLaunch.viaNpx) line(io, dim("   (run from an npx or Claude Code plugin cache, so the config calls npx rather than a path that may be deleted)"));
   else if (bundled) line(io, dim("   (self-contained bundle: no node_modules needed at runtime)"));
   if (opts.apply) {
-    if (!serverLaunch.viaNpx && !(0, import_node_fs23.existsSync)(serverPath)) {
+    if (!serverLaunch.viaNpx && !(0, import_node_fs22.existsSync)(serverPath)) {
       line(io, yellow(`   note: ${safePath(serverPath)} does not exist yet (run npm run build first)`));
     }
     try {
@@ -57100,7 +57413,7 @@ async function runInstallClaude(opts, io, deps = {}) {
     } catch (err) {
       const message = errorMessage(err);
       if (/already exists/i.test(message)) {
-        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: import_node_path23.default.resolve(opts.cwd ?? process.cwd()) };
+        const files = { userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(deps.env ?? process.env), cwd: resolveCwd(opts) };
         if (!await refreshClaudeRegistration(io, exec, scope, mcpArgs, serverLaunch, files)) failed = true;
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {
@@ -57121,7 +57434,7 @@ async function runInstallClaude(opts, io, deps = {}) {
     line(io, dim("    npm i -g @ashlr/lexicon, then rerun this, to make it instant.)"));
   }
   if (opts.apply) {
-    const read = await readHookSettings(settingsPath);
+    const read = await readHookSettings(settingsPath, claudeApplyCommand(opts, scope));
     const existed = read.exists;
     const { settings, changed } = mergeHookIntoSettings(read.exists ? read.value : {}, hookCommand, hookTimeout, HOOK_EVENTS);
     if (changed) {
@@ -57146,22 +57459,28 @@ async function runInstallClaude(opts, io, deps = {}) {
   }
   if (!opts.apply) {
     line(io);
-    const command = opts.applyCommand ?? `lexicon install claude${scope === "project" ? " --scope project" : ""} --apply`;
+    const command = claudeApplyCommand(opts, scope);
     line(io, dim(`to perform steps 1 and 2, run: ${command}`));
   }
   return failed ? 1 : 0;
 }
-async function readHookSettings(settingsPath) {
+function claudeApplyCommand(opts, scope) {
+  return opts.applyCommand ?? `lexicon install claude${scope === "project" ? " --scope project" : ""} --apply`;
+}
+async function readHookSettings(settingsPath, rerun) {
   const read = await readJsonFile(settingsPath);
   if (read.error !== void 0) {
-    throw new Error(`could not read ${settingsPath}: ${read.error}`);
+    throw new CliRefusal(
+      `could not read ${settingsPath} (${read.error}); it was left as it is and the hooks were not added`,
+      `fix that file (its JSON syntax at that line, or its permissions: chmod u+rw <file>), or move it aside if you do not need it, then run again: ${rerun}`
+    );
   }
   if (!read.exists) return { exists: false };
   if (!isRecord(read.value)) {
     const kind = read.value === null ? "null" : Array.isArray(read.value) ? "an array" : `a ${typeof read.value}`;
     throw new CliRefusal(
       `${settingsPath} holds ${kind}, not a JSON object, so the hooks cannot be added to it; nothing was changed`,
-      `make ${settingsPath} a JSON object (or remove it), then run this again`
+      `make ${settingsPath} a JSON object (or remove it), then run again: ${rerun}`
     );
   }
   return { exists: true, value: read.value, text: read.text ?? "" };
@@ -57238,11 +57557,11 @@ function badScope(scope) {
     "pass --scope user for your own config, or --scope project for the repo-level file"
   );
 }
-var import_node_fs23, import_node_path23, PASSTHROUGH_ENV, CODEX_TABLE, CLAUDE_MD_SNIPPET;
+var import_node_fs22, import_node_path21, PASSTHROUGH_ENV, CODEX_TABLE, CLAUDE_MD_SNIPPET;
 var init_cmd_install = __esm({
   "src/cli/cmd-install.ts"() {
-    import_node_fs23 = __toESM(require_node_fs());
-    import_node_path23 = __toESM(require_node_path());
+    import_node_fs22 = __toESM(require_node_fs());
+    import_node_path21 = __toESM(require_node_path());
     init_atomic();
     init_errors3();
     init_json();
@@ -57259,232 +57578,6 @@ var init_cmd_install = __esm({
   }
 });
 
-// src/cli/setup/types.ts
-var HARVEST_LIMIT2, HARVEST_MIN_COUNT2, SEEDED_TERMS;
-var init_types2 = __esm({
-  "src/cli/setup/types.ts"() {
-    init_client_names();
-    HARVEST_LIMIT2 = 10;
-    HARVEST_MIN_COUNT2 = 2;
-    SEEDED_TERMS = 3;
-  }
-});
-
-// src/cli/setup/detect.ts
-var detect_exports = {};
-__export(detect_exports, {
-  captureIO: () => captureIO,
-  configDirFor: () => configDirFor,
-  defaultSetupExec: () => defaultSetupExec,
-  detectClients: () => detectClients,
-  findGitRoot: () => findGitRoot2,
-  isSetupApp: () => isSetupApp,
-  isSetupClient: () => isSetupClient,
-  lastLine: () => lastLine,
-  parseClientList: () => parseClientList,
-  parsePackList: () => parsePackList,
-  readPackageIdentity: () => readPackageIdentity,
-  setupHintProblem: () => setupHintProblem,
-  setupNameProblem: () => setupNameProblem,
-  suggestCompany: () => suggestCompany,
-  tryExec: () => tryExec2,
-  unknownSetupApp: () => unknownSetupApp
-});
-function captureIO() {
-  const sink = {
-    out: "",
-    err: "",
-    stdout(s) {
-      sink.out += s;
-    },
-    stderr(s) {
-      sink.err += s;
-    }
-  };
-  return sink;
-}
-function lastLine(text) {
-  const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
-  return lines[lines.length - 1] ?? "";
-}
-function setupNameProblem(value) {
-  const name = stripInvisible(value).trim();
-  if (name === "") return "must not be blank";
-  if (hasControlChars(name)) return "must be one line, with no control characters";
-  const unencodable = findUnencodableChar(name);
-  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
-  if (name.length > LIMITS.word) return `must be at most ${LIMITS.word} characters (it has ${name.length})`;
-  return void 0;
-}
-function setupHintProblem(value) {
-  const hint = stripInvisible(value).trim();
-  if (hint === "") return void 0;
-  if (hasControlChars(hint)) return "must be one line, with no control characters";
-  const unencodable = findUnencodableChar(hint);
-  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
-  if (hint.length > LIMITS.text) return `must be at most ${LIMITS.text} characters (it has ${hint.length})`;
-  return void 0;
-}
-function isSetupClient(value) {
-  return SETUP_CLIENTS.includes(value);
-}
-function isSetupApp(value) {
-  return SETUP_APPS.includes(value);
-}
-function unknownSetupApp(app) {
-  return new CliRefusal(
-    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(", ")})`,
-    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
-  );
-}
-function parseClientList(value) {
-  const out = [];
-  for (const raw of value.split(",")) {
-    const name = raw.trim().toLowerCase();
-    if (!name || name === "none") continue;
-    if (!isSetupClient(name)) {
-      throw new CliRefusal(
-        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
-        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
-      );
-    }
-    if (!out.includes(name)) out.push(name);
-  }
-  return out;
-}
-function parsePackList(value, available) {
-  const out = [];
-  for (const raw of value.split(",")) {
-    const name = raw.trim().toLowerCase();
-    if (!name || name === "none") continue;
-    if (!available.includes(name)) {
-      throw new CliRefusal(
-        `unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`,
-        "pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them"
-      );
-    }
-    if (!out.includes(name)) out.push(name);
-  }
-  return out;
-}
-function findGitRoot2(start, exists) {
-  let dir = import_node_path24.default.resolve(start);
-  for (; ; ) {
-    if (exists(import_node_path24.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path24.default.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-}
-function suggestCompany(packageName, remoteUrl, author) {
-  const scope = packageName?.match(/^@([A-Za-z0-9][\w.-]*)\//)?.[1];
-  if (scope) {
-    const brand = author?.trim();
-    if (brand && /^[A-Za-z0-9][\w-]*(?:\.[A-Za-z0-9][\w-]*)+$/.test(brand)) {
-      const normalizedBrand = brand.toLowerCase();
-      const normalizedScope = scope.toLowerCase();
-      if (normalizedBrand === normalizedScope || normalizedBrand.startsWith(`${normalizedScope}.`)) return brand;
-    }
-    return scope.charAt(0).toUpperCase() + scope.slice(1);
-  }
-  if (remoteUrl) {
-    const m = remoteUrl.trim().match(/(?<!\/)[:\/]([A-Za-z0-9][\w.-]*)\/[\w.-]+?(?:\.git)?\/?$/);
-    if (m && !/^(users?|orgs?)$/i.test(m[1])) return m[1];
-  }
-  return void 0;
-}
-async function readPackageIdentity(cwd) {
-  try {
-    const raw = await import_node_fs24.promises.readFile(import_node_path24.default.join(cwd, "package.json"), "utf8");
-    const pkg = JSON.parse(raw);
-    if (!pkg || typeof pkg !== "object") return {};
-    const name = "name" in pkg ? pkg.name : void 0;
-    const author = "author" in pkg ? pkg.author : void 0;
-    const authorName = author && typeof author === "object" && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
-    return {
-      ...typeof name === "string" ? { name } : {},
-      ...typeof authorName === "string" ? { author: authorName } : {}
-    };
-  } catch {
-    return {};
-  }
-}
-function tryExec2(exec, file2, args) {
-  try {
-    const out = exec(file2, args).trim();
-    return out || void 0;
-  } catch {
-    return void 0;
-  }
-}
-function configDirFor(client, ctx) {
-  if (client === "claude") return claudeConfigDir(ctx.env, ctx.home);
-  const file2 = configPathFor(client, { home: ctx.home, cwd: ctx.cwd, platform: ctx.platform, env: ctx.env, project: false });
-  return client === "vscode" ? import_node_path24.default.dirname(import_node_path24.default.dirname(file2)) : import_node_path24.default.dirname(file2);
-}
-async function detectClients(deps = {}, cwd = process.cwd()) {
-  const ctx = {
-    home: deps.home ?? homeDir(),
-    cwd,
-    platform: deps.platform ?? process.platform,
-    env: deps.env ?? process.env,
-    exists: deps.exists ?? import_node_fs24.existsSync
-  };
-  const out = [];
-  for (const name of SETUP_CLIENTS) {
-    let evidence;
-    const dir = configDirFor(name, ctx);
-    if (ctx.exists(dir)) evidence = dir;
-    if (!evidence && ctx.platform === "darwin" && APP_BUNDLES[name]) {
-      const bundle = import_node_path24.default.join("/Applications", APP_BUNDLES[name]);
-      if (ctx.exists(bundle)) evidence = bundle;
-    }
-    if (!evidence && CLI_NAMES[name]) {
-      const bin = await findOnPath(CLI_NAMES[name], {
-        env: ctx.env,
-        platform: ctx.platform,
-        exists: async (candidate) => ctx.exists(candidate)
-      });
-      if (bin) evidence = bin;
-    }
-    out.push(evidence ? { name, detected: true, evidence } : { name, detected: false });
-  }
-  return out;
-}
-var import_node_child_process7, import_node_fs24, import_node_path24, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
-var init_detect = __esm({
-  "src/cli/setup/detect.ts"() {
-    import_node_child_process7 = __toESM(require_node_child_process());
-    import_node_fs24 = __toESM(require_node_fs());
-    init_xdg();
-    import_node_path24 = __toESM(require_node_path());
-    init_core3();
-    init_which();
-    init_args();
-    init_claude_settings();
-    init_cmd_install();
-    init_types2();
-    defaultSetupExec = (file2, args) => {
-      const runnable = findRunnableSync(file2) ?? file2;
-      return (0, import_node_child_process7.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
-    };
-    APP_BUNDLES = {
-      "claude-desktop": "Claude.app",
-      cursor: "Cursor.app",
-      vscode: "Visual Studio Code.app",
-      windsurf: "Windsurf.app"
-    };
-    CLI_NAMES = {
-      claude: "claude",
-      codex: "codex",
-      gemini: "gemini",
-      vscode: "code",
-      cursor: "cursor",
-      windsurf: "windsurf"
-    };
-  }
-});
-
 // src/cli/serve-paths.ts
 function serveLabel(env = process.env) {
   const override = env[SERVE_LABEL_ENV_VAR]?.trim();
@@ -57495,13 +57588,13 @@ function scheduledTaskName(env = process.env) {
   return override && /^[A-Za-z0-9._-]+$/.test(override) ? override : SCHEDULED_TASK_NAME;
 }
 function launchAgentPath(home, env = process.env) {
-  return import_node_path25.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
+  return import_node_path22.default.join(usableHome(home), "Library", "LaunchAgents", `${serveLabel(env)}.plist`);
 }
 function launchAgentLogPath(home) {
-  return import_node_path25.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
+  return import_node_path22.default.join(usableHome(home), "Library", "Logs", "lexicon", "serve.log");
 }
 function systemdUnitPath(home, env) {
-  return import_node_path25.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
+  return import_node_path22.default.join(xdgConfigHome(env, home), "systemd", "user", SYSTEMD_UNIT_NAME);
 }
 function programPathFromPlist(plist) {
   const block = plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
@@ -57521,10 +57614,10 @@ function programPathFromUnit(unit) {
   const words = [...line2.slice("ExecStart=".length).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%"));
   return words[1]?.replace(/\$\$/g, "$");
 }
-var import_node_path25, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
+var import_node_path22, LAUNCH_AGENT_LABEL, SYSTEMD_UNIT_NAME, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR;
 var init_serve_paths = __esm({
   "src/cli/serve-paths.ts"() {
-    import_node_path25 = __toESM(require_node_path());
+    import_node_path22 = __toESM(require_node_path());
     init_xdg();
     init_xml();
     LAUNCH_AGENT_LABEL = "ai.ashlr.lexicon.serve";
@@ -57535,6 +57628,16 @@ var init_serve_paths = __esm({
 });
 
 // src/cli/cmd-doctor.ts
+var cmd_doctor_exports = {};
+__export(cmd_doctor_exports, {
+  checkLoginService: () => checkLoginService,
+  projectSettingsCandidates: () => projectSettingsCandidates,
+  registersLexicon: () => registersLexicon,
+  renderDoctorReport: () => renderDoctorReport,
+  runDoctor: () => runDoctor,
+  runDoctorReport: () => runDoctorReport,
+  withDoctorEnvelope: () => withDoctorEnvelope
+});
 function declaresTransport(entry) {
   if (!isRecord(entry) || entry.enabled === false || entry.disabled === true) return false;
   if (entry.enabled !== void 0 && typeof entry.enabled !== "boolean") return false;
@@ -57569,7 +57672,7 @@ async function stateFileWarnings(globalPath, opts) {
   const cache = await indexCacheProblem(globalPath);
   if (cache !== void 0) {
     out.push(
-      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path26.default.join(import_node_path26.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
+      `index cache ${cache}, so ${cache === "is not a file" || cache.startsWith("cannot be read") ? "each match builds the index again" : "the next match builds the index again"} (delete it; lexicon writes a new one): ${import_node_path23.default.join(import_node_path23.default.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`
     );
   }
   return out;
@@ -57662,10 +57765,10 @@ function parsesAsJson(text) {
   }
 }
 function projectSettingsCandidates(cwd) {
-  const dirs = [import_node_path26.default.resolve(cwd)];
-  const root = findGitRoot2(cwd, import_node_fs25.existsSync);
-  if (root !== void 0 && import_node_path26.default.resolve(root) !== dirs[0]) dirs.push(import_node_path26.default.resolve(root));
-  return dirs.flatMap((dir) => [import_node_path26.default.join(dir, ".claude", "settings.json"), import_node_path26.default.join(dir, ".claude", "settings.local.json")]);
+  const dirs = [import_node_path23.default.resolve(cwd)];
+  const root = findGitRoot(cwd);
+  if (root !== void 0 && import_node_path23.default.resolve(root) !== dirs[0]) dirs.push(import_node_path23.default.resolve(root));
+  return dirs.flatMap((dir) => [import_node_path23.default.join(dir, ".claude", "settings.json"), import_node_path23.default.join(dir, ".claude", "settings.local.json")]);
 }
 async function checkLoginService(probe) {
   const { platform, env, exec, home } = probe;
@@ -57705,7 +57808,7 @@ async function checkLoginService(probe) {
     if (!loaded) {
       return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
     }
-    if (program2 !== void 0 && !(0, import_node_fs25.existsSync)(program2)) {
+    if (program2 !== void 0 && !(0, import_node_fs23.existsSync)(program2)) {
       return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
     }
     return { level: "ok", message: `${name} is registered and runs at logon` };
@@ -57715,7 +57818,7 @@ async function checkLoginService(probe) {
   let fileExists = false;
   let unreadable;
   try {
-    const text = await import_node_fs25.promises.readFile(file2, "utf8");
+    const text = await import_node_fs23.promises.readFile(file2, "utf8");
     fileExists = true;
     program2 = platform === "darwin" ? programPathFromPlist(text) : programPathFromUnit(text);
   } catch (err) {
@@ -57732,7 +57835,7 @@ async function checkLoginService(probe) {
   if (!loaded && !fileExists) {
     return { level: "info", message: "no login service installed (optional; keeps the local API up: lexicon serve --install)" };
   }
-  if (program2 !== void 0 && !(0, import_node_fs25.existsSync)(program2)) {
+  if (program2 !== void 0 && !(0, import_node_fs23.existsSync)(program2)) {
     return { level: "fail", message: `${name} points at a missing file: ${program2} (${SERVE_REINSTALL_HINT})` };
   }
   if (!loaded) {
@@ -57744,7 +57847,7 @@ async function checkLoginService(probe) {
   return { level: "ok", message: `${name} loaded${program2 !== void 0 ? ` (${program2} exists)` : ""}` };
 }
 function unreadableKind(error62) {
-  return /^Cannot read lexicon at /.test(error62) ? "read" : "parse";
+  return LEXICON_READ_ERROR_RE.test(error62) ? "read" : "parse";
 }
 function readFix(scope) {
   return scope === "global" ? "make that path readable or point LEXICON_PATH at a file in an existing directory (or unset it)" : "make that path readable";
@@ -57777,7 +57880,7 @@ function summarize(checks, state, audience = "cli") {
   const mcp = audience === "mcp";
   const fails = checks.filter((c) => c.level === "fail");
   const warns = checks.filter((c) => c.level === "warn");
-  const counts = `${state.terms} term${state.terms === 1 ? "" : "s"}`;
+  const counts = plural2(state.terms, "term");
   if (state.unreadable.length > 0) {
     const first = state.unreadable[0];
     const second = state.unreadable[1];
@@ -57807,7 +57910,7 @@ function summarize(checks, state, audience = "cli") {
     };
   }
   if (state.terms === 0 && state.untrustedProject && state.skippedProjectTerms > 0) {
-    const skipped = `${state.skippedProjectTerms} term${state.skippedProjectTerms === 1 ? "" : "s"}`;
+    const skipped = plural2(state.skippedProjectTerms, "term");
     return {
       ready: false,
       summary: `Lexicon has no terms it applies: this repo's project lexicon (${skipped}) is not trusted, so it is not merged and nothing will be corrected.`,
@@ -57831,7 +57934,7 @@ function summarize(checks, state, audience = "cli") {
   if (fails.length > 0) {
     return {
       ready: false,
-      summary: `Lexicon has ${counts} but ${fails.length} check${fails.length === 1 ? "" : "s"} failed: ${fails[0].message}`,
+      summary: `Lexicon has ${counts} but ${plural2(fails.length, "check")} failed: ${fails[0].message}`,
       // Every failing message ends in its own "(run: ...)" hint, so the first
       // failure carries its fix with it (for `mcp`, already rewritten by
       // runDoctorReport along with every other check).
@@ -57854,7 +57957,7 @@ function summarize(checks, state, audience = "cli") {
   }
   return {
     ready: true,
-    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${warns.length} optional item${warns.length === 1 ? "" : "s"} not configured` : ""}.`,
+    summary: `Lexicon is configured: ${counts}, with an agent integration declared${warns.length > 0 ? `, with ${plural2(warns.length, "optional item")} not configured` : ""}.`,
     nextStep: "Nothing to fix in the configuration. Dictate a sentence with one of your names to verify the client applies it."
   };
 }
@@ -57875,7 +57978,7 @@ function renderDoctorReport(report2, io) {
   for (const c of report2.checks) line(io, renderCheck(c));
   const failures = report2.checks.filter((c) => c.level === "fail").length;
   line(io);
-  line(io, failures === 0 ? green("all checks passed") : red(`${failures} check${failures === 1 ? "" : "s"} failed`));
+  line(io, failures === 0 ? green("all checks passed") : red(`${plural2(failures, "check")} failed`));
   line(io, safeMessage(report2.summary));
   const nextStep = safeMessage(report2.nextStep);
   line(io, report2.ready && failures === 0 ? dim(nextStep) : yellow(nextStep));
@@ -57914,6 +58017,7 @@ async function runDoctorReport(opts, deps = {}) {
     (out) => ({ out }),
     (error62) => ({ error: error62 })
   ) : void 0;
+  const companionsProbe = detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
   const checks = [];
   const push2 = (level, message) => {
     checks.push({ level, message });
@@ -58003,13 +58107,13 @@ async function runDoctorReport(opts, deps = {}) {
   }
   const aliasOwners = /* @__PURE__ */ new Map();
   let aliasCanonicalConflicts = 0;
-  const fold2 = (w) => w.trim().replace(/\s+/g, " ").toLowerCase();
+  const fold = (w) => collapseWhitespace(w).toLowerCase();
   for (const { term } of allTerms) {
-    const never2 = new Set((term.never ?? []).map(fold2));
+    const never2 = new Set((term.never ?? []).map(fold));
     for (const alias of term.aliases) {
       const key = spellingKey(alias);
       if (!key) continue;
-      if (never2.has(fold2(alias))) {
+      if (never2.has(fold(alias))) {
         push2("warn", `alias "${alias}" of "${term.canonical}" is also in its never list, so it never fires (remove one of them)`);
       }
       const other = canonicalOwners.get(key);
@@ -58035,19 +58139,19 @@ async function runDoctorReport(opts, deps = {}) {
   if (allTerms.length > 0 && aliasCanonicalConflicts === 0) {
     push2("ok", "no alias/canonical conflicts");
   }
-  const settingsPath = deps.settingsPath ?? import_node_path26.default.join(claudeConfigDir(env, home), "settings.json");
-  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path26.default.join(cwd, ".claude", "settings.json");
+  const settingsPath = deps.settingsPath ?? import_node_path23.default.join(claudeConfigDir(env, home), "settings.json");
+  const projectSettingsPath = deps.projectSettingsPath ?? import_node_path23.default.join(cwd, ".claude", "settings.json");
   const projectSettingsFiles = deps.projectSettingsPath !== void 0 ? [projectSettingsPath] : projectSettingsCandidates(cwd);
-  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path26.default.resolve(file2) !== import_node_path26.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
-  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path26.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
+  const projectFiles = projectSettingsFiles.filter((file2) => import_node_path23.default.resolve(file2) !== import_node_path23.default.resolve(settingsPath)).map((file2) => ({ file: file2, scope: file2.endsWith("settings.local.json") ? "local" : "project" }));
+  const installedPluginsPath = deps.installedPluginsPath ?? import_node_path23.default.join(claudeConfigDir(env, home), "plugins", "installed_plugins.json");
   const settings = await readDoctorConfigJson(settingsPath);
   const projectReads = await Promise.all(projectFiles.map(async (f) => ({ ...f, read: await readDoctorConfigJson(f.file) })));
   const installed = await readDoctorConfigJson(installedPluginsPath);
-  if (settings.error) push2("warn", `Claude settings configuration is unconfirmed (${settings.error})`);
+  if (settings.error) push2("warn", `Claude settings configuration is unconfirmed (${settings.error}): ${settingsPath}${UNCONFIRMED_FIX}`);
   for (const p of projectReads) {
-    if (p.read.error) push2("warn", `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}`);
+    if (p.read.error) push2("warn", `Claude ${p.scope} settings configuration is unconfirmed (${p.read.error}): ${p.file}${UNCONFIRMED_FIX}`);
   }
-  if (installed.error) push2("warn", `Claude installed-plugin configuration is unconfirmed (${installed.error})`);
+  if (installed.error) push2("warn", `Claude installed-plugin configuration is unconfirmed (${installed.error}): ${installedPluginsPath}${UNCONFIRMED_FIX}`);
   let pluginId = findInstalledLexiconPlugin(settings.value, installed.value);
   for (const p of projectReads) pluginId ??= findInstalledLexiconPlugin(p.read.value, void 0);
   if (pluginId) {
@@ -58130,11 +58234,11 @@ async function runDoctorReport(opts, deps = {}) {
     push2("warn", `no clipboard backend found (${errorMessage(err)})`);
   }
   const whisperOverride = env.LEXICON_WHISPER_BIN;
-  const whisperCli = whisperOverride ? (0, import_node_fs25.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
+  const whisperCli = whisperOverride ? (0, import_node_fs23.existsSync)(whisperOverride) ? whisperOverride : void 0 : locateToolSync(WHISPER_BIN_NAMES, env, platform);
   if (whisperCli) push2("ok", `whisper-cli found: ${whisperCli}`);
   else push2("warn", `whisper-cli not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: false, whisper: true })})`);
   const ffmpegOverride = env.LEXICON_FFMPEG_BIN;
-  const ffmpegBin = ffmpegOverride ? (0, import_node_fs25.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
+  const ffmpegBin = ffmpegOverride ? (0, import_node_fs23.existsSync)(ffmpegOverride) ? ffmpegOverride : void 0 : locateToolSync(["ffmpeg"], env, platform);
   if (ffmpegBin) push2("ok", `ffmpeg found: ${ffmpegBin}`);
   else push2("warn", `ffmpeg not found (needed by lexicon voice; ${installHint(platform, { ffmpeg: true, whisper: false })})`);
   let model;
@@ -58152,7 +58256,7 @@ async function runDoctorReport(opts, deps = {}) {
   if (platform === "darwin") {
     push2("info", "lexicon voice records the microphone: the terminal or launcher running it needs Microphone permission (System Settings > Privacy & Security > Microphone)");
   }
-  const companions = await detectCompanions(deps.companionRunner ?? makeCompanionRunner(env));
+  const companions = await companionsProbe;
   for (const c of companions) push2("info", companionCheckMessage(c));
   if (opts.audience === "mcp") for (const check3 of checks) check3.message = mcpRunHints(check3.message);
   const verdict = summarize(
@@ -58188,13 +58292,13 @@ async function runDoctorReport(opts, deps = {}) {
     companions
   };
 }
-var import_node_fs25, import_node_path26, COMMON_WORDS, FILE_CLIENTS, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
+var import_node_fs23, import_node_path23, COMMON_WORDS, FILE_CLIENTS, UNCONFIRMED_FIX, SERVE_REINSTALL_HINT, TRUST_NEXT_STEP_CLI, TRUST_NEXT_STEP_MCP;
 var init_cmd_doctor = __esm({
   "src/cli/cmd-doctor.ts"() {
     init_companions();
-    import_node_fs25 = __toESM(require_node_fs());
+    import_node_fs23 = __toESM(require_node_fs());
     init_xdg();
-    import_node_path26 = __toESM(require_node_path());
+    import_node_path23 = __toESM(require_node_path());
     init_clipboard_backends();
     init_models();
     init_process();
@@ -58208,11 +58312,13 @@ var init_cmd_doctor = __esm({
     init_core3();
     init_config();
     init_cmd_install();
-    init_detect();
+    init_repo_path();
     init_cli_hint();
     init_claude_settings();
     init_serve_paths();
     init_io();
+    init_lexicon_edit_hint();
+    init_text();
     COMMON_WORDS = /* @__PURE__ */ new Set([
       "the",
       "and",
@@ -58281,9 +58387,548 @@ var init_cmd_doctor = __esm({
       "more"
     ]);
     FILE_CLIENTS = ["codex", "cursor", "windsurf", "gemini", "claude-desktop", "vscode"];
+    UNCONFIRMED_FIX = "; fix the JSON in that file or restore it from a backup, then run lexicon doctor again";
     SERVE_REINSTALL_HINT = "run: lexicon serve --uninstall && lexicon serve --install";
     TRUST_NEXT_STEP_CLI = "Review the project lexicon and trust it: lexicon trust  (it lists the terms and asks before it pins the file)";
     TRUST_NEXT_STEP_MCP = `Review the project lexicon (trust_project with action "status"), then call trust_project with action "trust", which asks the user directly, or ask them to run ${cliCommand("trust")} in a terminal in that repo`;
+  }
+});
+
+// src/cli/cmd-uninstall.ts
+var cmd_uninstall_exports = {};
+__export(cmd_uninstall_exports, {
+  isInstalledServerEntry: () => isInstalledServerEntry,
+  removeHooksFromSettings: () => removeHooksFromSettings,
+  removeServerFromJson: () => removeServerFromJson,
+  removeServerFromToml: () => removeServerFromToml,
+  runUninstall: () => runUninstall,
+  uninstallCommand: () => uninstallCommand
+});
+function isInstalledServerEntry(entry) {
+  if (!isRecord(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) return false;
+  if (!entry.args.every((a) => typeof a === "string")) return false;
+  return isInstalledLexiconServer(entry.command, entry.args.join(" "));
+}
+function removeServerFromJson(current, key) {
+  if (!isRecord(current) || !isRecord(current[key]) || !Object.prototype.hasOwnProperty.call(current[key], "lexicon")) {
+    return { next: current, outcome: "absent" };
+  }
+  const servers = current[key];
+  if (!isInstalledServerEntry(servers.lexicon)) return { next: current, outcome: "kept" };
+  const next = structuredClone(current);
+  delete next[key].lexicon;
+  return { next, outcome: "removed" };
+}
+function tomlValue(lines, key) {
+  const re = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*(.+?)\\s*(#[^"\\]]*)?$`);
+  for (const l of lines) {
+    const m = re.exec(l);
+    if (!m) continue;
+    try {
+      return JSON.parse(m[1]);
+    } catch {
+      return void 0;
+    }
+  }
+  return void 0;
+}
+function removeServerFromToml(text) {
+  const lines = text.split("\n");
+  const start = lines.findIndex(isLexiconTable);
+  if (start < 0) return { next: text, outcome: "absent" };
+  let end = start + 1;
+  while (end < lines.length && !TABLE_RE.test(lines[end] ?? "")) end += 1;
+  const body = lines.slice(start + 1, end);
+  const command = tomlValue(body, "command");
+  const args = tomlValue(body, "args");
+  const owned = typeof command === "string" && Array.isArray(args) && args.every((a) => typeof a === "string") && isInstalledLexiconServer(command, args.join(" "));
+  if (!owned) return { next: text, outcome: "kept" };
+  let out = lines;
+  for (; ; ) {
+    const at = out.findIndex(isLexiconAnyTable);
+    if (at < 0) break;
+    let stop = at + 1;
+    while (stop < out.length && !TABLE_RE.test(out[stop] ?? "")) stop += 1;
+    let bodyEnd = stop;
+    while (bodyEnd > at + 1 && isBlankOrComment(out[bodyEnd - 1] ?? "")) bodyEnd -= 1;
+    let from = at;
+    if (from > 0 && (out[from - 1] ?? "").trim() === "" && (bodyEnd >= out.length || (out[bodyEnd] ?? "").trim() === "")) from -= 1;
+    out = [...out.slice(0, from), ...out.slice(bodyEnd)];
+  }
+  let next = out.join("\n");
+  if (next.trim() === "") next = "";
+  return { next, outcome: "removed" };
+}
+function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
+  if (!isRecord(settings) || !isRecord(settings.hooks)) return { settings, removed: 0 };
+  const next = structuredClone(settings);
+  const hooks = next.hooks;
+  let removed = 0;
+  for (const event of events) {
+    const groups = hooks[event];
+    if (!Array.isArray(groups)) continue;
+    const kept = [];
+    for (const g of groups) {
+      if (!isRecord(g) || !Array.isArray(g.hooks)) {
+        kept.push(g);
+        continue;
+      }
+      const left = g.hooks.filter((h) => !(isRecord(h) && typeof h.command === "string" && isInstalledLexiconHook(h.command)));
+      removed += g.hooks.length - left.length;
+      if (left.length === g.hooks.length) kept.push(g);
+      else if (left.length > 0) kept.push({ ...g, hooks: left });
+    }
+    if (kept.length > 0) hooks[event] = kept;
+    else delete hooks[event];
+  }
+  if (removed === 0) return { settings, removed: 0 };
+  if (Object.keys(hooks).length === 0) delete next.hooks;
+  return { settings: next, removed };
+}
+function uninstallCommand(client, opts) {
+  const words = ["lexicon"];
+  if (opts.cwd !== void 0 && import_node_path24.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  words.push("uninstall", client);
+  if (opts.scope !== void 0) words.push("--scope", opts.scope);
+  else if (opts.project) words.push("--project");
+  if (opts.home) words.push("--home", opts.home);
+  return shownCommand(words);
+}
+function report(ctx, change, detail) {
+  ctx.changes.push(change);
+  const where = safePath(change.file);
+  if (change.outcome === "removed") {
+    line(ctx.io, green(`   ${ctx.dryRun ? "would remove" : "removed"} ${change.entry} from ${where}`));
+  } else if (change.outcome === "kept") {
+    line(ctx.io, yellow(`   ${where}: ${change.entry} was not written by lexicon install${detail ? ` (${safePath(detail)})` : ""}; left as it is`));
+  } else {
+    line(ctx.io, dim(`   ${where}: ${detail ?? `no ${change.entry}`}, nothing to remove`));
+  }
+}
+async function uninstallJson(ctx, target) {
+  const entry = `${target.key}.lexicon`;
+  const read = await readJsonFile(target.file);
+  if (!read.exists) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
+  if (read.error !== void 0) {
+    throw new CliRefusal(
+      `could not read ${target.file} (${read.error}); nothing was changed`,
+      `fix the file (or remove the "lexicon" entry under "${target.key}" by hand), then run this again`
+    );
+  }
+  const { next, outcome } = removeServerFromJson(read.value, target.key);
+  const current = isRecord(read.value) && isRecord(read.value[target.key]) ? read.value[target.key].lexicon : void 0;
+  const detail = isRecord(current) ? `${String(current.command)} ${Array.isArray(current.args) ? current.args.join(" ") : ""}`.trim() : void 0;
+  if (outcome === "removed" && !ctx.dryRun) await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
+  report(ctx, { file: target.file, entry, outcome }, outcome === "kept" ? detail : void 0);
+}
+async function uninstallToml(ctx, target) {
+  const entry = `[${CODEX_TABLE}]`;
+  let text;
+  try {
+    text = await import_node_fs24.promises.readFile(target.file, "utf8");
+  } catch (err) {
+    if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
+    throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
+  }
+  const elsewhere = codexServerElsewhere(text);
+  if (elsewhere) {
+    throw new CliRefusal(
+      `${target.file} ${elsewhere}; nothing was changed`,
+      `remove that lexicon definition from ${target.file} by hand`
+    );
+  }
+  const { next, outcome } = removeServerFromToml(text);
+  if (outcome === "removed" && !ctx.dryRun) {
+    await explainWrite(target.file, () => writeFileAtomic(target.file, next));
+  }
+  report(ctx, { file: target.file, entry, outcome });
+}
+async function uninstallClaude(ctx, scope, settingsPath, exec, files) {
+  const { io } = ctx;
+  let ok = true;
+  line(io, bold("1. Remove the MCP server registration"));
+  const entry = "lexicon server";
+  const where = `claude mcp (${scope} scope)`;
+  let out;
+  try {
+    out = exec("claude", ["mcp", "get", "lexicon"]);
+  } catch (err) {
+    const message = errorMessage(err);
+    if (/not found|no mcp server/i.test(message)) {
+      report(ctx, { file: where, entry, outcome: "absent" }, "no lexicon server registered");
+    } else {
+      ok = false;
+      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeLines(message)}`));
+      line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
+    }
+  }
+  let got = out === void 0 ? void 0 : parseClaudeMcpGet(out);
+  let shadow;
+  if (got?.scope !== void 0 && got.scope !== scope) {
+    shadow = got.scope;
+    const own2 = await readClaudeRegistrationAt(scope, files);
+    if (own2 === void 0) {
+      ok = false;
+      got = void 0;
+      line(io, yellow(`   could not read ${safePath(claudeRegistrationFile(scope, files))} to check the ${scope}-scope registration (claude mcp get shows the ${shadow}-scope one)`));
+      line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
+    } else if (own2 === null) {
+      got = void 0;
+      const how = shadow === "local" ? `remove it with claude mcp remove --scope local lexicon` : `pass --scope ${shadow} for it, or claude mcp remove --scope ${shadow} lexicon`;
+      report(ctx, { file: where, entry, outcome: "absent" }, `the lexicon server is registered at ${shadow} scope, not ${scope} (${how})`);
+    } else {
+      got = own2;
+    }
+  }
+  if (got !== void 0) {
+    const launch = `${got.command ?? ""} ${got.args ?? ""}`.trim();
+    if (got.command === void 0 || got.args === void 0 || !isInstalledLexiconServer(got.command, got.args)) {
+      report(ctx, { file: where, entry, outcome: "kept" }, launch || "claude mcp get did not show its command");
+    } else {
+      let removedIt = true;
+      if (!ctx.dryRun) {
+        try {
+          exec("claude", ["mcp", "remove", "--scope", scope, "lexicon"]);
+        } catch (err) {
+          ok = false;
+          removedIt = false;
+          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeLines(errorMessage(err))}`));
+        }
+      }
+      if (removedIt) report(ctx, { file: where, entry, outcome: "removed" });
+    }
+    if (shadow !== void 0) {
+      const how = shadow === "project" ? "lexicon uninstall claude --scope project" : `claude mcp remove --scope ${shadow} lexicon`;
+      line(io, dim(`   note: a ${shadow}-scope lexicon registration is there too and stays; to remove it: ${how}`));
+    }
+  }
+  line(io);
+  await removeClaudeHooks(ctx, settingsPath);
+  return ok;
+}
+async function removeClaudeHooks(ctx, settingsPath) {
+  line(ctx.io, bold(`2. Remove the ${HOOK_EVENTS.join(" and ")} hooks`));
+  const entry = `lexicon hooks (${HOOK_EVENTS.map((e) => `hooks.${e}`).join(", ")})`;
+  const read = await readJsonFile(settingsPath);
+  if (!read.exists) return report(ctx, { file: settingsPath, entry, outcome: "absent" }, "does not exist");
+  if (read.error !== void 0) {
+    throw new CliRefusal(
+      `could not read ${settingsPath} (${read.error}); nothing was changed there`,
+      "fix the file (or remove the lexicon hook entries by hand), then run this again"
+    );
+  }
+  const { settings, removed } = removeHooksFromSettings(read.value);
+  if (removed === 0) return report(ctx, { file: settingsPath, entry, outcome: "absent" });
+  if (!ctx.dryRun) await explainWrite(settingsPath, () => writeJsonFile(settingsPath, settings, read.text));
+  report(ctx, { file: settingsPath, entry, outcome: "removed" });
+}
+async function runUninstall(client, opts, io, deps = {}) {
+  if (!opts.json) return uninstallText(client, opts, io, deps, []);
+  let out = "";
+  let err = "";
+  const buffer = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
+  const changes = [];
+  const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
+  const print = (doc) => line(io, JSON.stringify(doc, null, 2));
+  const name = (client ?? "").toLowerCase();
+  let code;
+  try {
+    code = await uninstallText(client, { ...opts, json: false }, buffer, deps, changes);
+  } catch (e) {
+    const message = errorMessage(e);
+    const nextStep = errorNextStep(e) ?? `fix the problem in error, then run lexicon uninstall ${name} --json again`;
+    print(jsonError(message, nextStep));
+    io.stderr(`lexicon: ${safeMessage(message)}
+lexicon: ${safeMessage(nextStep)}
+`);
+    debugStack(io, e);
+    return 1;
+  }
+  if (err) io.stderr(err);
+  const scope = opts.scope ?? (opts.project ? "project" : "user");
+  if (code !== 0) {
+    print({ ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
+    return code;
+  }
+  const result = { ok: true, client: name, scope, dryRun: opts.dryRun === true, changes, output: plain(out) };
+  print(result);
+  return 0;
+}
+async function uninstallText(client, opts, io, deps, changes) {
+  const clients = INSTALL_CLIENTS.filter((c) => c !== "generic");
+  const name = (client ?? "").toLowerCase();
+  if (!clients.includes(name)) {
+    throw new CliRefusal(
+      client === void 0 ? "name the client to uninstall lexicon from" : `unknown client "${client}" (expected one of: ${clients.join(", ")})`,
+      `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(", ")})`
+    );
+  }
+  const scope = opts.scope ?? (opts.project ? "project" : "user");
+  if (scope !== "user" && scope !== "project") {
+    throw new CliRefusal(`--scope must be "user" or "project" (got "${scope}")`, "pass --scope user or --scope project");
+  }
+  if (scope === "user" && opts.project === true) {
+    throw new CliRefusal("--scope user and --project contradict each other; nothing was changed", "pass one of them: --scope user for your own config, or --project (--scope project) for the repo-level file");
+  }
+  const project = scope === "project";
+  const env = deps.env ?? process.env;
+  const home = opts.home ? import_node_path24.default.resolve(opts.home) : homeDir();
+  const cwd = resolveCwd(opts);
+  const ctx = { io, dryRun: opts.dryRun === true, changes };
+  let ok = true;
+  if (name === "claude") {
+    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path24.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
+    const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd }));
+    ok = await uninstallClaude(ctx, scope, settingsPath, exec, {
+      userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(env, home),
+      cwd
+    });
+    if (!project) {
+      const settings = await readJsonFile(settingsPath);
+      const installed = await readJsonFile(import_node_path24.default.join(import_node_path24.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
+      const pluginId = findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
+      if (pluginId) line(io, dim(`   note: the lexicon Claude Code plugin (${safe(pluginId)}) is installed and still runs lexicon; to remove it: claude plugin uninstall ${safe(pluginId)}`));
+    }
+  } else {
+    const target = targetFor(name, resolveServerPath(), {
+      home,
+      cwd,
+      platform: deps.platform ?? process.platform,
+      env,
+      project
+    });
+    line(io, bold(`1. Remove the lexicon MCP server from ${target.label}`));
+    if (target.format === "toml") await uninstallToml(ctx, target);
+    else await uninstallJson(ctx, target);
+  }
+  const removed = changes.some((c) => c.outcome === "removed");
+  if (removed && ctx.dryRun) {
+    line(io);
+    line(io, dim(`to remove it, run: ${uninstallCommand(name, opts)}`));
+  } else if (removed) {
+    line(io);
+    line(io, `then: restart or reload ${name === "claude" ? "Claude Code" : "the client"} so a running session stops starting lexicon; lexicon install ${name} --apply puts it back`);
+  }
+  return ok ? 0 : 1;
+}
+var import_node_fs24, import_node_path24, isLexiconTable, isLexiconAnyTable, TABLE_RE;
+var init_cmd_uninstall = __esm({
+  "src/cli/cmd-uninstall.ts"() {
+    import_node_fs24 = __toESM(require_node_fs());
+    import_node_path24 = __toESM(require_node_path());
+    init_errors3();
+    init_json();
+    init_record();
+    init_xdg();
+    init_atomic();
+    init_io();
+    init_claude_settings();
+    init_cmd_install();
+    isLexiconTable = (l) => isTomlTableHeader(l, CODEX_TABLE);
+    isLexiconAnyTable = (l) => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
+    TABLE_RE = /^\s*\[/;
+  }
+});
+
+// src/cli/setup/types.ts
+var HARVEST_LIMIT2, HARVEST_MIN_COUNT2, SEEDED_TERMS;
+var init_types2 = __esm({
+  "src/cli/setup/types.ts"() {
+    init_client_names();
+    HARVEST_LIMIT2 = 10;
+    HARVEST_MIN_COUNT2 = 2;
+    SEEDED_TERMS = 3;
+  }
+});
+
+// src/cli/setup/detect.ts
+var detect_exports = {};
+__export(detect_exports, {
+  configDirFor: () => configDirFor,
+  defaultSetupExec: () => defaultSetupExec,
+  detectClients: () => detectClients,
+  isSetupApp: () => isSetupApp,
+  isSetupClient: () => isSetupClient,
+  lastLine: () => lastLine,
+  parseClientList: () => parseClientList,
+  parsePackList: () => parsePackList,
+  readPackageIdentity: () => readPackageIdentity,
+  setupHintProblem: () => setupHintProblem,
+  setupNameProblem: () => setupNameProblem,
+  suggestCompany: () => suggestCompany,
+  tryExec: () => tryExec2,
+  unknownSetupApp: () => unknownSetupApp
+});
+function lastLine(text) {
+  const lines = text.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trim()).filter(Boolean);
+  return lines[lines.length - 1] ?? "";
+}
+function setupNameProblem(value) {
+  const name = stripInvisible(value).trim();
+  if (name === "") return "must not be blank";
+  if (hasControlChars(name)) return "must be one line, with no control characters";
+  const unencodable = findUnencodableChar(name);
+  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
+  if (name.length > LIMITS.word) return `must be at most ${LIMITS.word} characters (it has ${name.length})`;
+  return void 0;
+}
+function setupHintProblem(value) {
+  const hint = stripInvisible(value).trim();
+  if (hint === "") return void 0;
+  if (hasControlChars(hint)) return "must be one line, with no control characters";
+  const unencodable = findUnencodableChar(hint);
+  if (unencodable) return `must not contain ${unencodable} (${UNENCODABLE_NOTE})`;
+  if (hint.length > LIMITS.text) return `must be at most ${LIMITS.text} characters (it has ${hint.length})`;
+  return void 0;
+}
+function isSetupClient(value) {
+  return SETUP_CLIENTS.includes(value);
+}
+function isSetupApp(value) {
+  return SETUP_APPS.includes(value);
+}
+function unknownSetupApp(app) {
+  return new CliRefusal(
+    `unknown app "${app}" (expected one of: ${SETUP_APPS.join(", ")})`,
+    `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
+  );
+}
+function parseClientList(value) {
+  const out = [];
+  for (const raw of value.split(",")) {
+    const name = raw.trim().toLowerCase();
+    if (!name || name === "none") continue;
+    if (!isSetupClient(name)) {
+      throw new CliRefusal(
+        `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
+        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
+      );
+    }
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function parsePackList(value, available) {
+  const out = [];
+  for (const raw of value.split(",")) {
+    const name = raw.trim().toLowerCase();
+    if (!name || name === "none") continue;
+    if (!available.includes(name)) {
+      throw new CliRefusal(
+        `unknown pack "${raw.trim()}" (expected one of: ${available.join(", ")}, none)`,
+        "pass a comma-separated list of those names to --packs (lexicon pack list describes each), or --no-packs to skip them"
+      );
+    }
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function suggestCompany(packageName, remoteUrl, author) {
+  const scope = packageName?.match(/^@([A-Za-z0-9][\w.-]*)\//)?.[1];
+  if (scope) {
+    const brand = author?.trim();
+    if (brand && /^[A-Za-z0-9][\w-]*(?:\.[A-Za-z0-9][\w-]*)+$/.test(brand)) {
+      const normalizedBrand = brand.toLowerCase();
+      const normalizedScope = scope.toLowerCase();
+      if (normalizedBrand === normalizedScope || normalizedBrand.startsWith(`${normalizedScope}.`)) return brand;
+    }
+    return scope.charAt(0).toUpperCase() + scope.slice(1);
+  }
+  if (remoteUrl) {
+    const m = remoteUrl.trim().match(/(?<!\/)[:\/]([A-Za-z0-9][\w.-]*)\/[\w.-]+?(?:\.git)?\/?$/);
+    if (m && !/^(users?|orgs?)$/i.test(m[1])) return m[1];
+  }
+  return void 0;
+}
+async function readPackageIdentity(cwd) {
+  try {
+    const raw = await import_node_fs25.promises.readFile(import_node_path25.default.join(cwd, "package.json"), "utf8");
+    const pkg = JSON.parse(raw);
+    if (!pkg || typeof pkg !== "object") return {};
+    const name = "name" in pkg ? pkg.name : void 0;
+    const author = "author" in pkg ? pkg.author : void 0;
+    const authorName = author && typeof author === "object" && "name" in author ? author.name : typeof author === "string" ? author.match(/^\s*([^<>()\r\n]+?)\s*(?:<[^<>\r\n]+>\s*)?(?:\([^()\r\n]+\)\s*)?$/)?.[1] : void 0;
+    return {
+      ...typeof name === "string" ? { name } : {},
+      ...typeof authorName === "string" ? { author: authorName } : {}
+    };
+  } catch {
+    return {};
+  }
+}
+function tryExec2(exec, file2, args) {
+  try {
+    const out = exec(file2, args).trim();
+    return out || void 0;
+  } catch {
+    return void 0;
+  }
+}
+function configDirFor(client, ctx) {
+  if (client === "claude") return claudeConfigDir(ctx.env, ctx.home);
+  const file2 = configPathFor(client, { home: ctx.home, cwd: ctx.cwd, platform: ctx.platform, env: ctx.env, project: false });
+  return client === "vscode" ? import_node_path25.default.dirname(import_node_path25.default.dirname(file2)) : import_node_path25.default.dirname(file2);
+}
+async function detectClients(deps = {}, cwd = process.cwd()) {
+  const ctx = {
+    home: deps.home ?? homeDir(),
+    cwd,
+    platform: deps.platform ?? process.platform,
+    env: deps.env ?? process.env,
+    exists: deps.exists ?? import_node_fs25.existsSync
+  };
+  const out = [];
+  for (const name of SETUP_CLIENTS) {
+    let evidence;
+    const dir = configDirFor(name, ctx);
+    if (ctx.exists(dir)) evidence = dir;
+    if (!evidence && ctx.platform === "darwin" && APP_BUNDLES[name]) {
+      const bundle = import_node_path25.default.join("/Applications", APP_BUNDLES[name]);
+      if (ctx.exists(bundle)) evidence = bundle;
+    }
+    if (!evidence && CLI_NAMES[name]) {
+      const bin = await findOnPath(CLI_NAMES[name], {
+        env: ctx.env,
+        platform: ctx.platform,
+        exists: async (candidate) => ctx.exists(candidate)
+      });
+      if (bin) evidence = bin;
+    }
+    out.push(evidence ? { name, detected: true, evidence } : { name, detected: false });
+  }
+  return out;
+}
+var import_node_child_process6, import_node_fs25, import_node_path25, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
+var init_detect = __esm({
+  "src/cli/setup/detect.ts"() {
+    import_node_child_process6 = __toESM(require_node_child_process());
+    import_node_fs25 = __toESM(require_node_fs());
+    init_xdg();
+    import_node_path25 = __toESM(require_node_path());
+    init_core3();
+    init_which();
+    init_args();
+    init_claude_settings();
+    init_cmd_install();
+    init_types2();
+    defaultSetupExec = (file2, args) => {
+      const runnable = findRunnableSync(file2) ?? file2;
+      return (0, import_node_child_process6.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    };
+    APP_BUNDLES = {
+      "claude-desktop": "Claude.app",
+      cursor: "Cursor.app",
+      vscode: "Visual Studio Code.app",
+      windsurf: "Windsurf.app"
+    };
+    CLI_NAMES = {
+      claude: "claude",
+      codex: "codex",
+      gemini: "gemini",
+      vscode: "code",
+      cursor: "cursor",
+      windsurf: "windsurf"
+    };
   }
 });
 
@@ -58324,6 +58969,14 @@ async function askKey(prompter, question, keys, def, onUnknown) {
     const key = raw.charAt(0);
     if (key && keys.includes(key)) return key;
     onUnknown?.(raw);
+  }
+}
+async function askCategory(prompter, def, opts = {}) {
+  for (; ; ) {
+    const answer = (await prompter.ask(`${opts.indent ?? ""}category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim();
+    const category = parseCategoryLoose(answer);
+    if (category) return category;
+    opts.onUnknown?.(answer);
   }
 }
 function choiceNumber(answer, count) {
@@ -58446,6 +59099,7 @@ var import_node_readline, PromptClosedError;
 var init_prompt = __esm({
   "src/cli/prompt.ts"() {
     import_node_readline = __toESM(require_node_readline());
+    init_types();
     init_io();
     PromptClosedError = class extends Error {
       constructor() {
@@ -58453,1375 +59107,6 @@ var init_prompt = __esm({
         this.name = "PromptClosedError";
       }
     };
-  }
-});
-
-// src/cli/cmd-review.ts
-function isCategory(value) {
-  return TERM_CATEGORIES.includes(value);
-}
-async function askCategory(prompter, def) {
-  for (; ; ) {
-    const answer = (await prompter.ask(`category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim().toLowerCase();
-    if (isCategory(answer)) return answer;
-  }
-}
-function keyHelp(io, help, def) {
-  return () => line(io, `  ${dim(`${help}  (Enter = ${def})`)}`);
-}
-function storeOpts(opts, cwd) {
-  return opts.globalPath ? { cwd, globalPath: opts.globalPath } : { cwd };
-}
-function noHarvestCandidatesLine(scan) {
-  const head = `no candidates found in ${safe(scan.root)}`;
-  const left = [
-    ...scan.belowMinCount > 0 ? [`${plural2(scan.belowMinCount, "name")} seen fewer than ${scan.minCount} times (to include them: --min-count 1)`] : [],
-    ...scan.symbolsOnly > 0 ? [`${plural2(scan.symbolsOnly, "name")} found only as code symbols (to include them: --symbols)`] : []
-  ];
-  if (left.length > 0) return `${head}: left out ${left.join(" and ")}`;
-  if (scan.filesScanned === 0) {
-    return `${head}: it holds no package manifest, README or source file, and neither its name nor the git log gave one; harvest a project directory, or add a name with: lexicon add <canonical> <alias>`;
-  }
-  return `${head}: ${plural2(scan.filesScanned, "file")} scanned and no name in them to propose; add one yourself with: lexicon add <canonical> <alias>`;
-}
-function knownCandidate(lexicon, c) {
-  const fold2 = (s) => s.trim().toLowerCase().normalize("NFC");
-  const term = lexicon.terms.find((t) => fold2(t.canonical) === fold2(c.canonical));
-  if (!term) return false;
-  const have = new Set([term.canonical, ...term.aliases].map(fold2));
-  return c.suggestedAliases.every((a) => have.has(fold2(a)));
-}
-function showCandidate(io, c, index, total) {
-  line(io, `${dim(`[${index + 1}/${total}]`)} ${bold(safe(c.canonical))}  ${dim(`${c.category}, seen ${c.count}x`)}`);
-  line(io, `  evidence: ${c.evidence.length > 0 ? safe(c.evidence.slice(0, 3).join(", ")) : dim("(none)")}`);
-  line(io, `  aliases:  ${c.suggestedAliases.length > 0 ? safe(c.suggestedAliases.join(", ")) : dim("(none)")}`);
-}
-async function runHarvestInteractive(candidates, opts, io, prompter) {
-  const cwd = resolveCwd(opts);
-  const store = storeOpts(opts, cwd);
-  if (candidates.length === 0) {
-    line(io, dim(opts.harvest ? noHarvestCandidatesLine(opts.harvest) : "no candidates to review"));
-    return 0;
-  }
-  const loadedForKnown = await loadLexicon(store).catch(() => void 0);
-  if (loadedForKnown && candidates.every((c) => knownCandidate(loadedForKnown.merged, c))) {
-    line(
-      io,
-      dim(
-        `nothing to review: ${candidates.length === 1 ? "the 1 candidate is" : `all ${candidates.length} candidates are`} already in the lexicon with ${candidates.length === 1 ? "its" : "their"} suggested aliases. To see them: lexicon list; to go over existing terms: lexicon review`
-      )
-    );
-    return 0;
-  }
-  const projectPath = resolvePaths(store).project;
-  if (projectPath && (0, import_node_fs26.existsSync)(projectPath)) {
-    const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, store);
-    if (status !== "trusted") {
-      io.stderr(`lexicon: ${safeMessage(new ProjectTrustError(projectPath, status).message)}
-`);
-      return 1;
-    }
-  }
-  line(io, `${bold(`${candidates.length} candidate${candidates.length === 1 ? "" : "s"}`)} ${dim(HARVEST_HELP)}`);
-  line(io);
-  const work = candidates.map((c) => ({ ...c, suggestedAliases: [...c.suggestedAliases] }));
-  let created = 0;
-  let merged = 0;
-  let skipped = 0;
-  let filePath;
-  let addAll = false;
-  let quit = false;
-  const dry = opts.dryRun === true;
-  const toTerm = (c) => ({ canonical: c.canonical, aliases: c.suggestedAliases, category: c.category, source: c.source });
-  const report2 = (result) => {
-    if (result.created) created += 1;
-    else merged += 1;
-    line(io, `  ${dry ? "would add" : result.created ? "added" : "merged"} ${bold(safe(result.term.canonical))}`);
-  };
-  let writeError;
-  const refused = (err) => {
-    if (err instanceof ProjectTrustError) {
-      io.stderr(`lexicon: ${safeMessage(err.message)}
-`);
-      return false;
-    }
-    writeError = err;
-    return false;
-  };
-  const add = async (c) => {
-    try {
-      const result = await addTerm(toTerm(c), { ...store, scope: "project", ...dry ? { dryRun: true } : {} });
-      filePath = result.file.path;
-      report2(result);
-      return true;
-    } catch (err) {
-      return refused(err);
-    }
-  };
-  let rest = [];
-  const addRest = async (from) => {
-    try {
-      const batch = await addTerms(work.slice(from).map(toTerm), { ...store, scope: "project", ...dry ? { dryRun: true } : {} });
-      filePath = batch.file.path;
-      report2(batch.results[0]);
-      rest = batch.results.slice(1);
-      return true;
-    } catch (err) {
-      return refused(err);
-    }
-  };
-  let current = 0;
-  let closedAt;
-  try {
-    walk: for (let i = 0; i < work.length && !quit && !addAll; i += 1) {
-      current = i;
-      const c = work[i];
-      showCandidate(io, c, i, work.length);
-      let decided = false;
-      while (!decided) {
-        const key = await askKey(prompter, `  add? ${dim("[y/n/e/c/a/q]")}`, HARVEST_KEYS, "y", keyHelp(io, HARVEST_HELP, "y"));
-        switch (key) {
-          case "y":
-            if (!await add(c)) {
-              if (writeError === void 0) return 1;
-              skipped += work.length - i;
-              break walk;
-            }
-            decided = true;
-            break;
-          case "n":
-            skipped += 1;
-            decided = true;
-            break;
-          case "e": {
-            const answer = await prompter.ask("  aliases (comma-separated, replaces the suggestions)", {
-              default: c.suggestedAliases.join(", ")
-            });
-            c.suggestedAliases = splitList(answer).filter((a) => a.toLowerCase() !== c.canonical.toLowerCase());
-            line(io, `  aliases:  ${c.suggestedAliases.length > 0 ? safe(c.suggestedAliases.join(", ")) : dim("(none)")}`);
-            break;
-          }
-          case "c":
-            c.category = await askCategory(prompter, c.category);
-            line(io, `  category: ${c.category}`);
-            break;
-          case "a":
-            addAll = true;
-            if (!await addRest(i)) {
-              if (writeError === void 0) return 1;
-              skipped += work.length - i;
-              break walk;
-            }
-            decided = true;
-            break;
-          case "q":
-            quit = true;
-            skipped += work.length - i;
-            decided = true;
-            break;
-          default:
-            break;
-        }
-      }
-      line(io);
-    }
-  } catch (err) {
-    if (!(err instanceof PromptClosedError)) throw err;
-    closedAt = current;
-    skipped += work.length - current;
-    line(io);
-  }
-  for (const result of rest) report2(result);
-  if (closedAt !== void 0) {
-    const kept = created + merged > 0 ? "the terms added before it stay in the project lexicon" : "nothing was added";
-    line(io, `input closed at candidate ${closedAt + 1} of ${work.length}; ${kept}`);
-  }
-  if (writeError !== void 0) {
-    line(io);
-    const kept = created + merged > 0 ? "the terms added before it stay in the project lexicon" : "nothing was added";
-    io.stderr(`lexicon: could not write the project lexicon at candidate ${current + 1} of ${work.length} (${safeMessage(errorMessage(writeError))}); ${kept}
-`);
-  }
-  const where = filePath ? ` in ${safe(filePath)}` : "";
-  line(io, dry ? `would add ${plural2(created, "new term")}, merge ${merged}, skip ${skipped}${where}; nothing was written` : `added ${plural2(created, "new term")}, merged ${merged}, skipped ${skipped}${where}`);
-  if (filePath && !dry) line(io, dim(`project lexicon trusted (${safe(filePath)})`));
-  if (created + merged > 0) line(io, dim(NEXT_LIST));
-  return writeError === void 0 ? 0 : 1;
-}
-var import_node_child_process8, import_node_crypto7, import_node_fs26, import_node_path27, NEXT_LIST, HARVEST_KEYS, HARVEST_HELP;
-var init_cmd_review = __esm({
-  "src/cli/cmd-review.ts"() {
-    import_node_child_process8 = __toESM(require_node_child_process());
-    import_node_crypto7 = __toESM(require_node_crypto());
-    import_node_fs26 = __toESM(require_node_fs());
-    import_node_path27 = __toESM(require_node_path());
-    init_core3();
-    init_prompt();
-    init_errors3();
-    init_io();
-    NEXT_LIST = "next: run lexicon list to see the terms";
-    HARVEST_KEYS = ["y", "n", "e", "c", "a", "q"];
-    HARVEST_HELP = "[y]es  [n]o  [e]dit aliases  [c]ategory  [a]ll remaining  [q]uit";
-  }
-});
-
-// src/cli/commands.ts
-var commands_exports = {};
-__export(commands_exports, {
-  HOOK_EVENTS: () => HOOK_EVENTS,
-  buildNormalizeOptions: () => buildNormalizeOptions,
-  checkLoginService: () => checkLoginService,
-  createLexiconFile: () => createLexiconFile,
-  findInstalledLexiconPlugin: () => findInstalledLexiconPlugin,
-  mergeHookIntoSettings: () => mergeHookIntoSettings,
-  readStdin: () => readStdin,
-  renderDoctorReport: () => renderDoctorReport,
-  renderTable: () => renderTable,
-  resolveIntegrationPaths: () => resolveIntegrationPaths,
-  runAdd: () => runAdd,
-  runDoctor: () => runDoctor,
-  runDoctorReport: () => runDoctorReport,
-  runExport: () => runExport,
-  runHarvest: () => runHarvest,
-  runInit: () => runInit,
-  runInstallClaude: () => runInstallClaude,
-  runList: () => runList,
-  runNormalize: () => runNormalize,
-  runPath: () => runPath,
-  runRemove: () => runRemove,
-  safe: () => safe,
-  settingsHasLexiconHook: () => settingsHasLexiconHook,
-  withDoctorEnvelope: () => withDoctorEnvelope
-});
-function parseIntOption(value, flag, max) {
-  if (value === void 0) return void 0;
-  const n = typeof value === "number" ? value : wholeNumber(value);
-  if (n === void 0 || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
-  if (max !== void 0 && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
-  return n;
-}
-function parseOffsetOption(value, flag) {
-  if (value === void 0) return void 0;
-  const n = typeof value === "number" ? value : wholeNumber(value);
-  if (n === void 0 || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
-  return n;
-}
-function parseCategoryLoose(value) {
-  const lower2 = value.trim().toLowerCase();
-  return TERM_CATEGORIES.includes(lower2) ? lower2 : void 0;
-}
-async function readStdin() {
-  if (process.stdin.isTTY) {
-    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
-  }
-  const chunks = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-async function runInit(opts, io) {
-  const cwd = resolveCwd(opts);
-  const paths = resolvePaths({ cwd });
-  const scope = opts.project ? "project" : "global";
-  const target = opts.project ? paths.project ?? defaultProjectPath(cwd) : paths.global;
-  const dry = opts.dryRun === true;
-  if (scope === "project" && !(0, import_node_fs27.existsSync)(target)) {
-    const problem = await trustRegistryProblem({ cwd });
-    if (problem !== void 0) throw new TrustRegistryUnreadableError(getTrustPath({ cwd }), problem);
-  }
-  const created = dry ? !(0, import_node_fs27.existsSync)(target) : await createLexiconFile(target, scope);
-  if (created && scope === "project" && !dry) await trustProject(target, { cwd });
-  const trust = scope === "project" ? created ? "trusted" : await isTrusted({ path: target, scope, lexicon: emptyLexicon(), exists: true }, { cwd }) : void 0;
-  const untrustedStep = !created && trust !== void 0 && trust !== "trusted" ? `${trust === "changed" ? "it has changed since it was trusted" : "it is not trusted yet"}, so its terms are not used; review it and run: lexicon trust` : void 0;
-  if (opts.json) {
-    line(
-      io,
-      JSON.stringify(jsonOk({ ...dryRunPlan(dry), scope, path: target, created, ...trust !== void 0 ? { trust } : {}, ...untrustedStep ? { nextStep: untrustedStep } : {} }))
-    );
-    return 0;
-  }
-  if (!created) {
-    line(io, `${scope} lexicon already exists: ${safe(target)}`);
-    if (untrustedStep) line(io, dim(untrustedStep));
-    return 0;
-  }
-  if (dry) {
-    line(io, `would create ${scope} lexicon: ${safe(target)}${scope === "project" ? " (and trust it)" : ""}`);
-    return 0;
-  }
-  line(io, `created ${scope} lexicon: ${safe(target)}`);
-  if (scope === "project") {
-    line(io, dim(`trusted ${safe(target)} (it is re-pinned by lexicon add/harvest; after hand edits run: lexicon trust)`));
-    line(io, dim('next: add a term with lexicon add "Ashlr.AI" Ashler --project'));
-  } else {
-    line(io, dim('next: add a term with lexicon add "Ashlr.AI" Ashler, or run lexicon setup for the guided first run'));
-  }
-  return 0;
-}
-async function createLexiconFile(target, scope) {
-  return withLexiconLock(target, async () => {
-    if ((0, import_node_fs27.existsSync)(target)) return false;
-    const lexicon = emptyLexicon();
-    lexicon.settings = { minConfidence: 0.82, phonetic: true, fuzzy: true, skipCode: true };
-    const file2 = { path: target, scope, lexicon, exists: false };
-    await writeLexiconFile(file2);
-    await import_node_fs27.promises.appendFile(target, EXAMPLE_TERM_COMMENT, "utf8");
-    return true;
-  });
-}
-function addInputClosed(err, canonical, io) {
-  if (!(err instanceof PromptClosedError)) throw err;
-  line(io);
-  line(io, `input closed before ${safe(canonical)} was saved; nothing was added`);
-  return 0;
-}
-async function runAdd(canonical, aliasArgs, opts, io, prompter) {
-  const trimmed = canonical.trim();
-  if (!trimmed) throw emptyCanonical("add");
-  const cwd = resolveCwd(opts);
-  const scope = opts.project ? "project" : "global";
-  if (opts.interactive && !prompter && !isInteractive()) {
-    throw new CliRefusal(
-      "add --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added",
-      `pass the aliases as arguments instead: lexicon add ${shownWord(trimmed)} <alias...>`
-    );
-  }
-  if (opts.interactive && opts.json) {
-    throw new CliRefusal(
-      "add: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added",
-      `drop one of them: lexicon add ${shownWord(trimmed)} --interactive on a terminal, or lexicon add ${shownWord(trimmed)} <alias...> --json in a script`
-    );
-  }
-  const ownPrompter = opts.interactive && !prompter;
-  const p = opts.interactive ? prompter ?? createPrompter({ input: process.stdin, output: process.stdout }) : void 0;
-  const aliases = aliasArgs.map((a) => a.trim() ? a.trim() : a);
-  let suggested = [];
-  const fallbackOnly = !opts.suggest && aliases.length === 0 && !p;
-  if (opts.suggest || aliases.length === 0) {
-    const have = new Set([...aliases, ...(opts.never ?? []).map((w) => w.trim())].map((a) => a.toLowerCase()));
-    suggested = suggestAliases(trimmed).filter((s) => {
-      const key = s.toLowerCase();
-      if (key === trimmed.toLowerCase() || have.has(key)) return false;
-      have.add(key);
-      return true;
-    });
-    if (p && aliasArgs.length === 0) {
-      try {
-        const kept = suggested.length > 0 ? await p.choose(
-          `aliases for ${trimmed} (what STT is likely to write)`,
-          suggested.map((s) => ({ label: s, value: s })),
-          { multi: true }
-        ) : [];
-        const extra = splitList(await p.ask("more aliases (comma-separated, Enter for none)")).filter((a) => {
-          const key = a.toLowerCase();
-          if (key === trimmed.toLowerCase() || kept.some((k) => k.toLowerCase() === key)) return false;
-          return true;
-        });
-        suggested = kept;
-        aliases.push(...kept, ...extra);
-      } catch (err) {
-        if (ownPrompter) p.close();
-        return addInputClosed(err, trimmed, io);
-      }
-    } else if (!fallbackOnly) {
-      aliases.push(...suggested);
-    }
-  }
-  const term = { canonical: trimmed, aliases };
-  if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
-  if (p) {
-    try {
-      const phonetic = (await p.ask("phonetic hint (e.g. ASH-ler, Enter for none)", { default: opts.phonetic ?? "" })).trim();
-      if (phonetic) term.phonetic = phonetic;
-      else delete term.phonetic;
-      for (; ; ) {
-        const answer = (await p.ask(`category (${TERM_CATEGORIES.join("|")})`, { default: category ?? "other" })).trim();
-        const parsed = parseCategoryLoose(answer);
-        if (parsed) {
-          category = parsed;
-          break;
-        }
-        io.stderr(`lexicon: unknown category "${answer}"
-`);
-      }
-    } catch (err) {
-      return addInputClosed(err, trimmed, io);
-    } finally {
-      if (ownPrompter) p.close();
-    }
-  }
-  if (category) term.category = category;
-  if (opts.notes) term.notes = opts.notes;
-  if (opts.never && opts.never.length > 0) term.never = [...opts.never];
-  if (opts.context && opts.context.length > 0) term.context = [...opts.context];
-  const result = await addTerm(term, {
-    scope,
-    cwd,
-    ...opts.globalPath ? { globalPath: opts.globalPath } : {},
-    ...opts.dryRun ? { dryRun: true } : {},
-    ...fallbackOnly && suggested.length > 0 ? { defaultAliases: suggested } : {}
-  });
-  const conflicts = await loadLexicon({ cwd, ...opts.globalPath ? { globalPath: opts.globalPath } : {}, ...opts.dryRun ? { dryRun: true } : {}, parseSkipped: false }).then(
-    (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
-    () => []
-  );
-  const canonicalKey2 = spellingKey(result.term.canonical);
-  const sameAsCanonical = [...new Set(aliases.filter((a) => a.trim() !== "" && spellingKey(a) === canonicalKey2))];
-  const droppedAliases = sameAsCanonical.map((alias) => ({ alias, reason: SAME_AS_CANONICAL_REASON }));
-  if (opts.json) {
-    line(
-      io,
-      JSON.stringify(
-        jsonOk({
-          ...dryRunPlan(opts.dryRun),
-          term: result.term,
-          path: result.file.path,
-          created: result.created,
-          ...result.unchanged ? { unchanged: true } : {},
-          scope,
-          // The suggestions this call applied: the fallback ones only when it
-          // created the term, as the text output marks them. They used to be
-          // listed for an existing term too, where none was added.
-          suggested: !fallbackOnly || result.created ? suggested : [],
-          ...conflicts.length > 0 ? { conflicts, note: conflictNote(conflicts) } : result.unchanged ? { note: unchangedTermNote(result.term.canonical) } : {},
-          ...droppedAliases.length > 0 ? { droppedAliases } : {}
-        })
-      )
-    );
-    return 0;
-  }
-  if (result.unchanged) {
-    line(io, `${unchangedTermNote(safe(result.term.canonical))} (${scope}: ${safeMessage(result.file.path)})`);
-  } else if (opts.dryRun) {
-    line(io, `would ${result.created ? "create" : "merge"} ${bold(safe(result.term.canonical))} (${scope}) in ${safeMessage(result.file.path)}; nothing was written`);
-  } else {
-    line(io, `${result.created ? green("created") : green("merged")} ${bold(safe(result.term.canonical))} (${scope}) in ${safeMessage(result.file.path)}`);
-  }
-  const saved = result.term.aliases;
-  const marked = suggested.length > 0 && !p && (!fallbackOnly || result.created) ? suggested.filter((s) => saved.some((a) => a.toLowerCase() === s.toLowerCase())) : [];
-  const suggestedNote = marked.length === 0 ? "" : marked.length === saved.length ? " (suggested)" : ` (suggested: ${safe(marked.join(", "))})`;
-  line(io, `aliases: ${saved.length > 0 ? safe(saved.join(", ")) + dim(suggestedNote) : dim("(none)")}`);
-  for (const alias of sameAsCanonical) line(io, `note: ${safe(alias)} was not added as an alias of ${safe(result.term.canonical)}: it ${SAME_AS_CANONICAL_REASON}`);
-  for (const c of conflicts) line(io, conflictLine(c));
-  if (scope === "project" && !opts.dryRun) line(io, dim(`project lexicon trusted at its new content (${safeMessage(result.file.path)})`));
-  if (scope === "project" && opts.dryRun) line(io, dim(`a real run also re-pins the project lexicon's trust (${safeMessage(result.file.path)})`));
-  return 0;
-}
-async function runRemove(canonical, opts, io) {
-  const cwd = resolveCwd(opts);
-  if (opts.project && opts.global) {
-    return refuse(io, opts.json, "--project and --global cannot be combined", "pass one of --project or --global, or omit both to try the project lexicon, then the global one");
-  }
-  const scope = opts.project ? "project" : opts.global ? "global" : void 0;
-  if (opts.alias !== void 0) return runRemoveAlias(canonical, opts.alias, opts, scope, cwd, io);
-  const loaded = await loadLexicon({ cwd, ...opts.dryRun ? { dryRun: true } : {} }).catch(() => void 0);
-  const holders = loaded ? termHolders(loaded, canonical) : [];
-  const untrusted = loaded ? untrustedTermHolder(loaded, canonical) : void 0;
-  const dry = opts.dryRun === true;
-  let removed;
-  try {
-    removed = await removeTerm(canonical, { ...scope ? { scope } : {}, cwd, ...dry ? { dryRun: true } : {} });
-  } catch (err) {
-    if (!isProjectTrustError(err)) throw err;
-    const global = holders.find((h) => h.scope === "global");
-    if (opts.json) {
-      const nextStep = global ? `run ${commandLine(["lexicon", "remove", canonical, "--global"])} to remove only the global copy, or ${PROJECT_TRUST_NEXT_STEP}` : PROJECT_TRUST_NEXT_STEP;
-      line(io, JSON.stringify({ ...jsonError(errorMessage(err), nextStep), canonical, removed: false, ...dry ? { dryRun: true } : {}, ...untrusted ? { untrustedProject: untrusted } : {} }));
-    }
-    io.stderr(`lexicon: ${safeMessage(errorMessage(err))}
-`);
-    if (global) io.stderr(`lexicon: to remove only the global copy (${safeMessage(global.path)}): ${shownCommand(["lexicon", "remove", canonical, "--global"])}
-`);
-    return EXIT_FAILURE;
-  }
-  const from = removed ? scope ? holders.find((h) => h.scope === scope) : holders[0] : void 0;
-  const fromFile = from && loaded ? from.scope === "project" ? loaded.project : loaded.global : void 0;
-  const removedName = fromFile?.lexicon.terms.find((t) => spellingKey(t.canonical) === spellingKey(canonical))?.canonical ?? canonical;
-  const stillIn = removed ? holders.filter((h) => h !== from) : [];
-  const other = scope ? holders.find((h) => h.scope !== scope) : void 0;
-  const missStep = other ? `it is in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it` : untrusted ? void 0 : emptyLexiconRemoveStep(loaded) ?? "run lexicon list to see the exact canonical spellings";
-  const notFound = () => `lexicon: term "${safe(canonical)}" not found${scope ? ` in ${scope} lexicon` : ""}
-` + (missStep ? `lexicon: ${safeMessage(missStep)}
-` : "") + (untrusted ? `lexicon: it is in the ${untrusted.trust === "changed" ? "changed" : "untrusted"} project lexicon (${safeMessage(untrusted.path)}), which is not loaded or edited; review it and run lexicon trust before removing it there
-` : "");
-  const extra = { ...dry ? { dryRun: true } : {}, ...stillIn.length > 0 ? { stillIn } : {}, ...untrusted ? { untrustedProject: untrusted } : {} };
-  if (opts.json) {
-    const failure2 = removed ? {} : jsonError(`term "${canonical}" not found${scope ? ` in ${scope} lexicon` : ""}`, missStep);
-    line(io, JSON.stringify(removed ? jsonOk({ ...dryRunPlan(dry), canonical: removedName, removed, ...extra }) : { ...failure2, canonical, removed, ...extra }));
-    if (!removed) io.stderr(notFound());
-    return removed ? 0 : EXIT_NOT_FOUND;
-  }
-  if (!removed) {
-    io.stderr(notFound());
-    return EXIT_NOT_FOUND;
-  }
-  line(io, `${dry ? "would remove" : "removed"} ${bold(safe(removedName))}${from ? ` from ${safeMessage(from.path)}` : ""}`);
-  for (const h of stillIn) line(io, stillInLine(removedName, h));
-  if (untrusted) line(io, untrustedLine(removedName, untrusted));
-  return 0;
-}
-function emptyLexiconRemoveStep(loaded) {
-  if (loaded === void 0 || loaded.merged.terms.length > 0) return void 0;
-  return loaded.skippedProject ? `${onlyUntrustedTerms("is not loaded")}; review it and run lexicon trust` : `${noTermsYet({ lower: true, so: "there is nothing to remove" })}; run lexicon setup, or add one with: lexicon add <canonical> <alias>`;
-}
-function aliasMissStep(loaded, scope, canonical) {
-  if (loaded === void 0) return void 0;
-  const key = spellingKey(canonical);
-  const files = scope === "project" ? [loaded.project] : scope === "global" ? [loaded.global] : [loaded.project, loaded.global];
-  const term = files.flatMap((f) => f?.lexicon.terms ?? []).find((t) => spellingKey(t.canonical) === key);
-  if (!term) return `run ${commandLine(["lexicon", "list", "--query", canonical.trim()])} to see the exact spellings of the terms`;
-  if (term.aliases.length === 0) {
-    return `"${term.canonical}" has no aliases; to remove the term itself, run ${commandLine(["lexicon", "remove", term.canonical, ...scope ? [`--${scope}`] : []])}`;
-  }
-  return `the aliases of "${term.canonical}" are: ${term.aliases.join(", ")}; remove one with ${commandLine(["lexicon", "remove", term.canonical])} --alias <alias>${scope ? ` --${scope}` : ""}`;
-}
-async function runRemoveAlias(canonical, alias, opts, scope, cwd, io) {
-  const loaded = await loadLexicon({ cwd, ...opts.dryRun ? { dryRun: true } : {} }).catch(() => void 0);
-  const untrusted = loaded ? untrustedAliasHolder(loaded, canonical, alias) : void 0;
-  const dry = opts.dryRun === true;
-  const extra = { ...dry ? { dryRun: true } : {}, ...untrusted ? { untrustedProject: untrusted } : {} };
-  let result;
-  try {
-    result = await removeAlias(canonical, alias, { ...scope ? { scope } : {}, cwd, ...dry ? { dryRun: true } : {} });
-  } catch (err) {
-    const code = isProjectTrustError(err) ? EXIT_FAILURE : isInputError(err) ? EXIT_NOT_FOUND : EXIT_USAGE;
-    const message = errorMessage(err);
-    const holdsAlias2 = (file2) => file2?.lexicon.terms.some(
-      (t) => spellingKey(t.canonical) === spellingKey(canonical) && t.aliases.some((a) => spellingKey(a) === spellingKey(alias))
-    ) === true;
-    const other = scope === "project" ? loaded?.global : scope === "global" ? loaded?.project : void 0;
-    const elsewhere = isInputError(err) && other && holdsAlias2(other) ? `it is an alias of "${canonical}" in the ${other.scope} lexicon (${other.path}); run with --${other.scope} to remove it there, or with neither flag to remove it from every file whose copy has it` : isInputError(err) && !untrusted ? emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical) : void 0;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(message, elsewhere), canonical, alias, removed: false, ...extra }));
-    io.stderr(`lexicon: ${safeMessage(message)}
-`);
-    if (elsewhere) io.stderr(`lexicon: ${safeMessage(elsewhere)}
-`);
-    if (isProjectTrustError(err)) {
-      if (holdsAlias2(loaded?.global)) {
-        io.stderr(`lexicon: to remove it only from the global copy (${safeMessage(loaded.global.path)}): ${shownCommand(["lexicon", "remove", canonical, "--alias", alias, "--global"])}
-`);
-      }
-    } else if (untrusted) {
-      io.stderr(`lexicon: ${untrustedAliasLine(canonical, alias, untrusted).replace(/^warn: /, "")}
-`);
-    }
-    return code;
-  }
-  const paths = result.files.map((f) => f.path);
-  if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ ...dryRunPlan(dry), canonical: result.term.canonical, alias, removed: true, aliases: result.term.aliases, paths, ...extra })));
-    return 0;
-  }
-  line(io, `${dry ? "would remove" : "removed"} alias ${bold(safe(alias))} from ${bold(safe(result.term.canonical))} in ${safeMessage(paths.join(", "))}`);
-  line(io, `aliases: ${result.term.aliases.length > 0 ? safe(result.term.aliases.join(", ")) : dim("(none)")}`);
-  if (untrusted) line(io, untrustedAliasLine(result.term.canonical, alias, untrusted));
-  return 0;
-}
-async function runList(opts, io) {
-  const cwd = resolveCwd(opts);
-  const offset = parseOffsetOption(opts.offset, "--offset");
-  const limit = parseIntOption(opts.limit, "--limit");
-  const loaded = await loadLexicon({ cwd, parseSkipped: false });
-  warnSkippedProject(loaded, io);
-  let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
-  if (category) terms = terms.filter((t) => (t.category ?? "other") === category);
-  const query = opts.query?.trim();
-  if (query) {
-    const q = query.toLowerCase();
-    terms = terms.filter(
-      (t) => t.canonical.toLowerCase().includes(q) || t.aliases.some((a) => a.toLowerCase().includes(q))
-    );
-  }
-  const filters = [
-    ...opts.category !== void 0 ? [`--category ${opts.category}`] : [],
-    ...query ? [`--query ${JSON.stringify(query)}`] : []
-  ];
-  const total = loaded.merged.terms.length;
-  const matched = terms.length;
-  const { items: pageItems, page } = pageTermList(terms, {
-    ...offset !== void 0 ? { offset } : {},
-    ...limit !== void 0 ? { limit } : {}
-  });
-  terms = pageItems;
-  const emptyNote = terms.length > 0 || loaded.skippedProject ? void 0 : matched > 0 ? offsetPastEndNote(page?.offset ?? 0, matched) : total === 0 ? emptyLexiconNote() : noTermMatchesNote({ filter: filters.join(" "), filters: filters.length, total });
-  if (opts.full) {
-    const skipped = skippedProjectJson(loaded);
-    const payload = {
-      terms,
-      counts: {
-        matched,
-        total: loaded.merged.terms.length,
-        global: loaded.global.lexicon.terms.length,
-        project: loaded.project?.lexicon.terms.length ?? 0
-      },
-      paths: { global: loaded.global.path, ...loaded.project ? { project: loaded.project.path } : {} },
-      ...page ? { page } : {},
-      ...skipped,
-      ...emptyNote ? { note: emptyNote } : {}
-    };
-    line(io, JSON.stringify(jsonOk(payload)));
-    return 0;
-  }
-  if (opts.json) {
-    line(io, JSON.stringify(terms));
-    return 0;
-  }
-  if (terms.length === 0 && matched > 0) {
-    line(io, dim(offsetPastEndNote(page?.offset ?? 0, matched)));
-  } else if (terms.length === 0) {
-    const empty = loaded.skippedProject ? " applied: the project lexicon is not trusted, so its terms are not loaded. Review it and run: lexicon trust" : ' yet. Try: lexicon add "Ashlr.AI" Ashler';
-    line(
-      io,
-      dim(
-        total > 0 && filters.length > 0 ? noTermMatchesNote({ filter: safe(filters.join(" ")), filters: filters.length, total }) : "no terms" + empty
-      )
-    );
-  } else {
-    const rows = terms.map((t) => [
-      t.canonical,
-      t.aliases.join(", "),
-      t.category ?? "",
-      String(t.hits ?? 0)
-    ]);
-    io.stdout(renderTable(rows, ["canonical", "aliases", "category", "hits"]));
-    if (page) {
-      const first = page.offset + 1;
-      const more = page.nextOffset !== void 0 ? `; the next page is --offset ${page.nextOffset}` : "";
-      line(io, dim(`terms ${first} to ${page.offset + page.returned} of ${matched}${more}`));
-    }
-  }
-  line(io);
-  line(io, `global: ${safe(loaded.global.path)}`);
-  const projectLabel = loaded.project ? safe(loaded.project.path) : loaded.skippedProject ? `${safe(loaded.skippedProject.path)} (${loaded.projectTrust === "changed" ? "changed since trusted" : "untrusted"}, not loaded)` : "(none)";
-  line(io, `project: ${projectLabel}`);
-  return 0;
-}
-function buildNormalizeOptions(opts) {
-  const out = {};
-  if (opts.minConfidence !== void 0) {
-    const n = typeof opts.minConfidence === "number" ? opts.minConfidence : opts.minConfidence.trim() === "" ? Number.NaN : Number(opts.minConfidence);
-    if (!Number.isFinite(n) || n < 0 || n > 1) {
-      throw new Error("--min-confidence must be a number between 0 and 1");
-    }
-    out.minConfidence = n;
-  }
-  if (opts.phonetic === false) out.phonetic = false;
-  if (opts.fuzzy === false) out.fuzzy = false;
-  if (opts.dryRun) out.dryRun = true;
-  return out;
-}
-async function runNormalize(args, opts, io, readInput = readStdin) {
-  let normalizeOpts;
-  try {
-    normalizeOpts = buildNormalizeOptions(opts);
-  } catch (err) {
-    return refuse(io, opts.json, errorMessage(err), "pass a value from 0 to 1, e.g. --min-confidence 0.8 (see: lexicon normalize --help)");
-  }
-  const fromArgs = args.length > 0;
-  const text = fromArgs ? args.join(" ") : await readInput();
-  const emit = (s) => {
-    io.stdout(fromArgs ? `${s}
-` : s);
-  };
-  if (text.length === 0) {
-    io.stderr(
-      `lexicon: no text to correct (${fromArgs ? "the argument was empty" : "stdin was empty"}); pass it as arguments: lexicon normalize "ping ashler", or pipe it in: echo "ping ashler" | lexicon normalize
-`
-    );
-    if (opts.json) line(io, JSON.stringify(jsonOk({ input: "", output: "", replacements: [], changed: false })));
-    return 0;
-  }
-  try {
-    const loaded = await loadLexicon({ cwd: resolveCwd(opts), includeUntrusted: opts.includeUntrusted === true, parseSkipped: false });
-    warnSkippedProject(loaded, io);
-    const useExample = fromArgs && isEmptyLexicon(loaded.merged);
-    if (useExample) {
-      const terms = DEMO_LEXICON.terms.map((t) => t.canonical).join(", ");
-      io.stderr(
-        loaded.skippedProject ? `lexicon: no trusted terms yet, so this is the built-in example (${terms}).
-lexicon: the project lexicon is not trusted, so its terms were not used; review it and run \`lexicon trust\` to use them. Nothing was written.
-` : `lexicon: no terms yet, so this is the built-in example (${terms}).
-lexicon: run \`lexicon setup\` to build your own; nothing was written.
-`
-      );
-    }
-    const result = normalize(text, useExample ? DEMO_LEXICON : loaded.merged, normalizeOpts);
-    if (opts.diff || opts.dryRun && !opts.json) {
-      const summary = diffSummary(result);
-      if (summary) io.stderr(ensureNewline(safeLines(summary)));
-    }
-    if (opts.json) {
-      line(io, JSON.stringify(jsonOk({ ...result, ...useExample ? { example: true } : {}, ...skippedProjectJson(loaded) })));
-      return 0;
-    }
-    emit(result.output);
-  } catch (err) {
-    const message = errorMessage(err);
-    io.stderr(`lexicon: ${safeMessage(message)}
-`);
-    io.stderr("lexicon: no corrections were applied and the text is unchanged (run: lexicon doctor)\n");
-    if (opts.json) {
-      const nextStep = unreadableLexiconHint(message) ?? "no corrections were applied and the text is unchanged; run: lexicon doctor";
-      line(io, JSON.stringify({ ...jsonError(message, nextStep), input: text, output: text, replacements: [], changed: false }));
-    } else {
-      emit(text);
-    }
-    return 1;
-  }
-  return 0;
-}
-async function runHarvest(root, opts, io, deps = {}) {
-  const cwd = resolveCwd(opts);
-  const target = import_node_path28.default.resolve(cwd, root ?? ".");
-  const json2 = opts.json === true || opts.full === true;
-  if (!(0, import_node_fs27.existsSync)(target)) {
-    return refuse(io, json2, `harvest: path does not exist: ${target}`, "pass a directory that exists, or leave the path out to harvest the current directory", EXIT_NOT_FOUND);
-  }
-  if (!(0, import_node_fs27.statSync)(target).isDirectory()) {
-    return refuse(io, json2, `harvest: not a directory: ${target}`, "pass a directory (the repository root, not a file in it), or leave the path out to harvest the current directory");
-  }
-  const tty = (deps.isInteractive ?? isInteractive)();
-  if (opts.interactive && !tty) {
-    throw new CliRefusal(
-      "harvest --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added",
-      "run lexicon harvest to list the candidates, or lexicon harvest --add --yes to add every one without prompts"
-    );
-  }
-  if (opts.interactive && json2) {
-    throw new CliRefusal(
-      "harvest: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added",
-      "drop one of them: lexicon harvest --interactive on a terminal, or lexicon harvest --json (add --add --yes to write) in a script"
-    );
-  }
-  const interactive = opts.interactive === true || opts.add === true && !opts.yes && !json2 && tty;
-  const harvestOpts = {};
-  const limit = parseIntOption(opts.limit, "--limit", HARVEST_MAX_LIMIT);
-  const minCount = parseIntOption(opts.minCount, "--min-count");
-  if (limit !== void 0) harvestOpts.limit = limit;
-  if (minCount !== void 0) harvestOpts.minCount = minCount;
-  if (opts.symbols) harvestOpts.symbols = true;
-  const store = { cwd: target, ...opts.globalPath ? { globalPath: opts.globalPath } : {} };
-  if (opts.add && !interactive) {
-    const projectPath = resolvePaths(store).project;
-    if (projectPath && (0, import_node_fs27.existsSync)(projectPath)) {
-      const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, store);
-      if (status !== "trusted") {
-        const message = new ProjectTrustError(projectPath, status).message;
-        if (json2) line(io, JSON.stringify({ ...jsonError(message, `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`), added: false, path: projectPath, projectTrust: status }));
-        io.stderr(`lexicon: ${safeMessage(message)}
-`);
-        return EXIT_FAILURE;
-      }
-    }
-  }
-  const report2 = await harvestReport(target, harvestOpts);
-  const candidates = report2.candidates;
-  const truncatedLine = report2.truncated ? `warn: ${harvestTruncatedNote(target)}` : void 0;
-  const scan = { root: target, minCount: harvestOpts.minCount ?? 2, filesScanned: report2.filesScanned, belowMinCount: report2.belowMinCount, symbolsOnly: report2.symbolsOnly };
-  if (interactive) {
-    const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
-    try {
-      if (truncatedLine) line(io, safeMessage(truncatedLine));
-      return await runHarvestInteractive(
-        candidates,
-        { cwd: target, ...opts.globalPath ? { globalPath: opts.globalPath } : {}, ...opts.dryRun ? { dryRun: true } : {}, harvest: scan },
-        io,
-        prompter
-      );
-    } finally {
-      prompter.close();
-    }
-  }
-  if (opts.full || opts.json && opts.add) {
-  } else if (opts.json) {
-    line(io, JSON.stringify(candidates));
-  } else if (candidates.length === 0) {
-    line(io, dim(noHarvestCandidatesLine(scan)));
-  } else {
-    const rows = candidates.map((c) => [
-      c.canonical,
-      c.category,
-      String(c.count),
-      c.suggestedAliases.join(", "),
-      c.evidence[0] ?? ""
-    ]);
-    io.stdout(renderTable(rows, ["canonical", "category", "count", "suggested aliases", "evidence"], { pathColumns: [4] }));
-  }
-  if (truncatedLine) {
-    if (json2) io.stderr(`lexicon: ${safeMessage(truncatedLine.replace(/^warn: /, ""))}
-`);
-    else line(io, safeMessage(truncatedLine));
-  }
-  let created = 0;
-  let merged = 0;
-  let filePath;
-  if (opts.add && candidates.length > 0) {
-    try {
-      const terms = candidates.map((c) => ({
-        canonical: c.canonical,
-        aliases: c.suggestedAliases,
-        category: c.category,
-        source: c.source
-      }));
-      const { file: file2, results } = await addTerms(terms, { ...store, scope: "project", ...opts.dryRun ? { dryRun: true } : {} });
-      filePath = file2.path;
-      for (const r of results) {
-        if (r.created) created += 1;
-        else merged += 1;
-      }
-    } catch (err) {
-      if (!json2 && isProjectTrustError(err)) throw err;
-      const message = errorMessage(err);
-      const hint = unreadableLexiconHint(message);
-      const code = EXIT_FAILURE;
-      if (json2) {
-        const where2 = filePath ? { path: filePath } : {};
-        line(io, JSON.stringify({ ...jsonError(message, hint), added: created + merged, created, merged, ...where2 }));
-      }
-      io.stderr(`lexicon: ${safeMessage(message)}
-`);
-      if (hint) io.stderr(`lexicon: ${hint}
-`);
-      io.stderr("lexicon: nothing was added: the candidates are written together, so none of them are in the project lexicon\n");
-      return code;
-    }
-    const where = filePath ? ` in ${safe(filePath)}` : "";
-    const summary = opts.dryRun ? `would add ${created} new term${created === 1 ? "" : "s"}, merge ${merged}${where}; nothing was written` : `added ${created} new term${created === 1 ? "" : "s"}, merged ${merged}${where}`;
-    if (json2) io.stderr(`${summary}
-`);
-    else line(io, opts.dryRun ? summary : green(summary));
-    if (filePath && !json2 && !opts.dryRun) line(io, dim(`project lexicon trusted (${safe(filePath)})`));
-  }
-  if (!opts.full && opts.json && opts.add) line(io, JSON.stringify(candidates));
-  if (opts.full) {
-    const addResult = opts.add ? { added: created + merged, created, merged, ...filePath ? { path: filePath } : {}, ...opts.dryRun ? { dryRun: true } : {} } : {};
-    const truncated = report2.truncated ? { truncated: true, note: harvestTruncatedNote(target) } : {};
-    line(io, JSON.stringify(jsonOk({ root: target, candidates, count: candidates.length, ...truncated, ...addResult })));
-  }
-  return 0;
-}
-function formatList() {
-  const rows = EXPORT_FORMATS.map((f) => [f, EXPORT_FORMAT_INFO[f].description, `.${EXPORT_FORMAT_INFO[f].ext}`]);
-  return `available formats:
-${renderTable(rows)}`;
-}
-function formatListJson() {
-  return EXPORT_FORMATS.map((f) => ({ name: f, description: EXPORT_FORMAT_INFO[f].description, ext: EXPORT_FORMAT_INFO[f].ext }));
-}
-function exportFormatNextStep() {
-  return `run: lexicon export <format>, with one of: ${EXPORT_FORMATS.join(", ")} (lexicon export with no format describes each)`;
-}
-async function runExport(requested, opts, io) {
-  const json2 = opts.json === true;
-  if (requested === void 0) {
-    const given = [
-      ...opts.out !== void 0 ? ["--out"] : [],
-      ...opts.category !== void 0 && opts.category.length > 0 ? ["--category"] : [],
-      ...opts.limit !== void 0 ? ["--limit"] : []
-    ];
-    if (given.length > 0) {
-      const error62 = `${given.join(", ")} ${given.length === 1 ? "needs" : "need"} a format; nothing was exported`;
-      if (json2) return refuse(io, true, error62, exportFormatNextStep());
-      const code = refuse(io, false, error62, "run: lexicon export <format> (formats below)");
-      io.stderr(formatList());
-      return code;
-    }
-    if (json2) {
-      line(io, JSON.stringify(jsonOk({ formats: formatListJson() })));
-      return 0;
-    }
-    line(io, "usage: lexicon export <format> [--out <file>] [--category <c...>] [--limit <n>] [--json]");
-    io.stdout(formatList());
-    return 0;
-  }
-  const format = resolveExportFormat(requested);
-  if (format === void 0) {
-    const error62 = `unknown export format "${requested}"`;
-    if (json2) return refuse(io, true, error62, exportFormatNextStep());
-    io.stderr(`lexicon: unknown export format "${safe(requested)}"
-`);
-    const meant = suggestExportFormat(requested);
-    if (meant !== void 0) io.stderr(`Did you mean ${meant}? Run: lexicon export ${meant}
-`);
-    io.stderr(formatList());
-    return 1;
-  }
-  const exportOpts = {};
-  if (opts.category && opts.category.length > 0) {
-    const categories = [];
-    for (const value of opts.category) {
-      const pieces = value.includes(",") ? value.split(",").filter((v) => v.trim() !== "") : [value];
-      for (const piece of pieces) {
-        const category = parseCategory(piece);
-        if (category && !categories.includes(category)) categories.push(category);
-      }
-    }
-    exportOpts.categories = categories;
-  }
-  const limit = parseIntOption(opts.limit, "--limit", EXPORT_MAX_LIMIT);
-  if (limit !== void 0) exportOpts.limit = limit;
-  const cwd = resolveCwd(opts);
-  const loaded = await loadLexicon({ cwd, parseSkipped: false });
-  warnSkippedProject(loaded, io);
-  const { merged } = loaded;
-  const exported = exportLexiconWithNotes(merged, format, exportOpts);
-  const text = ensureNewline(exported.text);
-  if (!json2) for (const n of exported.notes) io.stderr(`lexicon: ${format} export ${safeMessage(n)}
-`);
-  const dropped = exported.notes.length > 0 ? { dropped: exported.notes } : {};
-  const selected = selectExportTerms(merged, exportOpts, format);
-  const terms = exported.names ?? selected.length;
-  const aliasRows = EXPORT_ALIAS_ROW_FORMATS.includes(format) ? (
-    // One row per distinct alias in NFC, as aliasPairs writes them.
-    selected.map((t) => new Set(t.aliases.map((a) => a.trim().normalize("NFC")).filter((a) => a !== "")).size)
-  ) : void 0;
-  const rows = aliasRows !== void 0 ? exported.rows ?? aliasRows.reduce((sum, n) => sum + n, 0) : void 0;
-  const bytes = Buffer.byteLength(text, "utf8");
-  const reason = emptyExportReason(loaded, format, exportOpts);
-  const empty = reason && emptyExportNote(reason, { format, filter: `--category ${(exportOpts.categories ?? []).join(" ")}` });
-  if (empty) io.stderr(`lexicon: ${safe(empty.charAt(0).toLowerCase() + empty.slice(1))}
-`);
-  const skipped = skippedProjectJson(loaded, "Its terms are not in the export.");
-  const notes = { ...skipped, ...empty || skipped.note ? { note: [empty, skipped.note].filter(Boolean).join(" ") } : {} };
-  const rowsField = rows !== void 0 ? { rows } : {};
-  if (opts.out) {
-    const outPath = import_node_path28.default.resolve(cwd, opts.out);
-    const problem = await exportTargetProblem(outPath, loaded);
-    if (problem) return refuse(io, json2, problem, "name another file with --out, or leave --out off to print the export");
-    if (!opts.dryRun) {
-      await writeFileAtomic(outPath, text);
-    }
-    if (json2) {
-      line(io, JSON.stringify(jsonOk({ format, terms, ...rowsField, bytes, path: outPath, ...opts.dryRun ? { dryRun: true } : {}, ...dropped, ...notes })));
-    } else {
-      let counted = plural2(terms, "term");
-      if (aliasRows !== void 0 && rows !== void 0) {
-        const without = aliasRows.filter((n) => n === 0).length;
-        counted = `${plural2(rows, "row")} from ${plural2(terms - without, "term")}`;
-        if (without > 0) counted += `; ${plural2(without, "term")} without an alias wrote no row`;
-      }
-      line(io, opts.dryRun ? `would write ${format} export (${counted}, ${plural2(bytes, "byte")}) to ${safeMessage(outPath)}` : `wrote ${format} export (${counted}) to ${safeMessage(outPath)}`);
-    }
-  } else if (json2) {
-    line(io, JSON.stringify(jsonOk({ format, terms, ...rowsField, bytes, content: text, ...dropped, ...notes })));
-  } else {
-    io.stdout(text);
-  }
-  return 0;
-}
-async function samePathKey(p) {
-  const resolved = import_node_path28.default.resolve(p);
-  let real = resolved;
-  const rest = [];
-  for (let dir = resolved; ; ) {
-    try {
-      real = import_node_path28.default.join(await import_node_fs27.promises.realpath(dir), ...rest);
-      break;
-    } catch {
-      const parent = import_node_path28.default.dirname(dir);
-      if (parent === dir) break;
-      rest.unshift(import_node_path28.default.basename(dir));
-      dir = parent;
-    }
-  }
-  return process.platform === "win32" || process.platform === "darwin" ? real.toLowerCase().normalize("NFC") : real;
-}
-async function exportTargetProblem(outPath, loaded) {
-  try {
-    if ((await import_node_fs27.promises.stat(outPath)).isDirectory()) return `--out ${outPath} is a directory, so nothing was exported`;
-  } catch {
-  }
-  const target = await samePathKey(outPath);
-  for (const file2 of [loaded.global, loaded.project, loaded.skippedProject]) {
-    if (file2 && await samePathKey(file2.path) === target) {
-      return `--out ${outPath} is the ${file2.scope} lexicon file the export reads, so nothing was written (it would replace your terms with the export)`;
-    }
-  }
-  return void 0;
-}
-async function runPath(opts, io) {
-  const paths = resolvePaths({ cwd: resolveCwd(opts) });
-  if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ global: paths.global, project: paths.project ?? null })));
-    return 0;
-  }
-  line(io, `global: ${safe(paths.global)}`);
-  line(io, `project: ${paths.project ? safe(paths.project) : "(none)"}`);
-  return 0;
-}
-var import_node_fs27, import_node_path28, EXAMPLE_TERM_COMMENT, SAME_AS_CANONICAL_REASON;
-var init_commands = __esm({
-  "src/cli/commands.ts"() {
-    init_dry_run_plan();
-    import_node_fs27 = __toESM(require_node_fs());
-    import_node_path28 = __toESM(require_node_path());
-    init_core3();
-    init_core3();
-    init_io();
-    init_io();
-    init_claude_settings();
-    init_cmd_doctor();
-    init_cmd_install();
-    init_cmd_review();
-    init_prompt();
-    init_errors3();
-    init_atomic();
-    init_exit_codes();
-    EXAMPLE_TERM_COMMENT = `
-# Example term. To enable it, replace the empty \`terms: []\` above with:
-#
-# terms:
-#   - canonical: Ashlr.AI
-#     aliases: [Ashler, Ashlar, Ashler AI, Ashley our AI]
-#     phonetic: ASH-ler
-#     category: brand
-#     notes: my company; never write Ashlar
-#
-# Or simply run:  lexicon add "Ashlr.AI" Ashler Ashlar --category brand
-`;
-    SAME_AS_CANONICAL_REASON = "differs from the canonical only in case, and matching already ignores case";
-  }
-});
-
-// src/cli/cmd-uninstall.ts
-var cmd_uninstall_exports = {};
-__export(cmd_uninstall_exports, {
-  isInstalledServerEntry: () => isInstalledServerEntry,
-  removeHooksFromSettings: () => removeHooksFromSettings,
-  removeServerFromJson: () => removeServerFromJson,
-  removeServerFromToml: () => removeServerFromToml,
-  runUninstall: () => runUninstall,
-  uninstallCommand: () => uninstallCommand
-});
-function isInstalledServerEntry(entry) {
-  if (!isRecord(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) return false;
-  if (!entry.args.every((a) => typeof a === "string")) return false;
-  return isInstalledLexiconServer(entry.command, entry.args.join(" "));
-}
-function removeServerFromJson(current, key) {
-  if (!isRecord(current) || !isRecord(current[key]) || !Object.prototype.hasOwnProperty.call(current[key], "lexicon")) {
-    return { next: current, outcome: "absent" };
-  }
-  const servers = current[key];
-  if (!isInstalledServerEntry(servers.lexicon)) return { next: current, outcome: "kept" };
-  const next = structuredClone(current);
-  delete next[key].lexicon;
-  return { next, outcome: "removed" };
-}
-function isBlankOrComment2(l) {
-  const t = l.trim();
-  return t === "" || t.startsWith("#");
-}
-function tomlValue(lines, key) {
-  const re = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*(.+?)\\s*(#[^"\\]]*)?$`);
-  for (const l of lines) {
-    const m = re.exec(l);
-    if (!m) continue;
-    try {
-      return JSON.parse(m[1]);
-    } catch {
-      return void 0;
-    }
-  }
-  return void 0;
-}
-function removeServerFromToml(text) {
-  const lines = text.split("\n");
-  const start = lines.findIndex(isLexiconTable);
-  if (start < 0) return { next: text, outcome: "absent" };
-  let end = start + 1;
-  while (end < lines.length && !TABLE_RE.test(lines[end] ?? "")) end += 1;
-  const body = lines.slice(start + 1, end);
-  const command = tomlValue(body, "command");
-  const args = tomlValue(body, "args");
-  const owned = typeof command === "string" && Array.isArray(args) && args.every((a) => typeof a === "string") && isInstalledLexiconServer(command, args.join(" "));
-  if (!owned) return { next: text, outcome: "kept" };
-  let out = lines;
-  for (; ; ) {
-    const at = out.findIndex(isLexiconAnyTable);
-    if (at < 0) break;
-    let stop = at + 1;
-    while (stop < out.length && !TABLE_RE.test(out[stop] ?? "")) stop += 1;
-    let bodyEnd = stop;
-    while (bodyEnd > at + 1 && isBlankOrComment2(out[bodyEnd - 1] ?? "")) bodyEnd -= 1;
-    let from = at;
-    if (from > 0 && (out[from - 1] ?? "").trim() === "" && (bodyEnd >= out.length || (out[bodyEnd] ?? "").trim() === "")) from -= 1;
-    out = [...out.slice(0, from), ...out.slice(bodyEnd)];
-  }
-  let next = out.join("\n");
-  if (next.trim() === "") next = "";
-  return { next, outcome: "removed" };
-}
-function removeHooksFromSettings(settings, events = HOOK_EVENTS) {
-  if (!isRecord(settings) || !isRecord(settings.hooks)) return { settings, removed: 0 };
-  const next = structuredClone(settings);
-  const hooks = next.hooks;
-  let removed = 0;
-  for (const event of events) {
-    const groups = hooks[event];
-    if (!Array.isArray(groups)) continue;
-    const kept = [];
-    for (const g of groups) {
-      if (!isRecord(g) || !Array.isArray(g.hooks)) {
-        kept.push(g);
-        continue;
-      }
-      const left = g.hooks.filter((h) => !(isRecord(h) && typeof h.command === "string" && isInstalledLexiconHook(h.command)));
-      removed += g.hooks.length - left.length;
-      if (left.length === g.hooks.length) kept.push(g);
-      else if (left.length > 0) kept.push({ ...g, hooks: left });
-    }
-    if (kept.length > 0) hooks[event] = kept;
-    else delete hooks[event];
-  }
-  if (removed === 0) return { settings, removed: 0 };
-  if (Object.keys(hooks).length === 0) delete next.hooks;
-  return { settings: next, removed };
-}
-function uninstallCommand(client, opts) {
-  const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path29.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
-  words.push("uninstall", client);
-  if (opts.scope !== void 0) words.push("--scope", opts.scope);
-  else if (opts.project) words.push("--project");
-  if (opts.home) words.push("--home", opts.home);
-  return shownCommand(words);
-}
-function report(ctx, change, detail) {
-  ctx.changes.push(change);
-  const where = safePath(change.file);
-  if (change.outcome === "removed") {
-    line(ctx.io, green(`   ${ctx.dryRun ? "would remove" : "removed"} ${change.entry} from ${where}`));
-  } else if (change.outcome === "kept") {
-    line(ctx.io, yellow(`   ${where}: ${change.entry} was not written by lexicon install${detail ? ` (${safePath(detail)})` : ""}; left as it is`));
-  } else {
-    line(ctx.io, dim(`   ${where}: ${detail ?? `no ${change.entry}`}, nothing to remove`));
-  }
-}
-async function uninstallJson(ctx, target) {
-  const entry = `${target.key}.lexicon`;
-  const read = await readJsonFile(target.file);
-  if (!read.exists) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
-  if (read.error !== void 0) {
-    throw new CliRefusal(
-      `could not read ${target.file} (${read.error}); nothing was changed`,
-      `fix the file (or remove the "lexicon" entry under "${target.key}" by hand), then run this again`
-    );
-  }
-  const { next, outcome } = removeServerFromJson(read.value, target.key);
-  const current = isRecord(read.value) && isRecord(read.value[target.key]) ? read.value[target.key].lexicon : void 0;
-  const detail = isRecord(current) ? `${String(current.command)} ${Array.isArray(current.args) ? current.args.join(" ") : ""}`.trim() : void 0;
-  if (outcome === "removed" && !ctx.dryRun) await explainWrite(target.file, () => writeJsonFile(target.file, next, read.text));
-  report(ctx, { file: target.file, entry, outcome }, outcome === "kept" ? detail : void 0);
-}
-async function uninstallToml(ctx, target) {
-  const entry = `[${CODEX_TABLE}]`;
-  let text;
-  try {
-    text = await import_node_fs28.promises.readFile(target.file, "utf8");
-  } catch (err) {
-    if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: "absent" }, "does not exist");
-    throw new Error(`could not read ${target.file}: ${errorMessage(err)}`);
-  }
-  const elsewhere = codexServerElsewhere(text);
-  if (elsewhere) {
-    throw new CliRefusal(
-      `${target.file} ${elsewhere}; nothing was changed`,
-      `remove that lexicon definition from ${target.file} by hand`
-    );
-  }
-  const { next, outcome } = removeServerFromToml(text);
-  if (outcome === "removed" && !ctx.dryRun) {
-    await explainWrite(target.file, () => writeFileAtomic(target.file, next));
-  }
-  report(ctx, { file: target.file, entry, outcome });
-}
-async function uninstallClaude(ctx, scope, settingsPath, exec, files) {
-  const { io } = ctx;
-  let ok = true;
-  line(io, bold("1. Remove the MCP server registration"));
-  const entry = "lexicon server";
-  const where = `claude mcp (${scope} scope)`;
-  let out;
-  try {
-    out = exec("claude", ["mcp", "get", "lexicon"]);
-  } catch (err) {
-    const message = errorMessage(err);
-    if (/not found|no mcp server/i.test(message)) {
-      report(ctx, { file: where, entry, outcome: "absent" }, "no lexicon server registered");
-    } else {
-      ok = false;
-      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeLines(message)}`));
-      line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
-    }
-  }
-  let got = out === void 0 ? void 0 : parseClaudeMcpGet(out);
-  let shadow;
-  if (got?.scope !== void 0 && got.scope !== scope) {
-    shadow = got.scope;
-    const own2 = await readClaudeRegistrationAt(scope, files);
-    if (own2 === void 0) {
-      ok = false;
-      got = void 0;
-      line(io, yellow(`   could not read ${safePath(claudeRegistrationFile(scope, files))} to check the ${scope}-scope registration (claude mcp get shows the ${shadow}-scope one)`));
-      line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
-    } else if (own2 === null) {
-      got = void 0;
-      const how = shadow === "local" ? `remove it with claude mcp remove --scope local lexicon` : `pass --scope ${shadow} for it, or claude mcp remove --scope ${shadow} lexicon`;
-      report(ctx, { file: where, entry, outcome: "absent" }, `the lexicon server is registered at ${shadow} scope, not ${scope} (${how})`);
-    } else {
-      got = own2;
-    }
-  }
-  if (got !== void 0) {
-    const launch = `${got.command ?? ""} ${got.args ?? ""}`.trim();
-    if (got.command === void 0 || got.args === void 0 || !isInstalledLexiconServer(got.command, got.args)) {
-      report(ctx, { file: where, entry, outcome: "kept" }, launch || "claude mcp get did not show its command");
-    } else {
-      let removedIt = true;
-      if (!ctx.dryRun) {
-        try {
-          exec("claude", ["mcp", "remove", "--scope", scope, "lexicon"]);
-        } catch (err) {
-          ok = false;
-          removedIt = false;
-          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeLines(errorMessage(err))}`));
-        }
-      }
-      if (removedIt) report(ctx, { file: where, entry, outcome: "removed" });
-    }
-    if (shadow !== void 0) {
-      const how = shadow === "project" ? "lexicon uninstall claude --scope project" : `claude mcp remove --scope ${shadow} lexicon`;
-      line(io, dim(`   note: a ${shadow}-scope lexicon registration is there too and stays; to remove it: ${how}`));
-    }
-  }
-  line(io);
-  await removeClaudeHooks(ctx, settingsPath);
-  return ok;
-}
-async function removeClaudeHooks(ctx, settingsPath) {
-  line(ctx.io, bold(`2. Remove the ${HOOK_EVENTS.join(" and ")} hooks`));
-  const entry = `lexicon hooks (${HOOK_EVENTS.map((e) => `hooks.${e}`).join(", ")})`;
-  const read = await readJsonFile(settingsPath);
-  if (!read.exists) return report(ctx, { file: settingsPath, entry, outcome: "absent" }, "does not exist");
-  if (read.error !== void 0) {
-    throw new CliRefusal(
-      `could not read ${settingsPath} (${read.error}); nothing was changed there`,
-      "fix the file (or remove the lexicon hook entries by hand), then run this again"
-    );
-  }
-  const { settings, removed } = removeHooksFromSettings(read.value);
-  if (removed === 0) return report(ctx, { file: settingsPath, entry, outcome: "absent" });
-  if (!ctx.dryRun) await explainWrite(settingsPath, () => writeJsonFile(settingsPath, settings, read.text));
-  report(ctx, { file: settingsPath, entry, outcome: "removed" });
-}
-async function runUninstall(client, opts, io, deps = {}) {
-  if (!opts.json) return uninstallText(client, opts, io, deps, []);
-  let out = "";
-  let err = "";
-  const buffer = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
-  const changes = [];
-  const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
-  const print = (doc) => line(io, JSON.stringify(doc, null, 2));
-  const name = (client ?? "").toLowerCase();
-  let code;
-  try {
-    code = await uninstallText(client, { ...opts, json: false }, buffer, deps, changes);
-  } catch (e) {
-    const message = errorMessage(e);
-    const nextStep = e instanceof CliRefusal && e.nextStep ? e.nextStep : `fix the problem in error, then run lexicon uninstall ${name} --json again`;
-    print(jsonError(message, nextStep));
-    io.stderr(`lexicon: ${safeMessage(message)}
-lexicon: ${safeMessage(nextStep)}
-`);
-    return 1;
-  }
-  if (err) io.stderr(err);
-  const scope = opts.scope ?? (opts.project ? "project" : "user");
-  if (code !== 0) {
-    print({ ...jsonError(`lexicon uninstall ${name} did not complete; output says which step failed`, `fix that step, then run lexicon uninstall ${name} --json again`), changes, output: plain(out) });
-    return code;
-  }
-  const result = { ok: true, client: name, scope, dryRun: opts.dryRun === true, changes, output: plain(out) };
-  print(result);
-  return 0;
-}
-async function uninstallText(client, opts, io, deps, changes) {
-  const clients = INSTALL_CLIENTS.filter((c) => c !== "generic");
-  const name = (client ?? "").toLowerCase();
-  if (!clients.includes(name)) {
-    throw new CliRefusal(
-      client === void 0 ? "name the client to uninstall lexicon from" : `unknown client "${client}" (expected one of: ${clients.join(", ")})`,
-      `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(", ")})`
-    );
-  }
-  const scope = opts.scope ?? (opts.project ? "project" : "user");
-  if (scope !== "user" && scope !== "project") {
-    throw new CliRefusal(`--scope must be "user" or "project" (got "${scope}")`, "pass --scope user or --scope project");
-  }
-  if (scope === "user" && opts.project === true) {
-    throw new CliRefusal("--scope user and --project contradict each other; nothing was changed", "pass one of them: --scope user for your own config, or --project (--scope project) for the repo-level file");
-  }
-  const project = scope === "project";
-  const env = deps.env ?? process.env;
-  const home = opts.home ? import_node_path29.default.resolve(opts.home) : homeDir();
-  const cwd = import_node_path29.default.resolve(opts.cwd ?? process.cwd());
-  const ctx = { io, dryRun: opts.dryRun === true, changes };
-  let ok = true;
-  if (name === "claude") {
-    const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path29.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
-    const exec = deps.exec ?? ((file2, args) => defaultExec(file2, args, { cwd }));
-    ok = await uninstallClaude(ctx, scope, settingsPath, exec, {
-      userConfig: deps.claudeUserConfig ?? claudeUserConfigPath(env, home),
-      cwd
-    });
-    if (!project) {
-      const settings = await readJsonFile(settingsPath);
-      const installed = await readJsonFile(import_node_path29.default.join(import_node_path29.default.dirname(settingsPath), "plugins", "installed_plugins.json"));
-      const pluginId = findInstalledLexiconPlugin(settings.error === void 0 ? settings.value : void 0, installed.error === void 0 ? installed.value : void 0);
-      if (pluginId) line(io, dim(`   note: the lexicon Claude Code plugin (${safe(pluginId)}) is installed and still runs lexicon; to remove it: claude plugin uninstall ${safe(pluginId)}`));
-    }
-  } else {
-    const target = targetFor(name, resolveServerPath(), {
-      home,
-      cwd,
-      platform: deps.platform ?? process.platform,
-      env,
-      project
-    });
-    line(io, bold(`1. Remove the lexicon MCP server from ${target.label}`));
-    if (target.format === "toml") await uninstallToml(ctx, target);
-    else await uninstallJson(ctx, target);
-  }
-  const removed = changes.some((c) => c.outcome === "removed");
-  if (removed && ctx.dryRun) {
-    line(io);
-    line(io, dim(`to remove it, run: ${uninstallCommand(name, opts)}`));
-  } else if (removed) {
-    line(io);
-    line(io, `then: restart or reload ${name === "claude" ? "Claude Code" : "the client"} so a running session stops starting lexicon; lexicon install ${name} --apply puts it back`);
-  }
-  return ok ? 0 : 1;
-}
-var import_node_fs28, import_node_path29, isLexiconTable, isLexiconAnyTable, TABLE_RE;
-var init_cmd_uninstall = __esm({
-  "src/cli/cmd-uninstall.ts"() {
-    import_node_fs28 = __toESM(require_node_fs());
-    import_node_path29 = __toESM(require_node_path());
-    init_errors3();
-    init_json();
-    init_record();
-    init_xdg();
-    init_atomic();
-    init_io();
-    init_claude_settings();
-    init_cmd_install();
-    isLexiconTable = (l) => isTomlTableHeader(l, CODEX_TABLE);
-    isLexiconAnyTable = (l) => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
-    TABLE_RE = /^\s*\[/;
   }
 });
 
@@ -59835,6 +59120,10 @@ var require_node_http = __commonJS({
 // src/serve/server.ts
 function exportContentType(format) {
   return EXPORT_CONTENT_TYPES[EXPORT_FORMAT_INFO[format].ext] ?? "text/plain; charset=utf-8";
+}
+function bodyFields(schema) {
+  const keys = Object.entries(schema.shape).map(([key, field]) => external_exports.safeParse(field, void 0).success ? `${key}?` : key);
+  return `{ ${keys.join(", ")} }`;
 }
 function serverStarting() {
   return new HttpError(503, `server is starting; retry after ${BUSY_RETRY_AFTER_S} second (Retry-After)`, {
@@ -59863,8 +59152,7 @@ function projectTrustRefusal(err, method) {
   return `project lexicon at ${file2} ${why}, so nothing was written. Review it and run \`lexicon trust\`, then retry; or retry with ${global} to use the global lexicon instead`;
 }
 function brokenLexicon(err) {
-  const message = err instanceof Error ? err.message : "";
-  return message.startsWith("Failed to parse lexicon YAML at ") || message.startsWith("Invalid lexicon at ");
+  return LEXICON_PARSE_ERROR_RE.test(err instanceof Error ? err.message : "");
 }
 function wrongMethod(allow, message = `use ${allow.join(" or ")}`) {
   return new HttpError(405, message, { Allow: allow.join(", ") });
@@ -59946,9 +59234,9 @@ function tokenMatches(header, token) {
   if (!header) return false;
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   if (!match) return false;
-  const given = (0, import_node_crypto8.createHash)("sha256").update(match[1], "utf8").digest();
-  const expected = (0, import_node_crypto8.createHash)("sha256").update(token, "utf8").digest();
-  return (0, import_node_crypto8.timingSafeEqual)(given, expected);
+  const given = (0, import_node_crypto3.createHash)("sha256").update(match[1], "utf8").digest();
+  const expected = (0, import_node_crypto3.createHash)("sha256").update(token, "utf8").digest();
+  return (0, import_node_crypto3.timingSafeEqual)(given, expected);
 }
 function expectsContinue(req) {
   return String(req.headers.expect ?? "").trim().toLowerCase() === "100-continue";
@@ -60020,8 +59308,8 @@ async function readJson(req, cap, route, optional2 = false) {
   }
   return parsed;
 }
-function canonicalFile(filePath, platform = process.platform, realpath = import_node_fs29.realpathSync) {
-  const resolved = platform === "win32" ? import_node_path30.default.win32.resolve(filePath) : import_node_path30.default.resolve(filePath);
+function canonicalFile(filePath, platform = process.platform, realpath = import_node_fs26.realpathSync) {
+  const resolved = platform === "win32" ? import_node_path26.default.win32.resolve(filePath) : import_node_path26.default.resolve(filePath);
   let real;
   try {
     real = realpath(resolved);
@@ -60146,9 +59434,9 @@ function pairPageHtml(input2) {
 function createServer(opts = {}) {
   const host = opts.host ?? DEFAULT_HOST;
   const requestedPort = opts.port ?? DEFAULT_PORT;
-  const defaultCwd = import_node_path30.default.resolve(opts.cwd ?? process.cwd());
+  const defaultCwd = import_node_path26.default.resolve(opts.cwd ?? process.cwd());
   const globalPath = opts.globalPath;
-  const storeOpts3 = globalPath !== void 0 ? { globalPath } : {};
+  const storeOpts2 = globalPath !== void 0 ? { globalPath } : {};
   const log2 = opts.log ?? ((line2) => process.stderr.write(`${line2}
 `));
   const version2 = opts.version ?? packageVersion(import.meta.url);
@@ -60167,10 +59455,10 @@ function createServer(opts = {}) {
   async function resolveCwd2(given) {
     if (given === null || given === void 0) return defaultCwd;
     if (given.trim() === "") throw new HttpError(400, "cwd must not be empty (omit it to use the server's directory)");
-    const resolved = import_node_path30.default.resolve(given);
+    const resolved = import_node_path26.default.resolve(given);
     let isDir = false;
     try {
-      isDir = (await import_node_fs29.promises.stat(resolved)).isDirectory();
+      isDir = (await import_node_fs26.promises.stat(resolved)).isDirectory();
     } catch {
     }
     if (!isDir) throw new HttpError(400, `cwd is not an existing directory: ${sanitizeForDisplay(resolved)}`);
@@ -60185,7 +59473,7 @@ function createServer(opts = {}) {
       return hit;
     }
     const startedAt = generation;
-    const loaded = await loadLexicon({ cwd, ...storeOpts3, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, ...storeOpts2, parseSkipped: false });
     const entry = { loaded, at: now };
     if (generation !== startedAt) return entry;
     cache.delete(cwd);
@@ -60196,7 +59484,7 @@ function createServer(opts = {}) {
     cache.set(cwd, entry);
     return entry;
   }
-  async function load(cwd) {
+  async function load2(cwd) {
     return (await loadEntry(cwd)).loaded;
   }
   function invalidateWritten(written) {
@@ -60208,12 +59496,12 @@ function createServer(opts = {}) {
     const targets = new Set(written.map((f) => canonicalFile(f.path)));
     if (targets.size === 0) return;
     for (const [cwd, entry] of cache) {
-      const used = entry.loaded.project?.path ?? entry.loaded.skippedProject?.path ?? resolvePaths({ cwd, ...storeOpts3 }).project;
+      const used = entry.loaded.project?.path ?? entry.loaded.skippedProject?.path ?? resolvePaths({ cwd, ...storeOpts2 }).project;
       if (used !== void 0 && targets.has(canonicalFile(used))) cache.delete(cwd);
     }
   }
   function scopedFiles(cwd, files) {
-    const global = canonicalFile(resolvePaths({ cwd, ...storeOpts3 }).global);
+    const global = canonicalFile(resolvePaths({ cwd, ...storeOpts2 }).global);
     return files.map((f) => ({ scope: canonicalFile(f) === global ? "global" : "project", path: f }));
   }
   function invalidateHits(canonicals) {
@@ -60223,7 +59511,7 @@ function createServer(opts = {}) {
     }
   }
   async function health(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       ok: true,
       version: version2,
@@ -60247,7 +59535,7 @@ function createServer(opts = {}) {
     });
     if (result.changed && !body.dryRun) {
       const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-      await recordHits(canonicals, { cwd, ...storeOpts3, loaded: entry.loaded }).catch(() => void 0);
+      await recordHits(canonicals, { cwd, ...storeOpts2, loaded: entry.loaded }).catch(() => void 0);
       invalidateHits(canonicals);
     }
     return {
@@ -60267,7 +59555,7 @@ function createServer(opts = {}) {
     const cwd = await resolveCwd2(body.cwd);
     const result = await learnCorrection(
       { heard: body.heard, meant: body.meant },
-      { cwd, ...storeOpts3, ...body.scope !== void 0 ? { scope: body.scope } : {} }
+      { cwd, ...storeOpts2, ...body.scope !== void 0 ? { scope: body.scope } : {} }
     );
     invalidateWritten([result.file]);
     const unchanged = !result.created && !result.aliasAdded;
@@ -60308,12 +59596,12 @@ function createServer(opts = {}) {
     };
     const saved = await addTerm(term, {
       cwd,
-      ...storeOpts3,
+      ...storeOpts2,
       ...body.scope !== void 0 ? { scope: body.scope } : {},
       ...given ? {} : { defaultAliases: suggestAliases(body.canonical) }
     });
     invalidateWritten([saved.file]);
-    const conflicts = await load(cwd).then(
+    const conflicts = await load2(cwd).then(
       (loaded) => spellingConflicts(loaded.merged, saved.term.aliases, saved.term.canonical),
       () => []
     );
@@ -60329,7 +59617,7 @@ function createServer(opts = {}) {
     };
   }
   async function handleLexicon(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       lexicon: loaded.merged,
       paths: { global: loaded.global.path, ...loaded.project ? { project: loaded.project.path } : {} },
@@ -60339,7 +59627,7 @@ function createServer(opts = {}) {
     };
   }
   async function handleStats(cwd) {
-    const loaded = await load(cwd);
+    const loaded = await load2(cwd);
     return {
       ...computeStats(loaded),
       ...loaded.projectTrust !== void 0 ? { projectTrust: loaded.projectTrust } : {},
@@ -60348,9 +59636,9 @@ function createServer(opts = {}) {
     };
   }
   async function handlePacks(cwd) {
-    const [packs, loaded] = await Promise.all([listPacks(), load(cwd)]);
+    const [packs, loaded] = await Promise.all([listPacks(), load2(cwd)]);
     const installed = installedPacks(loaded);
-    const mismatch = await findRegistryRecordMismatch(loaded, { cwd, ...storeOpts3 });
+    const mismatch = await findRegistryRecordMismatch(loaded, { cwd, ...storeOpts2 });
     return {
       packs: packs.map((p) => ({ ...p, installed: installed.includes(p.name) })),
       installed,
@@ -60362,7 +59650,7 @@ function createServer(opts = {}) {
   async function handleInstallPack(name, raw) {
     const body = parseBody(PackBody, raw, "/packs/:name");
     const cwd = await resolveCwd2(body.cwd);
-    const result = await installPack(name, { cwd, ...storeOpts3, ...body.scope !== void 0 ? { scope: body.scope } : {} });
+    const result = await installPack(name, { cwd, ...storeOpts2, ...body.scope !== void 0 ? { scope: body.scope } : {} });
     invalidateWritten([result]);
     const alreadyInstalled2 = result.alreadyInstalled === true;
     return {
@@ -60377,7 +59665,7 @@ function createServer(opts = {}) {
     const scopeParam = url2.searchParams.get("scope");
     const scope = TERM_SCOPES2.find((s) => s === scopeParam);
     if (scopeParam !== null && scope === void 0) throw new HttpError(400, `invalid scope "${sanitizeForDisplay(scopeParam)}" (global or project)`);
-    const result = await uninstallPack(name, { cwd, ...storeOpts3, ...scope !== void 0 ? { scope } : {} });
+    const result = await uninstallPack(name, { cwd, ...storeOpts2, ...scope !== void 0 ? { scope } : {} });
     invalidateWritten(scopedFiles(cwd, result.files));
     if (result.files.length === 0) {
       return { ...result, notInstalled: true, summary: `${result.pack.name} is not installed${scope !== void 0 ? ` in the ${scope} lexicon` : ""}; nothing was removed` };
@@ -60386,7 +59674,7 @@ function createServer(opts = {}) {
     const shared = result.shared.length > 0 ? `; kept ${result.shared.length} another installed pack also has: ${result.shared.join(", ")}` : "";
     return {
       ...result,
-      summary: `removed ${result.removed.length} term${result.removed.length === 1 ? "" : "s"} of ${result.pack.name} from ${result.files.join(", ")}${kept}${shared}`
+      summary: `removed ${plural2(result.removed.length, "term")} of ${result.pack.name} from ${result.files.join(", ")}${kept}${shared}`
     };
   }
   function handleAliases(url2) {
@@ -60406,10 +59694,10 @@ function createServer(opts = {}) {
     if (!config2) return Promise.resolve();
     refreshing ??= (async () => {
       try {
-        const st = await import_node_fs29.promises.stat(getServePath(storeOpts3));
+        const st = await import_node_fs26.promises.stat(getServePath(storeOpts2));
         const stamp = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
         if (stamp === configStamp || !st.isFile() || st.size > MAX_SERVE_CONFIG_BYTES) return;
-        const fresh = await readServeConfig(storeOpts3);
+        const fresh = await readServeConfig(storeOpts2);
         configStamp = stamp;
         if (fresh && config2) config2 = { ...fresh, port: config2.port };
       } catch {
@@ -60530,7 +59818,7 @@ function createServer(opts = {}) {
       strictQuery(url2, "GET /export/:format", ["cwd", "category", "limit", "json"], ["category"]);
       const exportOpts = exportQueryOptions(url2);
       const asJson = exportJsonFlag(url2);
-      const loaded = await load(await resolveCwd2(url2.searchParams.get("cwd")));
+      const loaded = await load2(await resolveCwd2(url2.searchParams.get("cwd")));
       const exported = exportLexiconWithNotes(loaded.merged, format, exportOpts);
       if (asJson) {
         const note2 = exportNote(loaded, format, exportOpts, [], { ascii: false });
@@ -60640,7 +59928,8 @@ function createServer(opts = {}) {
       if (heldLock) extra["Retry-After"] = String(BUSY_RETRY_AFTER_S);
       if (status === 413) extra["Connection"] = "close";
       if (status === 401) extra["WWW-Authenticate"] = "Bearer";
-      send(res, json2(status, { error: message }), extra, head);
+      const nextStep = status === 500 && !authed ? void 0 : nextStepOf(err);
+      send(res, json2(status, nextStep === void 0 ? { error: message } : { error: message, nextStep }), extra, head);
     });
   });
   server.on("checkContinue", (req, res) => {
@@ -60670,13 +59959,14 @@ ${body}`
   let running = false;
   async function start() {
     if (running) throw new Error("server already started");
-    config2 = await ensureServeConfig(storeOpts3, { onTokenReplaced: (message) => log2(`[serve] warning: ${sanitizeForDisplayMax(message, Number.POSITIVE_INFINITY)}`) });
+    config2 = await ensureServeConfig(storeOpts2, { onTokenReplaced: (message) => log2(`[serve] warning: ${sanitizeForDisplayMax(message, Number.POSITIVE_INFINITY)}`) });
     await new Promise((resolve5, reject) => {
       const onError = (err) => {
         if (err.code === "EADDRINUSE") {
           reject(
-            new Error(
-              `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`
+            actionableError(
+              `port ${requestedPort} is already in use (is lexicon serve already running? check with: lexicon serve --status)`,
+              "stop the other server, or run this one on a free port: lexicon serve --port 0 (0 picks one and records it in serve.json)"
             )
           );
         } else {
@@ -60693,7 +59983,7 @@ ${body}`
     const address = server.address();
     boundPort = typeof address === "object" && address !== null ? address.port : requestedPort;
     if (config2.port !== boundPort) {
-      config2 = await recordServePort(boundPort, config2, storeOpts3);
+      config2 = await recordServePort(boundPort, config2, storeOpts2);
     }
     const shownHost = host.includes(":") ? `[${host}]` : host;
     return {
@@ -60701,7 +59991,7 @@ ${body}`
       token: config2.token,
       host,
       url: `http://${shownHost}:${boundPort}`,
-      configPath: getServePath(storeOpts3)
+      configPath: getServePath(storeOpts2)
     };
   }
   async function stop() {
@@ -60716,15 +60006,15 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto8, import_node_fs29, import_node_http, import_node_net2, import_node_path30, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto3, import_node_fs26, import_node_http, import_node_net2, import_node_path26, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
-    import_node_crypto8 = __toESM(require_node_crypto());
-    import_node_fs29 = __toESM(require_node_fs());
+    import_node_crypto3 = __toESM(require_node_crypto());
+    import_node_fs26 = __toESM(require_node_fs());
     import_node_http = __toESM(require_node_http());
     import_node_net2 = __toESM(require_node_net());
-    import_node_path30 = __toESM(require_node_path());
+    import_node_path26 = __toESM(require_node_path());
     init_zod();
     init_core3();
     init_core3();
@@ -60732,7 +60022,8 @@ var init_server = __esm({
     init_atomic();
     init_errors3();
     init_package();
-    init_text2();
+    init_text();
+    init_lexicon_edit_hint();
     MAX_BODY_BYTES = 1024 * 1024;
     MAX_SERVE_CONFIG_BYTES = 64 * 1024;
     MAX_CONCURRENT_REQUESTS = 64;
@@ -60812,10 +60103,10 @@ var init_server = __esm({
       "GET /export/:format"
     ];
     BODY_SHAPES = {
-      "/normalize": "POST /normalize takes { text, context?, dryRun?, minConfidence?, cwd? }",
-      "/learn": "POST /learn takes { heard, meant, scope?, cwd? }",
-      "/add": "POST /add takes { canonical, aliases?, phonetic?, category?, notes?, never?, scope?, cwd? }",
-      "/packs/:name": "POST /packs/:name takes { scope?, cwd? } or an empty body"
+      "/normalize": `POST /normalize takes ${bodyFields(NormalizeBody)}`,
+      "/learn": `POST /learn takes ${bodyFields(LearnBody)}`,
+      "/add": `POST /add takes ${bodyFields(AddBody)}`,
+      "/packs/:name": `POST /packs/:name takes ${bodyFields(PackBody)} or an empty body`
     };
     BUSY_RETRY_AFTER_S = 1;
     TOKEN_SOURCES = "pair the browser extension with: lexicon serve --pair; for any other client, copy the token from: lexicon serve --show";
@@ -60842,6 +60133,45 @@ var init_serve = __esm({
     init_config();
     init_server();
     init_info();
+  }
+});
+
+// src/cli/cli-entry.ts
+function resolveCliEntry(opts = {}) {
+  if (opts.cliPath !== void 0 && opts.cliPath !== "") return import_node_path27.default.resolve(opts.cliPath);
+  const env = opts.env ?? process.env;
+  const override = env[CLI_ENV_VAR];
+  if (override !== void 0 && override.trim() !== "") return import_node_path27.default.resolve(override.trim());
+  const root = findPackageRoot(opts.moduleUrl ?? import.meta.url);
+  const built2 = root ? import_node_path27.default.join(root, "dist", "cli", "index.js") : void 0;
+  if (built2 && (0, import_node_fs27.existsSync)(built2)) return built2;
+  const onPath = findOnPathSync("lexicon", { env });
+  if (onPath) {
+    let real = onPath;
+    try {
+      real = (0, import_node_fs27.realpathSync)(onPath);
+    } catch {
+    }
+    if (/\.(?:[cm]?js)$/i.test(real)) return real;
+    throw actionableError(
+      `found lexicon on PATH at ${onPath} but it is not a Node script (${real}); set ${CLI_ENV_VAR} to the built CLI (dist/cli/index.js)`,
+      `point ${CLI_ENV_VAR} at the built CLI (export ${CLI_ENV_VAR}=/path/to/dist/cli/index.js), or install the npm package (npm i -g @ashlr/lexicon)`
+    );
+  }
+  throw actionableError(
+    `could not locate the lexicon CLI: ${built2 ?? "no @ashlr/lexicon package.json above " + (opts.moduleUrl ?? import.meta.url)}${built2 ? " does not exist" : ""} and no lexicon binary is on PATH; run npm run build, or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`,
+    `run npm run build from the repo, install globally (npm i -g @ashlr/lexicon), or set ${CLI_ENV_VAR}=/path/to/dist/cli/index.js`
+  );
+}
+var import_node_fs27, import_node_path27, CLI_ENV_VAR;
+var init_cli_entry = __esm({
+  "src/cli/cli-entry.ts"() {
+    import_node_fs27 = __toESM(require_node_fs());
+    import_node_path27 = __toESM(require_node_path());
+    init_errors3();
+    init_which();
+    init_package();
+    CLI_ENV_VAR = "LEXICON_CLI";
   }
 });
 
@@ -60887,15 +60217,15 @@ __export(cmd_serve_exports, {
 });
 async function capServiceLog(logPath, fd, max = SERVE_LOG_MAX_BYTES) {
   try {
-    const target = (0, import_node_fs30.fstatSync)(fd, { bigint: true });
+    const target = (0, import_node_fs28.fstatSync)(fd, { bigint: true });
     if (!target.isFile() || target.size <= BigInt(max) || target.ino === 0n) return false;
-    const file2 = await import_node_fs30.promises.stat(logPath, { bigint: true });
+    const file2 = await import_node_fs28.promises.stat(logPath, { bigint: true });
     if (file2.dev !== target.dev || file2.ino !== target.ino) return false;
-    await import_node_fs30.promises.copyFile(logPath, `${logPath}.1`);
+    await import_node_fs28.promises.copyFile(logPath, `${logPath}.1`);
     try {
-      (0, import_node_fs30.ftruncateSync)(fd, 0);
+      (0, import_node_fs28.ftruncateSync)(fd, 0);
     } catch {
-      await import_node_fs30.promises.truncate(logPath, 0);
+      await import_node_fs28.promises.truncate(logPath, 0);
     }
     return true;
   } catch {
@@ -60905,16 +60235,16 @@ async function capServiceLog(logPath, fd, max = SERVE_LOG_MAX_BYTES) {
 function red2(s, env) {
   return process.stderr.isTTY && !env.NO_COLOR ? `\x1B[31m${s}\x1B[0m` : s;
 }
-function storeOpts2(opts) {
-  return opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {};
+function serveStoreOpts(opts) {
+  return storeOpts(opts, resolveCwd(opts));
 }
 async function runServeShow(opts, io, deps = {}) {
   const home = deps.home ?? homeDir();
-  const config2 = await ensureServeConfig(storeOpts2(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
+  const config2 = await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
 `) });
   const port = opts.port ?? config2.port;
   const url2 = serveUrl(port, opts.host ?? DEFAULT_HOST);
-  const configPath = getServePath(storeOpts2(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   if (opts.json) {
     line(io, JSON.stringify(jsonOk({ url: url2, port, token: config2.token, configPath }), null, 2));
     return 0;
@@ -60925,8 +60255,8 @@ async function runServeShow(opts, io, deps = {}) {
   return 0;
 }
 async function runServeStatus(opts, io, deps = {}) {
-  const config2 = await readServeConfig(storeOpts2(opts));
-  const configPath = getServePath(storeOpts2(opts));
+  const config2 = await readServeConfig(serveStoreOpts(opts));
+  const configPath = getServePath(serveStoreOpts(opts));
   const port = opts.port ?? config2?.port ?? DEFAULT_PORT;
   const url2 = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const probe = await probeHealth(url2, {
@@ -60954,7 +60284,7 @@ async function runServeStatus(opts, io, deps = {}) {
   if (up) {
     const version2 = typeof health?.version === "string" ? health.version : "?";
     const terms = typeof health?.terms === "number" ? health.terms : 0;
-    line(io, `lexicon serve is up at ${url2} (version ${safe(version2)}, ${terms} term${terms === 1 ? "" : "s"})`);
+    line(io, `lexicon serve is up at ${url2} (version ${safe(version2)}, ${plural2(terms, "term")})`);
     return 0;
   }
   if (probe.state === "failing") {
@@ -60983,9 +60313,9 @@ async function runServePair(opts, io, deps = {}) {
   const platform = deps.platform ?? process.platform;
   const exec = deps.exec ?? defaultServeExec;
   const doFetch = deps.fetch ?? fetch;
-  const config2 = await readServeConfig(storeOpts2(opts));
+  const config2 = await readServeConfig(serveStoreOpts(opts));
   if (!config2) {
-    const configPath = getServePath(storeOpts2(opts));
+    const configPath = getServePath(serveStoreOpts(opts));
     const why = unusableServeConfigReason(configPath);
     const error62 = `serve is not configured: ${configPath} ${why}`;
     const nextStep = "run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again";
@@ -61060,7 +60390,7 @@ async function runServePair(opts, io, deps = {}) {
   if (note) line(io, note);
   return 1;
 }
-function stableNodePath(execPath, exists = import_node_fs30.existsSync) {
+function stableNodePath(execPath, exists = import_node_fs28.existsSync) {
   const m = /^(.*)\/Cellar\/(node(?:@\d+)?)\/[^/]+\/bin\/node$/.exec(execPath);
   if (!m) return execPath;
   const stable = `${m[1]}/opt/${m[2]}/bin/node`;
@@ -61226,14 +60556,19 @@ async function cliEntryBlocker(cliPath, platform) {
   if (isVolatileEntry(cliPath)) {
     return {
       volatile: true,
-      reason: `this copy is running from an npx or Claude Code plugin cache (${safe(cliPath)}), which may be deleted. Install it for real first (npm i -g @ashlr/lexicon), then run: lexicon serve --install`
+      reason: `this copy is running from an npx or Claude Code plugin cache (${safe(cliPath)}), which may be deleted. Install it for real first (npm i -g @ashlr/lexicon), then run: lexicon serve --install`,
+      nextStep: "install @ashlr/lexicon globally (npm i -g @ashlr/lexicon), then run: lexicon serve --install"
     };
   }
   if (platform === "darwin" || platform === "linux" || platform === "win32") {
     try {
-      await import_node_fs30.promises.access(cliPath);
+      await import_node_fs28.promises.access(cliPath);
     } catch {
-      return { volatile: false, reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)` };
+      return {
+        volatile: false,
+        reason: `${safe(cliPath)} does not exist (run npm run build, or set LEXICON_CLI to the built dist/cli/index.js)`,
+        nextStep: "run npm run build from the repo, or set LEXICON_CLI=/path/to/dist/cli/index.js, then run: lexicon serve --install"
+      };
     }
   }
   return void 0;
@@ -61248,6 +60583,9 @@ async function serveInstallBlocker(deps = {}) {
   return (await cliEntryBlocker(cliPath, deps.platform ?? process.platform))?.reason;
 }
 async function runServeInstall(opts, io, deps = {}) {
+  return serveInstall(opts, io, deps);
+}
+async function serveInstall(opts, io, deps = {}, onFailure) {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -61257,23 +60595,26 @@ async function runServeInstall(opts, io, deps = {}) {
   try {
     cliPath = resolveCliEntry({ env, ...deps.cliPath !== void 0 ? { cliPath: deps.cliPath } : {} });
   } catch (err) {
+    onFailure?.({ error: errorMessage(err), ...errorNextStep(err) ? { nextStep: errorNextStep(err) } : {} });
     return fail(io, err);
   }
   const blocked = await cliEntryBlocker(cliPath, platform);
   if (blocked) {
-    io.stderr(`lexicon: refusing to install the login service: ${blocked.reason}${blocked.volatile ? ". Nothing was written" : "; nothing was written"}
+    const error62 = `refusing to install the login service: ${blocked.reason}${blocked.volatile ? ". Nothing was written" : "; nothing was written"}`;
+    onFailure?.({ error: error62, nextStep: blocked.nextStep });
+    io.stderr(`lexicon: ${error62}
 `);
     return 1;
   }
-  await ensureServeConfig(storeOpts2(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
+  await ensureServeConfig(serveStoreOpts(opts), { onTokenReplaced: (message) => io.stderr(`lexicon: warning: ${safeMessage(message)}
 `) });
-  const serviceEnv = lexiconServerEnv(env, import_node_path31.default.resolve(opts.cwd ?? process.cwd()), SERVE_PASSTHROUGH_ENV);
+  const serviceEnv = lexiconServerEnv(env, resolveCwd(opts), SERVE_PASSTHROUGH_ENV);
   if (platform === "darwin") {
     const label = serveLabel(env);
     const plistPath = launchAgentPath(home, env);
     const logPath = launchAgentLogPath(home);
-    await import_node_fs30.promises.mkdir(import_node_path31.default.dirname(plistPath), { recursive: true });
-    await import_node_fs30.promises.mkdir(import_node_path31.default.dirname(logPath), { recursive: true });
+    await import_node_fs28.promises.mkdir(import_node_path28.default.dirname(plistPath), { recursive: true });
+    await import_node_fs28.promises.mkdir(import_node_path28.default.dirname(logPath), { recursive: true });
     await writeServiceFile(plistPath, launchAgentPlist(nodePath, cliPath, logPath, label, serviceEnv));
     line(io, `wrote ${safe(plistPath)}`);
     line(io, `  ProgramArguments: ${safe(nodePath)} ${safe(cliPath)} ${SERVICE_SERVE_ARGS.join(" ")}`);
@@ -61294,8 +60635,8 @@ async function runServeInstall(opts, io, deps = {}) {
     }
     const bootstrap = await runAndReport(exec, io, "launchctl", ["bootstrap", `gui/${uid}`, plistPath]);
     if (bootstrap.code !== 0) {
-      const load = await runAndReport(exec, io, "launchctl", ["load", plistPath]);
-      if (load.code !== 0) {
+      const load2 = await runAndReport(exec, io, "launchctl", ["load", plistPath]);
+      if (load2.code !== 0) {
         io.stderr(
           `lexicon: could not load the LaunchAgent; the plist is in place, so load it with: launchctl bootstrap gui/${uid} ${safe(plistPath)} (or log out and in), then check with: lexicon serve --status
 `
@@ -61308,7 +60649,7 @@ async function runServeInstall(opts, io, deps = {}) {
   }
   if (platform === "linux") {
     const unitPath = systemdUnitPath(home, env);
-    await import_node_fs30.promises.mkdir(import_node_path31.default.dirname(unitPath), { recursive: true });
+    await import_node_fs28.promises.mkdir(import_node_path28.default.dirname(unitPath), { recursive: true });
     await writeServiceFile(unitPath, systemdUnit(nodePath, cliPath, serviceEnv));
     line(io, `wrote ${safe(unitPath)}`);
     line(io, `  ExecStart: ${safe(nodePath)} ${safe(cliPath)} ${SERVICE_SERVE_ARGS.join(" ")}`);
@@ -61341,15 +60682,20 @@ async function runServeInstall(opts, io, deps = {}) {
         try {
           text = serveEnvFile(serviceEnv);
         } catch (err) {
-          return fail(io, `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`);
+          const wrapped = actionableError(
+            `cannot carry the environment into the Scheduled Task: ${errorMessage(err)}; nothing is installed`,
+            "point LEXICON_PATH and XDG_CONFIG_HOME at paths without line breaks or mixed quotes, or set them as user environment variables (setx) and rerun: lexicon serve --install"
+          );
+          onFailure?.({ error: wrapped.message, nextStep: wrapped.nextStep });
+          return fail(io, wrapped);
         }
         envFile = serveEnvPath(opts);
         await writeFileAtomic(envFile, text, { mode: 384 });
       }
     }
     const xml = scheduledTaskXml(nodePath, cliPath, taskUserId(env), envFile);
-    const xmlPath = import_node_path31.default.join(await import_node_fs30.promises.mkdtemp(import_node_path31.default.join(import_node_os5.default.tmpdir(), "lexicon-task-")), "lexicon-serve.xml");
-    await import_node_fs30.promises.writeFile(xmlPath, Buffer.from(`\uFEFF${xml}`, "utf16le"));
+    const xmlPath = import_node_path28.default.join(await import_node_fs28.promises.mkdtemp(import_node_path28.default.join(import_node_os5.default.tmpdir(), "lexicon-task-")), "lexicon-serve.xml");
+    await import_node_fs28.promises.writeFile(xmlPath, Buffer.from(`\uFEFF${xml}`, "utf16le"));
     try {
       const created = await runAndReport(exec, io, "schtasks", ["/Create", "/TN", taskName, "/XML", xmlPath, "/F"]);
       if (created.code !== 0) {
@@ -61360,7 +60706,7 @@ async function runServeInstall(opts, io, deps = {}) {
         return 1;
       }
     } finally {
-      await import_node_fs30.promises.rm(import_node_path31.default.dirname(xmlPath), { recursive: true, force: true });
+      await import_node_fs28.promises.rm(import_node_path28.default.dirname(xmlPath), { recursive: true, force: true });
     }
     line(io, `created Scheduled Task ${safe(taskName)} (trigger: at logon)`);
     line(io, `  Command:   ${safe(nodePath)}`);
@@ -61385,7 +60731,9 @@ async function runServeInstall(opts, io, deps = {}) {
     line(io, `installed ${taskName}; check with: lexicon serve --status`);
     return 0;
   }
-  io.stderr(`lexicon: serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead
+  const unsupported = `serve --install is not supported on ${platform}; run \`lexicon serve\` from your session startup instead`;
+  onFailure?.({ error: unsupported, nextStep: "start the local API in the foreground with: lexicon serve" });
+  io.stderr(`lexicon: ${unsupported}
 `);
   return 1;
 }
@@ -61408,15 +60756,15 @@ async function schtasksTaskState(exec, taskName) {
   return { exists: true, running: rows.some((fields) => fields.some((f) => f.trim() === SCHED_S_TASK_RUNNING)) };
 }
 function serveEnvPath(opts) {
-  return import_node_path31.default.join(import_node_path31.default.dirname(getServePath(storeOpts2(opts))), SERVE_ENV_FILE_NAME);
+  return import_node_path28.default.join(import_node_path28.default.dirname(getServePath(serveStoreOpts(opts))), SERVE_ENV_FILE_NAME);
 }
 function schtasksNotFound(result) {
   return /cannot find|does not exist/i.test(`${result.stderr}
 ${result.stdout}`);
 }
-async function removeServiceFile(file2, io) {
+async function removeServiceFile(file2, io, onFailure) {
   try {
-    await import_node_fs30.promises.unlink(file2);
+    await import_node_fs28.promises.unlink(file2);
     line(io, `removed ${safe(file2)}`);
     return true;
   } catch (err) {
@@ -61424,25 +60772,38 @@ async function removeServiceFile(file2, io) {
       line(io, `${safe(file2)} was not installed`);
       return true;
     }
-    io.stderr(`lexicon: could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}
+    const error62 = `could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error: error62, ...hint ? { nextStep: hint } : {} });
+    io.stderr(`lexicon: ${error62}
+`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
     return false;
   }
 }
-async function removeServeEnv(opts, io) {
+async function removeServeEnv(opts, io, onFailure) {
   const file2 = serveEnvPath(opts);
   try {
-    await import_node_fs30.promises.unlink(file2);
+    await import_node_fs28.promises.unlink(file2);
     line(io, `removed ${safe(file2)}`);
     return true;
   } catch (err) {
     if (isEnoent(err)) return true;
-    io.stderr(`lexicon: could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}
+    const error62 = `could not remove ${safe(file2)}: ${safeLines(errorMessage(err))}`;
+    const hint = errorNextStep(err);
+    onFailure?.({ error: error62, ...hint ? { nextStep: hint } : {} });
+    io.stderr(`lexicon: ${error62}
+`);
+    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}
 `);
     return false;
   }
 }
 async function runServeUninstall(opts, io, deps = {}) {
+  return serveUninstall(opts, io, deps);
+}
+async function serveUninstall(opts, io, deps = {}, onFailure) {
   const platform = deps.platform ?? process.platform;
   const home = deps.home ?? homeDir();
   const env = deps.env ?? process.env;
@@ -61452,13 +60813,13 @@ async function runServeUninstall(opts, io, deps = {}) {
     const uid = deps.uid ?? process.getuid?.() ?? 501;
     const bootout = await runAndReport(exec, io, "launchctl", ["bootout", `gui/${uid}/${serveLabel(env)}`]);
     if (bootout.code !== 0) await runAndReport(exec, io, "launchctl", ["unload", plistPath]);
-    if (!await removeServiceFile(plistPath, io)) return 1;
+    if (!await removeServiceFile(plistPath, io, onFailure)) return 1;
     return 0;
   }
   if (platform === "linux") {
     const unitPath = systemdUnitPath(home, env);
     await runAndReport(exec, io, "systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT_NAME]);
-    const removed = await removeServiceFile(unitPath, io);
+    const removed = await removeServiceFile(unitPath, io, onFailure);
     await runAndReport(exec, io, "systemctl", ["--user", "daemon-reload"]);
     return removed ? 0 : 1;
   }
@@ -61473,18 +60834,23 @@ async function runServeUninstall(opts, io, deps = {}) {
     const deleted = await runAndReport(exec, io, "schtasks", ["/Delete", "/TN", taskName, "/F"]);
     if (deleted.code === 0) {
       line(io, `removed Scheduled Task ${safe(taskName)}`);
-      return await removeServeEnv(opts, io) && !endFailed ? 0 : 1;
+      return await removeServeEnv(opts, io, onFailure) && !endFailed ? 0 : 1;
     }
     if (!(await schtasksTaskState(exec, taskName)).exists || schtasksNotFound(deleted)) {
       line(io, `Scheduled Task ${safe(taskName)} was not installed`);
-      return await removeServeEnv(opts, io) ? 0 : 1;
+      return await removeServeEnv(opts, io, onFailure) ? 0 : 1;
     }
     const why = (deleted.stderr || deleted.stdout).trim() || `exit ${deleted.code ?? "error"}`;
     io.stderr(`lexicon: could not remove the Scheduled Task "${safe(taskName)}": ${safeLines(why)}
 `);
     return 1;
   }
-  io.stderr(`lexicon: serve --uninstall is not supported on ${platform}
+  const unsupported = `serve --uninstall is not supported on ${platform}`;
+  const step = "remove whichever session startup entry you added for `lexicon serve` by hand";
+  onFailure?.({ error: unsupported, nextStep: step });
+  io.stderr(`lexicon: ${unsupported}
+`);
+  io.stderr(`lexicon: ${step}
 `);
   return 1;
 }
@@ -61502,8 +60868,7 @@ async function runServeForeground(opts, io, deps = {}) {
   const server = createServer({
     host,
     ...opts.port !== void 0 ? { port: opts.port } : {},
-    ...opts.cwd !== void 0 ? { cwd: import_node_path31.default.resolve(opts.cwd) } : {},
-    ...storeOpts2(opts),
+    ...serveStoreOpts(opts),
     quiet: opts.quiet ?? false,
     log: (l) => io.stderr(`${l}
 `)
@@ -61552,19 +60917,29 @@ async function runServeServiceJson(action, opts, io, deps) {
   };
   const textOpts = { ...opts, json: false };
   let code;
+  let failure2;
+  const recordFailure = (f) => {
+    failure2 = f;
+  };
   try {
-    code = action === "install" ? await runServeInstall(textOpts, buffer, deps) : await runServeUninstall(textOpts, buffer, deps);
+    code = action === "install" ? await serveInstall(textOpts, buffer, deps, recordFailure) : await serveUninstall(textOpts, buffer, deps, recordFailure);
   } catch (e) {
+    failure2 = { error: errorMessage(e), ...errorNextStep(e) ? { nextStep: errorNextStep(e) } : {} };
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
   const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
   const doc = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
-    const errLines = plain(err).split("\n").filter((l) => l.trim() !== "");
-    const own2 = errLines.filter((l) => l.startsWith("lexicon: ")).at(-1);
-    doc.error = own2 !== void 0 ? own2.slice("lexicon: ".length) : errLines.at(-1)?.trim() ?? `serve --${action} failed`;
-    doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    if (failure2) {
+      doc.error = failure2.error;
+      doc.nextStep = failure2.nextStep ?? `fix the problem in error, then run lexicon serve --${action} --json again`;
+    } else {
+      const errLines = plain(err).split("\n").filter((l) => l.trim() !== "");
+      const own2 = errLines.filter((l) => l.startsWith("lexicon: ")).at(-1);
+      doc.error = own2 !== void 0 ? own2.slice("lexicon: ".length) : errLines.at(-1)?.trim() ?? `serve --${action} failed`;
+      doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
+    }
   }
   line(io, JSON.stringify(doc, null, 2));
   return code;
@@ -61589,14 +60964,14 @@ async function runServe(opts, io, deps = {}) {
     return fail(io, err, json2);
   }
 }
-var import_node_child_process9, import_node_fs30, import_node_os5, import_node_path31, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
+var import_node_child_process7, import_node_fs28, import_node_os5, import_node_path28, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
 var init_cmd_serve = __esm({
   "src/cli/cmd-serve.ts"() {
-    import_node_child_process9 = __toESM(require_node_child_process());
-    import_node_fs30 = __toESM(require_node_fs());
+    import_node_child_process7 = __toESM(require_node_child_process());
+    import_node_fs28 = __toESM(require_node_fs());
     import_node_os5 = __toESM(require_node_os());
     init_xdg();
-    import_node_path31 = __toESM(require_node_path());
+    import_node_path28 = __toESM(require_node_path());
     init_serve();
     init_record();
     init_cli_entry();
@@ -61619,7 +60994,7 @@ var init_cmd_serve = __esm({
       let stderr = "";
       let child;
       try {
-        child = (0, import_node_child_process9.spawn)(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+        child = (0, import_node_child_process7.spawn)(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       } catch (err) {
         resolve5({ code: null, stdout: "", stderr: errorMessage(err) });
         return;
@@ -61636,6 +61011,89 @@ var init_cmd_serve = __esm({
     SERVE_PASSTHROUGH_ENV = ["LEXICON_PATH", "XDG_CONFIG_HOME"];
     SERVE_ENV_FILE_NAME = "serve.env";
     SCHED_S_TASK_RUNNING = "267009";
+  }
+});
+
+// src/cli/dry-run-plan.ts
+function dryRunPlan(dryRun) {
+  return dryRun === true ? { plan: true, dryRun: true } : {};
+}
+var init_dry_run_plan = __esm({
+  "src/cli/dry-run-plan.ts"() {
+  }
+});
+
+// src/cli/commands.ts
+async function runInit(opts, io) {
+  const cwd = resolveCwd(opts);
+  const paths = resolvePaths({ cwd });
+  const scope = opts.project ? "project" : "global";
+  const target = opts.project ? paths.project ?? defaultProjectPath(cwd) : paths.global;
+  const dry = opts.dryRun === true;
+  if (scope === "project" && !(0, import_node_fs29.existsSync)(target)) {
+    const problem = await trustRegistryProblem({ cwd });
+    if (problem !== void 0) throw new TrustRegistryUnreadableError(getTrustPath({ cwd }), problem);
+  }
+  const created = dry ? !(0, import_node_fs29.existsSync)(target) : await createLexiconFile(target, scope);
+  if (created && scope === "project" && !dry) await trustProject(target, { cwd });
+  const trust = scope === "project" ? created ? "trusted" : await isTrusted({ path: target, scope, lexicon: emptyLexicon(), exists: true }, { cwd }) : void 0;
+  const untrustedStep = !created && trust !== void 0 && trust !== "trusted" ? `${trust === "changed" ? "it has changed since it was trusted" : "it is not trusted yet"}, so its terms are not used; review it and run: lexicon trust` : void 0;
+  if (opts.json) {
+    line(
+      io,
+      JSON.stringify(jsonOk({ ...dryRunPlan(dry), scope, path: target, created, ...trust !== void 0 ? { trust } : {}, ...untrustedStep ? { nextStep: untrustedStep } : {} }))
+    );
+    return 0;
+  }
+  if (!created) {
+    line(io, `${scope} lexicon already exists: ${safe(target)}`);
+    if (untrustedStep) line(io, dim(untrustedStep));
+    return 0;
+  }
+  if (dry) {
+    line(io, `would create ${scope} lexicon: ${safe(target)}${scope === "project" ? " (and trust it)" : ""}`);
+    return 0;
+  }
+  line(io, `created ${scope} lexicon: ${safe(target)}`);
+  if (scope === "project") {
+    line(io, dim(`trusted ${safe(target)} (it is re-pinned by lexicon add/harvest; after hand edits run: lexicon trust)`));
+    line(io, dim('next: add a term with lexicon add "Ashlr.AI" Ashler --project'));
+  } else {
+    line(io, dim('next: add a term with lexicon add "Ashlr.AI" Ashler, or run lexicon setup for the guided first run'));
+  }
+  return 0;
+}
+async function createLexiconFile(target, scope) {
+  return withLexiconLock(target, async () => {
+    if ((0, import_node_fs29.existsSync)(target)) return false;
+    const lexicon = emptyLexicon();
+    lexicon.settings = { minConfidence: 0.82, phonetic: true, fuzzy: true, skipCode: true };
+    const file2 = { path: target, scope, lexicon, exists: false };
+    await writeLexiconFile(file2);
+    await import_node_fs29.promises.appendFile(target, EXAMPLE_TERM_COMMENT, "utf8");
+    return true;
+  });
+}
+var import_node_fs29, import_node_path29, EXAMPLE_TERM_COMMENT;
+var init_commands = __esm({
+  "src/cli/commands.ts"() {
+    init_dry_run_plan();
+    import_node_fs29 = __toESM(require_node_fs());
+    import_node_path29 = __toESM(require_node_path());
+    init_core3();
+    init_io();
+    EXAMPLE_TERM_COMMENT = `
+# Example term. To enable it, replace the empty \`terms: []\` above with:
+#
+# terms:
+#   - canonical: Ashlr.AI
+#     aliases: [Ashler, Ashlar, Ashler AI, Ashley our AI]
+#     phonetic: ASH-ler
+#     category: brand
+#     notes: my company; never write Ashlar
+#
+# Or simply run:  lexicon add "Ashlr.AI" Ashler Ashlar --category brand
+`;
   }
 });
 
@@ -61808,10 +61266,8 @@ async function stepLexicon(ctx) {
     const name = await askChecked(ctx, "   name (as you want it spelled; Enter to stop)", "", "name", setupNameProblem);
     if (!name) break;
     const hint = await askChecked(ctx, "   phonetic hint (Enter for none)", "", "hint", setupHintProblem);
-    const categoryAnswer = (await ctx.prompter.ask("   category (brand|person|product|acronym|identifier|place|other)", { default: "brand" })).trim().toLowerCase();
-    const category = ["brand", "person", "product", "acronym", "identifier", "place", "other"].find(
-      (c) => c === categoryAnswer
-    );
+    const categoryAnswer = await ctx.prompter.ask(`   category (${TERM_CATEGORIES.join("|")})`, { default: "brand" });
+    const category = parseCategoryLoose(categoryAnswer);
     const extra = { canonical: name, aliases: suggestAliases(name), category: category ?? "other", source: "user" };
     if (hint) extra.phonetic = hint;
     await seedTerm(ctx, extra);
@@ -61914,7 +61370,7 @@ async function stepHarvest(ctx) {
     ctx.say(dim("   skipped (--no-harvest)"));
     return;
   }
-  const root = findGitRoot2(ctx.cwd, ctx.exists);
+  const root = findGitRoot(ctx.cwd, ctx.exists);
   if (!root) {
     ctx.say(dim("   not a git repository; run `lexicon harvest --add` inside one later"));
     return;
@@ -61941,8 +61397,8 @@ async function stepHarvest(ctx) {
   }
   if (ctx.plan) {
     ctx.plan.wouldHarvest = candidates.map((c) => c.canonical);
-    const file3 = safePath(import_node_path32.default.join(tildify(root, ctx.home), ".lexicon.yaml"));
-    const found = `${candidates.length} name${candidates.length === 1 ? "" : "s"} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(", "))}`;
+    const file3 = safePath(import_node_path30.default.join(tildify(root, ctx.home), ".lexicon.yaml"));
+    const found = `${plural2(candidates.length, "name")} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(", "))}`;
     if (ctx.opts.harvest === true) {
       ctx.say(`   would add to ${file3}: ${found}`);
     } else if (ctx.plan.interactive) {
@@ -61957,7 +61413,7 @@ async function stepHarvest(ctx) {
     ctx.say(`   found ${plural2(candidates.length, "name")} in ${safePath(tildify(root, ctx.home))}:`);
     const rows = candidates.map((c) => [c.canonical, c.category, String(c.count), c.suggestedAliases.slice(0, 3).join(", ")]);
     ctx.say(renderTable(rows, ["canonical", "category", "count", "suggested aliases"]).replace(/\n$/, ""));
-    if (!await ctx.prompter.confirm(`   add them to the project lexicon (${safePath(import_node_path32.default.join(tildify(root, ctx.home), ".lexicon.yaml"))})?`, false)) {
+    if (!await ctx.prompter.confirm(`   add them to the project lexicon (${safePath(import_node_path30.default.join(tildify(root, ctx.home), ".lexicon.yaml"))})?`, false)) {
       ctx.say(dim("   skipped; add them later with: lexicon harvest --add, or one by one with: lexicon harvest --interactive"));
       return;
     }
@@ -61985,10 +61441,10 @@ async function stepHarvest(ctx) {
   }
   if (leaveUntrusted && file2 !== void 0) {
     ctx.summary.untrustedProject = file2;
-    ctx.say(`   added ${created} new term${created === 1 ? "" : "s"}, merged ${merged} in ${safePath(tildify(file2, ctx.home))} (not trusted: review it and run lexicon trust)`);
+    ctx.say(`   added ${plural2(created, "new term")}, merged ${merged} in ${safePath(tildify(file2, ctx.home))} (not trusted: review it and run lexicon trust)`);
     return;
   }
-  ctx.say(`   added ${created} new term${created === 1 ? "" : "s"}, merged ${merged} in ${safePath(tildify(file2 ?? root, ctx.home))} (trusted)`);
+  ctx.say(`   added ${plural2(created, "new term")}, merged ${merged} in ${safePath(tildify(file2 ?? root, ctx.home))} (trusted)`);
 }
 async function stepClients(ctx) {
   stepHeading(ctx, 4, "Agent clients");
@@ -62069,7 +61525,7 @@ async function stepClients(ctx) {
 function serveDepsFor(ctx) {
   const serveDeps = { platform: ctx.platform, env: ctx.env };
   if (ctx.homeOverridden) serveDeps.home = ctx.home;
-  if (ctx.deps.cliDir) serveDeps.cliPath = import_node_path32.default.join(ctx.deps.cliDir, "index.js");
+  if (ctx.deps.cliDir) serveDeps.cliPath = import_node_path30.default.join(ctx.deps.cliDir, "index.js");
   return serveDeps;
 }
 async function stepServe(ctx) {
@@ -62139,14 +61595,14 @@ async function stepServe(ctx) {
 }
 async function readIfThere(file2) {
   try {
-    return await import_node_fs31.promises.readFile(file2, "utf8");
+    return await import_node_fs30.promises.readFile(file2, "utf8");
   } catch {
     return void 0;
   }
 }
 async function freeExportPath(dir, format, ext, text) {
   for (let n = 2; n < 100; n += 1) {
-    const candidate = import_node_path32.default.join(dir, `lexicon-${format}-${n}.${ext}`);
+    const candidate = import_node_path30.default.join(dir, `lexicon-${format}-${n}.${ext}`);
     const current = await readIfThere(candidate);
     if (current === void 0 || text !== void 0 && current === text) return candidate;
   }
@@ -62174,10 +61630,10 @@ async function stepExport(ctx) {
     return;
   }
   const format = app;
-  const desktop = import_node_path32.default.join(ctx.home, "Desktop");
-  const dir = ctx.opts.exportDir ?? (ctx.exists(desktop) ? desktop : import_node_path32.default.dirname(ctx.summary.lexiconPath));
+  const desktop = import_node_path30.default.join(ctx.home, "Desktop");
+  const dir = ctx.opts.exportDir ?? (ctx.exists(desktop) ? desktop : import_node_path30.default.dirname(ctx.summary.lexiconPath));
   const ext = EXPORT_FORMAT_INFO[format].ext;
-  const file2 = import_node_path32.default.join(dir, `lexicon-${format}.${ext}`);
+  const file2 = import_node_path30.default.join(dir, `lexicon-${format}.${ext}`);
   const existing = await readIfThere(file2);
   if (ctx.plan) {
     const alt = existing !== void 0 ? await freeExportPath(dir, format, ext, void 0) : void 0;
@@ -62241,20 +61697,22 @@ async function stepDemo(ctx) {
   if (ctx.plan) ctx.plan.demo = record2;
   else ctx.summary.demo = record2;
 }
-var import_node_fs31, import_node_path32, APP_LABELS;
+var import_node_fs30, import_node_path30, APP_LABELS;
 var init_steps = __esm({
   "src/cli/setup/steps.ts"() {
-    import_node_fs31 = __toESM(require_node_fs());
-    import_node_path32 = __toESM(require_node_path());
+    import_node_fs30 = __toESM(require_node_fs());
+    import_node_path30 = __toESM(require_node_path());
     init_core3();
     init_errors3();
     init_atomic();
+    init_repo_path();
     init_io();
     init_cmd_install();
     init_cmd_serve();
     init_commands();
     init_types2();
     init_detect();
+    init_capture_io();
     APP_LABELS = {
       wispr: { label: "Wispr Flow", where: "Wispr Flow > Dictionary > Import" },
       superwhisper: { label: "Superwhisper", where: "Superwhisper > Settings > Replacements > Import" },
@@ -62290,7 +61748,7 @@ function printPlan(ctx, p) {
     asks("packs") ? `   starter packs: ${dim("asks")} (checklist, checked: ${packs}; Enter installs them)` : typeof ctx.opts.packs === "string" && p.wouldInstallPacks.length > 0 ? `   starter packs: would install ${packs}` : p.wouldInstallPacks.length > 0 ? `   starter packs: ${dim("none")} (--packs ${p.wouldInstallPacks.join(",")} installs the defaults)` : `   starter packs: ${dim("none")}`
   );
   const names = p.wouldHarvest.length > 0 ? safe(p.wouldHarvest.join(", ")) : dim("nothing");
-  const onOffer = `${p.wouldHarvest.length} name${p.wouldHarvest.length === 1 ? "" : "s"} on offer: ${names}`;
+  const onOffer = `${plural2(p.wouldHarvest.length, "name")} on offer: ${names}`;
   ctx.say(
     ctx.opts.harvest === false ? `   repo harvest: ${dim("skipped")} (--no-harvest)` : p.wouldHarvest.length === 0 ? `   repo harvest: ${dim("nothing to add")}` : ctx.opts.harvest === true ? `   repo harvest: would add ${names}` : asks("harvest") ? `   repo harvest: ${dim("asks")} (default no), ${onOffer}` : `   repo harvest: ${dim("nothing added")} (--harvest adds them), ${onOffer}`
   );
@@ -62310,7 +61768,7 @@ function printPlan(ctx, p) {
 }
 function setupApplyCommand(opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path33.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path31.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("setup");
   if (opts.yes) words.push("--yes");
   if (opts.clients !== void 0) words.push("--clients", opts.clients);
@@ -62384,18 +61842,24 @@ function printWritten(ctx) {
   ctx.say(`   exports: ${s.exports.length > 0 ? safeMessage(s.exports.map((e) => tildify(e.path, ctx.home)).join(", ")) : dim("none")}`);
 }
 async function runSetup(opts, io, deps = {}) {
-  const cwd = import_node_path33.default.resolve(opts.cwd ?? process.cwd());
-  const home = opts.home ? import_node_path33.default.resolve(opts.home) : deps.home ?? homeDir();
+  const cwd = resolveCwd(opts);
+  const home = opts.home ? import_node_path31.default.resolve(opts.home) : deps.home ?? homeDir();
   if (opts.clients !== void 0) parseClientList(opts.clients);
   for (const [flag, value] of [["--company", opts.company], ["--person", opts.person]]) {
     const problem = value === void 0 ? void 0 : setupNameProblem(value);
     if (problem !== void 0) {
-      throw new Error(`${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`);
+      throw actionableError(
+        `${flag} ${problem}; nothing was written. Pass only the name, spelled as you want it written, or leave ${flag} out.`,
+        `fix the value or drop the flag, then preview the run: lexicon setup --dry-run`
+      );
     }
   }
   const hintProblem = opts.phonetic === void 0 ? void 0 : setupHintProblem(opts.phonetic);
   if (hintProblem !== void 0) {
-    throw new Error(`--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`);
+    throw actionableError(
+      `--phonetic ${hintProblem}; nothing was written. Pass only the pronunciation hint, e.g. ASH-ler, or leave --phonetic out.`,
+      "fix the hint or drop --phonetic, then preview the run: lexicon setup --dry-run"
+    );
   }
   if (opts.app !== void 0 && !isSetupApp(opts.app.trim().toLowerCase())) {
     throw unknownSetupApp(opts.app);
@@ -62424,7 +61888,7 @@ async function runSetup(opts, io, deps = {}) {
     home,
     platform: deps.platform ?? process.platform,
     env: deps.env ?? process.env,
-    exists: deps.exists ?? import_node_fs32.existsSync,
+    exists: deps.exists ?? import_node_fs31.existsSync,
     exec: deps.exec ?? defaultSetupExec,
     seeded: [],
     packCanonicals: [],
@@ -62514,12 +61978,12 @@ async function runSetupCli(program2, io, opts) {
   }
   if (code !== 0) process.exitCode = code;
 }
-var import_node_path33, import_node_fs32;
+var import_node_path31, import_node_fs31;
 var init_cmd_setup = __esm({
   "src/cli/cmd-setup.ts"() {
     init_xdg();
-    import_node_path33 = __toESM(require_node_path());
-    import_node_fs32 = __toESM(require_node_fs());
+    import_node_path31 = __toESM(require_node_path());
+    import_node_fs31 = __toESM(require_node_fs());
     init_core3();
     init_io();
     init_errors3();
@@ -62563,19 +62027,13 @@ function showImportPreview(io, candidates) {
     for (const index of indices) showImportCandidate(io, candidates[index], index, candidates.length);
   }
 }
-async function askCategory2(prompter, def) {
-  for (; ; ) {
-    const answer = (await prompter.ask(`  category (${TERM_CATEGORIES.join("|")})`, { default: def })).trim().toLowerCase();
-    if (TERM_CATEGORIES.includes(answer)) return answer;
-  }
-}
 function sourceDeps(opts, deps) {
   const home = opts.home ? opts.home : deps.home ?? import_node_os6.default.homedir();
   return resolveImportSourceDeps({ ...deps, home });
 }
 async function runImportGuided(opts, io, deps = {}) {
   const cwd = resolveCwd(opts);
-  const storeOpts3 = { cwd, ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {} };
+  const so = storeOpts(opts, cwd);
   const sdeps = sourceDeps(opts, deps);
   let wanted;
   try {
@@ -62585,7 +62043,7 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   const limit = opts.limit !== void 0 ? Number(opts.limit) : 50;
   if (!Number.isInteger(limit) || limit < 0) {
-    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ""}"`);
+    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ""}"`, "pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json");
   }
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
   if (!interactive && opts.sources === void 0) {
@@ -62598,10 +62056,15 @@ async function runImportGuided(opts, io, deps = {}) {
     );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === void 0 || opts.accept === void 0)) {
-    return refuse(io, opts.json, "preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.");
+    return refuse(
+      io,
+      opts.json,
+      "preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.",
+      "run: lexicon import --guided --sources <list> --json; the preview prints the previewId and candidate ids those flags take"
+    );
   }
   if (opts.previewId !== void 0 && !/^[a-f0-9]{64}$/.test(opts.previewId)) {
-    return refuse(io, opts.json, "--preview-id must be the digest from the candidate preview.");
+    return refuse(io, opts.json, "--preview-id must be the digest from the candidate preview.", "copy the previewId from the preview output: lexicon import --guided --sources <list> --json");
   }
   const dryRun = (opts.dryRun ?? false) || Boolean(opts.json && !opts.yes);
   const sources = listImportSources();
@@ -62615,8 +62078,14 @@ async function runImportGuided(opts, io, deps = {}) {
     skipped: 0
   };
   if (!interactive && !opts.yes && !opts.dryRun && !opts.json) {
-    return refuse(io, opts.json, "not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.");
+    return refuse(
+      io,
+      opts.json,
+      "not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.",
+      "run: lexicon import --guided --sources <list> --json, then: lexicon import --guided --sources <list> --yes --preview-id <digest> --accept <id,...>"
+    );
   }
+  const openPrompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
   let chosen = wanted;
   if (interactive) {
     for (const s of sources.filter((source) => !source.implemented)) {
@@ -62624,10 +62093,14 @@ async function runImportGuided(opts, io, deps = {}) {
     }
     const offer = implemented.filter((s) => opts.sources === void 0 || wanted.includes(s.id));
     if (offer.length === 0) {
-      return refuse(io, opts.json, "no implemented import source selected.");
+      return refuse(
+        io,
+        opts.json,
+        "no implemented import source selected.",
+        `implemented sources: ${IMPLEMENTED_IMPORT_SOURCES.join(", ")}; pass one with --sources <list>, or see what each reads: lexicon import --guided --help`
+      );
     }
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
       line(io, bold("Where do your proper nouns live?"));
       for (const s of offer) line(io, dim(`   ${s.label}: ${s.privacy}`));
@@ -62669,10 +62142,15 @@ async function runImportGuided(opts, io, deps = {}) {
   const scope = opts.project ? "project" : "global";
   if (opts.project && !dryRun) {
     const projectPath = resolvePaths({ cwd }).project;
-    if (projectPath && (0, import_node_fs33.existsSync)(projectPath)) {
+    if (projectPath && (0, import_node_fs32.existsSync)(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true }, { cwd });
       if (status !== "trusted") {
-        return refuse(io, opts.json, new ProjectTrustError(projectPath, status).message);
+        return refuse(
+          io,
+          opts.json,
+          new ProjectTrustError(projectPath, status).message,
+          `review the file, then run: lexicon trust ${JSON.stringify(projectPath)}; or drop --project to write to the global lexicon`
+        );
       }
     }
   }
@@ -62681,10 +62159,15 @@ async function runImportGuided(opts, io, deps = {}) {
     id: importCandidateId(c),
     ...importCandidatePreview(c)
   }));
-  const paths = resolvePaths(storeOpts3);
+  const paths = resolvePaths(so);
   report2.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report2.previewId !== opts.previewId) {
-    return refuse(io, opts.json, "source contents or destination changed since preview; preview again before importing.");
+    return refuse(
+      io,
+      opts.json,
+      "source contents or destination changed since preview; preview again before importing.",
+      "run the preview again for the new digest: lexicon import --guided --sources <list> --json, then pass its previewId"
+    );
   }
   if (candidates.length === 0) {
     if (opts.json) io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
@@ -62697,7 +62180,7 @@ async function runImportGuided(opts, io, deps = {}) {
       io.stdout(`${JSON.stringify(jsonOk(report2), null, 2)}
 `);
     } else {
-      line(io, bold(`dry run: ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} (nothing written)`));
+      line(io, bold(`dry run: ${plural2(candidates.length, "candidate")} (nothing written)`));
       line(io, dim("Duplicate names are combined case-insensitively; counts, evidence and aliases are merged."));
       showImportPreview(io, candidates);
     }
@@ -62714,10 +62197,9 @@ async function runImportGuided(opts, io, deps = {}) {
   const accepted = [];
   let skipped = 0;
   if (interactive) {
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
-      line(io, `${bold(`${work.length} candidate${work.length === 1 ? "" : "s"}`)} ${dim("from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.")}`);
+      line(io, `${bold(plural2(work.length, "candidate"))} ${dim("from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.")}`);
       line(io);
       let addAll = false;
       let quit = false;
@@ -62749,7 +62231,7 @@ async function runImportGuided(opts, io, deps = {}) {
               break;
             }
             case "c":
-              c.category = await askCategory2(p, c.category);
+              c.category = await askCategory(p, c.category, { indent: "  " });
               line(io, `  category: ${c.category}`);
               break;
             case "a":
@@ -62780,7 +62262,7 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   let result;
   try {
-    result = await applyImportCandidates(accepted, { ...storeOpts3, scope });
+    result = await applyImportCandidates(accepted, { ...so, scope });
   } catch (err) {
     return fail(io, err, opts.json);
   }
@@ -62800,10 +62282,10 @@ async function runImportGuided(opts, io, deps = {}) {
   }
   return 0;
 }
-var import_node_fs33, import_node_os6, REVIEW_KEYS;
+var import_node_fs32, import_node_os6, REVIEW_KEYS;
 var init_cmd_import_guided = __esm({
   "src/cli/cmd-import-guided.ts"() {
-    import_node_fs33 = __toESM(require_node_fs());
+    import_node_fs32 = __toESM(require_node_fs());
     import_node_os6 = __toESM(require_node_os());
     init_core3();
     init_core3();
@@ -62828,7 +62310,7 @@ function parseSource(value) {
   }
   return value;
 }
-function formatList2() {
+function formatList() {
   return renderTable(
     IMPORT_FORMATS.map((f) => [f, IMPORT_FORMAT_INFO[f].description]),
     ["format", "description"]
@@ -62836,21 +62318,10 @@ function formatList2() {
 }
 function tooLarge(what, bytes) {
   const size = bytes === void 0 ? "exceeds" : `is ${bytes} bytes, over`;
-  return new Error(`${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`);
-}
-async function readStdinBytes(maxBytes) {
-  if (process.stdin.isTTY) {
-    process.stderr.write("lexicon: reading text from stdin (press ctrl-D to finish)\n");
-  }
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of process.stdin) {
-    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    total += buf.length;
-    if (total > maxBytes) throw tooLarge("stdin");
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks);
+  return new CliRefusal(
+    `${what} ${size} the ${MAX_IMPORT_BYTES} byte (${MAX_IMPORT_BYTES / (1024 * 1024)} MB) import limit`,
+    "split the export into smaller valid files. Preview each part, for example: lexicon import ./terms-part-1.csv --dry-run"
+  );
 }
 function importIsDirectory(resolved) {
   return new CliRefusal(
@@ -62859,13 +62330,13 @@ function importIsDirectory(resolved) {
   );
 }
 async function readInputBytes(file2, cwd) {
-  if (file2 === "-") return { bytes: await readStdinBytes(MAX_IMPORT_BYTES) };
-  const resolved = import_node_path35.default.resolve(cwd, file2);
+  if (file2 === "-") return { bytes: await readStdinBytes({ maxBytes: MAX_IMPORT_BYTES, tooLarge: () => tooLarge("stdin") }) };
+  const resolved = import_node_path33.default.resolve(cwd, file2);
   try {
-    const stat = await import_node_fs34.promises.stat(resolved);
+    const stat = await import_node_fs33.promises.stat(resolved);
     if (stat.isDirectory()) throw importIsDirectory(resolved);
     if (stat.size > MAX_IMPORT_BYTES) throw tooLarge(resolved, stat.size);
-    return { bytes: await import_node_fs34.promises.readFile(resolved), path: resolved };
+    return { bytes: await import_node_fs33.promises.readFile(resolved), path: resolved };
   } catch (err) {
     const code = errorCode(err);
     if (code === "ENOENT") {
@@ -62888,12 +62359,12 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
     if (opts.json) printJsonError(io, `unknown import format "${format}"`, `pass one of: ${IMPORT_FORMATS.join(", ")} (or leave it out to detect the format)`);
     io.stderr(`lexicon: unknown import format "${safe(format)}"
 `);
-    io.stderr(formatList2());
+    io.stderr(formatList());
     return 1;
   }
   const source = parseSource(opts.source);
-  const category = parseCategory(opts.category);
-  const cwd = import_node_path35.default.resolve(opts.cwd ?? process.cwd());
+  const category = parseCategory(opts.category, "lexicon import <file>");
+  const cwd = resolveCwd(opts);
   const scope = opts.project ? "project" : "global";
   const dryRun = opts.dryRun ?? false;
   const content = await readInput(file2, cwd);
@@ -62901,7 +62372,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
   if (bytes > MAX_IMPORT_BYTES) throw tooLarge(file2 === "-" ? "stdin" : file2, bytes);
   const result = importLexicon(content, format, {
     ...source ? { source } : {},
-    ...file2 !== "-" ? { filename: import_node_path35.default.basename(file2) } : {}
+    ...file2 !== "-" ? { filename: import_node_path33.default.basename(file2) } : {}
   });
   if (category) {
     for (const term of result.terms) term.category ??= category;
@@ -62917,7 +62388,7 @@ async function runImport(file2, opts, io, readInput = defaultReadInput) {
   if (dryRun) {
     const paths = resolvePaths({ cwd });
     const target = scope === "project" ? paths.project ?? defaultProjectPath(cwd) : paths.global;
-    const blind = opts.leaveUntrusted === true && scope === "project" && (0, import_node_fs34.existsSync)(target);
+    const blind = opts.leaveUntrusted === true && scope === "project" && (0, import_node_fs33.existsSync)(target);
     const existing = blind ? void 0 : (await readLexiconFile(target, scope)).lexicon;
     report2.path = target;
     if (blind) report2.untrustedTarget = true;
@@ -63005,7 +62476,12 @@ async function runImportCli(program2, io, file2, formatArg, opts) {
   };
   if (merged.guided) {
     if (file2 !== void 0) {
-      process.exitCode = refuse(io, merged.json, "--guided takes no file argument (it harvests from your sources instead)");
+      process.exitCode = refuse(
+        io,
+        merged.json,
+        "--guided takes no file argument because it gathers vocabulary from your sources",
+        "start the wizard with lexicon import --guided, or drop --guided to import the file"
+      );
       return;
     }
     const code2 = await runImportGuided(merged, io);
@@ -63013,18 +62489,23 @@ async function runImportCli(program2, io, file2, formatArg, opts) {
     return;
   }
   if (file2 === void 0) {
-    process.exitCode = refuse(io, merged.json, "pass a file to import, - for stdin, or --guided for the vocabulary import wizard");
+    process.exitCode = refuse(
+      io,
+      merged.json,
+      "import needs an input file or - to read from stdin",
+      "preview your export with lexicon import ./terms.csv --dry-run (use your file path), or start with lexicon import --guided"
+    );
     return;
   }
   const code = await runImport(file2, merged, io);
   if (code !== 0) process.exitCode = code;
 }
-var import_node_fs34, import_node_path35, SOURCES2, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
+var import_node_fs33, import_node_path33, SOURCES2, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
 var init_cmd_import = __esm({
   "src/cli/cmd-import.ts"() {
-    import_node_fs34 = __toESM(require_node_fs());
+    import_node_fs33 = __toESM(require_node_fs());
     init_import_limit();
-    import_node_path35 = __toESM(require_node_path());
+    import_node_path33 = __toESM(require_node_path());
     init_core3();
     init_core3();
     init_io();
@@ -63049,8 +62530,7 @@ var init_cmd_import = __esm({
 
 // src/mcp/server.ts
 var import_node_fs35 = __toESM(require_node_fs(), 1);
-var import_node_path36 = __toESM(require_node_path(), 1);
-var import_node_url4 = __toESM(require_node_url(), 1);
+var import_node_url5 = __toESM(require_node_url(), 1);
 init_zod();
 
 // node_modules/zod/v3/helpers/util.js
@@ -63427,8 +62907,8 @@ function getErrorMap2() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path32, errorMaps, issueData } = params;
-  const fullPath = [...path32, ...issueData.path || []];
+  const { data, path: path30, errorMaps, issueData } = params;
+  const fullPath = [...path30, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -63543,11 +63023,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path32, key) {
+  constructor(parent, value, path30, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path32;
+    this._path = path30;
     this._key = key;
   }
   get path() {
@@ -67110,11 +66590,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path32) {
-  if (path32.length === 0) {
+function getDotPath(path30) {
+  if (path30.length === 0) {
     return "object root";
   }
-  return path32.reduce((acc, seg, index) => {
+  return path30.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -71025,71 +70505,24 @@ function mergeCapabilities(base, additional) {
   return result;
 }
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/validation/ajv-provider.js
-var import_ajv = __toESM(require_ajv(), 1);
-var import_ajv_formats = __toESM(require_dist(), 1);
-function createDefaultAjvInstance() {
-  const ajv = new import_ajv.default({
-    strict: false,
-    validateFormats: true,
-    validateSchema: false,
-    allErrors: true
-  });
-  const addFormats = import_ajv_formats.default;
-  addFormats(ajv);
-  return ajv;
-}
+// lazy-ajv:ajv-provider
 var AjvJsonSchemaValidator = class {
-  /**
-   * Create an AJV validator
-   *
-   * @param ajv - Optional pre-configured AJV instance. If not provided, a default instance will be created.
-   *
-   * @example
-   * ```typescript
-   * // Use default configuration (recommended for most cases)
-   * import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-   * const validator = new AjvJsonSchemaValidator();
-   *
-   * // Or provide custom AJV instance for advanced configuration
-   * import { Ajv } from 'ajv';
-   * import addFormats from 'ajv-formats';
-   *
-   * const ajv = new Ajv({ validateFormats: true });
-   * addFormats(ajv);
-   * const validator = new AjvJsonSchemaValidator(ajv);
-   * ```
-   */
   constructor(ajv) {
-    this._ajv = ajv ?? createDefaultAjvInstance();
+    this._ajv = ajv;
   }
-  /**
-   * Create a validator for the given JSON Schema
-   *
-   * The validator is compiled once and can be reused multiple times.
-   * If the schema has an $id, it will be cached by AJV automatically.
-   *
-   * @param schema - Standard JSON Schema object
-   * @returns A validator function that validates input data
-   */
+  _instance() {
+    if (!this._ajv) {
+      const A = require_ajv();
+      const addFormats = require_dist();
+      this._ajv = new (A.default ?? A)({ strict: false, validateFormats: true, validateSchema: false, allErrors: true });
+      (addFormats.default ?? addFormats)(this._ajv);
+    }
+    return this._ajv;
+  }
   getValidator(schema) {
-    const ajvValidator = "$id" in schema && typeof schema.$id === "string" ? this._ajv.getSchema(schema.$id) ?? this._ajv.compile(schema) : this._ajv.compile(schema);
-    return (input2) => {
-      const valid = ajvValidator(input2);
-      if (valid) {
-        return {
-          valid: true,
-          data: input2,
-          errorMessage: void 0
-        };
-      } else {
-        return {
-          valid: false,
-          data: void 0,
-          errorMessage: this._ajv.errorsText(ajvValidator.errors)
-        };
-      }
-    };
+    const ajv = this._instance();
+    const check3 = "$id" in schema && typeof schema.$id === "string" ? ajv.getSchema(schema.$id) ?? ajv.compile(schema) : ajv.compile(schema);
+    return (input2) => check3(input2) ? { valid: true, data: input2, errorMessage: void 0 } : { valid: false, data: void 0, errorMessage: ajv.errorsText(check3.errors) };
   }
 };
 
@@ -72750,13 +72183,15 @@ var StdioServerTransport = class {
 
 // src/mcp/shared.ts
 var import_node_fs14 = __toESM(require_node_fs());
-var import_node_path15 = __toESM(require_node_path());
+var import_node_path14 = __toESM(require_node_path());
 init_zod();
 init_lexicon_edit_hint();
 init_errors3();
 init_package();
 init_cli_hint();
 init_shell();
+init_repo_path();
+init_capture_io();
 var coreMod;
 var coreLoading;
 function loadCore() {
@@ -72774,20 +72209,6 @@ function coreFn(name) {
   return ((...args) => core()[name](...args));
 }
 var SERVER_NAME = "lexicon";
-function bufferIO() {
-  let out = "";
-  let err = "";
-  return {
-    stdout: (s) => {
-      out += s;
-    },
-    stderr: (s) => {
-      err += s;
-    },
-    out: () => out,
-    err: () => err
-  };
-}
 var NOT_BLANK_RE = /[^\s\u00AD\u0600-\u0605\u061C\u06DD\u070F\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]/;
 function nonBlank() {
   return external_exports.string().min(1).regex(NOT_BLANK_RE, "must not be blank");
@@ -72811,19 +72232,27 @@ function readPackageVersion() {
 }
 function cliDirForInstall() {
   const pkg = findPackage();
-  return pkg ? (0, import_node_path15.join)(pkg.root, "dist", "cli") : void 0;
+  return pkg ? (0, import_node_path14.join)(pkg.root, "dist", "cli") : void 0;
 }
 function textResult(payload) {
   const text = typeof payload === "string" ? payload : JSON.stringify(payload);
   return { isError: false, content: [{ type: "text", text }] };
 }
 function errorResult(err) {
-  const message = withLexiconFix(errorMessage(err));
+  const message = errorMessageWithFix(err);
   log("tool error:", message);
   return { isError: true, content: [{ type: "text", text: message }] };
 }
+function errorMessageWithFix(err) {
+  const message = errorMessage(err);
+  const fixed = withLexiconFix(message);
+  if (fixed !== message) return fixed;
+  const step = nextStepOf(err);
+  return step === void 0 || message.includes(step) ? message : `${message}
+Next step: ${step}`;
+}
 function withLexiconFix(message) {
-  if (/^Cannot read lexicon at /.test(message)) {
+  if (LEXICON_READ_ERROR_RE.test(message)) {
     return `${message}
 Nothing was read or changed. Ask the user to make that path readable, or to point LEXICON_PATH in this server's environment at a file in an existing directory (or unset it), then check it with lexicon_doctor.`;
   }
@@ -72833,56 +72262,49 @@ Nothing was read or changed. Ask the user to make that path readable, or to poin
 Nothing was read or changed. Ask the user to fix that file by running ${cliCommand(edit.replace(/^lexicon /, ""))}, then check it with lexicon_doctor.`;
 }
 var HARVEST_ROOTS_ENV = "LEXICON_HARVEST_ROOTS";
-function realOrResolved(dir) {
-  try {
-    return (0, import_node_fs14.realpathSync)(dir);
-  } catch {
-    return (0, import_node_path15.resolve)(dir);
-  }
-}
 function readableRoots(ctx, env = process.env) {
   const dirs = [ctx.cwd, ...ctx.roots];
   const project = core().resolvePaths({ cwd: ctx.cwd }).project;
-  if (project) dirs.push((0, import_node_path15.dirname)(project));
-  for (const raw of (env[HARVEST_ROOTS_ENV] ?? "").split(import_node_path15.delimiter)) {
+  if (project) dirs.push((0, import_node_path14.dirname)(project));
+  for (const raw of (env[HARVEST_ROOTS_ENV] ?? "").split(import_node_path14.delimiter)) {
     const dir = raw.trim();
-    if (dir && (0, import_node_path15.isAbsolute)(dir)) dirs.push(dir);
+    if (dir && (0, import_node_path14.isAbsolute)(dir)) dirs.push(dir);
   }
-  return [...new Set(dirs.map(realOrResolved))];
+  return [...new Set(dirs.map(canonicalPathSync))];
 }
 function isWithin(child, parent) {
-  const rel = (0, import_node_path15.relative)(parent, child);
-  return rel === "" || !(0, import_node_path15.isAbsolute)(rel) && rel !== ".." && !rel.startsWith(`..${import_node_path15.sep}`);
+  const rel = (0, import_node_path14.relative)(parent, child);
+  return rel === "" || !(0, import_node_path14.isAbsolute)(rel) && rel !== ".." && !rel.startsWith(`..${import_node_path14.sep}`);
 }
-function containedPath(ctx, path32, cliArgs, env = process.env) {
-  const requested = (0, import_node_path15.resolve)(ctx.cwd, path32);
+function containedPath(ctx, path30, cliArgs, env = process.env) {
+  const requested = (0, import_node_path14.resolve)(ctx.cwd, path30);
   let real;
   try {
     real = (0, import_node_fs14.realpathSync)(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path32)} does not exist (resolved from ${ctx.cwd}); nothing was read.`);
+    throw new Error(`${JSON.stringify(path30)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;
   throw new Error(
-    `${JSON.stringify(path32)} is outside the directories this server may read (${roots.join(", ")}), so nothing was read. The user can run ${cliCommand(cliArgs(real))} on it themselves, open it as a workspace root in their client, or list it in ${HARVEST_ROOTS_ENV} in the MCP server's environment.`
+    `${JSON.stringify(path30)} is outside the directories this server may read (${roots.join(", ")}), so nothing was read. The user can run ${cliCommand(cliArgs(real))} on it themselves, open it as a workspace root in their client, or list it in ${HARVEST_ROOTS_ENV} in the MCP server's environment.`
   );
 }
 function writableProjectFile(ctx, file2, env = process.env) {
   const own2 = core().resolvePaths({ cwd: ctx.cwd }).project ?? core().defaultProjectPath(ctx.cwd);
-  if (realOrResolved(file2) === realOrResolved(own2)) return true;
+  if (canonicalPathSync(file2) === canonicalPathSync(own2)) return true;
   const roots = readableRoots(ctx, env);
-  const real = (0, import_node_fs14.existsSync)(file2) ? realOrResolved(file2) : (0, import_node_path15.join)(realOrResolved((0, import_node_path15.dirname)(file2)), (0, import_node_path15.basename)(file2));
+  const real = (0, import_node_fs14.existsSync)(file2) ? canonicalPathSync(file2) : (0, import_node_path14.join)(canonicalPathSync((0, import_node_path14.dirname)(file2)), (0, import_node_path14.basename)(file2));
   return roots.some((root) => isWithin(real, root));
 }
 async function mcpWriteOpts(ctx) {
   const { projectWriteTrusted: projectWriteTrusted2 } = await loadCore();
   return await projectWriteTrusted2({ cwd: ctx.cwd }) ? {} : { leaveUntrusted: true };
 }
-function untrustedWriteFields(path32, what, plural3 = false) {
+function untrustedWriteFields(path30, what, plural3 = false) {
   return {
     trusted: false,
-    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path32}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
+    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path30}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
   };
 }
 async function guarded(fn) {
@@ -72910,6 +72332,7 @@ function skippedProjectFields(loaded, consequence) {
 
 // src/mcp/server.ts
 init_errors3();
+init_record();
 
 // src/mcp/tools/terms.ts
 init_zod();
@@ -72917,6 +72340,7 @@ init_caps();
 init_types();
 init_errors3();
 init_cli_hint();
+init_text();
 var addTerm2 = coreFn("addTerm");
 var computeStats2 = coreFn("computeStats");
 var diffSummary2 = coreFn("diffSummary");
@@ -72976,9 +72400,9 @@ function holdsAlias(terms, canonical, alias) {
   return (terms ?? []).some((t) => spellingKey2(t.canonical) === key && t.aliases.some((a) => spellingKey2(a) === drop));
 }
 var registerTermTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   async function whereElse(canonical, scope) {
-    const loaded = await load();
+    const loaded = await load2();
     if (scope === "global" && holds(loaded.project?.lexicon.terms, canonical)) {
       return {
         foundIn: "project",
@@ -73018,7 +72442,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ text, dryRun, minConfidence }) => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const index = await loadMatcherIndex2(loaded);
       const cut = normalizeCut(text, ctx.normalizeMaxChars);
       const head = cut < text.length ? text.slice(0, cut) : text;
@@ -73109,7 +72533,7 @@ var registerTermTools = (server, ctx) => {
       });
       const untrusted = writeOpts.leaveUntrusted === true && saved.file.scope === "project";
       const shown = untrusted && !saved.created ? term : saved.term;
-      const conflicts = spellingConflicts2((await load({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
+      const conflicts = spellingConflicts2((await load2({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
       const note = conflictNote2(conflicts, "mcp");
       const unchanged = saved.unchanged === true && !untrusted;
       return textResult({
@@ -73144,7 +72568,7 @@ var registerTermTools = (server, ctx) => {
         try {
           result = await removeAlias2(canonical, alias, opts);
         } catch (err) {
-          const loaded = await load();
+          const loaded = await load2();
           const global = termHolders2(loaded, canonical).find((h) => h.scope === "global");
           if (isProjectTrustError2(err) && global) {
             throw new Error(`${errorMessage(err)}. The global lexicon (${global.path}) also has "${canonical}"; call remove_term with alias and scope "global" to remove the alias from that copy only.`);
@@ -73159,7 +72583,7 @@ var registerTermTools = (server, ctx) => {
           }
           throw err;
         }
-        const untrustedProject2 = untrustedAliasHolder2(await load(), canonical, alias);
+        const untrustedProject2 = untrustedAliasHolder2(await load2(), canonical, alias);
         return textResult({
           canonical: result.term.canonical,
           alias,
@@ -73172,7 +72596,7 @@ var registerTermTools = (server, ctx) => {
           } : {}
         });
       }
-      const loadedBefore = await load();
+      const loadedBefore = await load2();
       const before = termHolders2(loadedBefore, canonical);
       let removed;
       try {
@@ -73183,7 +72607,7 @@ var registerTermTools = (server, ctx) => {
         throw new Error(`${errorMessage(err)}. The global lexicon (${global.path}) also has "${canonical}"; call remove_term with scope "global" to remove only that copy.`);
       }
       if (!removed) return textResult({ canonical, removed, ...await whereElse(canonical, scope) });
-      const loadedAfter = await load();
+      const loadedAfter = await load2();
       const after = termHolders2(loadedAfter, canonical);
       const from = before.find((b) => !after.some((a) => a.path === b.path));
       const stored = from ? storedCanonical(from.scope === "project" ? loadedBefore.project : loadedBefore.global, canonical) : void 0;
@@ -73221,7 +72645,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ query, category, offset, limit }) => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const needle = query?.trim().toLowerCase();
       const matched = loaded.merged.terms.filter((t) => {
         if (category && (t.category ?? "other") !== category) return false;
@@ -73272,8 +72696,8 @@ var registerTermTools = (server, ctx) => {
     },
     async ({ format, categories, limit }) => guarded(async () => {
       const resolved = resolveExportFormat2(format);
-      if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(", ")})`);
-      const loaded = await load({ parseSkipped: false });
+      if (!resolved) throw new Error(`unknown export format "${format}" (one of: ${EXPORT_FORMATS.join(", ")}); call export_terms again with format set to one of those`);
+      const loaded = await load2({ parseSkipped: false });
       const opts = {
         ...categories !== void 0 ? { categories } : {},
         ...limit !== void 0 ? { limit } : {}
@@ -73316,7 +72740,7 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard, meant, scope }) => guarded(async () => {
-      const tooLong = [...heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...meant.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
+      const tooLong = [...collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH ? ["heard"] : [], ...collapseWhitespace(meant).length > MAX_CORRECTION_LENGTH ? ["meant"] : []];
       if (tooLong.length > 0) {
         throw new Error(
           `${tooLong.join(" and ")} must be at most ${MAX_CORRECTION_LENGTH} characters; nothing was written. Pass only the misspelled name as heard and the name the user wants as meant, not the sentence around them.`
@@ -73325,8 +72749,8 @@ var registerTermTools = (server, ctx) => {
       const writeOpts = await mcpWriteOpts(ctx);
       const learned = await learnCorrection2({ heard, meant }, { cwd: ctx.cwd, ...scope !== void 0 ? { scope } : {}, ...writeOpts });
       const untrusted = writeOpts.leaveUntrusted === true && learned.file.scope === "project";
-      const heardText = heard.trim().replace(/\s+/g, " ");
-      const meantText = meant.trim().replace(/\s+/g, " ");
+      const heardText = collapseWhitespace(heard);
+      const meantText = collapseWhitespace(meant);
       const caseOnly = heardText.toLowerCase() === meantText.toLowerCase();
       const term = untrusted && !learned.created ? { canonical: meantText, aliases: learned.aliasAdded && !caseOnly ? [heardText] : [] } : learned.term;
       const saved = learned.aliasAdded ? `"${heardText}" -> "${term.canonical}" saved` : learned.reversed && !untrusted ? reversedCorrectionNote2(heardText, meantText, term.canonical, learned.file.scope, "mcp").replace(/^Nothing was added: /, "").replace(/\.$/, "") : heardText.toLowerCase() === term.canonical.toLowerCase() ? `"${term.canonical}" is already the canonical spelling; "${heardText}" is corrected to it` : `"${heardText}" was already an alias of "${term.canonical}"`;
@@ -73361,12 +72785,12 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ heard }) => guarded(async () => {
-      if (heard.trim().replace(/\s+/g, " ").length > MAX_CORRECTION_LENGTH) {
+      if (collapseWhitespace(heard).length > MAX_CORRECTION_LENGTH) {
         throw new Error(
           `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`
         );
       }
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const suggestions = suggestCanonicalFor2(heard, loaded.merged).map((s) => ({
         canonical: s.term.canonical,
         confidence: Number(s.confidence.toFixed(3)),
@@ -73384,7 +72808,7 @@ var registerTermTools = (server, ctx) => {
       inputSchema: {}
     },
     async () => guarded(async () => {
-      const loaded = await load({ parseSkipped: false });
+      const loaded = await load2({ parseSkipped: false });
       const emptyNote = emptyStatsNote2(loaded, "setup_lexicon or add_term adds some.");
       const empty = emptyNote !== void 0 ? { note: emptyNote } : {};
       return textResult({ ...computeStats2(loaded), ...skippedProjectFields(loaded), ...empty });
@@ -73393,11 +72817,12 @@ var registerTermTools = (server, ctx) => {
 };
 
 // src/mcp/tools/harvest.ts
-var import_node_path16 = __toESM(require_node_path());
+var import_node_path15 = __toESM(require_node_path());
 init_zod();
 init_caps();
 init_types();
 init_errors3();
+init_text();
 init_cli_hint();
 var addTerm3 = coreFn("addTerm");
 var addTerms2 = coreFn("addTerms");
@@ -73436,7 +72861,7 @@ function emptySuggestionsNote(historyEntries) {
   return `No suggestions: ${history}, no term is stale yet, and the repo gave no name the lexicon lacks. Suggestions come from dictations recorded in the voice history, from terms that never fire, and from the repo. Tell the user, and offer add_term for a name they know is misheard; call suggest_terms again after they have dictated for a while.`;
 }
 var registerHarvestTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   server.registerTool(
     "harvest_repo",
     {
@@ -73449,8 +72874,8 @@ var registerHarvestTools = (server, ctx) => {
         add: external_exports.boolean().optional().describe("When true, add every candidate to the project lexicon. A file that is not trusted yet is left untrusted for the user to review.")
       }
     },
-    async ({ path: path32, limit, minCount, add }) => guarded(async () => {
-      const root = path32 ? containedPath(ctx, path32, (dir) => `harvest ${posixShellWord(dir)}`) : ctx.cwd;
+    async ({ path: path30, limit, minCount, add }) => guarded(async () => {
+      const root = path30 ? containedPath(ctx, path30, (dir) => `harvest ${posixShellWord(dir)}`) : ctx.cwd;
       if (add) {
         const target = resolvePaths2({ cwd: root }).project ?? defaultProjectPath2(root);
         if (!writableProjectFile(ctx, target)) {
@@ -73561,8 +72986,8 @@ var registerHarvestTools = (server, ctx) => {
         );
       }
       if (suggestion !== void 0) {
-        const p = await prepareSuggestion(suggestion, scope, load);
-        if (p.kind === "stale") return textResult(await applyStale(p, load));
+        const p = await prepareSuggestion(suggestion, scope, load2);
+        if (p.kind === "stale") return textResult(await applyStale(p, load2));
         const writeOpts = await mcpWriteOpts(ctx);
         return textResult(describeAdd(p, await addTerm3(p.term, { ...p.storeOpts, ...writeOpts }), writeOpts));
       }
@@ -73593,18 +73018,24 @@ var registerHarvestTools = (server, ctx) => {
     }
     if (target === "project" && suggestion.path !== void 0) {
       const here = resolvePaths2({ cwd: ctx.cwd }).project ?? defaultProjectPath2(ctx.cwd);
-      if ((0, import_node_path16.resolve)(suggestion.path) !== (0, import_node_path16.resolve)(here)) {
+      if ((0, import_node_path15.resolve)(suggestion.path) !== (0, import_node_path15.resolve)(here)) {
         throw new Error(
-          `this suggestion is for the project lexicon ${suggestion.path}, but this server writes the project lexicon at ${here}; nothing was written. The user can apply it in that repo with ${cliCommand(`suggest --cwd ${posixShellWord((0, import_node_path16.dirname)(suggestion.path))} --apply`)}, or call apply_suggestion with scope "global" if they want it in the global lexicon instead.`
+          `this suggestion is for the project lexicon ${suggestion.path}, but this server writes the project lexicon at ${here}; nothing was written. The user can apply it in that repo with ${cliCommand(`suggest --cwd ${posixShellWord((0, import_node_path15.dirname)(suggestion.path))} --apply`)}, or call apply_suggestion with scope "global" if they want it in the global lexicon instead.`
         );
       }
     }
-    const storeOpts3 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
-    if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts3 };
-    if (kind === "alias" && !alias) throw new Error('an "alias" suggestion needs an alias');
+    const storeOpts2 = { cwd: ctx.cwd, ...target !== void 0 ? { scope: target } : {} };
+    if (kind === "stale") return { kind, canonical, target, storeOpts: storeOpts2 };
+    if (kind === "alias" && !alias) {
+      throw new Error('an "alias" suggestion needs an alias; nothing was written. Call apply_suggestion again with `alias` set to the spelling to add.');
+    }
     const phonetic = suggestion.phonetic?.trim();
-    if (kind === "phonetic" && !phonetic) throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written');
-    if (kind === "never" && !alias) throw new Error('a "never" suggestion needs an alias (the word to keep as written)');
+    if (kind === "phonetic" && !phonetic) {
+      throw new Error('a "phonetic" suggestion needs `phonetic` (the hint); nothing was written. Call apply_suggestion again with `phonetic` set.');
+    }
+    if (kind === "never" && !alias) {
+      throw new Error('a "never" suggestion needs an alias (the word to keep as written); nothing was written. Call apply_suggestion again with `alias` set.');
+    }
     const listed = suggestion.aliases?.map((a) => a.trim()).filter((a) => a !== "") ?? [];
     const aliases = kind === "never" || kind === "phonetic" ? [] : kind === "alias" && alias ? [alias] : listed.length > 0 ? listed : alias ? [alias] : suggestAliases3(canonical);
     const term = {
@@ -73616,13 +73047,13 @@ var registerHarvestTools = (server, ctx) => {
       ...kind === "phonetic" && phonetic ? { phonetic } : {},
       ...target !== void 0 ? { scope: target } : {}
     };
-    return { kind, alias, term, storeOpts: storeOpts3 };
+    return { kind, alias, term, storeOpts: storeOpts2 };
   }
   async function applyStale(p, current) {
     const { kind, canonical, target } = p;
     const before = termHolders3(await current(), canonical);
     const removed = await removeTerm3(canonical, p.storeOpts);
-    const after = termHolders3(await load(), canonical);
+    const after = termHolders3(await load2(), canonical);
     const from = before.find((b) => !after.some((a) => a.path === b.path));
     const stillIn = after.length > 0 ? { stillIn: after } : {};
     const head = removed ? `removed "${canonical}"${from ? ` from ${from.path}` : ""}` : `"${canonical}" was not in the ${target ?? "global or project"} lexicon`;
@@ -73647,7 +73078,7 @@ var registerHarvestTools = (server, ctx) => {
     const failures = [];
     const fail2 = (index, s, err) => failures.push({ index, kind: s.kind, canonical: s.canonical, error: errorMessage(err) });
     let cached2;
-    const current = async () => cached2 ??= await load();
+    const current = async () => cached2 ??= await load2();
     let run = [];
     const flush = async () => {
       if (run.length === 0) return;
@@ -73698,7 +73129,7 @@ var registerHarvestTools = (server, ctx) => {
     await flush();
     applied.sort((a, b) => a.index - b.index);
     failures.sort((a, b) => a.index - b.index);
-    const summary = `applied ${applied.length} of ${list.length} suggestion${list.length === 1 ? "" : "s"}` + (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : "");
+    const summary = `applied ${applied.length} of ${plural2(list.length, "suggestion")}` + (failures.length > 0 ? `; ${failures.length} not applied (first: ${failures[0]?.error}); see failures` : "");
     const payload = { count: list.length, applied, failures, summary };
     if (applied.length === 0 && failures.length > 0) return { ...textResult(payload), isError: true };
     return textResult(payload);
@@ -73710,7 +73141,7 @@ init_zod();
 init_caps();
 init_errors3();
 var import_node_fs15 = __toESM(require_node_fs());
-var import_node_path17 = __toESM(require_node_path());
+var import_node_path16 = __toESM(require_node_path());
 init_cli_hint();
 var getTrustPath2 = coreFn("getTrustPath");
 var hashFile2 = coreFn("hashFile");
@@ -73727,22 +73158,22 @@ var neutralizeMarkup2 = coreFn("neutralizeMarkup");
 var parsedContentHash2 = coreFn("parsedContentHash");
 var trustSummaryForModel2 = coreFn("trustSummaryForModel");
 var trustRegistryProblem2 = coreFn("trustRegistryProblem");
-function explicitLexiconPath(ctx, path32) {
+function explicitLexiconPath(ctx, path30) {
   const hint = (target) => `trust ${posixShellWord(target)}`;
-  const requested = (0, import_node_path17.resolve)(ctx.cwd, path32);
+  const requested = (0, import_node_path16.resolve)(ctx.cwd, path30);
   if (!(0, import_node_fs15.existsSync)(requested)) {
-    if (!(0, import_node_fs15.existsSync)((0, import_node_path17.dirname)(requested))) return containedPath(ctx, path32, hint);
-    return (0, import_node_path17.join)(containedPath(ctx, (0, import_node_path17.dirname)(requested), hint), (0, import_node_path17.basename)(requested));
+    if (!(0, import_node_fs15.existsSync)((0, import_node_path16.dirname)(requested))) return containedPath(ctx, path30, hint);
+    return (0, import_node_path16.join)(containedPath(ctx, (0, import_node_path16.dirname)(requested), hint), (0, import_node_path16.basename)(requested));
   }
   const real = containedPath(ctx, requested, hint);
   if (!(0, import_node_fs15.statSync)(real).isDirectory()) return real;
-  const inside = (0, import_node_path17.join)(real, PROJECT_FILE_NAME);
+  const inside = (0, import_node_path16.join)(real, PROJECT_FILE_NAME);
   return (0, import_node_fs15.existsSync)(inside) ? containedPath(ctx, inside, hint) : inside;
 }
-function untrustTarget(cwd, path32) {
-  const resolved = (0, import_node_path17.resolve)(cwd, path32);
+function untrustTarget(cwd, path30) {
+  const resolved = (0, import_node_path16.resolve)(cwd, path30);
   try {
-    if ((0, import_node_fs15.statSync)(resolved).isDirectory()) return (0, import_node_path17.join)(resolved, PROJECT_FILE_NAME);
+    if ((0, import_node_fs15.statSync)(resolved).isDirectory()) return (0, import_node_path16.join)(resolved, PROJECT_FILE_NAME);
   } catch {
   }
   return resolved;
@@ -73779,8 +73210,8 @@ var registerTrustTools = (server, ctx) => {
         )
       }
     },
-    async ({ action, path: path32 }) => guarded(async () => {
-      const filePath = path32 ? action === "untrust" ? untrustTarget(ctx.cwd, path32) : explicitLexiconPath(ctx, path32) : resolvePaths3({ cwd: ctx.cwd }).project;
+    async ({ action, path: path30 }) => guarded(async () => {
+      const filePath = path30 ? action === "untrust" ? untrustTarget(ctx.cwd, path30) : explicitLexiconPath(ctx, path30) : resolvePaths3({ cwd: ctx.cwd }).project;
       const registry2 = getTrustPath2({ cwd: ctx.cwd });
       const shown = (text) => neutralizeMarkup2(sanitizeForDisplay2(text));
       const safePath2 = filePath === void 0 ? void 0 : shown(filePath);
@@ -73849,7 +73280,7 @@ var registerTrustTools = (server, ctx) => {
           return textResult({ action, path: safePath2, status: before, result: "declined", summary: "the user did not approve; nothing was trusted" });
         }
         if (shownSha === void 0 || await hashFile2(filePath) !== shownSha) {
-          throw new Error(`${safePath2} changed while waiting for approval; nothing was trusted`);
+          throw new Error(`${safePath2} changed while waiting for approval; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
         }
       }
       let entry;
@@ -73861,11 +73292,11 @@ var registerTrustTools = (server, ctx) => {
         });
       } catch (err) {
         if (!isTrustContentChangedError2(err)) throw err;
-        throw new Error(`${safePath2} changed while it was being trusted; nothing was trusted`);
+        throw new Error(`${safePath2} changed while it was being trusted; nothing was trusted. Ask the user to look at it, then call trust_project again.`);
       }
       if (before !== "trusted" && entry.sha256 !== shownSha) {
         await untrustProject2(filePath, { cwd: ctx.cwd });
-        throw new Error(`${safePath2} changed while it was being trusted; trust was revoked`);
+        throw new Error(`${safePath2} changed while it was being trusted; trust was revoked. Ask the user to look at it, then call trust_project again.`);
       }
       const verb = entry.alreadyPinned ? "already-trusted" : before === "trusted" ? "re-pinned" : before === "changed" ? "updated" : "trusted";
       return textResult({
@@ -73890,7 +73321,7 @@ init_caps();
 init_record();
 init_errors3();
 init_cli_hint();
-var import_node_path34 = __toESM(require_node_path());
+var import_node_path32 = __toESM(require_node_path());
 init_defaults();
 async function serveTarget() {
   const { readServeConfig: readServeConfig2, getServePath: getServePath2, unusableServeConfigReason: unusableServeConfigReason2, serveUrl: serveUrl2 } = await Promise.resolve().then(() => (init_config(), config_exports));
@@ -73909,7 +73340,7 @@ var registerSetupTools = (server, ctx) => {
       inputSchema: {}
     },
     async () => guarded(async () => {
-      const { runDoctorReport: runDoctorReport2 } = await Promise.resolve().then(() => (init_commands(), commands_exports));
+      const { runDoctorReport: runDoctorReport2 } = await Promise.resolve().then(() => (init_cmd_doctor(), cmd_doctor_exports));
       return textResult(await runDoctorReport2({ cwd: ctx.cwd, audience: "mcp" }));
     })
   );
@@ -73926,7 +73357,7 @@ var registerSetupTools = (server, ctx) => {
     },
     async ({ client, apply, scope }) => guarded(async () => {
       const { reloadStepFor: reloadStepFor2, runInstall: runInstall2 } = await Promise.resolve().then(() => (init_cmd_install(), cmd_install_exports));
-      const io = bufferIO();
+      const io = captureIO();
       const cliDir = cliDirForInstall();
       const written = [];
       const onWritten = (file2, outcome) => {
@@ -73946,7 +73377,7 @@ var registerSetupTools = (server, ctx) => {
         }
         throw err;
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       const ok = code === 0;
       return textResult({
         client,
@@ -73954,7 +73385,7 @@ var registerSetupTools = (server, ctx) => {
         applied: apply === true,
         ok,
         written,
-        output: io.out().trimEnd(),
+        output: io.out.trimEnd(),
         ...stderr ? { stderr } : {},
         // A failed preview is not one to confirm: `next` said to apply it anyway.
         // What the user does so the client loads the server (also the output's `then:` line).
@@ -73976,7 +73407,7 @@ var registerSetupTools = (server, ctx) => {
     },
     async ({ client, apply, scope }) => guarded(async () => {
       const { runUninstall: runUninstall2 } = await Promise.resolve().then(() => (init_cmd_uninstall(), cmd_uninstall_exports));
-      const io = bufferIO();
+      const io = captureIO();
       const applied = apply === true;
       const code = await runUninstall2(
         client,
@@ -73985,12 +73416,12 @@ var registerSetupTools = (server, ctx) => {
       );
       let doc;
       try {
-        const parsed = JSON.parse(io.out());
+        const parsed = JSON.parse(io.out);
         doc = isRecord(parsed) ? parsed : {};
       } catch {
         doc = {};
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       const output2 = typeof doc.output === "string" ? doc.output : "";
       const changes = Array.isArray(doc.changes) ? doc.changes : [];
       if (doc.ok !== true && !Array.isArray(doc.changes)) {
@@ -74048,7 +73479,7 @@ var registerSetupTools = (server, ctx) => {
           throw new Error(`${field} ${problem}; nothing was written. Pass only the name, spelled as the user writes it, or omit ${field}.`);
         }
       }
-      const io = bufferIO();
+      const io = captureIO();
       const cliDir = cliDirForInstall();
       const applied = apply === true;
       const options = {
@@ -74080,7 +73511,7 @@ var registerSetupTools = (server, ctx) => {
         ...applied ? {} : { dryRun: true }
       };
       const { code, summary, plan } = await runSetup2(options, io, cliDir !== void 0 ? { cliDir } : {});
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       if (!applied) {
         return textResult({
           ...plan,
@@ -74130,7 +73561,7 @@ var registerSetupTools = (server, ctx) => {
         });
       }
       const cliDir = cliDirForInstall();
-      const blocked = await serveInstallBlocker2(cliDir !== void 0 ? { cliPath: (0, import_node_path34.join)(cliDir, "index.js") } : {});
+      const blocked = await serveInstallBlocker2(cliDir !== void 0 ? { cliPath: (0, import_node_path32.join)(cliDir, "index.js") } : {});
       return textResult({
         up: false,
         url: url2,
@@ -74144,12 +73575,15 @@ var registerSetupTools = (server, ctx) => {
 
 // src/mcp/tools/packs.ts
 init_zod();
-var import_node_crypto9 = __toESM(require_node_crypto());
 init_record();
+init_hash();
+init_builtins();
 init_caps();
 init_types();
 init_import_limit();
 init_cli_hint();
+init_errors3();
+init_text();
 var applyImportCandidates2 = coreFn("applyImportCandidates");
 var harvestImportSources2 = coreFn("harvestImportSources");
 var installPack2 = coreFn("installPack");
@@ -74178,7 +73612,7 @@ var IMPORT_PREVIEW_TTL_MS = 3e5;
 var compareSources = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var REGISTRY_SOURCE_DESC = "Registry index for community packs, as the user gave it: only an index the user registered is read (one they installed a pack from with the CLI, or one in LEXICON_REGISTRIES); any other is refused, and so is a blank one. Omit for the vendored starter packs only.";
 var registerPackTools = (server, ctx) => {
-  const { load } = ctx;
+  const { load: load2 } = ctx;
   const imports = /* @__PURE__ */ new Map();
   const destination = (scope) => JSON.stringify({ cwd: ctx.cwd, scope: scope ?? "global", ...resolvePaths4({ cwd: ctx.cwd }) });
   const pruneImports = () => {
@@ -74194,7 +73628,7 @@ var registerPackTools = (server, ctx) => {
       }
     },
     async ({ registry: registry2 }) => guarded(async () => {
-      const [packs, loaded] = await Promise.all([listPacks2(), load({ parseSkipped: false })]);
+      const [packs, loaded] = await Promise.all([listPacks2(), load2({ parseSkipped: false })]);
       const installed = installedPacks2(loaded);
       const mismatch = await findRegistryRecordMismatch2(loaded, { cwd: ctx.cwd });
       const result = {
@@ -74242,7 +73676,7 @@ var registerPackTools = (server, ctx) => {
     async ({ name, scope, registry: registry2, confirm, previewDigest }) => guarded(async () => {
       if (isRegistryRef2(name)) {
         const parsed = parseRegistryRef2(name);
-        if (!registry2) throw new Error("a community pack ref needs the registry parameter (the index it was listed from)");
+        if (!registry2) throw actionableError("a community pack ref needs the registry parameter (the index it was listed from)", 'call again with the registry the pack was listed from: add_pack { name: "<author>/<name>", registry: <index path or https:// URL> }');
         await assertUserRegistry2(registry2, { cwd: ctx.cwd });
         const { index, base } = await loadRegistryIndex2(registry2);
         const entry = findRegistryEntry2(index, parsed.ref);
@@ -74258,14 +73692,14 @@ var registerPackTools = (server, ctx) => {
           checksum: entry.checksum,
           terms: pack.lexicon.terms.map((t) => ({ ...t }))
         };
-        const digest = (0, import_node_crypto9.createHash)("sha256").update(JSON.stringify({
+        const digest = sha256Hex(JSON.stringify({
           name,
           registry: registry2,
           destination: destination(scope),
           entry,
           preview,
-          bytes: (0, import_node_crypto9.createHash)("sha256").update(bytes).digest("hex")
-        })).digest("hex");
+          bytes: sha256Hex(bytes)
+        }));
         if (confirm !== true) {
           return textResult({
             preview,
@@ -74274,7 +73708,7 @@ var registerPackTools = (server, ctx) => {
             next: "Show this term list to the user; call again with confirm: true and this previewDigest only after they approve every term field."
           });
         }
-        if (previewDigest !== digest) throw new Error("community pack contents or destination changed, or preview digest is missing; preview again before installing");
+        if (previewDigest !== digest) throw actionableError("community pack contents or destination changed, or preview digest is missing; preview again before installing", "preview the pack again (add_pack without confirm), then pass the new previewDigest with confirm: true");
         const writeOpts2 = scope === "project" ? await mcpWriteOpts(ctx) : {};
         const result2 = await installRegistryPack2(entry, base, registry2, {
           cwd: ctx.cwd,
@@ -74291,7 +73725,7 @@ var registerPackTools = (server, ctx) => {
           alreadyInstalled: result2.alreadyInstalled === true,
           path: result2.path,
           scope: result2.scope,
-          summary: result2.alreadyInstalled ? packAlreadyInstalledNote2(result2.ref, result2) : `installed community pack ${result2.ref}: ${result2.added} new term${result2.added === 1 ? "" : "s"}, ${result2.merged} merged into ${result2.path}`,
+          summary: result2.alreadyInstalled ? packAlreadyInstalledNote2(result2.ref, result2) : `installed community pack ${result2.ref}: ${plural2(result2.added, "new term")}, ${result2.merged} merged into ${result2.path}`,
           ...writeOpts2.leaveUntrusted ? untrustedWriteFields(result2.path, `The ${result2.ref} terms`, true) : {}
         });
       }
@@ -74323,7 +73757,7 @@ var registerPackTools = (server, ctx) => {
         alreadyInstalled: result.alreadyInstalled === true,
         path: result.path,
         scope: result.scope,
-        summary: result.alreadyInstalled ? packAlreadyInstalledNote2(result.pack.name, result) : `installed ${result.pack.name}: ${result.added} new term${result.added === 1 ? "" : "s"}, ${result.merged} merged into ${result.path}`,
+        summary: result.alreadyInstalled ? packAlreadyInstalledNote2(result.pack.name, result) : `installed ${result.pack.name}: ${plural2(result.added, "new term")}, ${result.merged} merged into ${result.path}`,
         ...writeOpts.leaveUntrusted ? untrustedWriteFields(result.path, `The ${result.pack.name} pack's terms`, true) : {}
       });
     })
@@ -74365,7 +73799,7 @@ var registerPackTools = (server, ctx) => {
         }
         const saved = imports.get(previewToken);
         if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort(compareSources)) !== JSON.stringify(saved.sources)) {
-          throw new Error("preview is missing, expired, or belongs to different sources/destination; preview again");
+          throw actionableError("preview is missing, expired, or belongs to different sources/destination; preview again", "preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken");
         }
         const accepted = selectImportCandidates2(saved.candidates, approvedCandidateIds);
         imports.delete(previewToken);
@@ -74377,7 +73811,7 @@ var registerPackTools = (server, ctx) => {
           added: result.added,
           merged: result.merged,
           path: result.path,
-          summary: `imported ${result.added + result.merged} term${result.added + result.merged === 1 ? "" : "s"} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ""}`,
+          summary: `imported ${plural2(result.added + result.merged, "term")} (${result.added} new, ${result.merged} merged)${result.path ? ` into ${result.path}` : ""}`,
           ...writeOpts.leaveUntrusted && result.path !== void 0 ? untrustedWriteFields(result.path, "The imported terms", true) : {}
         });
       }
@@ -74399,7 +73833,7 @@ var registerPackTools = (server, ctx) => {
       const chosen = wanted.filter((id) => availability.some((s) => s.id === id && s.implemented && s.available));
       const candidates = chosen.length === 0 ? [] : await harvestImportSources2(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
       while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value);
-      const token = (0, import_node_crypto9.randomUUID)();
+      const token = nodeCrypto().randomUUID();
       imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
       return textResult({
         sources: availability,
@@ -74428,14 +73862,14 @@ var registerPackTools = (server, ctx) => {
         dryRun: external_exports.boolean().optional().describe("Report what would be added without writing.")
       }
     },
-    async ({ path: path32, content, format, scope, dryRun }) => guarded(async () => {
-      if (path32 === void 0 && content === void 0) {
+    async ({ path: path30, content, format, scope, dryRun }) => guarded(async () => {
+      if (path30 === void 0 && content === void 0) {
         throw new Error(
           "pass path or content: path is a dictionary file in this workspace, content the dictionary text itself (format defaults to auto); nothing was imported"
         );
       }
-      const file2 = content === void 0 && path32 !== void 0 ? containedPath(ctx, path32, (f) => `import ${posixShellWord(f)}`) : path32 ?? "-";
-      const io = bufferIO();
+      const file2 = content === void 0 && path30 !== void 0 ? containedPath(ctx, path30, (f) => `import ${posixShellWord(f)}`) : path30 ?? "-";
+      const io = captureIO();
       const writeOpts = scope === "project" ? await mcpWriteOpts(ctx) : {};
       const { runImport: runImport2 } = await Promise.resolve().then(() => (init_cmd_import(), cmd_import_exports));
       const code = await runImport2(
@@ -74444,15 +73878,15 @@ var registerPackTools = (server, ctx) => {
         io,
         content !== void 0 ? async () => content : void 0
       );
-      if (code !== 0) throw new Error(io.err().trim() || `import failed (exit ${code})`);
-      const out = io.out().trim();
+      if (code !== 0) throw new Error(io.err.trim() || `import failed (exit ${code})`);
+      const out = io.out.trim();
       let report2;
       try {
         report2 = JSON.parse(out);
       } catch {
         report2 = { output: out };
       }
-      const stderr = io.err().trim();
+      const stderr = io.err.trim();
       if (isRecord(report2) && report2.ok === true) delete report2.ok;
       const target = isRecord(report2) && typeof report2.path === "string" && writeOpts.leaveUntrusted === true ? report2.path : void 0;
       const pending = target === void 0 ? {} : dryRun !== true ? untrustedWriteFields(target, "The imported terms", true) : {
@@ -74522,23 +73956,40 @@ function toolAnnotations(name) {
 
 // src/mcp/server.ts
 init_cli_hint();
+
+// src/util/entry.ts
+var import_node_fs34 = __toESM(require_node_fs());
+var import_node_path34 = __toESM(require_node_path());
+var import_node_url4 = __toESM(require_node_url());
+function isMainModule(moduleUrl) {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return (0, import_node_fs34.realpathSync)((0, import_node_path34.resolve)(entry)) === (0, import_node_fs34.realpathSync)((0, import_node_url4.fileURLToPath)(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+// src/mcp/server.ts
+init_text();
+function isRawInputShape(shape) {
+  return isRecord(shape) && !(shape instanceof external_exports.ZodType) && Object.values(shape).every((field) => field instanceof external_exports.ZodType);
+}
 function strictInput(config2) {
-  if (typeof config2 !== "object" || config2 === null) return config2;
-  const shape = config2.inputSchema;
-  if (shape === void 0 || shape instanceof external_exports.ZodType) return config2;
-  return { ...config2, inputSchema: external_exports.object(shape).strict() };
+  const { inputSchema, ...rest } = config2;
+  return isRawInputShape(inputSchema) ? { ...rest, inputSchema: external_exports.object(inputSchema).strict() } : config2;
 }
 function withAnnotations(name, config2) {
-  if (typeof config2 !== "object" || config2 === null) return config2;
-  const own2 = config2.annotations;
-  return { ...config2, annotations: own2 ?? toolAnnotations(name) };
+  return { ...config2, annotations: config2.annotations ?? toolAnnotations(name) };
 }
-function strictPromptArgs(name, shape = {}) {
-  const declared = Object.keys(shape);
-  const takes = declared.length > 0 ? `it takes only ${declared.map((k) => JSON.stringify(k)).join(", ")}` : "it takes no arguments; omit arguments or pass {}";
-  return external_exports.strictObject(shape, {
-    error: (iss) => iss.code === "unrecognized_keys" ? `unknown argument${iss.keys.length === 1 ? "" : "s"} ${iss.keys.map((k) => JSON.stringify(k)).join(", ")} for prompt ${name}: ${takes}` : void 0
-  });
+function strictPromptArgs(name) {
+  return external_exports.strictObject(
+    {},
+    {
+      error: (iss) => iss.code === "unrecognized_keys" ? `unknown argument${iss.keys.length === 1 ? "" : "s"} ${iss.keys.map((k) => JSON.stringify(k)).join(", ")} for prompt ${name}: it takes no arguments; omit arguments or pass {}` : void 0
+    }
+  );
 }
 var ROOTS_TIMEOUT_MS = 2e3;
 function dirsFromRoots(roots) {
@@ -74546,7 +73997,7 @@ function dirsFromRoots(roots) {
   for (const root of roots) {
     if (typeof root?.uri !== "string" || !root.uri.startsWith("file:")) continue;
     try {
-      const dir = (0, import_node_url4.fileURLToPath)(root.uri);
+      const dir = (0, import_node_url5.fileURLToPath)(root.uri);
       if ((0, import_node_fs35.statSync)(dir).isDirectory()) dirs.push(dir);
     } catch {
     }
@@ -74555,7 +74006,7 @@ function dirsFromRoots(roots) {
 }
 var MODEL_CONTEXT_MAX_CHARS = 16e3;
 function moreTermsLine(omitted) {
-  return `... ${omitted} more term${omitted === 1 ? "" : "s"} left out to keep this short (the most used, then brand, person and product names, are kept). Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.`;
+  return `... ${plural2(omitted, "more term")} left out to keep this short (the most used, then brand, person and product names, are kept). Call list_terms with a query (it matches canonical spellings and aliases) to look one up, or with offset and limit to page through every term, or export_lexicon with format claude-md for the whole table.`;
 }
 function lexiconForModel(loaded) {
   const { exportClaudeMdWithin: exportClaudeMdWithin2, exportLexicon: exportLexicon2, neutralizeMarkup: neutralizeMarkup3 } = core();
@@ -74565,7 +74016,7 @@ function lexiconForModel(loaded) {
 }
 var LEXICON_JSON_MAX_CHARS = MODEL_CONTEXT_MAX_CHARS * 4;
 function jsonOmittedNote(omitted, total) {
-  return `${omitted} of ${total} term${total === 1 ? "" : "s"} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.`;
+  return `${omitted} of ${plural2(total, "term")} left out to keep this resource under ${LEXICON_JSON_MAX_CHARS} characters (the most used, then brand, person and product names, are kept). Call export_lexicon with format json for the whole lexicon, list_terms with a query to look one up, or list_terms with offset and limit to page through every term.`;
 }
 function lexiconJsonWithin(merged, extra) {
   const render2 = (terms, more) => `${JSON.stringify({ ...merged, terms, ...extra, ...more }, null, 2)}
@@ -74629,7 +74080,7 @@ function createServer2(opts = {}) {
   let cwd = explicit ?? process.cwd();
   let clientRoots = [];
   let rootsPending;
-  const load = async (loadOpts = {}) => {
+  const load2 = async (loadOpts = {}) => {
     if (rootsPending) await rootsPending;
     const { loadLexicon: loadLexicon3 } = await loadCore();
     return loadLexicon3({ cwd, ...loadOpts });
@@ -74663,8 +74114,12 @@ function createServer2(opts = {}) {
   const registerTool = server.registerTool.bind(server);
   const registeredTools = /* @__PURE__ */ new Set();
   const setRequestHandler = server.server.setRequestHandler.bind(server.server);
-  server.server.setRequestHandler = (schema, handler) => {
-    if (schema === CallToolRequestSchema) {
+  function isCallToolRegistration(registration) {
+    return registration[0] === CallToolRequestSchema;
+  }
+  server.server.setRequestHandler = (...registration) => {
+    if (isCallToolRegistration(registration)) {
+      const [, handler] = registration;
       setRequestHandler(external_exports.object({ method: external_exports.literal("tools/call") }).passthrough(), async (request, extra) => {
         const parsed = CallToolRequestSchema.safeParse(request);
         if (!parsed.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${parsed.error.message}`);
@@ -74674,18 +74129,21 @@ function createServer2(opts = {}) {
         return handler(parsed.data, extra);
       });
     } else {
-      setRequestHandler(schema, handler);
+      setRequestHandler(...registration);
     }
   };
-  const gatedRegisterTool = (name, config2, cb) => {
-    const tool = registerTool(name, withAnnotations(name, strictInput(config2)), (async (...args) => {
-      if (rootsPending) await rootsPending;
-      return cb(...args);
-    }));
+  server.registerTool = (name, config2, callback) => {
+    const gated = new Proxy(callback, {
+      async apply(target, receiver, args) {
+        if (rootsPending) await rootsPending;
+        return Reflect.apply(target, receiver, args);
+      }
+    });
+    const annotated = withAnnotations(name, strictInput(config2));
+    const tool = registerTool(name, annotated, gated);
     registeredTools.add(name);
     return tool;
   };
-  server.registerTool = gatedRegisterTool;
   const ctx = {
     get cwd() {
       return cwd;
@@ -74693,7 +74151,7 @@ function createServer2(opts = {}) {
     get roots() {
       return clientRoots;
     },
-    load,
+    load: load2,
     normalizeBudgetMs: opts.normalizeBudgetMs ?? MCP_NORMALIZE_BUDGET_MS,
     normalizeMaxChars: opts.normalizeMaxChars ?? MCP_NORMALIZE_MAX_CHARS
   };
@@ -74701,10 +74159,10 @@ function createServer2(opts = {}) {
   server.server.setRequestHandler = setRequestHandler;
   const loadForContext = async () => {
     try {
-      return await load({ parseSkipped: false });
+      return await load2({ parseSkipped: false });
     } catch (err) {
       const message = errorMessage(err);
-      const fixed = withLexiconFix(message);
+      const fixed = errorMessageWithFix(err);
       if (fixed === message) throw err;
       log("lexicon unreadable:", message);
       throw new Error(fixed);
@@ -74808,15 +74266,6 @@ async function main() {
   await server.connect(transport);
   log("server started (stdio)");
 }
-function isMainModule() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return (0, import_node_fs35.realpathSync)((0, import_node_path36.resolve)(entry)) === (0, import_node_fs35.realpathSync)((0, import_node_url4.fileURLToPath)(import.meta.url));
-  } catch {
-    return false;
-  }
-}
 function cliFlagOutput(argv) {
   if (argv.includes("--version") || argv.includes("-v")) return readPackageVersion();
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -74824,7 +74273,7 @@ function cliFlagOutput(argv) {
   }
   return void 0;
 }
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const flagOutput = cliFlagOutput(process.argv.slice(2));
   if (flagOutput !== void 0) {
     process.stdout.write(`${flagOutput}

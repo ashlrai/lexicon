@@ -41,7 +41,8 @@ describe('truncated import document', () => {
       '{"original":"cooper netties","replacement":"Kubernetes"';
 
     expect(() => importLexicon(content, 'superwhisper')).toThrow(/superwhisper: invalid JSON/i);
-    expect(() => importLexicon(content, 'auto')).toThrow(/starts like JSON but does not parse.*fix the file/i);
+    expect(() => importLexicon(content, 'auto')).toThrow(/starts like JSON but does not parse/i);
+    expect(() => importLexicon(content, 'auto')).toThrow(expect.objectContaining({ nextStep: expect.stringMatching(/^fix the JSON at that position/) }));
   });
 });
 

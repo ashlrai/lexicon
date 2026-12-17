@@ -14,13 +14,18 @@ import { parseLexicon } from '../src/core/schema.js';
 
 const root = process.cwd();
 const home = mkdtempSync(path.join(tmpdir(), 'lexicon-examples-home-'));
-afterAll(() => rmSync(home, { recursive: true, force: true }));
+afterAll(() => rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
 
 function runExample(file: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config') };
   delete env.LEXICON_PATH;
-  const r = spawnSync(process.execPath, ['--import', 'tsx', path.join('examples', file)], {
-    cwd: root,
+  delete env.LEXICON_TRUST_ALL;
+  delete env.LEXICON_CWD;
+  // Run with cwd in the temp home so stt-pipeline.ts (which points LEXICON_PATH
+  // at examples/lexicon.example.yaml) never discovers the repo's .lexicon.yaml
+  // and writes examples/project-parse-cache.json into the checkout.
+  const r = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), path.join(root, 'examples', file)], {
+    cwd: home,
     env,
     encoding: 'utf8',
     timeout: 60_000,

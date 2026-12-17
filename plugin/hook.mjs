@@ -37,6 +37,13 @@ var __toESM = (mod, isNodeMode, target2) => (target2 = mod != null ? __create(__
   mod
 ));
 
+// builtin-cjs:node:fs
+var require_node_fs = __commonJS({
+  "builtin-cjs:node:fs"(exports, module) {
+    module.exports = __require("node:fs");
+  }
+});
+
 // builtin-cjs:node:module
 var require_node_module = __commonJS({
   "builtin-cjs:node:module"(exports, module) {
@@ -58,13 +65,24 @@ var require_node_os = __commonJS({
   }
 });
 
-// src/hooks/plugin-entry.ts
-var import_node_module = __toESM(require_node_module(), 1);
-var import_node_path2 = __toESM(require_node_path(), 1);
+// src/util/compile-cache.ts
+var import_node_fs = __toESM(require_node_fs());
+var import_node_module = __toESM(require_node_module());
+var import_node_path2 = __toESM(require_node_path());
 
 // src/util/xdg.ts
 var import_node_path = __toESM(require_node_path());
 var import_node_os = __toESM(require_node_os());
+
+// src/util/errors.ts
+function errorMessage(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+function actionableError(message, nextStep) {
+  return Object.assign(new Error(message), { nextStep });
+}
+
+// src/util/xdg.ts
 function absoluteOr(value, fallback) {
   const trimmed = value?.trim();
   if (!trimmed) return fallback();
@@ -80,7 +98,10 @@ function usableHome(home) {
   }
   if (fromUserDb && import_node_path.default.isAbsolute(fromUserDb)) return fromUserDb;
   const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw new Error(`no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`);
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
 }
 function xdgConfigHome(env = process.env, home = import_node_os.default.homedir()) {
   return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path.default.join(usableHome(home), ".config"));
@@ -89,21 +110,20 @@ function globalLexiconPath(env = process.env, home = import_node_os.default.home
   return env.LEXICON_PATH || import_node_path.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
 }
 
-// src/util/errors.ts
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err);
-}
-
-// src/hooks/plugin-entry.ts
+// src/util/compile-cache.ts
 var COMPILE_CACHE_DIR_NAME = "node-compile-cache";
-function enableCompileCache() {
+function enableCompileCache(opts = {}) {
   try {
     const enable = import_node_module.default.enableCompileCache;
     if (typeof enable !== "function") return;
-    enable(import_node_path2.default.join(import_node_path2.default.dirname(import_node_path2.default.resolve(globalLexiconPath())), COMPILE_CACHE_DIR_NAME));
+    const lexiconDir = import_node_path2.default.dirname(import_node_path2.default.resolve(globalLexiconPath()));
+    if (opts.onlyBesideExistingLexiconDir && !(0, import_node_fs.existsSync)(lexiconDir)) return;
+    enable(import_node_path2.default.join(lexiconDir, COMPILE_CACHE_DIR_NAME));
   } catch {
   }
 }
+
+// src/hooks/plugin-entry.ts
 enableCompileCache();
 var target = new URL("./hook-main.mjs", import.meta.url).href;
 var BUNDLE_NEXT_STEP = "update the plugin with `claude plugin update lexicon@ashlrai` (restart Claude Code after), or for an npm install run `npm install -g @ashlr/lexicon` then `lexicon install claude --apply`";
@@ -127,6 +147,3 @@ if (hook) {
     process.exitCode = 0;
   }
 }
-export {
-  COMPILE_CACHE_DIR_NAME
-};

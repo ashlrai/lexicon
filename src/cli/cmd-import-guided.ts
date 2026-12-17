@@ -15,7 +15,6 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import {
   IMPLEMENTED_IMPORT_SOURCES,
-  TERM_CATEGORIES,
   applyImportCandidates,
   emptyLexicon,
   getImportSource,
@@ -37,9 +36,9 @@ import type {
   TermCategory,
 } from '../core/index.js';
 import { ProjectTrustError } from '../core/index.js';
-import { bold, dim, fail, jsonOk, line, plural, refuse, resolveCwd, safe } from './io.js';
+import { bold, dim, fail, jsonOk, line, plural, refuse, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-import { askKey, createPrompter, isInteractive, splitList } from './prompt.js';
+import { askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 
 export interface ImportGuidedOptions extends CommonOptions {
@@ -113,13 +112,6 @@ function showImportPreview(io: IO, candidates: readonly HarvestCandidate[]): voi
   }
 }
 
-async function askCategory(prompter: Prompter, def: TermCategory): Promise<TermCategory> {
-  for (;;) {
-    const answer = (await prompter.ask(`  category (${TERM_CATEGORIES.join('|')})`, { default: def })).trim().toLowerCase();
-    if ((TERM_CATEGORIES as readonly string[]).includes(answer)) return answer as TermCategory;
-  }
-}
-
 function sourceDeps(opts: ImportGuidedOptions, deps: ImportGuidedDeps): Required<ImportSourceDeps> {
   const home = opts.home ? opts.home : (deps.home ?? os.homedir());
   return resolveImportSourceDeps({ ...deps, home });
@@ -135,7 +127,7 @@ export async function runImportGuided(
   deps: ImportGuidedDeps = {},
 ): Promise<number> {
   const cwd = resolveCwd(opts);
-  const storeOpts = { cwd, ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}) };
+  const so = storeOpts(opts, cwd);
   const sdeps = sourceDeps(opts, deps);
   let wanted: ImportSourceId[];
   try {
@@ -145,7 +137,7 @@ export async function runImportGuided(
   }
   const limit = opts.limit !== undefined ? Number(opts.limit) : 50;
   if (!Number.isInteger(limit) || limit < 0) {
-    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ''}"`);
+    return refuse(io, opts.json, `--limit must be a non-negative integer, got "${opts.limit ?? ''}"`, 'pass a whole number, for example: lexicon import --guided --sources <list> --limit 50 --json');
   }
 
   const interactive = !opts.yes && !opts.json && (deps.isInteractive ?? isInteractive)();
@@ -162,10 +154,15 @@ export async function runImportGuided(
     );
   }
   if (opts.yes && !opts.dryRun && (opts.previewId === undefined || opts.accept === undefined)) {
-    return refuse(io, opts.json, 'preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.');
+    return refuse(
+      io,
+      opts.json,
+      'preview with --json --sources first, then pass --preview-id and --accept candidate ids with --yes.',
+      'run: lexicon import --guided --sources <list> --json; the preview prints the previewId and candidate ids those flags take',
+    );
   }
   if (opts.previewId !== undefined && !/^[a-f0-9]{64}$/.test(opts.previewId)) {
-    return refuse(io, opts.json, '--preview-id must be the digest from the candidate preview.');
+    return refuse(io, opts.json, '--preview-id must be the digest from the candidate preview.', 'copy the previewId from the preview output: lexicon import --guided --sources <list> --json');
   }
   const dryRun = (opts.dryRun ?? false) || Boolean(opts.json && !opts.yes);
 
@@ -179,9 +176,15 @@ export async function runImportGuided(
   };
 
   if (!interactive && !opts.yes && !opts.dryRun && !opts.json) {
-    return refuse(io, opts.json, 'not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.');
+    return refuse(
+      io,
+      opts.json,
+      'not a terminal. Preview with --sources <list> --json, then approve candidate ids with --yes.',
+      'run: lexicon import --guided --sources <list> --json, then: lexicon import --guided --sources <list> --yes --preview-id <digest> --accept <id,...>',
+    );
   }
 
+  const openPrompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
   let chosen = wanted;
   if (interactive) {
     for (const s of sources.filter((source) => !source.implemented)) {
@@ -189,10 +192,14 @@ export async function runImportGuided(
     }
     const offer = implemented.filter((s) => opts.sources === undefined || wanted.includes(s.id));
     if (offer.length === 0) {
-      return refuse(io, opts.json, 'no implemented import source selected.');
+      return refuse(
+        io,
+        opts.json,
+        'no implemented import source selected.',
+        `implemented sources: ${IMPLEMENTED_IMPORT_SOURCES.join(', ')}; pass one with --sources <list>, or see what each reads: lexicon import --guided --help`,
+      );
     }
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
       line(io, bold('Where do your proper nouns live?'));
       for (const s of offer) line(io, dim(`   ${s.label}: ${s.privacy}`));
@@ -242,7 +249,12 @@ export async function runImportGuided(
     if (projectPath && existsSync(projectPath)) {
       const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, { cwd });
       if (status !== 'trusted') {
-        return refuse(io, opts.json, new ProjectTrustError(projectPath, status).message);
+        return refuse(
+          io,
+          opts.json,
+          new ProjectTrustError(projectPath, status).message,
+          `review the file, then run: lexicon trust ${JSON.stringify(projectPath)}; or drop --project to write to the global lexicon`,
+        );
       }
     }
   }
@@ -253,10 +265,15 @@ export async function runImportGuided(
     ...importCandidatePreview(c),
   }));
 
-  const paths = resolvePaths(storeOpts);
+  const paths = resolvePaths(so);
   report.previewId = importPreviewDigest(chosen, candidates, JSON.stringify({ scope, cwd, ...paths }));
   if (!interactive && !dryRun && report.previewId !== opts.previewId) {
-    return refuse(io, opts.json, 'source contents or destination changed since preview; preview again before importing.');
+    return refuse(
+      io,
+      opts.json,
+      'source contents or destination changed since preview; preview again before importing.',
+      'run the preview again for the new digest: lexicon import --guided --sources <list> --json, then pass its previewId',
+    );
   }
   if (candidates.length === 0) {
     if (opts.json) io.stdout(`${JSON.stringify(jsonOk(report), null, 2)}\n`);
@@ -268,7 +285,7 @@ export async function runImportGuided(
     if (opts.json) {
       io.stdout(`${JSON.stringify(jsonOk(report), null, 2)}\n`);
     } else {
-      line(io, bold(`dry run: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'} (nothing written)`));
+      line(io, bold(`dry run: ${plural(candidates.length, 'candidate')} (nothing written)`));
       line(io, dim('Duplicate names are combined case-insensitively; counts, evidence and aliases are merged.'));
       showImportPreview(io, candidates);
     }
@@ -288,10 +305,9 @@ export async function runImportGuided(
   const accepted: HarvestCandidate[] = [];
   let skipped = 0;
   if (interactive) {
-    const prompter = deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout }));
-    const p = prompter();
+    const p = openPrompter();
     try {
-      line(io, `${bold(`${work.length} candidate${work.length === 1 ? '' : 's'}`)} ${dim('from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.')}`);
+      line(io, `${bold(plural(work.length, 'candidate'))} ${dim('from your sources. y adds, n skips, e edits aliases, c changes the category, a adds all remaining, q quits.')}`);
       line(io);
       let addAll = false;
       let quit = false;
@@ -323,7 +339,7 @@ export async function runImportGuided(
               break;
             }
             case 'c':
-              c.category = await askCategory(p, c.category);
+              c.category = await askCategory(p, c.category, { indent: '  ' });
               line(io, `  category: ${c.category}`);
               break;
             case 'a':
@@ -355,7 +371,7 @@ export async function runImportGuided(
 
   let result;
   try {
-    result = await applyImportCandidates(accepted, { ...storeOpts, scope });
+    result = await applyImportCandidates(accepted, { ...so, scope });
   } catch (err) {
     return fail(io, err, opts.json);
   }

@@ -230,7 +230,7 @@ describe('loadRegistryIndex', () => {
   it('refuses a registry response over the size limit without buffering it', async () => {
     const http = await import('node:http');
     let sent = 0;
-    const server = http.createServer((req, res) => {
+    const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/yaml' }); // no Content-Length: chunked
       const chunk = Buffer.alloc(64 * 1024, 0x61);
       const pump = (): void => {
@@ -522,7 +522,12 @@ describe('install / update / remove round trip', () => {
     expect(preview.status).toBe('available');
     const legacyPreview = { ...preview };
     delete legacyPreview.installedStateDigest;
-    expect((await applyRegistryUpdate(legacyPreview, index2, { globalPath })).status).toBe('failed');
+    const legacy = await applyRegistryUpdate(legacyPreview, index2, { globalPath });
+    expect(legacy.status).toBe('failed');
+    // Catches: the report's error line used to stop at the refusal; it now
+    // carries the next step the actionable error holds.
+    expect(legacy.error).toContain('preview and approve it again');
+    expect(legacy.error).toContain('lexicon pack update --dry-run');
     const state = await readRegistryState({ globalPath });
     state.packs[entry.ref].pinnedVersion = '1';
     await writeRegistryState(state, { globalPath });
@@ -531,6 +536,7 @@ describe('install / update / remove round trip', () => {
     const applied = await applyRegistryUpdate(preview, index2, { globalPath });
     expect(applied.status).toBe('failed');
     expect(applied.error).toContain('preview and approve it again');
+    expect(applied.error).toContain('lexicon pack update');
     expect(readFileSync(globalPath, 'utf8')).toBe(previous);
     expect(readFileSync(cachedPackPath(entry.ref, { globalPath }), 'utf8')).toBe(cache);
     expect(await readRegistryState({ globalPath })).toEqual(state);
@@ -659,6 +665,44 @@ describe('install / update / remove round trip', () => {
     const removed = await uninstallRegistryPack('example/cardiology', undefined, { globalPath });
     expect(removed.kept).toContain('Metoprolol');
     expect(removed.removed).toContain('Echocardiogram');
+  });
+
+  it('rejects malformed pack entries in registry.json instead of trusting unvalidated state', async () => {
+    const indexPath = writeIndex(dir, [{ file: 'cardiology.yaml', version: '1' }]);
+    const { index, base } = await loadRegistryIndex(indexPath);
+    await installRegistryPack(entryFor(index), base, indexPath, { globalPath });
+    const statePath = path.join(registryDir({ globalPath }), 'registry.json');
+    const raw = JSON.parse(readFileSync(statePath, 'utf8')) as Record<string, unknown>;
+
+    const badPacks: unknown[] = [
+      { 'example/cardiology': 'not-an-object' },
+      { 'example/cardiology': { checksum: 'not-a-sha256', version: '1', indexSource: indexPath, installedAt: '2026-01-01T00:00:00.000Z' } },
+      { 'example/cardiology': { checksum: 'a'.repeat(64), version: '1', indexSource: indexPath } },
+      { 'example/cardiology': { checksum: 'a'.repeat(64), version: '1', indexSource: indexPath, installedAt: '2026-01-01T00:00:00.000Z', extra: true } },
+    ];
+    for (const packs of badPacks) {
+      writeFileSync(statePath, JSON.stringify({ ...raw, packs }));
+      await expect(readRegistryState({ globalPath })).rejects.toThrow(/registry state at .* is invalid/);
+    }
+  });
+
+  it('names the file and the command that fixes a corrupt registry.json, with no raw parser error', async () => {
+    const statePath = path.join(registryDir({ globalPath }), 'registry.json');
+    mkdirSync(path.dirname(statePath), { recursive: true });
+    const cases: Array<[string, RegExp]> = [
+      ['not json', /is not valid JSON/],
+      ['[1]', /target|scope|JSON object/],
+      [JSON.stringify({ packs: 5 }), /different or unknown installation scope/],
+    ];
+    for (const [text, why] of cases) {
+      writeFileSync(statePath, text);
+      const err = await readRegistryState({ globalPath }).then(() => undefined, (e: unknown) => e as Error & { nextStep?: string });
+      expect(err?.message).toContain(statePath);
+      expect(err?.message).toMatch(why);
+      expect(err?.message).not.toMatch(/Unexpected token/);
+      expect(err?.nextStep).toMatch(/mv .*registry\.json.*registry\.json\.bak/);
+      expect(err?.nextStep).toContain('lexicon pack add <author>/<name> --registry <index>');
+    }
   });
 });
 

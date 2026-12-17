@@ -54,10 +54,9 @@ final class AccessibilityStateTests: XCTestCase {
 
     // MARK: staleness
 
-    func testFreshRecordIsLive() {
+    func testFreshRecordIsNotStale() {
         let record = state(at: epoch)
         XCTAssertFalse(record.isStale(now: epoch.addingTimeInterval(29)))
-        XCTAssertTrue(record.isLive(now: epoch.addingTimeInterval(29)))
         XCTAssertEqual(record.age(now: epoch.addingTimeInterval(29)), 29)
     }
 
@@ -66,7 +65,6 @@ final class AccessibilityStateTests: XCTestCase {
         let record = state(at: epoch)
         XCTAssertFalse(record.isStale(now: epoch.addingTimeInterval(300)))
         XCTAssertTrue(record.isStale(now: epoch.addingTimeInterval(301)))
-        XCTAssertFalse(record.isLive(now: epoch.addingTimeInterval(301)))
     }
 
     /// A clock that moved backwards must not produce a record from the future.
@@ -74,13 +72,6 @@ final class AccessibilityStateTests: XCTestCase {
         let record = state(at: epoch)
         XCTAssertEqual(record.age(now: epoch.addingTimeInterval(-500)), 0)
         XCTAssertFalse(record.isStale(now: epoch.addingTimeInterval(-500)))
-    }
-
-    /// The record written on the way out is fresh but not live.
-    func testQuitRecordIsNotLive() {
-        let record = state(at: epoch, running: false)
-        XCTAssertFalse(record.isStale(now: epoch.addingTimeInterval(5)))
-        XCTAssertFalse(record.isLive(now: epoch.addingTimeInterval(5)))
     }
 
     // MARK: writing

@@ -37,7 +37,23 @@ describe('decodeImportBytes: what an import file may be written in', () => {
     }
     expect(message).toContain('/tmp/words.csv is not UTF-8 text');
     expect(message).toContain(REPLACEMENT_CHAR);
-    expect(message).toContain('iconv -f WINDOWS-1252 -t UTF-8 "/tmp/words.csv"');
+    expect(message).toContain('iconv -f WINDOWS-1252 -t UTF-8 < /tmp/words.csv | lexicon import - --dry-run');
+  });
+
+  it('quotes the input filename literally in the conversion preview', () => {
+    const decode = () => decodeImportBytes(Buffer.from([0xe9]), { path: '/tmp/$draft [words].csv' });
+    expect(decode).toThrow("iconv -f WINDOWS-1252 -t UTF-8 < '/tmp/$draft [words].csv' | lexicon import - --dry-run");
+    expect(decode).toThrow("Get-Content -Raw -Encoding 1252 -LiteralPath '/tmp/$draft [words].csv' | " +
+      "Out-File -Encoding utf8 -NoNewline -NoClobber -LiteralPath '/tmp/$draft [words].csv.utf8.txt'");
+  });
+
+  it('rejects unpaired UTF-16 surrogates and preserves supplementary characters in both byte orders', () => {
+    for (const encode of [utf16le, utf16be]) {
+      for (const broken of ['term\uD800', '\uDC00term']) {
+        expect(() => decodeImportBytes(encode(broken, true), { path: 'words.txt' })).toThrow(/words\.txt.*invalid UTF-16/);
+      }
+      expect(decodeImportBytes(encode('term🪶', true)).text).toBe('term🪶');
+    }
   });
 
   it('names stdin, and gives a pipe recipe, when there is no file', () => {
@@ -50,13 +66,22 @@ describe('decodeImportBytes: what an import file may be written in', () => {
     expect(detectImportEncoding(utf32le)).toBe('utf-32le');
     expect(detectImportEncoding(Buffer.from([0x00, 0x00, 0xfe, 0xff, 0x00, 0x00, 0x00, 0x41]))).toBe('utf-32be');
     expect(() => decodeImportBytes(utf32le, { path: 'a.txt' })).toThrow(/a\.txt is UTF-32 text/);
+    expect(() => decodeImportBytes(utf32le, { path: 'a.txt' })).toThrow(/-Encoding utf32 -LiteralPath/);
+    expect(() => decodeImportBytes(Buffer.from([0, 0, 0xfe, 0xff]), { path: 'a.txt' })).toThrow(/-Encoding bigendianutf32 -LiteralPath/);
     const binary = Buffer.from('PK\x03\x04\x00\x01binary', 'latin1');
     expect(detectImportEncoding(binary)).toBe('not-text');
-    expect(() => decodeImportBytes(binary, { label: 'the zip' })).toThrow(/the zip contains NUL bytes/);
+    expect(() => decodeImportBytes(binary, { label: 'the zip' })).toThrow(/the zip is not a text file \(it contains NUL bytes or other control characters\)/);
   });
 
   it('refuses UTF-16 cut in the middle of a code unit rather than guessing the last letter', () => {
     expect(() => decodeImportBytes(utf16le('Ashlr', true).subarray(0, -1), { path: 'cut.txt' })).toThrow(/cut\.txt is incomplete UTF-16/);
+  });
+
+  it('calls a binary file of odd length a binary file, not a cut-off export', () => {
+    // NULs on every other byte pass the UTF-16 guess; the odd length used to be blamed.
+    const odd = Buffer.from([0x41, 0x00, 0x01, 0x00, 0x02]);
+    expect(() => decodeImportBytes(odd, { path: 'blob.dat' })).toThrow(/blob\.dat is not a text file/);
+    expect(() => decodeImportBytes(utf16le('Ashlr', true).subarray(0, -1), { path: 'cut.txt' })).toThrow(/incomplete UTF-16/);
   });
 
   it('accepts a file whose author really wrote U+FFFD, and the empty file', () => {

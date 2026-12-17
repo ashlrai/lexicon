@@ -12,7 +12,7 @@
  * injectable so the loop can be tested without touching a real clipboard.
  */
 import { statSync } from 'node:fs';
-import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHits, resolvePaths, sanitizeForDisplayMax } from '../core/index.js';
+import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
   checkClipboardBackend,
@@ -25,7 +25,10 @@ import {
 import type { ClipboardBackend, ClipboardBackendName, ClipboardExec } from './clipboard-backends.js';
 import { findOnPath } from '../util/which.js';
 import { jsonError } from '../cli/args.js';
-import { errorMessage } from '../util/errors.js';
+import { safeMessage as shown } from '../cli/io.js';
+import { actionableError, errorMessage } from '../util/errors.js';
+import { commandLine } from '../util/shell.js';
+import { plural } from '../util/text.js';
 
 /** Options shared by the loop and once modes. */
 export interface ClipboardCommonOptions {
@@ -112,22 +115,11 @@ function hasLetters(s: string): boolean {
   return /\p{L}/u.test(s);
 }
 
-/** Longest line of an error or summary the daemon prints: PATH_MAX, so a path in it is never cut. */
-const SHOWN_LINE_MAX_CHARS = 4096;
-
-/**
- * `s` safe for the terminal, line by line: an error names a lexicon path (a
- * repository can sit in a directory named after an escape sequence) or
- * quotes a clipboard tool's stderr, and a correction summary quotes the
- * copied text. They were written as they came.
- */
-function shown(s: string): string {
-  return s
-    .split('\n')
-    .map((l) => sanitizeForDisplayMax(l, SHOWN_LINE_MAX_CHARS))
-    .join('\n');
-}
-
+// `shown` is io.ts's `safeMessage` (imported above): line-by-line sanitizing
+// capped at 4096, so an error naming a lexicon path (a repository can sit in
+// a directory named after an escape sequence) or a correction summary quoting
+// the copied text is printed whole rather than cut at the 200-character
+// `safe` cap.
 function message(e: unknown): string {
   return shown(errorMessage(e));
 }
@@ -202,7 +194,7 @@ export function emptyLexiconHint(loaded: Pick<LoadedLexicon, 'merged' | 'skipped
  * they had been written.
  */
 function correctionsHeader(count: number, dryRun: boolean): string {
-  const n = `${count} correction${count === 1 ? '' : 's'}`;
+  const n = plural(count, 'correction');
   return dryRun ? `(dry-run) ${n}; the clipboard was left unchanged` : n;
 }
 
@@ -211,19 +203,9 @@ function formatSummary(result: NormalizeResult): string {
   return summary.endsWith('\n') || summary === '' ? summary : `${summary}\n`;
 }
 
-/**
- * Bump `hits` for the canonicals a clipboard correction used, without waiting
- * for the write (a slow disk must not stall the poll loop or the --once exit).
- * recordHits is best-effort by contract; the catch covers a rejecting mock.
- */
-function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: LoadedLexicon, err: (s: string) => void): void {
-  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  // `loaded` (the load the corrections came from) spares recordHits reading
-  // both lexicon files again, and it holds a project file only when trusted.
-  void recordHits(canonicals, { cwd, loaded }).catch((e: unknown) => {
-    err(`[${timestamp()}] clipboard daemon: recordHits: ${message(e)}\n`);
-  });
+/** A failed recordHits call as one daemon log line (the write itself is best-effort). */
+function hitsFailed(e: unknown, err: (s: string) => void): void {
+  err(`[${timestamp()}] clipboard daemon: recordHits: ${message(e)}\n`);
 }
 
 // ---------------------------------------------------------------------------
@@ -234,6 +216,33 @@ function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: Lo
  * aborting. `runDaemonCommand` turns it into the exit status (130, 143, 0).
  */
 export type ClipboardDaemonStop = 'SIGINT' | 'SIGTERM' | 'abort';
+
+/** The sinks a daemon entry point writes to: the injected `out` and `err`, else the process streams. */
+export function daemonSinks(opts: Pick<ClipboardCommonOptions, 'out' | 'err'>): { out: (s: string) => void; err: (s: string) => void } {
+  return {
+    out: opts.out ?? ((s: string) => void process.stdout.write(s)),
+    err: opts.err ?? ((s: string) => void process.stderr.write(s)),
+  };
+}
+
+/**
+ * Call `stop` with what asked for it: SIGINT, SIGTERM, or `signal` aborting.
+ * Returns the function that removes all three listeners; a daemon calls it
+ * first thing in `stop`, so a second signal is not answered by the same code.
+ */
+export function onStopRequest(signal: AbortSignal | undefined, stop: (by: ClipboardDaemonStop) => void): () => void {
+  const onAbort = (): void => stop('abort');
+  const onInt = (): void => stop('SIGINT');
+  const onTerm = (): void => stop('SIGTERM');
+  signal?.addEventListener('abort', onAbort, { once: true });
+  process.on('SIGINT', onInt);
+  process.on('SIGTERM', onTerm);
+  return () => {
+    signal?.removeEventListener('abort', onAbort);
+    process.removeListener('SIGINT', onInt);
+    process.removeListener('SIGTERM', onTerm);
+  };
+}
 
 /** The exit status for how the daemon stopped: 128 plus the signal number, as a forced stop exits, and 0 for an abort. */
 export function daemonStopExitCode(stop: ClipboardDaemonStop): number {
@@ -247,8 +256,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
   const dryRun = opts.dryRun ?? false;
   const quiet = opts.quiet ?? false;
   const cwd = opts.cwd ?? process.cwd();
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const requestedMs = opts.intervalMs ?? 250;
   const intervalMs = Math.max(MIN_DAEMON_INTERVAL_MS, requestedMs);
   // Raised without a word, `--interval 5` looked like it polled every 5 ms.
@@ -345,7 +353,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       lastWritten = result.output;
       lastInput = text;
       lastSeen = result.output;
-      recordHitsInBackground(result, cwd, loaded, err);
+      recordHitsInBackground(result, { cwd, loaded }, (e) => hitsFailed(e, err));
     }
     if (!quiet) {
       const header = `[${timestamp()}] ${correctionsHeader(result.replacements.length, dryRun)}`;
@@ -382,17 +390,12 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       resolve(stoppedBy);
     };
 
-    const onAbort = (): void => stop('abort');
-    const onInt = (): void => stop('SIGINT');
-    const onTerm = (): void => stop('SIGTERM');
     const stop = (by: ClipboardDaemonStop): void => {
       if (stopped) return;
       stopped = true;
       stoppedBy = by;
       if (timer) clearTimeout(timer);
-      opts.signal?.removeEventListener('abort', onAbort);
-      process.removeListener('SIGINT', onInt);
-      process.removeListener('SIGTERM', onTerm);
+      unlisten();
       if (!inFlight) {
         resolve(stoppedBy);
         return;
@@ -427,9 +430,7 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       timer = setTimeout(() => void tick(), intervalMs);
     };
 
-    opts.signal?.addEventListener('abort', onAbort, { once: true });
-    process.on('SIGINT', onInt);
-    process.on('SIGTERM', onTerm);
+    const unlisten = onStopRequest(opts.signal, stop);
 
     if (!quiet) {
       out(
@@ -471,27 +472,29 @@ export interface ClipboardOnceResult {
   pasted: boolean;
 }
 
+export const DRY_RUN_PASTE_ERROR =
+  '--paste cannot be combined with --dry-run: previewing leaves the clipboard unchanged and would paste the original text';
+
 /**
  * Read the clipboard once, correct it, write it back if anything changed,
  * print the diff (or "no changes") and return. Exit code semantics for the
  * CLI: 0 unless `--paste` was requested and the keystroke failed.
  */
-/** The refusal of `--once --paste --dry-run`, thrown before the clipboard is read. */
-export const DRY_RUN_PASTE_ERROR =
-  '--paste cannot be combined with --dry-run: a dry run leaves the clipboard uncorrected, so the paste would send the original text; ' +
-  'run: lexicon daemon --once --dry-run to preview, or lexicon daemon --once --paste to correct and paste';
-
 export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise<ClipboardOnceResult> {
   const dryRun = opts.dryRun ?? false;
   const quiet = opts.quiet ?? false;
   const cwd = opts.cwd ?? process.cwd();
   const platform = opts.platform ?? process.platform;
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
 
   // A dry run leaves the clipboard as it was, so the paste that followed sent
   // the uncorrected text to the frontmost app, with nothing saying so.
-  if (opts.paste && dryRun) throw new Error(DRY_RUN_PASTE_ERROR);
+  if (opts.paste && dryRun) {
+    throw actionableError(
+      DRY_RUN_PASTE_ERROR,
+      'preview with lexicon daemon --once --dry-run, or correct and paste with lexicon daemon --once --paste',
+    );
+  }
 
   const { read, write } = await resolveClipboard(opts);
   // A read past the backend's cap (MAX_CLIPBOARD_READ_BYTES) is the same
@@ -532,7 +535,7 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
       if (!dryRun) {
         await write(normalized.output);
         result.written = true;
-        recordHitsInBackground(normalized, cwd, loaded, err);
+        recordHitsInBackground(normalized, { cwd, loaded }, (e) => hitsFailed(e, err));
       }
       if (!quiet) {
         const header = correctionsHeader(normalized.replacements.length, dryRun);
@@ -574,10 +577,11 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
         await sendPaste();
         result.pasted = true;
       } catch (e) {
-        throw new Error(
+        throw actionableError(
           `--paste failed: ${message(e)}\n` +
             'The app that runs this shortcut (Terminal, Raycast, Alfred, Keyboard Maestro, ...) needs Accessibility permission: ' +
             'System Settings > Privacy & Security > Accessibility.',
+          'grant Accessibility permission to the app running this command (System Settings > Privacy & Security > Accessibility), then run lexicon daemon --once --paste again (the corrected text is already on the clipboard)',
         );
       }
     }
@@ -603,25 +607,35 @@ export interface DaemonCommandOptions extends ClipboardDaemonOptions, ClipboardO
 
 /** Dispatch for the `daemon` command. Returns the process exit code. */
 export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise<number> {
-  const out = opts.out ?? ((s: string) => void process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => void process.stderr.write(s));
+  const { out, err } = daemonSinks(opts);
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
 
+  if (opts.socketPath !== undefined && !opts.expander) {
+    throw actionableError(
+      '--socket works only with --expander because the clipboard modes open no socket',
+      `start the expander with: ${commandLine(['lexicon', 'daemon', '--expander', '--socket', opts.socketPath], platform)}`,
+    );
+  }
+  if (opts.expander && (opts.once || opts.paste || opts.which)) {
+    const clash = opts.once ? '--once' : opts.paste ? '--paste' : '--which';
+    const clipboard = opts.paste ? '--once --paste' : clash;
+    throw actionableError(
+      `${clash} cannot be combined with --expander because it starts a resident socket server`,
+      `run lexicon daemon ${clipboard} for the clipboard action, or start the server separately with lexicon daemon --expander`,
+    );
+  }
+  if (opts.paste && !opts.once && !opts.which) {
+    throw actionableError(
+      '--paste works only with --once because clipboard watching does not automatically paste changes',
+      'correct the clipboard once and paste on macOS with: lexicon daemon --once --paste',
+    );
+  }
   if (opts.json && (opts.expander || (!opts.once && !opts.which))) {
     out(`${JSON.stringify(jsonError('JSON output needs a one-shot clipboard command', 'use lexicon daemon --once --json=v1 or lexicon daemon --which --json=v1'))}\n`);
     return 1;
   }
-
-  if (opts.socketPath !== undefined && !opts.expander) {
-    throw new Error('--socket works only with --expander; run: lexicon daemon --expander --socket <path>');
-  }
   if (opts.expander) {
-    const clash = opts.once ? '--once' : opts.paste ? '--paste' : opts.which ? '--which' : undefined;
-    if (clash) {
-      // The resident process does both through its socket: {"op":"clipboard","paste":true}.
-      throw new Error(`${clash} cannot be combined with --expander; the expander's "clipboard" request corrects (and pastes) without a new process`);
-    }
     // Loaded on demand: the clipboard commands never pay for the server module.
     const { runExpanderServer } = await import('./expander-server.js');
     return daemonStopExitCode(await runExpanderServer(opts));
@@ -645,12 +659,6 @@ export async function runDaemonCommand(opts: DaemonCommandOptions = {}): Promise
       if (opts.json) out(`${JSON.stringify(jsonError(message(e), 'install a clipboard backend, then run lexicon daemon --which --json=v1'))}\n`);
       return 1;
     }
-  }
-
-  if (opts.paste && !opts.once) {
-    // It named no way on: the watcher cannot paste (it would paste on every
-    // clipboard change), so say what --once does and the command to run.
-    throw new Error('--paste works only with --once (correct the clipboard once, then paste); run: lexicon daemon --once --paste');
   }
 
   if (opts.once) {

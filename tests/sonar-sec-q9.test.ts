@@ -68,7 +68,7 @@ describe('crypto-safe randomness (S2245)', () => {
 
   it('a download still lands atomically and leaves no .part behind', async () => {
     const payload = Buffer.concat([GGML_MAGIC, Buffer.alloc(1024, 0xab)]);
-    const server = createServer((req, res) => {
+    const server = createServer((_req, res) => {
       res.writeHead(200, { 'content-length': payload.length, 'content-type': 'application/octet-stream' });
       res.end(payload);
     });

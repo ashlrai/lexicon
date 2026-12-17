@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { line, type IO } from './args.js';
+import { CliRefusal, line, type IO } from './args.js';
+import { isEnoent } from '../util/errors.js';
 
 type Runner = 'vitest' | 'node';
 type Test = { runner: Runner; path: string };
@@ -38,11 +39,21 @@ export function selectTests(paths: string[], root: string) {
 
 export function changedFiles(cwd: string): { root: string; files: string[] } {
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  const root = git('rev-parse', '--show-toplevel').trimEnd();
   const split = (output: string) => output.split('\0').filter(Boolean);
-  // --no-renames includes both sides, so a rename cannot hide an unknown path.
-  const files = [...split(git('-C', root, 'diff', '--name-only', '-z', '--no-renames', 'HEAD', '--')), ...split(git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z'))];
-  return { root, files };
+  const nameThem = 'name the changed files yourself: lexicon test-select <file...>';
+  try {
+    const root = git('rev-parse', '--show-toplevel').trimEnd();
+    // --no-renames includes both sides, so a rename cannot hide an unknown path.
+    const files = [...split(git('-C', root, 'diff', '--name-only', '-z', '--no-renames', 'HEAD', '--')), ...split(git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z'))];
+    return { root, files };
+  } catch (err) {
+    // Raw "Command failed: git rev-parse ..." plus git's fatal line says nothing about what to do.
+    const stderr = String((err as { stderr?: unknown }).stderr ?? '');
+    if (isEnoent(err)) throw new CliRefusal('git is not installed or not on PATH, so the changed files cannot be listed', `install git, or ${nameThem}`);
+    if (/not a git repository/i.test(stderr)) throw new CliRefusal(`not inside a git repository: ${cwd}`, `run it from a checkout (cd <repo> or --cwd <repo>), or ${nameThem}`);
+    if (/ambiguous argument 'HEAD'|unknown revision|bad revision 'HEAD'/i.test(stderr)) throw new CliRefusal('this repository has no commits yet, so there is no diff to compare against', `make a first commit (git commit --allow-empty -m init), or ${nameThem}`);
+    throw err;
+  }
 }
 
 export function runTestSelect(paths: string[], opts: { json?: boolean; cwd?: string }, io: IO): void {

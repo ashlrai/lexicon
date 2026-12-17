@@ -24,14 +24,17 @@
  * The hook must never fail the user's prompt: every error path prints nothing
  * and exits 0.
  */
-import { promises as fs, readSync, realpathSync, writeSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { promises as fs, readSync, writeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHits, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
+import { codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
 import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Replacement } from '../core/index.js';
 import { packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
+import { isMainModule } from '../util/entry.js';
 import { errorMessage } from '../util/errors.js';
+import { collapseWhitespace, plural } from '../util/text.js';
+import { LEXICON_PARSE_ERROR_RE, lexiconParseErrorFile, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 
 export interface HookOptions {
   /** Overrides the payload's `cwd` when resolving the project lexicon. */
@@ -113,7 +116,7 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
 export async function refreshHookCaches(cwd: string): Promise<void> {
   let globalPath: string | undefined;
   try {
-    const loaded = await loadLexicon({ cwd, parseSkipped: false });
+    const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
   } catch {
@@ -189,8 +192,8 @@ interface HookLoad {
  * use it: SessionStart parsed inline after every hand edit (about 450 ms at
  * 5000 terms, past the hook's 200 ms budget).
  */
-async function loadForHook(cwd: string, opts: HookOptions): Promise<HookLoad> {
-  let attempt = await loadOrExplain(cwd, opts.startRefresh !== undefined);
+async function loadForHook(cwd: string, opts: HookOptions, hydrateHits = true): Promise<HookLoad> {
+  let attempt = await loadOrExplain(cwd, opts.startRefresh !== undefined, hydrateHits);
   if (!attempt.loaded?.globalStale || !opts.startRefresh) return { attempt, stale: false, problemNote: '' };
   const globalPath = attempt.loaded.global.path;
   let claim = await claimCacheRefresh(globalPath);
@@ -204,7 +207,7 @@ async function loadForHook(cwd: string, opts: HookOptions): Promise<HookLoad> {
     }
   }
   if (claim === 'unavailable') {
-    attempt = await loadOrExplain(cwd);
+    attempt = await loadOrExplain(cwd, false, hydrateHits);
     return { attempt, stale: false, problemNote: '' };
   }
   const problem = attempt.loaded.globalStaleProblem;
@@ -312,8 +315,6 @@ export type HookEventName = 'UserPromptSubmit' | 'SessionStart';
 
 /** Subset of the Claude Code hook payload this file reads. */
 interface HookInput {
-  session_id?: string;
-  transcript_path?: string;
   cwd?: string;
   hook_event_name?: string;
   /** UserPromptSubmit only. */
@@ -370,7 +371,8 @@ interface OnboardNoteState {
 
 /**
  * True when the onboarding note should be emitted now: no state file, an
- * unreadable one, or a `lastNotedAt` older than the interval. The timestamp
+ * unreadable one, or a `lastNotedAt` a full interval or more from now (older,
+ * or further in the future, which only a wrong clock writes). The timestamp
  * is written first (mkdir -p), so a burst of sessions still produces one
  * note. When it cannot be written (a read-only config directory) the answer
  * is false: true put the note into every session, since nothing recorded
@@ -384,7 +386,10 @@ export async function shouldEmitOnboardNote(globalPath: string, now: number = Da
     const parsed: unknown = JSON.parse(raw);
     const last = typeof parsed === 'object' && parsed !== null ? (parsed as Partial<OnboardNoteState>).lastNotedAt : undefined;
     const lastMs = typeof last === 'string' ? Date.parse(last) : Number.NaN;
-    if (Number.isFinite(lastMs) && now - lastMs < ONBOARD_NOTE_INTERVAL_MS) return false;
+    // Within a day either side of now. A time further ahead is a clock that
+    // was wrong (or a config directory synced from a machine that is): read
+    // as "noted recently" it silenced the note until that time came.
+    if (Number.isFinite(lastMs) && Math.abs(now - lastMs) < ONBOARD_NOTE_INTERVAL_MS) return false;
   } catch {
     // missing or unreadable: treat as never noted
   }
@@ -419,7 +424,7 @@ export function capCorrectionList(summary: string, max: number = CORRECTION_LIST
   const counts = new Map<string, number>();
   for (const l of summary.split('\n')) counts.set(l, (counts.get(l) ?? 0) + 1);
   const more = (n: number): string =>
-    `... ${n} more correction${n === 1 ? '' : 's'} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
+    `... ${plural(n, 'more correction')} not listed; call the lexicon normalize_transcript tool on the prompt for the full list.`;
   const kept: string[] = [];
   let used = 0;
   let left = 0;
@@ -696,6 +701,11 @@ function lettersOf(side: string): string {
   return side.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/** The lowercased words of `side`, split at anything that is not a letter or digit. */
+function wordsOf(side: string): string[] {
+  return side.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
+}
+
 /**
  * True for "it's X not Y" that contrasts two ordinary words rather than
  * correcting a spelling: "it's flaky not broken", "it's prod not staging",
@@ -715,11 +725,19 @@ function isOrdinaryContrast(text: string, c: Correction): boolean {
   if (quotedIn(text, heard) || quotedIn(text, meant)) return false;
   const nameLike = /[\p{Lu}\p{N}.-]/u;
   if (nameLike.test(heard) || nameLike.test(meant)) return false;
-  const a = lettersOf(heard);
-  const b = lettersOf(meant);
-  if (similarity(a, b) >= CORRECTION_MIN_SIMILARITY) return false;
-  const ka = phoneticKey(heard);
-  return ka === '' || ka !== phoneticKey(meant);
+  // The words both sides share are set aside first, as core's spellingsAlike
+  // does: "the" made "the handler" / "the helper" alike enough to be flagged
+  // when "handler" / "helper" was not.
+  const heardWords = wordsOf(heard);
+  const meantWords = wordsOf(meant);
+  const heardRest = heardWords.filter((w) => !meantWords.includes(w));
+  const meantRest = meantWords.filter((w) => !heardWords.includes(w));
+  const differ = heardRest.length > 0 && meantRest.length > 0;
+  const a = differ ? heardRest.join(' ') : heard;
+  const b = differ ? meantRest.join(' ') : meant;
+  if (similarity(lettersOf(a), lettersOf(b)) >= CORRECTION_MIN_SIMILARITY) return false;
+  const ka = phoneticKey(a);
+  return ka === '' || ka !== phoneticKey(b);
 }
 
 /**
@@ -730,7 +748,7 @@ export function formatCorrectionNotes(corrections: readonly Correction[]): strin
   const lines = corrections.slice(0, CORRECTION_NOTES_MAX).map(formatCorrectionNote);
   const more = corrections.length - lines.length;
   if (more > 0) {
-    lines.push(`... ${more} more spelling correction${more === 1 ? '' : 's'} in this message not listed; ask the user which to record before calling learn_correction for them.`);
+    lines.push(`... ${plural(more, 'more spelling correction')} in this message not listed; ask the user which to record before calling learn_correction for them.`);
   }
   return lines.join('\n');
 }
@@ -743,7 +761,7 @@ export function formatCorrectionNotes(corrections: readonly Correction[]): strin
  * these do. Folding per code point (not the whole string) also keeps the
  * result context-free, so a needle folded the same way compares equal.
  * A run of whitespace folds to one space whose span covers the whole run, so
- * a needle squashed the same way (see `squash`) matches "Ash  Lur" or
+ * a needle squashed the same way (see `collapseWhitespace`) matches "Ash  Lur" or
  * "Ash\nLur" in the prompt and the span still indexes `text`.
  */
 function foldWithOffsets(text: string): { folded: string; starts: number[]; ends: number[] } {
@@ -781,7 +799,7 @@ function foldWithOffsets(text: string): { folded: string; starts: number[]; ends
 function foldPerCodePoint(text: string): string {
   let folded = '';
   for (const ch of text) folded += ch.toLowerCase();
-  return squash(folded);
+  return collapseWhitespace(folded);
 }
 
 /**
@@ -802,13 +820,8 @@ function spansOf(haystack: ReturnType<typeof foldWithOffsets>, needle: string): 
   }
 }
 
-/** Whitespace runs collapsed to one space and trimmed; case is kept (spansOf folds it). */
-function squash(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 function collapse(text: string): string {
-  return squash(text).toLowerCase();
+  return collapseWhitespace(text).toLowerCase();
 }
 
 /**
@@ -823,7 +836,7 @@ function collapse(text: string): string {
  */
 export function dropCorrectionSpans(result: NormalizeResult, correction: Correction): NormalizeResult {
   const input = result.input;
-  const raw = [squash(correction.heard), squash(correction.meant)].filter((s) => s !== '');
+  const raw = [collapseWhitespace(correction.heard), collapseWhitespace(correction.meant)].filter((s) => s !== '');
   const sides = raw.map((s) => s.toLowerCase());
   if (sides.length === 0 || result.replacements.length === 0) return result;
   const haystack = foldWithOffsets(input);
@@ -929,72 +942,7 @@ export function dropDataBlockSpans(result: NormalizeResult): NormalizeResult {
 
 /** The line after the rows a capped SessionStart table kept. */
 function sessionMoreLine(n: number): string {
-  return `... ${n} more term${n === 1 ? '' : 's'}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
-}
-
-/**
- * Keeps a claude-md export under `max` characters by keeping the table rows
- * that fit, in order (a row too long to fit is dropped, later rows still
- * count), and adding a "... N more terms" line. Header and footer survive so
- * the model still gets the instructions around the table.
- */
-export function truncateSessionContext(text: string, max = SESSION_CONTEXT_MAX_CHARS): string {
-  if (text.length <= max) return text;
-  const lines = text.split('\n');
-  const sep = lines.findIndex((l) => /^\|\s*-+\s*\|/.test(l));
-  if (sep === -1) return hardCut(text, max);
-
-  const header = lines.slice(0, sep + 1);
-  let end = sep + 1;
-  while (end < lines.length && lines[end].startsWith('|')) end += 1;
-  const rows = lines.slice(sep + 1, end);
-  const footer = lines.slice(end);
-
-  const moreLine = sessionMoreLine;
-  const fixed = header.join('\n').length + footer.join('\n').length + moreLine(rows.length).length + 3; // 3 joining newlines
-  let used = fixed;
-  const kept: string[] = [];
-  // A row that does not fit is skipped, not the end of the table: one long
-  // row near the top used to hide every later row that would have fit.
-  for (const row of rows) {
-    if (used + row.length + 1 > max) continue;
-    used += row.length + 1;
-    kept.push(row);
-  }
-  const dropped = rows.length - kept.length;
-  const out = [...header, ...kept, moreLine(dropped), ...footer].join('\n');
-  // Header + footer alone can exceed a tiny cap; the cap is the contract, so hard-cut then.
-  return out.length <= max ? out : hardCut(out, max);
-}
-
-/**
- * `text` cut to `max` characters with `...`, never inside a surrogate pair:
- * a cut after a high surrogate left half an emoji, not valid UTF-8, which
- * reached the model context as U+FFFD (or was refused by a strict encoder).
- */
-function hardCut(text: string, max: number): string {
-  if (max < 3) return '...'.slice(0, Math.max(0, max));
-  let end = max - 3;
-  const before = text.charCodeAt(end - 1);
-  if (before >= 0xd800 && before <= 0xdbff) end -= 1;
-  return `${text.slice(0, end)}...`;
-}
-
-
-/**
- * Bump `hits` for every canonical the prompt matched, without waiting for the
- * write: the hook's output must never be delayed or failed by bookkeeping.
- * recordHits is best-effort by contract; the catch only covers a mocked or
- * future implementation that rejects.
- */
-function recordHitsInBackground(result: NormalizeResult, cwd: string, loaded: LoadedLexicon): void {
-  const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  // `loaded` spares recordHits re-reading both lexicon files.
-  void recordHits(canonicals, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }).catch((err: unknown) => {
-    const message = errorMessage(err);
-    process.stderr.write(`[lexicon hook] recordHits: ${message}\n`);
-  });
+  return `... ${plural(n, 'more term')}; read the lexicon://me resource for more, or call the list_terms tool to look any term up.`;
 }
 
 /**
@@ -1104,18 +1052,19 @@ function shownValue(value: unknown): string {
  * hook still must not fail and must never touch the prompt, so the problem is
  * reported through the one channel the hook is already allowed to use.
  */
-async function loadOrExplain(cwd: string, staleGlobal = false): Promise<{ loaded?: Awaited<ReturnType<typeof loadLexicon>>; note?: string }> {
+async function loadOrExplain(cwd: string, staleGlobal = false, hydrateHits = true): Promise<{ loaded?: Awaited<ReturnType<typeof loadLexicon>>; note?: string }> {
   try {
     // parseSkipped: false checks trust before parsing the project file, so a
     // repo lexicon nobody trusted costs no YAML parse; the hook only ever
     // reports a skipped file by path.
-    return { loaded: await loadLexicon(staleGlobal ? { cwd, parseSkipped: false, staleGlobal: true } : { cwd, parseSkipped: false }) };
+    // A prompt only matches text, so it skips the hits.json read (counts order the SessionStart table and `stats`, never matches).
+    return { loaded: await loadLexicon({ cwd, parseSkipped: false, ...(staleGlobal ? { staleGlobal: true } : {}), ...(hydrateHits ? {} : { hydrateHits: false }) }) };
   } catch (err) {
     const raw = neutralizeForModel(errorMessage(err));
     const message = loadErrorForModel(raw);
     // Only a store parse/validation error is a file to fix with `lexicon edit`;
     // anything else (a file that cannot be read) used to be reported as one too.
-    if (!UNPARSEABLE_LEXICON_RE.test(raw)) {
+    if (!LEXICON_PARSE_ERROR_RE.test(raw)) {
       return {
         note:
           `Lexicon is installed but is correcting nothing, because its lexicon could not be read: ${message}\n` +
@@ -1146,24 +1095,20 @@ export const LOAD_ERROR_NOTE_MAX_CHARS = 1500;
  * reached the model whole.
  */
 function loadErrorForModel(message: string): string {
-  const shortened = message.replace(/^((?:Failed to parse lexicon YAML|Invalid lexicon) at )(.+?)(: )/, (_m, lead: string, file: string, sep: string) => `${lead}${pathForModel(file)}${sep}`);
+  const file = lexiconParseErrorFile(message);
+  const shortened = file === undefined ? message : message.replace(` at ${file}: `, ` at ${pathForModel(file)}: `);
   return sanitizeForDisplayMax(shortened, LOAD_ERROR_NOTE_MAX_CHARS);
 }
-
-/** The store's messages for a lexicon file that does not parse or validate (src/cli/io.ts unreadableLexiconEdit reads the same two). */
-const UNPARSEABLE_LEXICON_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
 
 /**
  * The `lexicon edit` arguments that open the file an unparseable-lexicon
  * `message` names: `edit --project` for a repo's `.lexicon.yaml`, else `edit`
- * (the global file), as src/cli/io.ts unreadableLexiconEdit does. A trusted
- * project file that stopped parsing was reported with plain `lexicon edit`,
- * which opens the global file and leaves the broken one as it was.
+ * (the global file), as cli/lexicon-edit-hint.ts reads it. A trusted project
+ * file that stopped parsing was reported with plain `lexicon edit`, which
+ * opens the global file and leaves the broken one as it was.
  */
 function unparseableEditCommand(message: string): string {
-  const m = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /.exec(message);
-  const file = m?.[1] ?? '';
-  return /(?:^|[\\/])\.lexicon\.yaml$/.test(file) ? 'edit --project' : 'edit';
+  return unreadableLexiconEdit(message)?.replace(/^lexicon /, '') ?? 'edit';
 }
 
 /**
@@ -1203,7 +1148,7 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // Default loadLexicon merges the project file only when trusted; an
   // untrusted one shows up as skippedProject and is mentioned by path only.
   // A global file changed since it was cached may be served stale (loadForHook).
-  const { attempt, stale, problemNote } = await loadForHook(cwd, opts);
+  const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   // A broken edit's note says the previous version is in use; the plain stale note would only repeat it.
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : '';
   if (!attempt.loaded) return emit('UserPromptSubmit', [attempt.note ?? '']);
@@ -1249,7 +1194,13 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // the whole prompt they walked a 10 MB paste character by character (3 s).
   if (result && tail) result = { ...result, input: prompt, output: result.output + tail };
   const changed = result?.changed === true;
-  if (result && changed) recordHitsInBackground(result, cwd, loaded);
+  // Hits are bookkeeping: the prompt's output never waits on them. `loaded`
+  // spares recordHits re-reading both lexicon files.
+  if (result && changed) {
+    recordHitsInBackground(result, { cwd, loaded, lockTimeoutMs: HOOK_LOCK_TIMEOUT_MS }, (err: unknown) => {
+      process.stderr.write(`[lexicon hook] recordHits: ${errorMessage(err)}\n`);
+    });
+  }
 
   if (!changed && !skippedNote && !correctionNote && !budgetNote && !lengthNote && !problemNote) return '';
 
@@ -1490,16 +1441,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 }
 
-function isMainModule(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return realpathSync(resolve(entry)) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   void main();
 }

@@ -14,6 +14,7 @@ import { PromptClosedError, askKey, splitList } from '../src/cli/prompt.js';
 import type { Prompter } from '../src/cli/prompt.js';
 import { addTerm, isTrusted, loadLexicon, recordHits, trustProject, writeLexiconFile } from '../src/core/index.js';
 import type { HarvestCandidate, Lexicon, Term } from '../src/core/index.js';
+import { commandLine } from '../src/util/shell.js';
 import { makeIO, scripted } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -484,14 +485,18 @@ describe('add --interactive', () => {
     expect(p.closed).toBe(false);
   });
 
-  it('with aliases given it skips the checklist, re-asks an unknown category and defaults to other', async () => {
-    const p = scripted(['', 'bogus', '']);
+  it.each([
+    ['brand', 'brand'],
+    ['', 'other'],
+  ])('re-asks an unknown category and accepts "%s" as %s', async (answer, category) => {
+    const p = scripted(['', 'bogus', answer]);
     const io = makeIO();
     expect(await runAdd('Kubernetes', ['cooper netties'], { interactive: true, globalPath }, io, p)).toBe(0);
     expect(p.asked.filter((q) => q.startsWith('category'))).toHaveLength(2);
     expect(io.err).toContain('unknown category "bogus"');
+    expect(io.err).toContain('(expected one of: brand, person, product, acronym, identifier, place, other)');
     const written = await readYaml(globalPath);
-    expect(written.terms[0]).toMatchObject({ canonical: 'Kubernetes', aliases: ['cooper netties'], category: 'other' });
+    expect(written.terms[0]).toMatchObject({ canonical: 'Kubernetes', aliases: ['cooper netties'], category });
     expect(written.terms[0].phonetic).toBeUndefined();
   });
 
@@ -661,10 +666,10 @@ describe('review', () => {
   // Catches: `review --project` with no project file said `run: lexicon init
   // --project`, which makes an empty file that review then has nothing in.
   it('--project with no project file names a step that gives review terms', async () => {
-    await expect(runReview({ cwd: repo, project: true, globalPath }, makeIO(), scripted([]))).rejects.toThrow(
-      `no project lexicon found for ${repo}, so nothing to review yet ` +
-        '(run: lexicon harvest -i to pull names from this repo, or lexicon add "Ashlr.AI" Ashler --project)',
-    );
+    await expect(runReview({ cwd: repo, project: true, globalPath }, makeIO(), scripted([]))).rejects.toMatchObject({
+      message: `no project lexicon found for ${repo}, so nothing to review yet`,
+      nextStep: expect.stringContaining(commandLine(['lexicon', '--cwd', repo, 'add', 'Ashlr.AI', 'Ashler', '--project'])),
+    });
   });
 
   // Catches: a first `lexicon review` said only `no global lexicon at <path>`,
@@ -828,12 +833,13 @@ describe('review', () => {
   });
 
   // Catches: review checked --category itself with a plain Error, so it had
-  // none of the nextStep list, add and export give through parseCategory.
-  it('an unknown --category carries the same nextStep as list, add and export', async () => {
+  // none of the nextStep list, add and export give through parseCategory;
+  // then the example named `lexicon list`, not the review it came from.
+  it('an unknown --category names the categories and a review example', async () => {
     await expect(runReview({ globalPath, category: 'nope' }, makeIO(), scripted([]))).rejects.toMatchObject({
       name: 'CliRefusal',
       message: 'unknown category "nope" (expected one of: brand, person, product, acronym, identifier, place, other)',
-      nextStep: 'pass one of brand, person, product, acronym, identifier, place, other to --category, or leave --category out',
+      nextStep: 'use one of the listed categories, for example: lexicon review --category brand',
     });
   });
 });

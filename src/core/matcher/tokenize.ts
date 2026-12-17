@@ -5,6 +5,7 @@
  * rewritten.
  */
 import { foldLower } from './text.js';
+import { lineEnd } from '../../util/text.js';
 
 export interface Token {
   readonly text: string;
@@ -25,7 +26,20 @@ export interface Token {
 const TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
 /** Characters trimmed off a token's end (trimTrailingPunct). */
 const TRAILING_PUNCT = new Set(['.', "'", '’', '-']);
-const POSSESSIVE_RE = /['’][sS]$/u;
+/** A trailing possessive ('s / ’s): the matcher and the suggester both strip it before comparing. */
+export const POSSESSIVE_RE = /['’][sS]$/u;
+
+/**
+ * Every raw TOKEN_RE match over `text` (before punctuation trimming), for the
+ * tokenizers that build on it: this module's `tokenize` and the suggester's
+ * lighter one in `suggestTerms.ts`. `matchAll` iterates a clone, so resetting
+ * `lastIndex` here is enough: no caller's scan can disturb another's.
+ */
+export function rawTokenMatches(text: string): IterableIterator<RegExpExecArray> {
+  TOKEN_RE.lastIndex = 0;
+  // A global regex makes matchAll yield exec results (`index` always set).
+  return text.matchAll(TOKEN_RE) as IterableIterator<RegExpExecArray>;
+}
 
 export interface Range {
   readonly start: number;
@@ -243,12 +257,11 @@ export function codeSpanRanges(text: string): Range[] {
   const out: Range[] = [];
   let tick = text.indexOf('`');
   while (tick !== -1) {
-    let lineEnd = text.indexOf('\n', tick);
-    if (lineEnd === -1) lineEnd = text.length;
+    const endOfLine = lineEnd(text, tick);
     const runs: { start: number; len: number }[] = [];
-    while (tick !== -1 && tick < lineEnd) {
+    while (tick !== -1 && tick < endOfLine) {
       let end = tick;
-      while (end < lineEnd && text.charCodeAt(end) === 96) end++;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
       runs.push({ start: tick, len: end - tick });
       tick = text.indexOf('`', end);
     }
@@ -262,7 +275,11 @@ export function codeSpanRanges(text: string): Range[] {
     let i = 0;
     while (i < runs.length) {
       const r = runs[i];
-      const list = byLen.get(r.len) as number[];
+      const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
       let k = cursor.get(r.len) ?? 0;
       while (k < list.length && list[k] <= i) k++;
       cursor.set(r.len, k);
@@ -354,8 +371,9 @@ export function collectRanges(text: string): Range[] {
  * `raw` without its trailing run of `.`, `'`, `’` and `-`. A loop rather than
  * `/[.'’\-]+$/u`, which retries from every character of a long run of them
  * that does not reach the end ("a----...b" took seconds for 50 000 dashes).
+ * Exported for the suggester's tokenizer, which had the regex.
  */
-function trimTrailingPunct(raw: string): string {
+export function trimTrailingPunct(raw: string): string {
   let end = raw.length;
   while (end > 0 && TRAILING_PUNCT.has(raw.charAt(end - 1))) end--;
   return end === raw.length ? raw : raw.slice(0, end);
@@ -367,9 +385,7 @@ export function tokenize(text: string, skipCode: boolean): Token[] {
   const draft: Array<Omit<Token, 'joinsNext'>> = [];
   let rangeIdx = 0;
 
-  TOKEN_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = TOKEN_RE.exec(text)) !== null) {
+  for (const m of rawTokenMatches(text)) {
     let raw = m[0];
     const start = m.index;
     const trimmed = trimTrailingPunct(raw);

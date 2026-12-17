@@ -27,117 +27,24 @@
  * `npm run bench:audio` writes. This script never calls say(1) or whisper, and
  * never writes bench/audio/results.md.
  */
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { exportWhisperPrompt, normalize } from '../../src/core/index.js';
 import type { Lexicon } from '../../src/core/types.js';
-import { DEFAULT_LEXICON, loadLexicon, type BenchCategory } from '../lib.js';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SENTENCES = join(HERE, 'sentences.jsonl');
-const CACHE_PATH = join(HERE, 'out', 'transcripts.json');
-
-const DEFAULT_MODELS = ['base.en', 'small.en'];
-const DEFAULT_VOICES = ['Samantha', 'Daniel', 'Karen'];
+import { escapeRegExp } from '../../src/util/text.js';
+import { DEFAULT_LEXICON, countOccurrences, isHard, loadLexicon, table } from '../lib.js';
+import { CACHE_PATH, DEFAULT_MODELS, DEFAULT_VOICES, cacheKey, loadSentences, loose, type Sentence, type TranscriptCache } from './shared.js';
 
 // ---------------------------------------------------------------------------
-// Shared with run.ts. Kept identical on purpose so the two reports agree.
+// Transcript cache
 // ---------------------------------------------------------------------------
 
-const DIACRITICS: Record<string, string> = { ø: 'o', ł: 'l', ß: 'ss', æ: 'ae', œ: 'oe', đ: 'd' };
-
-function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[øłßæœđ]/g, (ch) => DIACRITICS[ch] ?? ch);
-}
-
-function stripEdges(tok: string): string {
-  return tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-}
-
-function tokens(s: string): string[] {
-  return s
-    .replace(/[‘’]/g, "'")
-    .split(/\s+/)
-    .map(stripEdges)
-    .filter((t) => t.length > 0);
-}
-
-/** Case- and edge-punctuation-insensitive sentence key. "Ashlr AI" != "Ashlr.AI". */
-function loose(s: string): string {
-  return tokens(fold(s).toLowerCase()).join(' ');
-}
-
-function countOccurrences(haystack: string, needle: string): number {
-  if (!needle) return 0;
-  let n = 0;
-  let i = haystack.indexOf(needle);
-  while (i !== -1) {
-    n++;
-    i = haystack.indexOf(needle, i + needle.length);
-  }
-  return n;
-}
-
-function hash8(s: string): string {
-  return createHash('sha1').update(s).digest('hex').slice(0, 8);
-}
-
-// ---------------------------------------------------------------------------
-// Corpus
-// ---------------------------------------------------------------------------
-
-interface Sentence {
-  id: string;
-  category: BenchCategory;
-  expected: string;
-  spoken: string;
-  terms: string[];
-  note?: string;
-}
-
-function loadSentences(): Sentence[] {
-  return readFileSync(SENTENCES, 'utf8')
-    .split('\n')
-    .filter((l) => l.trim().length > 0)
-    .map((l) => {
-      const c = JSON.parse(l) as Record<string, unknown>;
-      return {
-        id: c.id as string,
-        category: c.category as BenchCategory,
-        expected: c.expected as string,
-        spoken: (c.spoken as string | undefined) ?? (c.expected as string),
-        terms: c.terms as string[],
-        ...(c.note === undefined ? {} : { note: c.note as string }),
-      };
-    });
-}
-
-function isHard(s: Sentence): boolean {
-  return (s.note ?? '').startsWith('expected-hard');
-}
-
-interface Cache {
-  version: 1;
-  entries: Record<string, { heard: string; at: string }>;
-}
-
-function loadCache(): Cache {
+function loadCache(): TranscriptCache {
   if (!existsSync(CACHE_PATH)) {
     throw new Error(
       `no transcript cache at ${CACHE_PATH}.\nRun \`npm run bench:audio\` once first; this script only re-scores what that produced.`,
     );
   }
-  return JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as Cache;
-}
-
-function cacheKey(model: string, prompt: string | undefined, voice: string, s: Sentence): string {
-  const p = prompt === undefined ? 'nop' : `p:${hash8(prompt)}`;
-  return `${model}|${p}|${voice}|${s.id}|${hash8(s.spoken)}`;
+  return JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as TranscriptCache;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,10 +83,6 @@ function buildExactRules(lexicon: Lexicon, includeCanonicalCasing: boolean): Arr
   return rules;
 }
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function applyExact(
   text: string,
   rules: Array<{ alias: string; canonical: string }>,
@@ -192,7 +95,7 @@ function applyExact(
   let i = 0;
   const compiled = rules.map((r) => ({
     canonical: r.canonical,
-    re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(r.alias)}(?![\\p{L}\\p{N}])`, caseInsensitive ? 'giu' : 'gu'),
+    re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(r.alias)}(?![\\p{L}\\p{N}])`, caseInsensitive ? 'giu' : 'gu'),
   }));
   while (i < text.length) {
     let bestAt = -1;
@@ -254,7 +157,7 @@ function score(
   sentences: Sentence[],
   voices: string[],
   model: string,
-  cache: Cache,
+  cache: TranscriptCache,
   allCanonicals: string[],
 ): Score {
   const s: Score = {
@@ -318,12 +221,6 @@ function score(
 function pct(hit: number, total: number): string {
   if (total === 0) return '-';
   return `${((hit / total) * 100).toFixed(1)}% (${hit}/${total})`;
-}
-
-function table(rows: string[][]): string {
-  const head = rows[0];
-  const sep = head.map(() => '---');
-  return [head, sep, ...rows.slice(1)].map((r) => `| ${r.join(' | ')} |`).join('\n');
 }
 
 function main(): void {
@@ -431,16 +328,16 @@ function main(): void {
     lines.push(`## ${model}`);
     lines.push('');
     lines.push(
-      table([
+      table(
         ['condition', 'terms recovered', 'sentences exactly right', 'clean prose wrongly changed', 'spurious terms introduced'],
-        ...scores.map((s) => [
+        scores.map((s) => [
           s.label,
           `**${pct(s.termHit, s.termSlots)}**`,
           pct(s.sentenceOk, s.positives),
           s.postProcesses ? pct(s.proseChanged, s.proseTotal) : 'n/a, nothing runs',
           s.postProcesses ? String(s.spurious) : 'n/a, nothing runs',
         ]),
-      ]),
+      ),
     );
     lines.push('');
     lines.push(
@@ -448,13 +345,13 @@ function main(): void {
     );
     lines.push('');
     lines.push(
-      table([
+      table(
         ['condition', 'clean prose wrongly changed, expected-hard included'],
-        ...scores.map((s) => [
+        scores.map((s) => [
           s.label,
           s.postProcesses ? pct(s.proseChangedAll, s.proseTotalAll) : 'n/a, nothing runs',
         ]),
-      ]),
+      ),
     );
     lines.push('');
   }

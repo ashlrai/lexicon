@@ -33,6 +33,7 @@ Do not install it unasked. Offer, say what it will write, and wait.
 curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh
 npx @ashlr/lexicon@latest setup
 lexicon setup --dry-run --json
+lexicon setup --yes --packs developer,ai --dry-run --json
 lexicon setup --yes --packs developer,ai --json
 ```
 
@@ -276,8 +277,9 @@ the human as a passive board member, chasing open source RSI (recursive self
 improvement). Lexicon needs none of the others. `lexicon doctor` reads `locus`
 and `mdopener-mcp` through the [companion handshake](ashlr-handshake.md) and
 reports one info line for each. Under phantom-secrets' `phantom exec` it runs
-unchanged: [PHANTOM-USAGE.md](PHANTOM-USAGE.md). The full table is in the
-[README](../README.md#part-of-the-ashlrai-ecosystem).
+unchanged: [PHANTOM-USAGE.md](PHANTOM-USAGE.md). See [llms.txt](../llms.txt) for
+each repo's role and the [README](../README.md#part-of-the-ashlrai-ecosystem) for
+the ecosystem link.
 
 ## If you are changing Lexicon itself
 

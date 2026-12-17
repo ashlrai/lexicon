@@ -224,7 +224,8 @@ describe('lexicon import', () => {
     it('exits 1 with the three ways in when no file is given', async () => {
       const { io, exitCode } = await act(undefined, undefined, {});
       expect(exitCode).toBe(1);
-      expect(io.err).toMatch(/pass a file to import, - for stdin, or --guided/);
+      expect(io.err).toMatch(/import needs an input file or - to read from stdin/);
+      expect(io.err).toMatch(/lexicon import --guided/);
       expect(io.out).toBe('');
     });
 

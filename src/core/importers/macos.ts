@@ -8,10 +8,11 @@
  * `<dict>` / `<key>` tags backtrack quadratically. No XML dependency; entities
  * decoded.
  */
-import { rowFor } from './shared.js';
+import { WRONG_IMPORT_FORMAT_NEXT_STEP, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
 import { xmlUnescape } from '../../util/xml.js';
+import { actionableError } from '../../util/errors.js';
 
 export function looksLikePlist(content: string): boolean {
   const head = stripBom(content).trimStart().slice(0, 400);
@@ -102,7 +103,7 @@ function scanPairs(body: string): Record<string, string | undefined> {
 export function parseMacosImport(content: string): RawImport {
   const text = stripBom(content);
   if (!/<plist|<array|<dict/.test(text)) {
-    throw new Error('macos: expected an Apple Text Replacement plist (XML)');
+    throw actionableError('macos: expected an Apple Text Replacement plist (XML)', WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out: RawImport = { rows: [], skipped: [] };
 

@@ -11,7 +11,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
-import type { LearnConflict, LoadedLexicon, TermCategory, TermHolder } from '../core/index.js';
+import type { LearnConflict, LoadedLexicon, StoreOptions, TermCategory, TermHolder } from '../core/index.js';
 import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
@@ -26,7 +26,6 @@ export {
   line,
   positiveIntOption,
   printJsonError,
-  processIO,
   wholeNumber,
   type IO,
 } from './args.js';
@@ -43,6 +42,22 @@ export interface CommonOptions {
 
 export function resolveCwd(opts: CommonOptions): string {
   return path.resolve(opts.cwd ?? process.cwd());
+}
+
+/**
+ * The store options every command builds the same way: the resolved cwd, the
+ * explicit global lexicon path when the run was given one (`globalPath` is a
+ * test seam, not a flag), and `dryRun: true` only when the caller asks for it:
+ * a dry run reads without leaving cache or lock-file writes, so callers that
+ * handle `--dry-run` at their own write sites do not pass it. Each `cmd-*.ts`
+ * carried its own copy.
+ */
+export function storeOpts(opts: { globalPath?: string }, cwd: string, dryRun = false): StoreOptions & { cwd: string } {
+  return {
+    cwd,
+    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -158,13 +173,46 @@ export function safeError(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Reading stdin
+// ---------------------------------------------------------------------------
+
+/**
+ * All of stdin as bytes, the one reader behind `lexicon normalize` and
+ * `lexicon import -`. On a terminal it first says how to finish. With a
+ * `limit`, its `tooLarge()` is thrown as soon as the total passes `maxBytes`,
+ * before the rest is read; without one the read is unbounded (`normalize` is a filter
+ * whose stdout round-trips the whole input, so there is no size it could
+ * refuse without breaking `cat notes.md | lexicon normalize`).
+ */
+export async function readStdinBytes(limit?: { maxBytes: number; tooLarge: () => Error }): Promise<Buffer> {
+  if (process.stdin.isTTY) {
+    process.stderr.write('lexicon: reading text from stdin (press ctrl-D to finish)\n');
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
+    total += buf.length;
+    if (limit && total > limit.maxBytes) throw limit.tooLarge();
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** All of stdin decoded as UTF-8, unbounded (see readStdinBytes). */
+export async function readStdin(): Promise<string> {
+  return (await readStdinBytes()).toString('utf8');
+}
+
+// ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
 
-/** `2 terms` / `1 term`. */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+// The string helper lives in util/text.ts so the core, hooks and importers can
+// use it without this file's core import. Re-exported so existing
+// `from './io.js'` imports stay.
+import { plural } from '../util/text.js';
+export { plural };
 
 export function indent(s: string, prefix: string): string {
   return s
@@ -230,27 +278,68 @@ export function renderTable(
 // ---------------------------------------------------------------------------
 
 /**
+ * The actionable recovery step for a thrown error: unreadable-lexicon edit
+ * hint, the error's own `nextStep` (`CliRefusal`, `actionableError`, unknown
+ * pack), a Node errno hint (`systemErrorHint`), or the project-trust step.
+ */
+export function errorNextStep(err: unknown): string | undefined {
+  const message = errorMessage(err);
+  return unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err) ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined);
+}
+
+/** Print an error's stack trace on stderr only when `--debug` or `LEXICON_DEBUG=1` is set. */
+export function debugStack(io: IO, err: unknown): void {
+  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
+  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+}
+
+/**
  * The house style for a failed command: one `lexicon: <message>` line on
  * stderr, exit code 1. With `json` true (the command's `--json`) the
  * `{ ok: false, error, nextStep }` document goes to stdout as well, `nextStep`
  * being the unreadable-lexicon hint when there is one, PROJECT_TRUST_NEXT_STEP
- * for a refused project write, else DEFAULT_NEXT_STEP. Handlers `return fail(io, err)` rather than throwing, so
+ * for a refused project write, else DEFAULT_NEXT_STEP. Any of those but the
+ * default is also printed on stderr as a second `lexicon:` line. Handlers `return fail(io, err)` rather than throwing, so
  * the commander wiring in index.ts stays a thin pass-through of exit codes.
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
-  const message = errorMessage(err);
-  const hint = unreadableLexiconHint(message) ?? ownNextStep(err) ?? systemErrorHint(err);
-  if (json) printJsonError(io, message, hint ?? (isProjectTrustError(err) ? PROJECT_TRUST_NEXT_STEP : undefined));
+  const message = systemErrorMessage(err) ?? errorMessage(err);
+  const hint = errorNextStep(err);
+  if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-  // The stack is for bug reports, not for users: only under --debug or LEXICON_DEBUG=1.
-  if (debugRequested() && err instanceof Error && err.stack) io.stderr(`${safeError(err.stack)}\n`);
+  debugStack(io, err);
   return code;
+}
+
+/** What each fs syscall was doing, for systemErrorMessage. */
+const SYSCALL_ACTIONS: Readonly<Record<string, string>> = {
+  open: 'open', read: 'read', write: 'write', mkdir: 'create folder', rmdir: 'remove folder',
+  scandir: 'list folder', opendir: 'list folder', stat: 'read', lstat: 'read', access: 'read',
+  rename: 'move', unlink: 'remove', copyfile: 'copy', chmod: 'change permissions of',
+  symlink: 'link', realpath: 'resolve', utime: 'touch',
+};
+
+/**
+ * Node's bare fs error `ENOENT: no such file or directory, mkdir '/x'` as a
+ * sentence that says what lexicon was doing: `could not create folder /x: no
+ * such file or directory (ENOENT)`. The errno code stays at the end for
+ * searching. Undefined for anything else (a lexicon error, an fs error whose
+ * message was already rewritten, a network error), which prints as it is.
+ */
+export function systemErrorMessage(err: unknown): string | undefined {
+  const code = errorCode(err);
+  if (code === undefined) return undefined;
+  const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
+  if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return undefined;
+  const [, , reason, syscall, from, to] = match;
+  return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === undefined ? '' : ` to ${to}`}: ${reason} (${code})`;
 }
 
 /** True under the global `--debug` flag or `LEXICON_DEBUG=1`. */
 export function debugRequested(argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): boolean {
-  return argv.slice(2).includes('--debug') || env.LEXICON_DEBUG === '1';
+  const end = argv.indexOf('--', 2);
+  return env.LEXICON_DEBUG === '1' || argv.slice(2, end === -1 ? undefined : end).includes('--debug');
 }
 
 /**
@@ -278,6 +367,19 @@ const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
   ETIMEDOUT: 'the connection timed out: check your network connection, then run the command again',
 };
 
+const CREATE_REFUSED_HINT =
+  'permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor';
+
+function pathExists(file: string): boolean {
+  try {
+    statSync(file);
+    return true;
+  } catch (err) {
+    // Only a confirmed absence counts; EACCES on stat means it may well exist.
+    return errorCode(err) !== 'ENOENT';
+  }
+}
+
 /** The next step for a Node system error, from its errno `code`. */
 export function systemErrorHint(err: unknown): string | undefined {
   const code = errorCode(err);
@@ -285,7 +387,26 @@ export function systemErrorHint(err: unknown): string | undefined {
   if (code === 'EACCES' && (err as { syscall?: unknown }).syscall === 'listen') {
     return 'that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)';
   }
-  return code === undefined ? undefined : SYSTEM_ERROR_HINTS[code];
+  // A mkdir that cannot even make the first missing folder (read-only or unwritable parent): `mkdir -p` would fail the same way.
+  if (code === 'ENOENT' && (err as { syscall?: unknown }).syscall === 'mkdir') {
+    return 'that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again';
+  }
+  if (code === undefined || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return undefined;
+  const { path: file, port } = err as { path?: unknown; port?: unknown };
+  // Refused creating a file that is not there yet (a lock or temp file beside
+  // the lexicon): the folder is what needs fixing, so `chmod u+rw <file>`
+  // named a file that does not exist.
+  const template = (code === 'EACCES' || code === 'EPERM') && typeof file === 'string' && file && !pathExists(file)
+    ? CREATE_REFUSED_HINT
+    : SYSTEM_ERROR_HINTS[code];
+  return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+    if (placeholder === '<port>') return typeof port === 'number' ? String(port) : placeholder;
+    if (typeof file !== 'string' || !file) return placeholder;
+    const target = placeholder === '<dir>' ? path.dirname(file) : file;
+    // Keep the placeholder if display sanitization would name a different file.
+    const word = shellWord(target.startsWith('-') ? `./${target}` : target);
+    return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
+  });
 }
 
 /** The `nextStep` of a pack name that is neither a starter pack nor a community ref. */
@@ -313,7 +434,7 @@ export function emptyCanonical(command: 'add' | 'terms add'): CliRefusal {
 
 /** The `nextStep` of a write the store refused because the project lexicon is not trusted. */
 export const PROJECT_TRUST_NEXT_STEP =
-  'review the project lexicon and run lexicon trust, then run the command again; or write to the global lexicon instead';
+  'run lexicon trust to review the project lexicon (it lists the terms before asking), then run the command again; or run the command without --project to write to the global lexicon';
 
 /**
  * The stdout document of a `--json` command that succeeded with an object:
@@ -326,21 +447,28 @@ export function jsonOk<T extends object>(doc: T): { ok: true } & T {
 
 /**
  * A `--category` value, trimmed and lowercased; undefined when the flag is
- * absent. An unknown one is a CliRefusal naming the categories, so every
- * command that takes `--category` (list, add, export, review) gives the same
- * next step. Trimmed as the local API trims `?category=`: `--category " brand"`
+ * absent. An unknown one is a CliRefusal naming the categories, with an
+ * example in the calling command's own form (`usage`, e.g. `lexicon add
+ * <canonical> <alias>`): every command used to suggest `lexicon list
+ * --category brand`, so `add --category nope` was told to run a list. Trimmed as the local API trims `?category=`: `--category " brand"`
  * (a quoted shell list) was refused there but taken by the HTTP API.
  */
-export function parseCategory(value: string | undefined): TermCategory | undefined {
+export function parseCategory(value: string | undefined, usage: string): TermCategory | undefined {
   if (value === undefined) return undefined;
   const lower = value.trim().toLowerCase();
   if (!(TERM_CATEGORIES as readonly string[]).includes(lower)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(', ')})`,
-      `pass one of ${TERM_CATEGORIES.join(', ')} to --category, or leave --category out`,
+      `use one of the listed categories, for example: ${usage} --category brand`,
     );
   }
   return lower as TermCategory;
+}
+
+/** `parseCategory` without the throw, for the interactive re-ask loops and setup's 'other' fallback. */
+export function parseCategoryLoose(value: string): TermCategory | undefined {
+  const lower = value.trim().toLowerCase();
+  return (TERM_CATEGORIES as readonly string[]).includes(lower) ? (lower as TermCategory) : undefined;
 }
 
 /**
@@ -359,8 +487,8 @@ export function cwdOptionProblem(cwd: string | undefined): CliRefusal | undefine
     // missing or unreadable: refused below
   }
   return new CliRefusal(
-    `--cwd "${sanitizeForDisplay(cwd)}" is not an existing directory`,
-    'pass a directory that exists, or leave --cwd out to use the current directory',
+    `--cwd "${safePath(cwd)}" is not an accessible directory`,
+    'pass an existing directory you can access. Check the current directory with: lexicon --cwd . path',
   );
 }
 

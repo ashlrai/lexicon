@@ -20,7 +20,8 @@ import {
   suggestCanonicalFor,
 } from '../src/core/learn.js';
 import { correctionFromArgs, runLearn } from '../src/cli/cmd-learn.js';
-import type { IO } from '../src/cli/commands.js';
+import { captureIO } from '../src/cli/capture-io.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 const lexicon: Lexicon = {
   version: 1,
@@ -70,6 +71,23 @@ describe('parseCorrection', () => {
     }
     expect(parseCorrection("it's k8s not kates")).toEqual({ heard: 'kates', meant: 'k8s' });
     expect(parseCorrection("it's GPT-4 not GPT for")).toEqual({ heard: 'GPT for', meant: 'GPT-4' });
+  });
+
+  // Catches: the same fact correction with a word in front of the number
+  // ("it's port 8080 not port 3000") passed as a numeronym, since a side
+  // holding a digit counted as a spelling of the other whatever it said.
+  it('takes no correction between two bare sides that differ only in their numbers', () => {
+    for (const t of ["it's port 8080 not port 3000", "it's version 2 not version 3", "it's node 22 not node 20", "it's p1 not p2", "it's 3 retries not 5 retries", 'k8s -> k9s']) {
+      expect(parseCorrection(t), t).toBeUndefined();
+    }
+    expect(spellingsAlike('port 3000', 'port 8080')).toBe(false);
+    // A digit on one side, or the same digits spaced differently, is still a spelling.
+    expect(spellingsAlike('auth zero', 'Auth0')).toBe(true);
+    expect(spellingsAlike('v 2', 'v2')).toBe(true);
+    expect(spellingsAlike('i eighteen n', 'i18n')).toBe(true);
+    // Quoting is explicit, and the CLI can still be told why nothing was learned.
+    expect(parseCorrection('it\'s "port 8080" not "port 3000"')).toEqual({ heard: 'port 3000', meant: 'port 8080' });
+    expect(parseCorrection("it's port 8080 not port 3000", { allowUnrelated: true })).toEqual({ heard: 'port 3000', meant: 'port 8080' });
   });
 
   // LEAD writes the em dash as an escape (tests/no-dashes.test.ts); it still leads a correction.
@@ -299,11 +317,11 @@ describe('learnCorrection: an untrusted project lexicon that claims heard', () =
 
   it('the CLI prints a warn line that names the file and lexicon trust', async () => {
     store.loadLexicon.mockResolvedValue(untrustedLoaded());
-    const { io, out } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['Versel', 'Vercel'], { cwd: '/fake/repo' }, io)).toBe(0);
-    expect(out()).toContain('warn: the untrusted project lexicon /fake/repo/.lexicon.yaml also claims Versel for another term');
-    expect(out()).toContain('lexicon trust');
-    expect(out()).not.toContain('Hostile Name');
+    expect(io.out).toContain('warn: the untrusted project lexicon /fake/repo/.lexicon.yaml also claims Versel for another term');
+    expect(io.out).toContain('lexicon trust');
+    expect(io.out).not.toContain('Hostile Name');
   });
 });
 
@@ -316,10 +334,10 @@ describe('runLearn: a long lexicon path', () => {
       term: { ...term, scope: 'global' },
       created: true,
     }));
-    const { io, out } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['Versel', 'Vercel'], { cwd: '/fake/repo' }, io)).toBe(0);
-    expect(out()).toContain(`in ${deep}\n`);
-    expect(out()).not.toContain('\u2026');
+    expect(io.out).toContain(`in ${deep}\n`);
+    expect(io.out).not.toContain('\u2026');
   });
 });
 
@@ -328,12 +346,12 @@ describe('runLearn: a name the lexicon holds, written by sound', () => {
     const withNiamh: Lexicon = { version: 1, terms: [...lexicon.terms, { canonical: 'Niamh', aliases: [], scope: 'global' }] };
     store.loadLexicon.mockResolvedValue({ ...loaded, merged: withNiamh, global: { ...loaded.global, lexicon: withNiamh } });
     const ok = captureIO();
-    expect(await runLearn(["it's Niamh not Neve"], { cwd: '/fake/repo' }, ok.io)).toBe(0);
+    expect(await runLearn(["it's Niamh not Neve"], { cwd: '/fake/repo' }, ok)).toBe(0);
     expect(store.addTerm).toHaveBeenCalledWith(expect.objectContaining({ canonical: 'Niamh', aliases: ['Neve'] }), expect.anything());
 
     store.loadLexicon.mockResolvedValue(loaded);
     const refused = captureIO();
-    expect(await runLearn(["it's Niamh not Neve"], { cwd: '/fake/repo' }, refused.io)).toBe(1);
+    expect(await runLearn(["it's Niamh not Neve"], { cwd: '/fake/repo' }, refused)).toBe(1);
   });
 });
 
@@ -366,12 +384,12 @@ describe('learnCorrection', () => {
 
   it('lexicon learn prints the reversed sentence, text and --json', async () => {
     const text = captureIO();
-    expect(await runLearn(["it's Ashler not ashlr.ai"], { cwd: '/fake/repo' }, text.io)).toBe(0);
-    expect(text.out()).toContain('Nothing was added: "Ashler" is an alias of "Ashlr.AI", so it is already corrected to "Ashlr.AI", the other way round');
-    expect(text.out()).not.toContain('already the canonical spelling');
+    expect(await runLearn(["it's Ashler not ashlr.ai"], { cwd: '/fake/repo' }, text)).toBe(0);
+    expect(text.out).toContain('Nothing was added: "Ashler" is an alias of "Ashlr.AI", so it is already corrected to "Ashlr.AI", the other way round');
+    expect(text.out).not.toContain('already the canonical spelling');
     const json = captureIO();
-    expect(await runLearn(['ashlr.ai', 'Ashler'], { cwd: '/fake/repo', json: true }, json.io)).toBe(0);
-    expect(JSON.parse(json.out())).toMatchObject({ unchanged: true, reversed: true, note: expect.stringContaining('the other way round') });
+    expect(await runLearn(['ashlr.ai', 'Ashler'], { cwd: '/fake/repo', json: true }, json)).toBe(0);
+    expect(JSON.parse(json.out)).toMatchObject({ unchanged: true, reversed: true, note: expect.stringContaining('the other way round') });
   });
 
   it('adds heard as an alias of an existing canonical (in its own scope)', async () => {
@@ -540,6 +558,24 @@ describe('learnCorrection', () => {
     expect(err.message).not.toMatch(/learnCorrection/);
     expect(err.message).not.toMatch(/\blearn Ashler\b|lexicon remove/);
   });
+
+  // Catches: the MCP tool and POST /learn got the message alone, where the CLI
+  // refusal names the step the caller takes next. The error keeps its
+  // InputError name; only `nextStep` is new.
+  it.each([
+    [{ heard: '', meant: 'Ashlr.AI' }, /lexicon learn <heard> <meant>/],
+    [{ heard: 'Ashler', meant: '' }, /lexicon learn <heard> <meant>, or learn_correction/],
+    [{ heard: 'Ashler', meant: 'Ashler' }, /lexicon learn Ashler Ashlr\.AI/],
+    [{ heard: 'x'.repeat(61), meant: 'Ashlr.AI' }, /lexicon learn <heard> <meant>/],
+    [{ heard: 'Ashler', meant: 'ashler' }, /lexicon remove "Ashlr\.AI" --alias "ashler"/],
+  ])('refuses %j still as an InputError, with the command that fixes it in nextStep', async (correction, step) => {
+    const err = await learnCorrection(correction).then(
+      () => new Error('expected a refusal'),
+      (e: unknown) => e as Error,
+    );
+    expect(err.name).toBe('InputError');
+    expect(nextStepOf(err)).toMatch(step);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -617,16 +653,6 @@ describe('suggestCanonicalFor', () => {
 // CLI: lexicon learn
 // ---------------------------------------------------------------------------
 
-function captureIO(): { io: IO; out: () => string; err: () => string } {
-  const out: string[] = [];
-  const err: string[] = [];
-  return {
-    io: { stdout: (s) => void out.push(s), stderr: (s) => void err.push(s) },
-    out: () => out.join(''),
-    err: () => err.join(''),
-  };
-}
-
 describe('lexicon learn (CLI)', () => {
   it('correctionFromArgs treats two words as heard/meant and anything else as a sentence', () => {
     expect(correctionFromArgs(['Ashler', 'Ashlr.AI'], undefined)).toEqual({ heard: 'Ashler', meant: 'Ashlr.AI' });
@@ -637,24 +663,24 @@ describe('lexicon learn (CLI)', () => {
 
   // Catches: `learn --json` with no correction printed only the usage on stderr, leaving stdout empty.
   it('--json prints { ok: false, error, nextStep } when there is nothing to learn', async () => {
-    const { io, out } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['just', 'some', 'words'], { json: true, cwd: '/fake/repo' }, io)).toBe(1);
-    expect(JSON.parse(out())).toEqual({
+    expect(JSON.parse(io.out)).toEqual({
       ok: false,
       error: 'could not find a correction in "just some words"',
       nextStep: expect.stringContaining('lexicon learn <heard> <meant>'),
     });
     const meantOnly = captureIO();
-    expect(await runLearn([], { json: true, from: 'that should be Ashlr.AI', cwd: '/fake/repo' }, meantOnly.io)).toBe(1);
-    expect(JSON.parse(meantOnly.out())).toEqual({
+    expect(await runLearn([], { json: true, from: 'that should be Ashlr.AI', cwd: '/fake/repo' }, meantOnly)).toBe(1);
+    expect(JSON.parse(meantOnly.out)).toEqual({
       ok: false,
       error: '"that should be Ashlr.AI" names the intended spelling (Ashlr.AI) but not what was heard',
       nextStep: 'run: lexicon learn <heard> Ashlr.AI',
     });
     // Catches: the text-mode `run:` line lacked the `lexicon: ` prefix every other refusal carries.
     const text = captureIO();
-    expect(await runLearn([], { from: 'that should be Ashlr.AI', cwd: '/fake/repo' }, text.io)).toBe(1);
-    expect(text.err()).toBe(
+    expect(await runLearn([], { from: 'that should be Ashlr.AI', cwd: '/fake/repo' }, text)).toBe(1);
+    expect(text.err).toBe(
       'lexicon: "that should be Ashlr.AI" names the intended spelling (Ashlr.AI) but not what was heard\nlexicon: run: lexicon learn <heard> Ashlr.AI\n',
     );
   });
@@ -663,39 +689,39 @@ describe('lexicon learn (CLI)', () => {
   // `lexicon learn --dry-run Ashlr.AI` saved "--dry-run" as an alias of Ashlr.AI.
   it('refuses a word that reads as an option and writes nothing', async () => {
     for (const words of [['--dry-run', 'Ashlr.AI'], ['--scope=project', 'Ashlr.AI'], ['-n', 'Ashler', 'Ashlr.AI']]) {
-      const { io, out, err } = captureIO();
+      const io = captureIO();
       expect(await runLearn(words, { json: true, cwd: '/fake/repo' }, io), words.join(' ')).toBe(1);
-      expect(JSON.parse(out())).toEqual({
+      expect(JSON.parse(io.out)).toEqual({
         ok: false,
         error: `unknown option '${words[0]}'; nothing was learned`,
         nextStep: expect.stringContaining('lexicon learn --help'),
       });
-      expect(err()).toContain(`lexicon: unknown option '${words[0]}'`);
+      expect(io.err).toContain(`lexicon: unknown option '${words[0]}'`);
     }
     // An option-like word next to --from is refused too, not ignored.
-    expect(await runLearn(['--yes'], { from: "it's Ashlr.AI not Ashlur", cwd: '/fake/repo' }, captureIO().io)).toBe(1);
+    expect(await runLearn(['--yes'], { from: "it's Ashlr.AI not Ashlur", cwd: '/fake/repo' }, captureIO())).toBe(1);
     expect(store.addTerm).not.toHaveBeenCalled();
     // The arrows are still words.
-    expect(await runLearn(['Ashlur', '->', 'Ashlr.AI'], { cwd: '/fake/repo' }, captureIO().io)).toBe(0);
-    expect(await runLearn(['Ashlur', '=>', 'Ashlr.AI'], { cwd: '/fake/repo' }, captureIO().io)).toBe(0);
+    expect(await runLearn(['Ashlur', '->', 'Ashlr.AI'], { cwd: '/fake/repo' }, captureIO())).toBe(0);
+    expect(await runLearn(['Ashlur', '=>', 'Ashlr.AI'], { cwd: '/fake/repo' }, captureIO())).toBe(0);
   });
 
   // Catches: words given with --from were dropped without a word, so
   // `lexicon learn Ashler Ashlr.AI --from "..."` learned only the sentence.
   it('refuses words given with --from and writes nothing', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['Ashler', 'Ashlr.AI'], { from: "it's Vercel not Versel", json: true, cwd: '/fake/repo' }, io)).toBe(1);
-    expect(JSON.parse(out())).toEqual({
+    expect(JSON.parse(io.out)).toEqual({
       ok: false,
       error: '--from and the words Ashler Ashlr.AI were both given; learn takes one correction, so nothing was learned',
       nextStep: 'pass either <heard> <meant> or --from "<sentence>", not both',
     });
-    expect(err()).toContain('lexicon: --from and the words');
+    expect(io.err).toContain('lexicon: --from and the words');
     expect(store.addTerm).not.toHaveBeenCalled();
   });
 
   it('--from learns a parsed correction', async () => {
-    const { io, out } = captureIO();
+    const io = captureIO();
     const code = await runLearn([], { from: "it's Ashlr.AI not Ashlur", cwd: '/fake/repo' }, io);
     expect(code).toBe(0);
     expect(store.addTerm).toHaveBeenCalledWith(
@@ -704,45 +730,45 @@ describe('lexicon learn (CLI)', () => {
       // given, so '/fake/repo' is 'D:\\fake\\repo' on a Windows runner.
       { cwd: path.resolve('/fake/repo'), scope: 'global' },
     );
-    expect(out()).toContain('learned Ashlur -> Ashlr.AI (alias added)');
+    expect(io.out).toContain('learned Ashlur -> Ashlr.AI (alias added)');
   });
 
   it('warns when another term already claims the heard spelling', async () => {
     // "Ashler" is an alias of Ashlr.AI in the fixture, so learning it for
     // another name leaves two terms claiming it.
-    const { io, out } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['ashler', 'Ashley'], { cwd: '/fake/repo' }, io)).toBe(0);
-    expect(out()).toContain('warn: Ashler is also an alias of Ashlr.AI (global), so it may still be corrected to that');
-    expect(out()).toContain('lexicon remove Ashlr.AI --alias Ashler --global');
+    expect(io.out).toContain('warn: Ashler is also an alias of Ashlr.AI (global), so it may still be corrected to that');
+    expect(io.out).toContain('lexicon remove Ashlr.AI --alias Ashler --global');
 
     const ownTerm = captureIO();
-    await runLearn(['Kubernetes', 'Kubectl'], { cwd: '/fake/repo' }, ownTerm.io);
-    expect(ownTerm.out()).toContain('warn: Kubernetes is its own term (project), so it may still be kept as written; to drop that term: lexicon remove Kubernetes --project');
+    await runLearn(['Kubernetes', 'Kubectl'], { cwd: '/fake/repo' }, ownTerm);
+    expect(ownTerm.out).toContain('warn: Kubernetes is its own term (project), so it may still be kept as written; to drop that term: lexicon remove Kubernetes --project');
 
     const json = captureIO();
-    await runLearn(['Kubernetes', 'Kubectl'], { cwd: '/fake/repo', json: true }, json.io);
-    expect(JSON.parse(json.out())).toMatchObject({ conflict: { canonical: 'Kubernetes', scope: 'project', as: 'canonical', spelling: 'Kubernetes' } });
-    expect(JSON.parse(json.out()).note).toBe(
+    await runLearn(['Kubernetes', 'Kubectl'], { cwd: '/fake/repo', json: true }, json);
+    expect(JSON.parse(json.out)).toMatchObject({ conflict: { canonical: 'Kubernetes', scope: 'project', as: 'canonical', spelling: 'Kubernetes' } });
+    expect(JSON.parse(json.out).note).toBe(
       '"Kubernetes" is its own term (project), so it may still be kept as written; if the user never means it as its own term, drop it with: lexicon remove Kubernetes --project',
     );
 
     // Regression: `learn --json` had the conflict and no remove command, while
     // `add --json` pairs its conflicts with a `note` naming the scoped one.
     const alias = captureIO();
-    expect(await runLearn(['ashler', 'Ashley'], { cwd: '/fake/repo', json: true }, alias.io)).toBe(0);
-    expect(JSON.parse(alias.out()).note).toBe(
+    expect(await runLearn(['ashler', 'Ashley'], { cwd: '/fake/repo', json: true }, alias)).toBe(0);
+    expect(JSON.parse(alias.out).note).toBe(
       '"Ashler" is also an alias of "Ashlr.AI" (global), so it may still be corrected to that; ' +
         'if the user agrees, drop it with: lexicon remove Ashlr.AI --alias Ashler --global',
     );
 
     // No conflict: no note.
     const plain = captureIO();
-    expect(await runLearn(['Versel', 'Vercel'], { cwd: '/fake/repo', json: true }, plain.io)).toBe(0);
-    expect(JSON.parse(plain.out())).not.toHaveProperty('note');
+    expect(await runLearn(['Versel', 'Vercel'], { cwd: '/fake/repo', json: true }, plain)).toBe(0);
+    expect(JSON.parse(plain.out)).not.toHaveProperty('note');
   });
 
   it('--project writes to the project lexicon', async () => {
-    const { io } = captureIO();
+    const io = captureIO();
     await runLearn(['Ashlur', 'Ashlr.AI'], { project: true, cwd: '/fake/repo' }, io);
     expect(store.addTerm).toHaveBeenCalledWith(expect.anything(), { cwd: path.resolve('/fake/repo'), scope: 'project' });
   });
@@ -750,22 +776,22 @@ describe('lexicon learn (CLI)', () => {
   // Catches: `lexicon learn Ashler` said `could not find a correction in "Ashler"`
   // and printed the whole usage block, though one word is one spelling.
   it('says only one spelling was given and names the command with it, without the usage', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['Ashler'], { cwd: '/fake/repo' }, io)).toBe(1);
-    expect(err()).toBe(
+    expect(io.err).toBe(
       'lexicon: only one spelling was given ("Ashler"); learn needs the spelling STT wrote and the one you meant, so nothing was learned\n' +
         'lexicon: run: lexicon learn Ashler <meant>, where <meant> is the spelling you want\n',
     );
-    expect(out()).toBe('');
+    expect(io.out).toBe('');
     const json = captureIO();
-    expect(await runLearn(['Mason White'], { json: true, cwd: '/fake/repo' }, json.io)).toBe(1);
-    expect(JSON.parse(json.out())).toEqual({
+    expect(await runLearn(['Mason White'], { json: true, cwd: '/fake/repo' }, json)).toBe(1);
+    expect(JSON.parse(json.out)).toEqual({
       ok: false,
       error: 'only one spelling was given ("Mason White"); learn needs the spelling STT wrote and the one you meant, so nothing was learned',
       // Quoted for the shell: single quotes on POSIX and in PowerShell alike.
       nextStep: "run: lexicon learn 'Mason White' <meant>, where <meant> is the spelling you want",
     });
-    expect(json.err()).not.toContain('usage:');
+    expect(json.err).not.toContain('usage:');
     expect(store.addTerm).not.toHaveBeenCalled();
   });
 
@@ -773,71 +799,71 @@ describe('lexicon learn (CLI)', () => {
   // as an alias of "the API"; it now says why nothing was learned and the
   // explicit two-word command for a user who really means it.
   it('refuses a correction whose sides neither look nor sound alike, naming the explicit command', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     expect(await runLearn([], { from: "it's the API not the UI", cwd: '/fake/repo' }, io)).toBe(1);
-    expect(err()).toBe(
+    expect(io.err).toBe(
       'lexicon: "the UI" and "the API" neither look nor sound alike, so this reads as a change of meaning, not a spelling speech-to-text got wrong; nothing was learned\n' +
         `lexicon: if speech-to-text really writes "the UI" for "the API", run: lexicon learn 'the UI' 'the API'\n`,
     );
-    expect(out()).toBe('');
+    expect(io.out).toBe('');
     const json = captureIO();
-    expect(await runLearn(["it's", 'the', 'API', 'not', 'the', 'UI'], { json: true, cwd: '/fake/repo' }, json.io)).toBe(1);
-    expect(JSON.parse(json.out())).toMatchObject({ ok: false, error: expect.stringContaining('neither look nor sound alike'), nextStep: expect.stringContaining("lexicon learn 'the UI' 'the API'") });
+    expect(await runLearn(["it's", 'the', 'API', 'not', 'the', 'UI'], { json: true, cwd: '/fake/repo' }, json)).toBe(1);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: false, error: expect.stringContaining('neither look nor sound alike'), nextStep: expect.stringContaining("lexicon learn 'the UI' 'the API'") });
     expect(store.addTerm).not.toHaveBeenCalled();
   });
 
   it('prints the supported forms when nothing matched', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     const code = await runLearn([], { from: 'not sure it\'s ready' }, io);
     expect(code).toBe(1);
-    expect(err()).toContain('could not find a correction');
-    expect(err()).toContain("it's Ashlr.AI, not Ashler");
-    expect(err()).toContain('Ashler -> Ashlr.AI');
-    expect(out()).toBe('');
+    expect(io.err).toContain('could not find a correction');
+    expect(io.err).toContain("it's Ashlr.AI, not Ashler");
+    expect(io.err).toContain('Ashler -> Ashlr.AI');
+    expect(io.out).toBe('');
     expect(store.addTerm).not.toHaveBeenCalled();
   });
 
   // Catches: `learn X X --json` printed only `error`, with no nextStep like every other learn refusal.
   it('--json names the next step when heard and meant are the same spelling', async () => {
     for (const words of [['Ashlr.AI', 'Ashlr.AI'], ['Ashlr.AI ', ' Ashlr.AI']]) {
-      const { io, out, err } = captureIO();
+      const io = captureIO();
       expect(await runLearn(words, { json: true, cwd: '/fake/repo' }, io)).toBe(1);
-      expect(JSON.parse(out())).toEqual({
+      expect(JSON.parse(io.out)).toEqual({
         ok: false,
         error: '"Ashlr.AI" and "Ashlr.AI" are the same spelling; nothing to learn',
         nextStep: 'run: lexicon learn <heard> Ashlr.AI, where <heard> is the misspelling STT wrote',
       });
-      expect(err()).toContain('lexicon: run: lexicon learn <heard> Ashlr.AI');
+      expect(io.err).toContain('lexicon: run: lexicon learn <heard> Ashlr.AI');
     }
     expect(store.addTerm).not.toHaveBeenCalled();
   });
 
   it('asks for the heard form when the sentence only names the spelling', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     const code = await runLearn([], { from: 'spelled Zoë' }, io);
     expect(code).toBe(1);
-    expect(err()).toContain('not what was heard');
-    expect(err()).toContain("lexicon learn <heard> 'Zoë'");
-    expect(out()).toBe('');
+    expect(io.err).toContain('not what was heard');
+    expect(io.err).toContain("lexicon learn <heard> 'Zoë'");
+    expect(io.out).toBe('');
     // Catches: JSON quoting ("Z$oe") left a `$` for a POSIX shell to expand.
     const dollar = captureIO();
-    expect(await runLearn([], { from: 'spelled Z$oe' }, dollar.io)).toBe(1);
-    expect(dollar.err()).toContain("lexicon learn <heard> 'Z$oe'");
+    expect(await runLearn([], { from: 'spelled Z$oe' }, dollar)).toBe(1);
+    expect(dollar.err).toContain("lexicon learn <heard> 'Z$oe'");
   });
 
   it('--json prints only the error object on stdout when there is nothing to learn (usage goes to stderr)', async () => {
-    const { io, out, err } = captureIO();
+    const io = captureIO();
     expect(await runLearn([], { json: true }, io)).toBe(1);
-    expect(JSON.parse(out())).toEqual({ ok: false, error: 'nothing to learn', nextStep: expect.any(String) });
-    expect(out()).not.toContain('usage:');
-    expect(err()).toContain('usage: lexicon learn');
+    expect(JSON.parse(io.out)).toEqual({ ok: false, error: 'nothing to learn', nextStep: expect.any(String) });
+    expect(io.out).not.toContain('usage:');
+    expect(io.err).toContain('usage: lexicon learn');
   });
 
   it('--json prints the result', async () => {
-    const { io, out } = captureIO();
+    const io = captureIO();
     const code = await runLearn(['Ashlur', 'Ashlr.AI'], { json: true }, io);
     expect(code).toBe(0);
-    const payload = JSON.parse(out()) as { heard: string; meant: string; aliasAdded: boolean };
+    const payload = JSON.parse(io.out) as { heard: string; meant: string; aliasAdded: boolean };
     expect(payload).toMatchObject({ heard: 'Ashlur', meant: 'Ashlr.AI', aliasAdded: true });
   });
 
@@ -846,13 +872,13 @@ describe('lexicon learn (CLI)', () => {
   // `unchanged`, unlike serve POST /learn.
   it('says nothing was added when heard is already an alias, in text and --json', async () => {
     const text = captureIO();
-    expect(await runLearn(['Ashler', 'Ashlr.AI'], { cwd: '/fake/repo' }, text.io)).toBe(0);
-    expect(text.out().split('\n')[0]).toBe('Nothing was added: "Ashler" was already an alias of "Ashlr.AI". (global: /fake/global.yaml)');
-    expect(text.out()).not.toContain('learned');
+    expect(await runLearn(['Ashler', 'Ashlr.AI'], { cwd: '/fake/repo' }, text)).toBe(0);
+    expect(text.out.split('\n')[0]).toBe('Nothing was added: "Ashler" was already an alias of "Ashlr.AI". (global: /fake/global.yaml)');
+    expect(text.out).not.toContain('learned');
 
     const json = captureIO();
-    expect(await runLearn(['Ashler', 'Ashlr.AI'], { cwd: '/fake/repo', json: true }, json.io)).toBe(0);
-    expect(JSON.parse(json.out())).toMatchObject({
+    expect(await runLearn(['Ashler', 'Ashlr.AI'], { cwd: '/fake/repo', json: true }, json)).toBe(0);
+    expect(JSON.parse(json.out)).toMatchObject({
       ok: true,
       created: false,
       aliasAdded: false,
@@ -863,12 +889,12 @@ describe('lexicon learn (CLI)', () => {
 
   // Catches: --json dumped the whole lexicon file (every term in it) under `file` and had no `path`, unlike learn_correction.
   it('--json gives path and the file path/scope only, not the file\'s terms', async () => {
-    const { io, out } = captureIO();
+    const io = captureIO();
     expect(await runLearn(['Ashlur', 'Ashlr.AI'], { json: true }, io)).toBe(0);
-    const payload = JSON.parse(out()) as Record<string, unknown>;
+    const payload = JSON.parse(io.out) as Record<string, unknown>;
     expect(payload.path).toBe('/fake/global.yaml');
     expect(payload.file).toEqual({ path: '/fake/global.yaml', scope: 'global' });
-    expect(out()).not.toContain('Mason Wyatt');
+    expect(io.out).not.toContain('Mason Wyatt');
     expect(Object.keys(payload).sort()).toEqual(['aliasAdded', 'created', 'file', 'heard', 'meant', 'ok', 'path', 'term']);
     expect(Object.keys(payload)[0]).toBe('ok');
   });

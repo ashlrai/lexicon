@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { harvestRepo } from '../src/core/harvest.js';
+import { markdownSection } from './helpers.js';
 
 it('keeps the documented marker boundary examples in step with harvestRepo', async () => {
-  const doc = await fs.readFile(path.resolve('docs/harvest-marker-boundary-examples.md'), 'utf8');
+  const doc = markdownSection(await fs.readFile(path.resolve('docs/harvest-markers.md'), 'utf8'), 'Boundaries');
   const rows = [...doc.matchAll(/^\| `([^`]+)` \| (None|`[^`]+`) \| [^\n]+ \|$/gm)];
   expect(rows.length).toBeGreaterThanOrEqual(12);
 

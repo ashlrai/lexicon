@@ -7,10 +7,11 @@
  * macOS matrix stays on the daily schedule.
  */
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -154,14 +155,4 @@ function main() {
   finishFailure({ file: '', line: null, title: 'vitest failed', message: detail });
 }
 
-function invokedDirectly() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) main();
+if (invokedDirectly(import.meta.url)) main();

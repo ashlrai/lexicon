@@ -89,20 +89,16 @@ describe('demonstrate', () => {
 
 describe('lexicon normalize with nothing set up', () => {
   let cwd: string;
-  let prevHome: string | undefined;
   let prevLexiconPath: string | undefined;
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-demo-cwd-'));
-    prevHome = process.env.HOME;
     prevLexiconPath = process.env.LEXICON_PATH;
     // Point the store at a file that does not exist, so "no lexicon at all" is the state.
     process.env.LEXICON_PATH = path.join(cwd, 'nope', 'lexicon.yaml');
   });
 
   afterEach(async () => {
-    if (prevHome === undefined) delete process.env.HOME;
-    else process.env.HOME = prevHome;
     if (prevLexiconPath === undefined) delete process.env.LEXICON_PATH;
     else process.env.LEXICON_PATH = prevLexiconPath;
     await fs.rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

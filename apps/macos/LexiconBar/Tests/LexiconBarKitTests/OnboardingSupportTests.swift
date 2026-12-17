@@ -68,14 +68,6 @@ final class OnboardingSupportTests: XCTestCase {
         XCTAssertTrue(flow.completed.isEmpty)
     }
 
-    func testDotsFillUpToTheCurrentStep() {
-        var flow = OnboardingFlow()
-        XCTAssertEqual(flow.dots, [true, false, false, false, false])
-        flow.next()
-        flow.next()
-        XCTAssertEqual(flow.dots, [true, true, true, false, false])
-    }
-
     func testStepOrderIsTheOneTheWindowWalks() {
         XCTAssertEqual(OnboardingStep.allCases, [.welcome, .words, .packs, .whereItWorks, .done])
     }
@@ -174,13 +166,6 @@ final class OnboardingSupportTests: XCTestCase {
         XCTAssertTrue(draft.isReady)
         XCTAssertTrue(draft.needsSuggestions)
         XCTAssertEqual(draft.trimmedCanonical, "Vercel")
-    }
-
-    func testRemovingAChip() {
-        var draft = TermDraft(canonical: "Ashlr.AI")
-        draft.applySuggestions(["ashler", "ashlar"], for: "Ashlr.AI")
-        draft.removeChip("ashler")
-        XCTAssertEqual(draft.chips.map(\.text), ["ashlar"])
     }
 
     // MARK: pack selection

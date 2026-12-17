@@ -417,7 +417,7 @@ The same line is where the privacy decisions go, for the same reason. `FieldGate
 
 ### CI
 
-`.github/workflows/windows-app.yml` runs on any change under `apps/windows/`. Its `test-portable` job runs the 227 portable tests and the win-x64 cross-build on Linux, which is the gate that matters day to day, since the app is built on a Mac. Its `build-windows` job builds the solution, runs the same tests and publishes `LexiconBar.exe` as an artifact on `windows-latest`. Neither job touches UI Automation, for the reason above.
+`.github/workflows/windows-app.yml` runs after a push to `main` touching `apps/windows/` (or the workflow itself), on its daily schedule, and on manual dispatch; it does not run on pull requests or merge-queue entries. Its `test-portable` job runs the 227 portable tests and the win-x64 cross-build on Linux, which is the check that matters day to day, since the app is built on a Mac. Its `build-windows` job builds the solution, runs the same tests and publishes `LexiconBar.exe` as an artifact on `windows-latest`. Neither job touches UI Automation, for the reason above.
 
 ## Troubleshooting
 
