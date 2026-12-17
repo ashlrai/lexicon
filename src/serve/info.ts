@@ -1,5 +1,5 @@
 /** Stable discovery contract for clients of the local HTTP API. */
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Feature identifiers describe supported operations, not user configuration. */
 export const SERVER_FEATURES = [

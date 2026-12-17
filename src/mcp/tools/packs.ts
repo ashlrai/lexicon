@@ -3,7 +3,7 @@
  * the guided vocabulary import, and importing a dictionary exported from
  * another dictation tool.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { isRecord } from '../../util/record.js';
 import { sha256Hex } from '../../util/hash.js';
 import { nodeCrypto } from '../../util/builtins.js';
