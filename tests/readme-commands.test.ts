@@ -202,3 +202,79 @@ describe('documented lexicon commands outside the README match the CLI', () => {
     expect(problems).toEqual([]);
   });
 });
+
+/**
+ * `lexicon <command> ... --flag` runs in source text: the next steps, hints and
+ * install copy the product itself prints. Source has no fences or backticks to
+ * mark a command, so a run is the words after `lexicon` up to the first one
+ * that ends a clause, with quoted text and `${...}` blanked. Prose can follow a
+ * command name, so only a run that carries a flag is returned: those are what
+ * a user copies, and what a renamed flag silently breaks.
+ */
+export function printedInvocations(source: string): string[] {
+  const found: string[] = [];
+  // `--${flag}` is a flag chosen at run time, so it is blanked whole, not left as a literal `--x`.
+  const text = source.replace(/(--)?\$\{[^}]*\}/g, 'x').replace(/\\?"[^"\n]*"/g, 'x');
+  for (const match of text.matchAll(/(?<![\w./@-])lexicon (?=[a-z])/g)) {
+    const end = text.indexOf('\n', match.index);
+    const rest = text.slice(match.index + match[0].length, end === -1 ? undefined : end);
+    const words: string[] = [];
+    for (const raw of rest.split(/\s+/)) {
+      const word = /^(--?[a-z][a-z0-9-]*(=v1)?|<[a-z-]+>|[A-Za-z0-9._/-]+)/.exec(raw)?.[0] ?? '';
+      if (!word || word === 'lexicon') break;
+      words.push(word);
+      if (word !== raw) break;
+    }
+    if (words.some((word) => LONG_FLAG.test(word))) found.push(`lexicon ${words.join(' ')}`);
+  }
+  return found;
+}
+
+/** Source and shipped-copy files under the given directories, minus tests, build output and dependencies. */
+function sourceFiles(dirs: string[]): string[] {
+  const out: string[] = [];
+  const walk = (rel: string): void => {
+    for (const entry of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const child = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!/^(node_modules|dist|dist-firefox|generated|build|\.next|\.build)$/.test(entry.name)) walk(child);
+      } else if (/\.(ts|tsx|mjs|sh|ps1|rb|html|swift|cs)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        out.push(child);
+      }
+    }
+  };
+  dirs.forEach(walk);
+  return out.sort();
+}
+
+describe('commands the product prints match the CLI', () => {
+  const program = cliProgram();
+  const files = sourceFiles(['src', 'scripts', 'extension/src', 'packaging', 'site', 'web/app', 'web/components', 'web/lib', 'apps']);
+  // A flag only counts once the words before it name a real command; anything else is prose.
+  const problems = (text: string): string[] =>
+    printedInvocations(text)
+      .filter((line) => !line.includes(IGNORE))
+      .map((line) => commandProblem(program, line))
+      .filter((problem): problem is string => problem !== null && problem.includes('is not an option of'));
+
+  it('scans the hints in src, so the check cannot pass on an empty list', () => {
+    expect(files).toContain('src/core/registry.ts');
+    const all = files.flatMap((file) => printedInvocations(readFileSync(path.join(root, file), 'utf8')));
+    expect(all).toContain('lexicon install claude --apply');
+    expect(all.length).toBeGreaterThan(200);
+  });
+
+  it('every printed lexicon command uses flags that command accepts', () => {
+    const found = files.flatMap((file) =>
+      problems(readFileSync(path.join(root, file), 'utf8')).map((problem) => `${file}: ${problem}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('fails on a hint that names a flag the command does not have', () => {
+    // Catches: `lexicon pack update --preview` shipped in a next step; the flag is --dry-run.
+    const hint = "'run the preview again: lexicon pack update --preview', `then lexicon pack add ${ref} --yes`";
+    expect(printedInvocations(hint)).toEqual(['lexicon pack update --preview', 'lexicon pack add x --yes']);
+    expect(problems(hint)).toEqual(['--preview is not an option of pack update (in: lexicon pack update --preview)']);
+  });
+});

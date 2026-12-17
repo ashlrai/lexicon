@@ -942,7 +942,7 @@ export async function applyRegistryUpdate(
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? '')) {
       throw actionableError(
         'update approval does not match this scope or content; preview and approve it again',
-        'run the preview again and approve from its fresh output: lexicon pack update --preview',
+        'run the preview again and approve from its fresh output: lexicon pack update --dry-run',
       );
     }
     const bytes = await downloadPack(entry, base, deps);
