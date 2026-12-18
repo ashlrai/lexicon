@@ -190,7 +190,7 @@ export function runExport(requested: string | undefined, opts: ExportCliOptions,
 }
 import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { errorMessage, isInputError } from '../util/errors.js';
+import { errorMessage, isInputError, unexpectedErrorHint } from '../util/errors.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 
 // ---------------------------------------------------------------------------
@@ -519,6 +519,11 @@ export async function runRemove(canonical: string, opts: RemoveOptions, io: IO):
   if (opts.project && opts.global) {
     return refuse(io, opts.json, '--project and --global cannot be combined', 'pass one of --project or --global, or omit both to try the project lexicon, then the global one');
   }
+  // An empty canonical used to reach the store and come back as `term "" not
+  // found` with the lexicon-empty step, when the real problem was the argument.
+  if (canonical.trim() === '') {
+    return refuse(io, opts.json, 'canonical must not be empty; nothing was removed', 'pass the term to remove, e.g. lexicon remove "Ashlr.AI"');
+  }
   const scope: TermScope | undefined = opts.project ? 'project' : opts.global ? 'global' : undefined;
   if (opts.alias !== undefined) return runRemoveAlias(canonical, opts.alias, opts, scope, cwd, io);
   // Which files hold the term before the edit: removeTerm edits only the
@@ -635,6 +640,12 @@ async function runRemoveAlias(
   cwd: string,
   io: IO,
 ): Promise<number> {
+  // An empty alias got the store's `alias must not be empty` with a next step
+  // naming the term's other aliases or an empty lexicon: the flag value was
+  // the problem, not the lexicon.
+  if (alias.trim() === '') {
+    return refuse(io, opts.json, 'alias must not be empty; nothing was removed', `pass the alias to drop, e.g. ${shownCommand(['lexicon', 'remove', canonical, '--alias', 'Ashler'])}`);
+  }
   // Best effort: a lexicon that will not load just loses the report.
   const loaded = await loadLexicon({ cwd, ...(opts.dryRun ? { dryRun: true } : {}) }).catch(() => undefined);
   const untrusted = loaded ? untrustedAliasHolder(loaded, canonical, alias) : undefined;
@@ -666,7 +677,7 @@ async function runRemoveAlias(
         : isInputError(err) && !untrusted
           ? (emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical))
           : !isInputError(err)
-            ? errorNextStep(err)
+            ? (errorNextStep(err) ?? unexpectedErrorHint(err))
             : undefined;
     const jsonNextStep = isProjectTrustError(err)
       ? globalHasAlias

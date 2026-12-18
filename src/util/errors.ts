@@ -57,3 +57,21 @@ export function nextStepOf(err: unknown): string | undefined {
   const step = err instanceof Error ? (err as { nextStep?: unknown }).nextStep : undefined;
   return typeof step === 'string' && step !== '' ? step : undefined;
 }
+
+/**
+ * The last-resort `nextStep` for an error nothing more specific claims: an
+ * unexpected failure, not a refused input. It says how to see the stack
+ * (`--debug`, which is on by request only) and where to report. Undefined for
+ * an `InputError`, a `CliRefusal` or a `TrustRegistryUnreadableError`: those
+ * name something the user did or a file the user can fix, and their messages
+ * already carry the step.
+ */
+export const UNEXPECTED_ERROR_NEXT_STEP =
+  'this may be a bug in lexicon: run the command again with --debug to print the stack trace, and report it at https://github.com/ashlrai/lexicon/issues';
+
+/** See `UNEXPECTED_ERROR_NEXT_STEP`. Names are duck-typed like `isInputError`, so it holds across a mocked layer. */
+export function unexpectedErrorHint(err: unknown): string | undefined {
+  if (isInputError(err)) return undefined;
+  if (err instanceof Error && (err.name === 'CliRefusal' || err.name === 'TrustRegistryUnreadableError')) return undefined;
+  return UNEXPECTED_ERROR_NEXT_STEP;
+}

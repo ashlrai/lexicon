@@ -1806,6 +1806,25 @@ describe('lexicon voice --json failures', () => {
     expect(h.err.join('')).toContain('lexicon voice: recording failed (the recording is empty)');
   });
 
+  // Catches: an error that carries no nextStep got only the message line,
+  // with nothing to run next and the stack hidden even for a bug report.
+  it('an unexpected throw names the bug report on stderr and in the document', async () => {
+    const h = await harness();
+    h.deps.exists = async () => {
+      throw new TypeError('probe broke');
+    };
+    expect(await runVoiceListDevices({ ...h.opts, json: true }, h.io, h.deps)).toBe(EXIT_ERROR);
+    expect(h.err.join('')).toContain('lexicon voice: probe broke\n');
+    expect(h.err.join('')).toContain('this may be a bug in lexicon');
+    expect(onlyDocument(h)).toMatchObject({
+      ok: false,
+      error: 'probe broke',
+      nextStep: expect.stringContaining('report it at https://github.com/ashlrai/lexicon/issues'),
+      code: EXIT_ERROR,
+    });
+    expect(h.err.join('')).not.toMatch(/\n\s+at /);
+  });
+
   it('a whisper failure keeps the audio and says so in error', async () => {
     const h = await harness();
     h.deps.waitForStop = async () => 'enter';

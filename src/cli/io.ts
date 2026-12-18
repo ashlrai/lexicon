@@ -21,7 +21,7 @@ import { TERM_CATEGORIES } from '../core/types.js';
 import type { LearnConflict } from '../core/conflict-note.js';
 import type { LoadedLexicon, TermCategory } from '../core/types.js';
 import type { StoreOptions, TermHolder } from '../core/store.js';
-import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
+import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
@@ -315,7 +315,7 @@ export function debugStack(io: IO, err: unknown): void {
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
   const message = systemErrorMessage(err) ?? errorMessage(err);
-  const hint = errorNextStep(err);
+  const hint = errorNextStep(err) ?? unexpectedErrorHint(err);
   if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
@@ -334,13 +334,20 @@ const SYSCALL_ACTIONS: Readonly<Record<string, string>> = {
 /**
  * Node's bare fs error `ENOENT: no such file or directory, mkdir '/x'` as a
  * sentence that says what lexicon was doing: `could not create folder /x: no
- * such file or directory (ENOENT)`. The errno code stays at the end for
- * searching. Undefined for anything else (a lexicon error, an fs error whose
- * message was already rewritten, a network error), which prints as it is.
+ * such file or directory (ENOENT)`. A subprocess that could not be started
+ * (`spawn xclip ENOENT`) reads the same way. The errno code stays at the end
+ * for searching. Undefined for anything else (a lexicon error, an fs error
+ * whose message was already rewritten, a network error), which prints as it is.
  */
 export function systemErrorMessage(err: unknown): string | undefined {
   const code = errorCode(err);
   if (code === undefined) return undefined;
+  if (isSpawnError(err)) {
+    if (code !== 'ENOENT' && code !== 'EACCES') return undefined;
+    const bin = (err as { path?: unknown }).path;
+    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : 'it exists but is not executable';
+    return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason} (${code})`;
+  }
   const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
   if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return undefined;
   const [, , reason, syscall, from, to] = match;
@@ -391,12 +398,44 @@ function pathExists(file: string): boolean {
   }
 }
 
+/** True for a subprocess-start failure: `spawn xclip ENOENT` carries syscall `spawn xclip` (or `spawnSync`). */
+function isSpawnError(err: unknown): boolean {
+  const syscall = typeof err === 'object' && err !== null ? (err as { syscall?: unknown }).syscall : undefined;
+  return typeof syscall === 'string' && (syscall.startsWith('spawn ') || syscall.startsWith('spawnSync '));
+}
+
+/** The bin a spawn error names (`err.path` is the command), shell-quoted; undefined when unusable. */
+function spawnBin(err: unknown): string | undefined {
+  const bin = (err as { path?: unknown }).path;
+  if (typeof bin !== 'string' || !bin) return undefined;
+  const word = shellWord(bin.startsWith('-') ? `./${bin}` : bin);
+  return sanitizeForDisplayMax(word, Infinity) === word ? word : undefined;
+}
+
 /** The next step for a Node system error, from its errno `code`. */
 export function systemErrorHint(err: unknown): string | undefined {
   const code = errorCode(err);
+  // A subprocess that could not start is not a missing lexicon file: `spawn
+  // xclip ENOENT` was told to `mkdir -p` the command's own name.
+  if (isSpawnError(err)) {
+    const bin = spawnBin(err) ?? 'the program';
+    if (code === 'ENOENT') return `${bin} is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again`;
+    if (code === 'EACCES') return `${bin} is on PATH but cannot be run: make it executable (chmod +x ${bin}), then run the command again`;
+    return undefined;
+  }
   // A port the process may not bind is not a file permission problem.
   if (code === 'EACCES' && (err as { syscall?: unknown }).syscall === 'listen') {
     return 'that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)';
+  }
+  // A Unix-socket listen reports port -1 (there is no port): "lsof -i :-1"
+  // and "--port" were nonsense for `daemon --expander`, whose flag is --socket.
+  if (code === 'EADDRINUSE' && (err as { syscall?: unknown }).syscall === 'listen' && (err as { port?: unknown }).port === -1) {
+    const address = (err as { address?: unknown }).address;
+    const where =
+      typeof address === 'string' && address && sanitizeForDisplayMax(address, Infinity) === address
+        ? ` (${address}; lsof ${shellWord(address)} finds it)`
+        : '';
+    return `that socket is already in use: a running expander or another process holds it${where}; stop it, or pass another path with --socket <path>`;
   }
   // A mkdir that cannot even make the first missing folder (read-only or unwritable parent): `mkdir -p` would fail the same way.
   if (code === 'ENOENT' && (err as { syscall?: unknown }).syscall === 'mkdir') {

@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bundleChildEntry } from './helpers.js';
 
@@ -104,5 +105,48 @@ describe('a closed stdout pipe is a quiet exit, not a crash', () => {
     });
     expect(code).toBe(0);
     expect(stderr).not.toContain('EPIPE');
+  });
+});
+
+// Catches: a missing chunk (a half-installed or pruned node_modules tree) was
+// an unhandled rejection: Node printed the stack and nothing else. The entry
+// now says what failed and how to get lexicon back, stack under --debug only.
+describe('a bundle whose lazy chunk is missing', () => {
+  it('exits 1 with the reinstall step and no stack unless --debug', async () => {
+    const split = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon entry split '));
+    try {
+      // bundleChildEntry makes one file, which can never lose a chunk; a split
+      // build keeps index.ts's dynamic `import('./run.js')` as a real file.
+      const { build } = await import('esbuild');
+      await build({
+        stdin: { contents: "import './src/cli/index.js';", resolveDir: path.resolve(fileURLToPath(new URL('..', import.meta.url))), sourcefile: 'child-entry.mts', loader: 'ts' },
+        outdir: split,
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        target: 'node20',
+        splitting: true,
+        banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+        legalComments: 'none',
+        logLevel: 'silent',
+      });
+      const entry = path.join(split, 'stdin.js');
+      const [runChunk] = (await fs.readdir(split)).filter((f) => /^run-.*\.js$/.test(f));
+      expect(runChunk).toBeTruthy();
+      await fs.rm(path.join(split, runChunk));
+      const runBroken = (args: string[]) =>
+        spawnSync(process.execPath, [entry, ...args], { cwd: split, env, encoding: 'utf8', timeout: 20_000 });
+      const broken = runBroken(['list']);
+      expect(broken.status).toBe(1);
+      expect(broken.stderr).toContain('lexicon: ');
+      expect(broken.stderr).toContain('lexicon could not start');
+      expect(broken.stderr).toContain('npm i -g @ashlr/lexicon');
+      expect(broken.stderr).not.toMatch(/\n\s+at /);
+      const debug = runBroken(['list', '--debug']);
+      expect(debug.status).toBe(1);
+      expect(debug.stderr).toMatch(/\n\s+at /);
+    } finally {
+      await fs.rm(split, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 });
