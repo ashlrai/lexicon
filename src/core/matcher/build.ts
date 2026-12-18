@@ -39,6 +39,9 @@ export interface AliasEntry {
   readonly explicit: boolean;
 }
 
+/** Shared by every entry (and every term's never-list) that has no members. */
+export const EMPTY_SET: ReadonlySet<never> = new Set<never>();
+
 export interface PhoneticEntry {
   readonly termIndex: number;
   readonly term: Term;
@@ -130,8 +133,11 @@ const ALNUM_RE = /[\p{L}\p{N}]/u;
  *
  * Computed on the diacritics-folded, lowercased form, because that is what
  * `collapse` counts: folding can change a string's length (ss for ß, th for þ).
+ *
+ * The empty result is the shared EMPTY_SET (callers only read it), so the
+ * common no-separator spelling does not allocate a Set per call.
  */
-export function separatorOffsets(s: string): Set<number> {
+export function separatorOffsets(s: string): ReadonlySet<number> {
   const out = new Set<number>();
   let n = 0;
   let gap = false;
@@ -144,7 +150,7 @@ export function separatorOffsets(s: string): Set<number> {
       gap = true;
     }
   }
-  return out;
+  return out.size === 0 ? EMPTY_SET : out;
 }
 
 /** Implicit aliases every canonical gets: itself and, for domain-like names, the stem. */
@@ -217,7 +223,7 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
   const collapsed = new Map<string, AliasEntry[]>();
   const phoneticKeys = new Map<string, PhoneticEntry[]>();
   const fuzzyBuckets = new Map<number, AliasEntry[]>();
-  const never: Set<string>[] = [];
+  const never: ReadonlySet<string>[] = [];
   const hasExplicitAliases: boolean[] = [];
   const aliasEntries: AliasEntry[] = [];
   const phoneticEntries: PhoneticEntry[] = [];
@@ -234,7 +240,10 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
       neverSet.add(n);
       neverSet.add(collapse(n));
     }
-    never.push(neverSet);
+    // A shared empty set: most terms carry no never-words, and the matcher
+    // only ever reads this set (`blocked`), so thousands of empty Sets were
+    // built (and GC'd) per index for nothing.
+    never.push(neverSet.size === 0 ? EMPTY_SET : neverSet);
     hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
 
     const seen = new Set<string>();

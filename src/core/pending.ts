@@ -13,7 +13,6 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { parse, stringify } from 'yaml';
 import { writeFileAtomic } from '../util/atomic.js';
 import { MAX_CORRECTION_LENGTH, learnCorrection } from './learn.js';
 import type { LearnResult } from './learn.js';
@@ -136,7 +135,9 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
   }
   let doc: unknown;
   try {
-    doc = parse(text);
+    // Dynamic import: yaml is off the prompt hook's warm path (see store.ts's
+    // yamlModule for the same trade).
+    doc = (await import('yaml')).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -167,7 +168,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
 async function writePending(file: string, entries: PendingAlias[], rejected: RejectedAlias[]): Promise<void> {
   const doc: Record<string, unknown> = { version: 1, pending: entries };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + stringify(doc), { mode: 0o600 });
+  await writeFileAtomic(file, HEADER + (await import('yaml')).stringify(doc), { mode: 0o600 });
 }
 
 export interface QueueOptions extends StoreOptions {

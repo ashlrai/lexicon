@@ -30,7 +30,7 @@
 import { isRecord } from '../../util/record.js';
 import type { Lexicon, Term } from '../types.js';
 import type { AliasEntry, MatcherIndex, PhoneticEntry } from './build.js';
-import { push, sortFuzzyBuckets } from './build.js';
+import { EMPTY_SET, push, sortFuzzyBuckets } from './build.js';
 
 /** Bump whenever buildIndex (or anything it calls) could produce a different index for the same lexicon. */
 export const INDEX_FORMAT_VERSION = 1;
@@ -160,11 +160,18 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
     if (!(normRaw === 0 || typeof normRaw === 'string') || !(normLowerRaw === 0 || typeof normLowerRaw === 'string')) return undefined;
     if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === 'string') || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === 'string')) return undefined;
     if (!isArr(seps) || (explicit !== 0 && explicit !== 1) || !isInt(tokenCount) || tokenCount < 1) return undefined;
-    const separators = new Set<number>();
-    for (let k = 0; k < seps.length; k++) {
-      const sep = seps[k];
-      if (!isInt(sep)) return undefined;
-      separators.add(sep);
+    // A shared set for the common no-separator alias (a single word, or a case
+    // hump nobody can hear): most entries have none, and `inventsBoundary`
+    // only reads it.
+    let separators: ReadonlySet<number> = EMPTY_SET;
+    if (seps.length > 0) {
+      const owned = new Set<number>();
+      for (let k = 0; k < seps.length; k++) {
+        const sep = seps[k];
+        if (!isInt(sep)) return undefined;
+        owned.add(sep);
+      }
+      separators = owned;
     }
     const norm = normRaw === 0 ? alias : normRaw;
     const normLower = normLowerRaw === 0 ? norm : normLowerRaw;
@@ -215,10 +222,14 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
     push(phoneticKeys, key, entry);
   }
 
-  const never: Set<string>[] = [];
+  const never: ReadonlySet<string>[] = [];
   for (let i = 0; i < data.never.length; i++) {
     const words = data.never[i];
     if (!isArr(words)) return undefined;
+    if (words.length === 0) {
+      never.push(EMPTY_SET);
+      continue;
+    }
     const set = new Set<string>();
     for (let k = 0; k < words.length; k++) {
       const word = words[k];
