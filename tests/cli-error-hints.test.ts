@@ -195,25 +195,21 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).toBe(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
   });
 
-  // Catches: Node's bare `ENOENT: no such file or directory, mkdir '/...'` as the message.
-  // Windows resolves /nonexistent-lexicon-dir to a creatable folder on the current drive.
-  it.skipIf(process.platform === 'win32')('says which folder --out could not create, without the raw errno text', () => {
-    const result = run(['export', 'wispr', '--out', '/nonexistent-lexicon-dir/d/x.csv', '--json']);
+  // A regular file cannot become an output directory, even for a privileged user.
+  it('says which folder --out could not create, without the raw errno text', async () => {
+    const blocked = path.join(dir, 'terms.csv');
+    const result = run(['export', 'wispr', '--out', path.join(blocked, 'x.csv'), '--json']);
     expect(result.status).toBe(1);
     const doc = JSON.parse(result.stdout);
-    // The root folder is unwritable for a non-root user on Linux (EACCES) but the
-    // folder is simply missing elsewhere (ENOENT): either way the folder is named
-    // and the errno is spelled out in plain words with a next step.
     expect(doc).toEqual({
       ok: false,
-      error: expect.stringMatching(
-        /^could not create folder \/nonexistent-lexicon-dir: (no such file or directory \(ENOENT\)|permission denied \(EACCES\)|read-only file system \(EROFS\))$/,
-      ),
+      error: `could not create folder ${blocked}: file already exists (EEXIST)`,
       nextStep: expect.any(String),
     });
     expect(doc.nextStep.length).toBeGreaterThan(0);
     expect(result.stderr).toContain(`lexicon: ${doc.error}\nlexicon: ${doc.nextStep}\n`);
-    expect(result.stderr).not.toContain("ENOENT: no such file or directory, mkdir");
+    expect(result.stderr).not.toContain('EEXIST: file already exists, mkdir');
+    expect(await fs.readFile(blocked, 'utf8')).toBe('canonical,alias\n');
   });
 
   it('opens no editor when the project lexicon is missing and gives the init command', () => {
