@@ -23,8 +23,10 @@ import {
 
 /** The hook's background hit counting, awaited before a test's directory is removed. */
 const pendingHits = vi.hoisted(() => [] as Promise<unknown>[]);
-vi.mock('../src/core/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/core/index.js')>();
+// The hook imports store.js directly (the barrel pulls zod into every
+// prompt), so the mock targets the module it names.
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
   return {
     ...actual,
     recordHits: (...args: Parameters<typeof actual.recordHits>) => {

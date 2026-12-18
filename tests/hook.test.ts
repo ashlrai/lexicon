@@ -39,10 +39,26 @@ const mocks = vi.hoisted(() => {
 
 // IO and matching are mocked; exportLexicon and parseCorrection are the real
 // pure functions so the SessionStart table and correction detection are tested
-// against what ships.
-vi.mock('../src/core/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/core/index.js')>();
-  return { ...actual, ...mocks };
+// against what ships. The hook imports the core per-module (the barrel pulls
+// zod into every prompt), so each module it names gets its own mock.
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
+  return {
+    ...actual,
+    loadLexicon: mocks.loadLexicon,
+    loadMatcherIndex: mocks.loadMatcherIndex,
+    recordHitsInBackground: mocks.recordHitsInBackground,
+  };
+});
+
+vi.mock('../src/core/normalize.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/normalize.js')>();
+  return { ...actual, diffSummary: mocks.diffSummary, normalizeWithIndex: mocks.normalizeWithIndex };
+});
+
+vi.mock('../src/core/pending.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/pending.js')>();
+  return { ...actual, queueCorrections: mocks.queueCorrections };
 });
 
 function fakeNormalize(text: string): NormalizeResult {
