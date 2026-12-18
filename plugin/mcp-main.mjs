@@ -56,6 +56,13 @@ var require_node_fs = __commonJS({
   }
 });
 
+// builtin-cjs:node:path
+var require_node_path = __commonJS({
+  "builtin-cjs:node:path"(exports, module) {
+    module.exports = __require("node:path");
+  }
+});
+
 // builtin-cjs:node:url
 var require_node_url = __commonJS({
   "builtin-cjs:node:url"(exports, module) {
@@ -14072,13 +14079,6 @@ var require_dist = __commonJS({
 var require_node_process = __commonJS({
   "builtin-cjs:node:process"(exports, module) {
     module.exports = __require("node:process");
-  }
-});
-
-// builtin-cjs:node:path
-var require_node_path = __commonJS({
-  "builtin-cjs:node:path"(exports, module) {
-    module.exports = __require("node:path");
   }
 });
 
@@ -49001,6 +49001,7 @@ var init_cmd_import = __esm({
 
 // src/mcp/server.ts
 var import_node_fs35 = __toESM(require_node_fs(), 1);
+var import_node_path34 = __toESM(require_node_path(), 1);
 var import_node_url5 = __toESM(require_node_url(), 1);
 init_zod();
 
@@ -58777,6 +58778,18 @@ async function guarded(fn) {
     return errorResult(err);
   }
 }
+var matcherIndexByLoad = /* @__PURE__ */ new WeakMap();
+function matcherIndex(loaded) {
+  let cached2 = matcherIndexByLoad.get(loaded);
+  if (cached2 === void 0) {
+    cached2 = core().loadMatcherIndex(loaded).catch((err) => {
+      matcherIndexByLoad.delete(loaded);
+      throw err;
+    });
+    matcherIndexByLoad.set(loaded, cached2);
+  }
+  return cached2;
+}
 function trustPreview2(file) {
   return core().trustPreview(file);
 }
@@ -58812,12 +58825,11 @@ var emptyLexiconNote2 = coreFn("emptyLexiconNote");
 var emptyStatsNote2 = coreFn("emptyStatsNote");
 var exportLexiconWithNotes2 = coreFn("exportLexiconWithNotes");
 var learnCorrection2 = coreFn("learnCorrection");
-var loadMatcherIndex2 = coreFn("loadMatcherIndex");
 var noTermMatchesNote2 = coreFn("noTermMatchesNote");
 var offsetPastEndNote2 = coreFn("offsetPastEndNote");
 var pageTermList2 = coreFn("pageTermList");
 var normalizeWithIndex2 = coreFn("normalizeWithIndex");
-var recordHits2 = coreFn("recordHits");
+var recordHitsInBackground2 = coreFn("recordHitsInBackground");
 var removeAlias2 = coreFn("removeAlias");
 var removeTerm2 = coreFn("removeTerm");
 var resolveExportFormat2 = coreFn("resolveExportFormat");
@@ -58897,8 +58909,8 @@ var registerTermTools = (server, ctx) => {
       }
     },
     async ({ text, dryRun, minConfidence }) => guarded(async () => {
-      const loaded = await load2({ parseSkipped: false });
-      const index = await loadMatcherIndex2(loaded);
+      const loaded = await load2({ parseSkipped: false, hydrateHits: false });
+      const index = await matcherIndex(loaded);
       const cut = normalizeCut(text, ctx.normalizeMaxChars);
       const head = cut < text.length ? text.slice(0, cut) : text;
       const started = Date.now();
@@ -58911,8 +58923,9 @@ var registerTermTools = (server, ctx) => {
       const tail = text.slice(head.length);
       const result = tail ? { ...matched, input: text, output: matched.output + tail } : matched;
       if (result.changed && !dryRun) {
-        const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-        await recordHits2(canonicals, { cwd: ctx.cwd, loaded }).catch(
+        recordHitsInBackground2(
+          result,
+          { cwd: ctx.cwd, loaded },
           (err) => log("recordHits failed:", errorMessage(err))
         );
       }
@@ -60535,10 +60548,29 @@ function createServer2(opts = {}) {
   let cwd = explicit ?? process.cwd();
   let clientRoots = [];
   let rootsPending;
+  const loadCache = /* @__PURE__ */ new Map();
   const load2 = async (loadOpts = {}) => {
     if (rootsPending) await rootsPending;
-    const { loadLexicon: loadLexicon3 } = await loadCore();
-    return loadLexicon3({ cwd, ...loadOpts });
+    const { loadLexicon: loadLexicon3, resolvePaths: resolvePaths5, TRUST_FILE_NAME: TRUST_FILE_NAME2, HITS_FILE_NAME: HITS_FILE_NAME2 } = await loadCore();
+    const paths = resolvePaths5({ cwd });
+    const dir = (0, import_node_path34.dirname)(paths.global);
+    const files = [paths.global, paths.project ?? "", (0, import_node_path34.join)(dir, TRUST_FILE_NAME2)];
+    if (loadOpts.hydrateHits !== false) files.push((0, import_node_path34.join)(dir, HITS_FILE_NAME2));
+    const stamp = `${paths.project ?? ""}|${files.map((file) => {
+      if (file === "") return "-";
+      try {
+        const st = (0, import_node_fs35.statSync)(file, { throwIfNoEntry: false });
+        return st ? `${st.size}:${st.mtimeMs}:${st.ino}` : "-";
+      } catch {
+        return "-";
+      }
+    }).join("|")}`;
+    const optsKey = `${loadOpts.parseSkipped ?? ""}|${loadOpts.hydrateHits ?? ""}`;
+    const hit = loadCache.get(optsKey);
+    if (hit && hit.stamp === stamp) return hit.loaded;
+    const loaded = await loadLexicon3({ cwd, ...loadOpts });
+    loadCache.set(optsKey, { stamp, loaded });
+    return loaded;
   };
   const server = new McpServer(
     { name: SERVER_NAME, version: readPackageVersion() },

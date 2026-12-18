@@ -17,7 +17,7 @@ import {
 } from '../../core/caps.js';
 import { EXPORT_FORMATS, TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { NormalizeIncomplete, NormalizeResult, Term, TermScope } from '../../core/index.js';
-import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
+import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, matcherIndex, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
 import type { ToolRegistrar } from '../shared.js';
 import { errorMessage, isInputError } from '../../util/errors.js';
 import { cliCommand } from '../../util/cli-hint.js';
@@ -32,12 +32,11 @@ const emptyLexiconNote = coreFn('emptyLexiconNote');
 const emptyStatsNote = coreFn('emptyStatsNote');
 const exportLexiconWithNotes = coreFn('exportLexiconWithNotes');
 const learnCorrection = coreFn('learnCorrection');
-const loadMatcherIndex = coreFn('loadMatcherIndex');
 const noTermMatchesNote = coreFn('noTermMatchesNote');
 const offsetPastEndNote = coreFn('offsetPastEndNote');
 const pageTermList = coreFn('pageTermList');
 const normalizeWithIndex = coreFn('normalizeWithIndex');
-const recordHits = coreFn('recordHits');
+const recordHitsInBackground = coreFn('recordHitsInBackground');
 const removeAlias = coreFn('removeAlias');
 const removeTerm = coreFn('removeTerm');
 const resolveExportFormat = coreFn('resolveExportFormat');
@@ -194,11 +193,14 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
       guarded(async () => {
         // parseSkipped: false, as the prompt hook loads: this tool names a
         // skipped project file by path only, so an untrusted or changed one
-        // is never parsed on the way to leaving it out.
-        const loaded = await load({ parseSkipped: false });
-        // Cached on disk for a large lexicon (index-cache.json, shared with the
-        // hook and serve), so a call does not rebuild the matcher every time.
-        const index = await loadMatcherIndex(loaded);
+        // is never parsed on the way to leaving it out. hydrateHits: false
+        // too: matching and recordHits never read a count, and the write a
+        // counted normalize makes must not stale the next call's `loaded`.
+        const loaded = await load({ parseSkipped: false, hydrateHits: false });
+        // The matcher index for this `loaded` is built once per lexicon
+        // version (or read from index-cache.json, the on-disk entry the hook
+        // and serve share), not once per call (shared.ts's matcherIndex).
+        const index = await matcherIndex(loaded);
         const cut = normalizeCut(text, ctx.normalizeMaxChars);
         const head = cut < text.length ? text.slice(0, cut) : text;
         const started = Date.now();
@@ -213,11 +215,11 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
           ? { ...matched, input: text, output: matched.output + tail }
           : matched;
         if (result.changed && !dryRun) {
-          const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-          // Best effort: recordHits is contractually non-throwing, but guard anyway so
-          // a store hiccup can never turn a successful normalize into an error.
-          // `loaded` spares recordHits re-reading (and re-parsing) both files.
-          await recordHits(canonicals, { cwd: ctx.cwd, loaded }).catch((err: unknown) =>
+          // Counted in the background, as the prompt hook does: hits are
+          // bookkeeping (best effort, never throwing) and the file lock and
+          // atomic write used to sit on the response path, ~7 ms a call.
+          // `loaded` spares the write re-reading (and re-parsing) both files.
+          recordHitsInBackground(result, { cwd: ctx.cwd, loaded }, (err: unknown) =>
             log('recordHits failed:', errorMessage(err)),
           );
         }

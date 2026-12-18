@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   normalizeWithIndex: vi.fn(),
   diffSummary: vi.fn(),
   recordHits: vi.fn(),
+  recordHitsInBackground: vi.fn(),
   addTerm: vi.fn(),
   addTerms: vi.fn(),
   // true: the project file is trusted, so writes keep today's arguments
@@ -207,6 +208,7 @@ beforeEach(() => {
       r.replacements.map((x) => `"${x.original}" -> "${x.replacement}" (${x.reason}, ${x.confidence.toFixed(2)})`).join('\n'),
   );
   mocks.recordHits.mockResolvedValue(undefined);
+  mocks.recordHitsInBackground.mockReturnValue(undefined);
   mocks.suggestAliases.mockImplementation((c: string) => [`${c} heard`, c.toLowerCase()]);
   mocks.addTerm.mockImplementation(async (term: Term, opts?: { scope?: string; defaultAliases?: string[] }) => ({
     file: { path: opts?.scope === 'project' ? '/fake/repo/.lexicon.yaml' : '/fake/global/lexicon.yaml', scope: opts?.scope ?? 'global', lexicon: fixtureLexicon, exists: true },
@@ -234,7 +236,11 @@ beforeEach(() => {
   mocks.isTrusted.mockResolvedValue('untrusted');
   mocks.listTrusted.mockResolvedValue([]);
   mocks.readLexiconFile.mockResolvedValue(projectFile);
-  mocks.resolvePaths.mockReturnValue({ global: '/fake/global/lexicon.yaml', project: '/fake/repo/.lexicon.yaml' });
+  // Cwd-aware so a roots change moves the load stamp (the project path is in it).
+  mocks.resolvePaths.mockImplementation((opts?: { cwd?: string }) => ({
+    global: '/fake/global/lexicon.yaml',
+    project: `${opts?.cwd ?? '/fake/repo'}/.lexicon.yaml`,
+  }));
   mocks.sanitizeForDisplay.mockImplementation((s: string) => s.replace(/\x1b\[[0-9;]*m|[\x00-\x1f]/g, ''));
   mocks.trustAllEnabled.mockReturnValue(false);
   mocks.trustProject.mockResolvedValue({ sha256: 'abcdef0123456789', trustedAt: '2026-09-19T00:00:00.000Z' });
@@ -365,6 +371,14 @@ describe('lexicon MCP server', () => {
     const global = { ...loaded.global, lexicon: { ...fixtureLexicon, settings: { packs: ['developer'] } } };
     const project = { ...loaded.project!, lexicon: { version: 1 as const, terms: [], settings: { packs: ['developer', 'ai'] } } };
     mocks.loadLexicon.mockResolvedValue({ ...loaded, global, project });
+    // A real file for the load stamp, so each "the file changed" step below
+    // reads fresh instead of being served the cached `loaded`.
+    const stampDir = await mkdtemp(path.join(os.tmpdir(), 'lexicon-stamp-'));
+    const stampFile = path.join(stampDir, 'lexicon.yaml');
+    mocks.resolvePaths.mockReturnValue({ global: stampFile, project: '/fake/repo/.lexicon.yaml' });
+    let stampVersion = 0;
+    const bumpStamp = () => writeFile(stampFile, 'x'.repeat(++stampVersion));
+    await bumpStamp();
     const { client, close } = await connect();
     const uri = 'lexicon://glossary';
     const read = async () => {
@@ -380,14 +394,17 @@ describe('lexicon MCP server', () => {
         merged: global.lexicon, global, projectTrust: 'untrusted',
         skippedProject: { ...project, lexicon: { ...project.lexicon, settings: { packs: ['untrusted-pack'] } } },
       });
+      await bumpStamp();
       expect(await read()).toMatchObject({ activePacks: ['developer'], projectTrust: 'untrusted', skippedProject: project.path });
       mocks.loadLexicon.mockResolvedValue({ merged: { version: 1, terms: [] }, global: { ...global, lexicon: { version: 1, terms: [] } } });
+      await bumpStamp();
       expect(await read()).toMatchObject({ activePacks: [], terms: [], note: expect.stringContaining('no spellings') });
       expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false });
-      expect(mocks.recordHits).not.toHaveBeenCalled();
+      expect(mocks.recordHitsInBackground).not.toHaveBeenCalled();
       expect(mocks.installPack).not.toHaveBeenCalled();
     } finally {
       await close();
+      await rm(stampDir, { recursive: true, force: true });
     }
   });
 
@@ -410,9 +427,14 @@ describe('lexicon MCP server', () => {
       expect(payload.replacements).toHaveLength(1);
       expect(payload.summary).toContain('"Ashler" -> "Ashlr.AI"');
       // Trust before parse, as the prompt hook loads: the tool names a skipped
-      // project file by path only. `loaded` spares recordHits a second read.
-      expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false });
-      expect(mocks.recordHits).toHaveBeenCalledWith(['Ashlr.AI'], { cwd: '/fake/repo', loaded });
+      // project file by path only. `loaded` spares recordHits a second read,
+      // and the count write itself runs in the background off the response.
+      expect(mocks.loadLexicon).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false, hydrateHits: false });
+      expect(mocks.recordHitsInBackground).toHaveBeenCalledWith(
+        expect.objectContaining({ replacements: [expect.objectContaining({ canonical: 'Ashlr.AI' })] }),
+        { cwd: '/fake/repo', loaded },
+        expect.any(Function),
+      );
     } finally {
       await close();
     }
@@ -431,7 +453,7 @@ describe('lexicon MCP server', () => {
         expect(payload).toMatchObject({ output: text, changed: false, replacements: [] });
         expect(payload.note).toMatch(/^no text to correct/);
       }
-      expect(mocks.recordHits).not.toHaveBeenCalled();
+      expect(mocks.recordHitsInBackground).not.toHaveBeenCalled();
     } finally {
       await close();
     }
@@ -448,7 +470,7 @@ describe('lexicon MCP server', () => {
       const payload = JSON.parse(textOf(result)) as { output: string; changed: boolean };
       expect(payload.output).toBe('Ashler');
       expect(payload.changed).toBe(false);
-      expect(mocks.recordHits).not.toHaveBeenCalled();
+      expect(mocks.recordHitsInBackground).not.toHaveBeenCalled();
     } finally {
       await close();
     }
@@ -816,6 +838,13 @@ describe('lexicon MCP server', () => {
     mocks.computeStats.mockReturnValue({ termCount: 2 });
     mocks.suggestCanonicalFor.mockReturnValue([]);
     mocks.listPacks.mockResolvedValue([]);
+    // A real file for the load stamp: between reads the file "changed", so
+    // each one does its own load rather than sharing the cached `loaded`.
+    const stampDir = await mkdtemp(path.join(os.tmpdir(), 'lexicon-stamp-'));
+    const stampFile = path.join(stampDir, 'lexicon.yaml');
+    mocks.resolvePaths.mockReturnValue({ global: stampFile, project: '/fake/repo/.lexicon.yaml' });
+    let stampVersion = 0;
+    const bumpStamp = () => writeFile(stampFile, 'x'.repeat(++stampVersion));
     const { client, close } = await connect();
     const allText = (r: unknown): string => ((r as { content?: { text?: string }[] }).content ?? []).map((c) => c.text ?? '').join('\n');
     const reads: Array<[string, () => Promise<string>]> = [
@@ -831,6 +860,7 @@ describe('lexicon MCP server', () => {
     try {
       for (const [name, read] of reads) {
         mocks.loadLexicon.mockClear();
+        await bumpStamp();
         const text = await read();
         expect(mocks.loadLexicon, name).toHaveBeenCalledTimes(1);
         expect(mocks.loadLexicon, name).toHaveBeenCalledWith({ cwd: '/fake/repo', parseSkipped: false });
@@ -839,6 +869,7 @@ describe('lexicon MCP server', () => {
       }
     } finally {
       await close();
+      await rm(stampDir, { recursive: true, force: true });
     }
   });
 
