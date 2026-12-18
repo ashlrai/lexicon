@@ -48,7 +48,7 @@ export function Install() {
       <div
         role="tablist"
         aria-label="Installation method"
-        className="mb-4 inline-flex rounded-lg border border-rule bg-ink-2 p-1"
+        className="mb-4 inline-flex max-w-full flex-wrap rounded-lg border border-rule bg-ink-2 p-1"
       >
         {METHODS.map((m) => {
           const selected = m.id === active;

@@ -68,7 +68,7 @@ export function LiveDemo() {
                 type="button"
                 onClick={() => setText(ex)}
                 aria-label={`Load example ${i + 1}`}
-                className="micro rounded border border-rule px-2 py-0.5 transition-colors hover:border-blue-dim hover:text-blue"
+                className="micro rounded border border-rule px-2 py-0.5 transition-colors hover:border-rule-hover hover:text-blue"
               >
                 {i + 1}
               </button>
@@ -83,14 +83,14 @@ export function LiveDemo() {
           spellCheck={false}
           rows={3}
           placeholder="Dictate or paste a sentence…"
-          className="block w-full resize-y bg-ink-3 px-5 py-4 font-mono text-[0.95rem] leading-relaxed text-paper outline-none placeholder:text-paper-3 sm:text-base"
+          className="block w-full resize-y bg-ink-3 px-5 py-4 font-mono text-[0.95rem] leading-relaxed text-paper focus-visible:outline-blue placeholder:text-caption sm:text-base"
         />
 
         <div className="border-t border-rule px-5 py-4">
           <span className="micro mb-2.5 block">what your agent receives</span>
           <p className="min-h-[3.25rem] font-mono text-[0.95rem] leading-[1.9] sm:text-base">
             {!core && !failed ? (
-              <span className="text-paper-3">Loading the matcher…</span>
+              <span className="text-caption">Loading the matcher…</span>
             ) : failed ? (
               <span className="text-paper-2">
                 The demo bundle did not load. The same matcher runs offline.{' '}
@@ -135,11 +135,11 @@ function Replacements({ core, result }: { core: Core | null; result: NormalizeRe
     <div className="panel overflow-hidden">
       <div className="panel-head">
         <span className="micro">replacements</span>
-        <span className="micro">{core ? `${core.lexicon.terms.length} terms loaded` : '—'}</span>
+        <span className="micro">{core ? `${core.lexicon.terms.length} terms loaded` : '…'}</span>
       </div>
       <div className="px-4 py-3">
         {rows.length === 0 ? (
-          <p className="py-2 text-sm text-paper-3">
+          <p className="py-2 text-sm text-caption">
             {result ? 'Nothing matched. Ordinary prose is left alone.' : 'Waiting for input.'}
           </p>
         ) : (
@@ -147,8 +147,8 @@ function Replacements({ core, result }: { core: Core | null; result: NormalizeRe
             {rows.map((r, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3 py-2 first:pt-0.5">
                 <span className="min-w-0 font-mono text-[0.8rem]">
-                  <span className="text-paper-3 line-through decoration-flag/60">{r.original}</span>
-                  <span className="mx-1.5 text-paper-3">→</span>
+                  <span className="text-caption line-through decoration-flag/60">{r.original}</span>
+                  <span className="mx-1.5 text-caption">→</span>
                   <span className="font-medium text-paper">{r.replacement}</span>
                 </span>
                 <span className="micro flex-none tabular-nums" title="match reason and confidence">
@@ -159,7 +159,7 @@ function Replacements({ core, result }: { core: Core | null; result: NormalizeRe
           </ul>
         )}
       </div>
-      <p className="border-t border-rule px-4 py-2.5 text-[0.7rem] leading-relaxed text-paper-3">
+      <p className="border-t border-rule px-4 py-2.5 text-[0.7rem] leading-relaxed text-caption">
         Runs entirely in your browser. The matcher is compiled from the same{' '}
         <code className="font-mono">src/core</code> the CLI uses; nothing you type leaves the page.
         {core ? ` Confidence floor ${core.minConfidence.toFixed(2)}.` : ''}
@@ -194,7 +194,7 @@ function OwnName({ core, onAdd }: { core: Core | null; onAdd: (lex: Lexicon) => 
           placeholder="Ashlr.AI"
           spellCheck={false}
           autoComplete="off"
-          className="mb-3 block w-full rounded-md border border-rule bg-ink-3 px-3 py-2 font-mono text-[0.85rem] text-paper outline-none transition-colors placeholder:text-paper-3 focus:border-blue-dim"
+          className="mb-3 block w-full rounded-md border border-rule bg-ink-3 px-3 py-2 font-mono text-[0.85rem] text-paper focus-visible:outline-blue transition-colors placeholder:text-caption focus:border-blue-dim"
         />
         {aliases.length > 0 ? (
           <>
@@ -222,7 +222,7 @@ function OwnName({ core, onAdd }: { core: Core | null; onAdd: (lex: Lexicon) => 
             </button>
           </>
         ) : (
-          <p className="text-[0.78rem] leading-relaxed text-paper-3">
+          <p className="text-[0.78rem] leading-relaxed text-caption">
             {name.trim().length > 0 && core
               ? 'No likely mis-spellings for that one; speech-to-text probably gets it right already.'
               : 'Type a brand, product or surname. Lexicon guesses the spellings a recognizer will produce, then you add it once.'}

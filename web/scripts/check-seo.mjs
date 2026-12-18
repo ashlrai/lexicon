@@ -76,6 +76,18 @@ export function validatePage(document, pathname, guidePaths) {
   for (const guide of guidePaths.filter((path) => path !== pathname)) {
     assert(document.querySelector(`a[href="${guide}"]`), `${pathname}: missing internal link to ${guide}`);
   }
+  validateEcosystem(document, pathname);
+}
+
+export function validateEcosystem(document, pathname) {
+  for (const href of [
+    'https://ashlr.ai', 'https://phm.dev', 'https://phm.dev/secrets',
+    'https://stack.ashlr.ai', site, 'https://plugin.ashlr.ai',
+    'https://locus.ashlr.ai', 'https://md.ashlr.ai', 'https://github.com/ashlrai/phantom-world',
+  ]) {
+    const link = document.querySelector(`#ecosystem nav a[href="${href}"]`);
+    assert(link?.textContent.trim(), `${pathname}: missing named ecosystem link to ${href}`);
+  }
 }
 
 export function validateSitemap(document, routes) {

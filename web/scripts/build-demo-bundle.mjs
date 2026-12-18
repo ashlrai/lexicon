@@ -38,7 +38,7 @@ const outdir = resolve(web, 'lib/generated');
  * present, fail loudly rather than serve a page whose demo cannot work.
  */
 const haveSources = existsSync(resolve(repo, 'src/core/matcher.ts'));
-const haveArtifacts = ['lexicon-core.js', 'lexicon-core.d.ts', 'demo-lexicon.json', 'brand-icons.json']
+const haveArtifacts = ['lexicon-core.js', 'lexicon-core.d.ts', 'demo-lexicon.json', 'demo-proof.json', 'brand-icons.json']
   .every((f) => existsSync(resolve(outdir, f)));
 
 if (!haveSources) {
@@ -177,6 +177,7 @@ if (proof.output !== PROOF_OUT) {
   );
 }
 
+writeFileSync(resolve(outdir, 'demo-proof.json'), JSON.stringify(proof));
 writeFileSync(
   resolve(outdir, 'demo-lexicon.json'),
   JSON.stringify({ lexicon, packs, packTotal }),
