@@ -1714,6 +1714,35 @@ describe('lexicon voice (foreground)', () => {
     expect(code).toBe(EXIT_OK);
     expect(h.out.join('')).toBe('[0] Mason’s iPhone Microphone\n[1] External Microphone\n[2] MacBook Pro Microphone\n');
   });
+
+  // Catches: on Linux a failed pulse lookup plus an arecord that could not run printed "no audio input devices found" and exited 0.
+  it('--list-devices on Linux fails when both device lookups fail, and lists or reports none when one ran', async () => {
+    const linux = async (arecord: () => ExecResult) => {
+      const h = await harness({ platform: 'linux' });
+      h.deps.env = { PATH: h.binDir, LEXICON_FFMPEG_BIN: '/fake/bin/ffmpeg', LEXICON_WHISPER_BIN: '/fake/bin/whisper-cli' };
+      h.deps.exec = async (cmd, args) => {
+        if (path.basename(cmd) === 'arecord') return arecord();
+        if (args.includes('-sources')) return { code: 1, stdout: '', stderr: 'Unknown input format: pulse' };
+        return { code: 0, stdout: '', stderr: '' };
+      };
+      return { h, code: await runVoiceListDevices(h.opts, h.io, h.deps) };
+    };
+
+    const failed = await linux(() => {
+      throw new Error('spawn arecord ENOENT');
+    });
+    expect(failed.code).toBe(EXIT_ERROR);
+    expect(failed.h.out.join('')).toBe('');
+    expect(failed.h.err.join('')).toMatch(/could not list devices: `\S*ffmpeg -sources pulse` exited 1 and `arecord -l` failed \(spawn arecord ENOENT\)/);
+
+    const listed = await linux(() => ({ code: 0, stdout: ARECORD_LIST, stderr: '' }));
+    expect(listed.code).toBe(EXIT_OK);
+    expect(listed.h.out.join('')).toBe('[0] HDA Intel PCH (ALC295 Analog)  (hw:0,0)\n[1] Yeti Stereo Microphone (USB Audio)  (hw:1,0)\n');
+
+    const none = await linux(() => ({ code: 0, stdout: '', stderr: '' }));
+    expect(none.code).toBe(EXIT_OK);
+    expect(none.h.out.join('')).toBe('no audio input devices found\n');
+  });
 });
 
 // ---------------------------------------------------------------------------
