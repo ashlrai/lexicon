@@ -516,7 +516,24 @@ describe('pure helpers', () => {
     const original = JSON.stringify(value);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, original);
-    await expect(run('cursor', { apply: true })).rejects.toThrow(/not an object/);
+    const attempt = run('cursor', { apply: true });
+    await expect(attempt).rejects.toThrow(/not an object/);
+    await expect(attempt).rejects.toThrow(`${file}: client config is not an object`);
+    expect(await fs.readFile(file, 'utf8')).toBe(original);
+  });
+
+  it.each([
+    ['cursor', path.join('.cursor', 'mcp.json'), { mcpServers: 'nope' }, '"mcpServers" is not an object'],
+    ['cursor', path.join('.cursor', 'mcp.json'), { mcpServers: { lexicon: 1 } }, '"lexicon" is not an object'],
+    ['vscode', path.join('.vscode', 'mcp.json'), { servers: [] }, '"servers" is not an object'],
+  ] as const)('refuses a %s config whose server map is not an object, naming the file: %j', async (client, rel, value, why) => {
+    const file = path.join(client === 'vscode' ? cwd : home, rel);
+    const original = JSON.stringify(value);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, original);
+    const attempt = run(client, { apply: true, ...(client === 'vscode' ? { scope: 'project' as const } : {}) });
+    await expect(attempt).rejects.toThrow(/not an object/);
+    await expect(attempt).rejects.toThrow(`${file}: ${why}`);
     expect(await fs.readFile(file, 'utf8')).toBe(original);
   });
 
