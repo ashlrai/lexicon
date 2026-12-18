@@ -53,7 +53,6 @@ import { dryRunPlan } from './dry-run-plan.js';
  *    yourself writing a second copy of one, import it instead.
  */
 import { existsSync, promises as fs } from 'node:fs';
-import path from 'node:path';
 // Leaf modules, not '../core/index.js': commands.ts is the eager graph of
 // every term command, and the barrel's `export *` graph (exporters,
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
@@ -77,7 +76,7 @@ import {
   loadMatcherIndex,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
+import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
 import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
@@ -97,7 +96,7 @@ import {
   trustRegistryProblem,
 } from '../core/trust.js';
 import { spellingKey } from '../core/spellings.js';
-import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermCategory, TermScope } from '../core/types.js';
+import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermScope } from '../core/types.js';
 import type { RemoveAliasResult } from '../core/store.js';
 import {
   bold,
@@ -115,7 +114,6 @@ import {
   parseCategory,
   parseIntOption,
   parseOffsetOption,
-  plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
   renderTable,
@@ -141,45 +139,14 @@ import type { CommonOptions, IO } from './io.js';
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
 /**
- * `doctor`, `install claude`, `harvest` and `export` live in their own
- * modules; commands.js keeps their handlers as lazy wrappers because this is
- * the import path index.ts, the MCP server, the daemon and the tests already
- * use. Static re-exports made every term command compile those graphs too --
- * the exporters alone were half a megabyte of the bundle's cold path. The
- * Claude-settings helpers they share are imported from claude-settings.js
- * directly; only the async handlers keep a commands.js name.
+ * `harvest` and `export` live in their own modules; commands.js keeps their
+ * handlers as lazy wrappers because this is the import path program.ts, the
+ * expander daemon and the tests already use. Static re-exports made every
+ * term command compile those graphs too -- the exporters alone were half a
+ * megabyte of the bundle's cold path.
  */
-import type {
-  DoctorCheck,
-  DoctorCliOptions,
-  DoctorDeps,
-  DoctorReport,
-  DoctorReportOptions,
-  LoginServiceProbe,
-} from './cmd-doctor.js';
-import type { InstallClaudeDeps, InstallClaudeOptions } from './cmd-install.js';
 import type { ExportCliOptions } from './cmd-export.js';
 import type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export type { InstallOutcome } from './cmd-install.js';
-export type { ExportCliOptions, ExportFormatJson } from './cmd-export.js';
-export type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
-
-export function runDoctor(opts: DoctorCliOptions, io: IO, deps: DoctorDeps = {}): Promise<number> {
-  return import('./cmd-doctor.js').then((m) => m.runDoctor(opts, io, deps));
-}
-
-export function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDeps = {}): Promise<DoctorReport> {
-  return import('./cmd-doctor.js').then((m) => m.runDoctorReport(opts, deps));
-}
-
-export function checkLoginService(probe: LoginServiceProbe): Promise<DoctorCheck> {
-  return import('./cmd-doctor.js').then((m) => m.checkLoginService(probe));
-}
-
-export function runInstallClaude(opts: InstallClaudeOptions, io: IO, deps: InstallClaudeDeps = {}): Promise<number> {
-  return import('./cmd-install.js').then((m) => m.runInstallClaude(opts, io, deps));
-}
 
 export function runHarvest(root: string | undefined, opts: HarvestCliOptions, io: IO, deps: HarvestDeps = {}): Promise<number> {
   return import('./cmd-harvest.js').then((m) => m.runHarvest(root, opts, io, deps));

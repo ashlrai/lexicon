@@ -34,10 +34,8 @@ export {
   line,
   parseIntOption,
   parseOffsetOption,
-  positiveIntOption,
   printJson,
   printJsonError,
-  wholeNumber,
   type IO,
 } from './args.js';
 
