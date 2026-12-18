@@ -182,11 +182,11 @@ Rules: [docs/MATCHING.md](docs/MATCHING.md).
 
 ![A terminal running lexicon setup through seven steps and finishing on a dictated sentence corrected from Mason Wiatt and Ashler to Mason Wyatt and Ashlr.AI.](docs/assets/cli-setup.gif)
 
-[Watch the terminal setup recording](docs/assets/cli-setup.cast). It shows version 0.5.1; use the current [CLI reference](docs/CLI.md) for today's prompts and flags.
+[Watch the terminal setup recording](docs/assets/cli-setup.cast). It shows a historical 0.5.1 run; use the current [CLI reference](docs/CLI.md) for today's prompts and flags.
 
 ![A TextEdit note where the dictated line rewrites itself in place to Ashlr.AI, Kubernetes and Vercel, with a bubble listing the three fixes.](docs/assets/fix-in-place.gif)
 
-The TextEdit capture shows LexiconBar 0.4.0. See the current
+The TextEdit capture is historical too. See the current
 [macOS guide](docs/MACOS-APP.md) for settings and the
 [asset manifest](docs/assets/MANIFEST.md) for capture versions and provenance.
 
