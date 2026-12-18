@@ -257,6 +257,102 @@ function formatPath(path: ReadonlyArray<PropertyKey>): string {
   return out;
 }
 
+/** The fields of a zod issue `describeIssue` reads (zod 4's `$ZodIssue`, structurally). */
+interface IssueLike {
+  readonly code: string;
+  readonly path: ReadonlyArray<PropertyKey>;
+  readonly message: string;
+  readonly expected?: unknown;
+  readonly values?: ReadonlyArray<unknown>;
+  readonly origin?: unknown;
+  readonly maximum?: unknown;
+  readonly minimum?: unknown;
+}
+
+/** The value at `path` in the raw (pre-parse) input, or undefined when absent. */
+function valueAt(raw: unknown, path: ReadonlyArray<PropertyKey>): unknown {
+  let at: unknown = raw;
+  for (const seg of path) {
+    if (at === null || typeof at !== 'object') return undefined;
+    at = (at as Record<PropertyKey, unknown>)[seg];
+  }
+  return at;
+}
+
+/** How YAML read the value, in the words of someone hand-editing the file. */
+function yamlKind(value: unknown): string {
+  if (value === null) return 'empty (YAML reads ~, null or nothing after the colon as no value)';
+  if (Array.isArray(value)) return 'a list';
+  if (typeof value === 'number') return 'a number';
+  if (typeof value === 'boolean') return 'true/false (YAML reads unquoted true and false that way)';
+  if (typeof value === 'object') return 'a mapping of fields';
+  return `a ${typeof value}`;
+}
+
+/**
+ * One problem of a hand-edited lexicon file, as what is wrong and how to
+ * write it. Zod's defaults (`Invalid input: expected array, received string`)
+ * named the types but not the YAML mistake behind them (an unquoted 2024 or
+ * true, one alias where a list belongs, a term written as a plain word)
+ * or the line that fixes it. Messages this schema sets itself (`must not be
+ * empty`, the length caps, the unencodable characters) pass through as they
+ * are. Only the kind of value is described, never the value: a project
+ * `.lexicon.yaml` is untrusted text an agent may read.
+ */
+function describeIssue(issue: IssueLike, raw: unknown): string {
+  const field = [...issue.path].reverse().find((seg): seg is string => typeof seg === 'string') ?? '';
+  const inList = typeof issue.path.at(-1) === 'number';
+  if (issue.code === 'invalid_type') {
+    const value = valueAt(raw, issue.path);
+    if (value === undefined) {
+      return field === 'canonical'
+        ? 'is missing: every term needs the spelling you want written, e.g. "- canonical: Ashlr.AI"'
+        : 'is missing';
+    }
+    const was = yamlKind(value);
+    switch (issue.expected) {
+      case 'string':
+        if (value === null) {
+          if (field === 'canonical') return `is ${was}: write the spelling you want written, e.g. "- canonical: Ashlr.AI"`;
+          return `is ${was}: write the word${inList ? ', or remove the empty "- " entry' : ', or remove the line'}`;
+        }
+        // A term cannot drop its canonical, so only other fields get "remove the line".
+        return `is ${was}, not text: put the word in quotes, e.g. "2024" or "true"${inList || field === 'canonical' ? '' : ', or remove the line'}`;
+      case 'array':
+        return field === 'terms'
+          ? `is ${was}, not a list: start every term with "- ", e.g. "  - canonical: Ashlr.AI"`
+          : `is ${was}, not a list: write ${field}: [first, second]`;
+      case 'object':
+        return field === 'terms'
+          ? `is ${was}, not a term: write each term as "- canonical: <spelling>", with its aliases on the next line ("  aliases: [...]")`
+          : `is ${was}, not a mapping of fields`;
+      case 'boolean':
+        return `is ${was}: it must be true or false, without quotes`;
+      case 'number':
+        return field === 'minConfidence'
+          ? `is ${was}: it must be a number from 0 to 1, without quotes, e.g. minConfidence: 0.8`
+          : `is ${was}: it must be a number, without quotes`;
+      case 'int':
+        return 'must be a whole number';
+      default:
+        return issue.message;
+    }
+  }
+  if (issue.code === 'invalid_value' && Array.isArray(issue.values) && issue.values.length > 0) {
+    const options = issue.values.map(String);
+    return `must be one of: ${options.join(', ')} (e.g. ${field || 'value'}: ${options[0]})`;
+  }
+  // Only the defaults ("Too big: expected number to be <=1"); the length and
+  // count caps carry their own wording.
+  if ((issue.code === 'too_big' || issue.code === 'too_small') && issue.origin === 'number' && /^Too (big|small):/.test(issue.message)) {
+    if (field === 'minConfidence') return 'must be a number from 0 to 1, e.g. minConfidence: 0.8';
+    if (issue.code === 'too_small' && issue.minimum === 0) return 'must be 0 or more';
+    const bound = issue.code === 'too_big' ? issue.maximum : issue.minimum;
+    return `must be ${issue.code === 'too_big' ? 'at most' : 'at least'} ${String(bound)}`;
+  }
+  return issue.message;
+}
+
 /**
  * Problems `parseLexicon` lists before it counts the rest. A file with
  * thousands of bad entries made a message of hundreds of kilobytes, which
@@ -272,7 +368,7 @@ export const MAX_LISTED_ISSUES = 20;
  *
  *   Invalid lexicon:
  *     - terms[0].canonical: must not be empty
- *     - settings.minConfidence: Too big: expected number to be <=1
+ *     - settings.minConfidence: must be a number from 0 to 1, e.g. minConfidence: 0.8
  */
 export function parseLexicon(raw: unknown): Lexicon {
   if (raw === null || raw === undefined) {
@@ -301,7 +397,7 @@ export function parseLexicon(raw: unknown): Lexicon {
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
-    const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `  - ${formatPath(issue.path)}: ${issue.message}`);
+    const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `  - ${formatPath(issue.path)}: ${describeIssue(issue, raw)}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
     if (rest > 0) lines.push(`  - ... and ${plural(rest, 'more problem')} like these`);
     throw new Error(`Invalid lexicon:\n${lines.join('\n')}`);

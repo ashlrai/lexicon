@@ -14075,6 +14075,64 @@ function formatPath(path8) {
   }
   return out;
 }
+function valueAt(raw, path8) {
+  let at = raw;
+  for (const seg of path8) {
+    if (at === null || typeof at !== "object") return void 0;
+    at = at[seg];
+  }
+  return at;
+}
+function yamlKind(value) {
+  if (value === null) return "empty (YAML reads ~, null or nothing after the colon as no value)";
+  if (Array.isArray(value)) return "a list";
+  if (typeof value === "number") return "a number";
+  if (typeof value === "boolean") return "true/false (YAML reads unquoted true and false that way)";
+  if (typeof value === "object") return "a mapping of fields";
+  return `a ${typeof value}`;
+}
+function describeIssue(issue2, raw) {
+  const field = [...issue2.path].reverse().find((seg) => typeof seg === "string") ?? "";
+  const inList = typeof issue2.path.at(-1) === "number";
+  if (issue2.code === "invalid_type") {
+    const value = valueAt(raw, issue2.path);
+    if (value === void 0) {
+      return field === "canonical" ? 'is missing: every term needs the spelling you want written, e.g. "- canonical: Ashlr.AI"' : "is missing";
+    }
+    const was = yamlKind(value);
+    switch (issue2.expected) {
+      case "string":
+        if (value === null) {
+          if (field === "canonical") return `is ${was}: write the spelling you want written, e.g. "- canonical: Ashlr.AI"`;
+          return `is ${was}: write the word${inList ? ', or remove the empty "- " entry' : ", or remove the line"}`;
+        }
+        return `is ${was}, not text: put the word in quotes, e.g. "2024" or "true"${inList || field === "canonical" ? "" : ", or remove the line"}`;
+      case "array":
+        return field === "terms" ? `is ${was}, not a list: start every term with "- ", e.g. "  - canonical: Ashlr.AI"` : `is ${was}, not a list: write ${field}: [first, second]`;
+      case "object":
+        return field === "terms" ? `is ${was}, not a term: write each term as "- canonical: <spelling>", with its aliases on the next line ("  aliases: [...]")` : `is ${was}, not a mapping of fields`;
+      case "boolean":
+        return `is ${was}: it must be true or false, without quotes`;
+      case "number":
+        return field === "minConfidence" ? `is ${was}: it must be a number from 0 to 1, without quotes, e.g. minConfidence: 0.8` : `is ${was}: it must be a number, without quotes`;
+      case "int":
+        return "must be a whole number";
+      default:
+        return issue2.message;
+    }
+  }
+  if (issue2.code === "invalid_value" && Array.isArray(issue2.values) && issue2.values.length > 0) {
+    const options = issue2.values.map(String);
+    return `must be one of: ${options.join(", ")} (e.g. ${field || "value"}: ${options[0]})`;
+  }
+  if ((issue2.code === "too_big" || issue2.code === "too_small") && issue2.origin === "number" && /^Too (big|small):/.test(issue2.message)) {
+    if (field === "minConfidence") return "must be a number from 0 to 1, e.g. minConfidence: 0.8";
+    if (issue2.code === "too_small" && issue2.minimum === 0) return "must be 0 or more";
+    const bound = issue2.code === "too_big" ? issue2.maximum : issue2.minimum;
+    return `must be ${issue2.code === "too_big" ? "at most" : "at least"} ${String(bound)}`;
+  }
+  return issue2.message;
+}
 function parseLexicon(raw) {
   if (raw === null || raw === void 0) {
     return emptyLexicon();
@@ -14095,7 +14153,7 @@ function parseLexicon(raw) {
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
-    const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${issue2.message}`);
+    const lines = issues.slice(0, MAX_LISTED_ISSUES).map((issue2) => `  - ${formatPath(issue2.path)}: ${describeIssue(issue2, raw)}`);
     const rest = issues.length - MAX_LISTED_ISSUES;
     if (rest > 0) lines.push(`  - ... and ${plural(rest, "more problem")} like these`);
     throw new Error(`Invalid lexicon:

@@ -35,6 +35,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Fixed
 
+- A hand-edited lexicon file that fails the schema now says what YAML read and how to write it, on every surface that shows the error (`lexicon list`, `doctor`, the MCP tools, the local API). `terms[0].aliases: Invalid input: expected array, received string` is now `terms[0].aliases: is a string, not a list: write aliases: [first, second]`. The same goes for a missing or empty canonical, an unquoted number or `true` where text belongs, terms written as a mapping or a bare word, a quoted flag or `minConfidence`, an out-of-range `minConfidence` or hit count, and an unknown category or scope. The offending value is never quoted back.
 - Voice transcript cleaning removes consecutive bracketed sound tags before punctuation without leaving an extra space or losing spoken words.
 
 ## 0.5.18 (2026-12-18)
