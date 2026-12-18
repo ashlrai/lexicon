@@ -77,3 +77,13 @@ export function formatJson(value: unknown): string {
 export function stripSgr(s: string): string {
   return s.replace(/\x1b\[[0-9;]*m/g, '');
 }
+
+/**
+ * Captured styled output as a `--json` `output` field holds it: SGR stripped
+ * (`stripSgr`) and the trailing whitespace dropped, so it lands in the
+ * document as one clean string. Install, uninstall and serve used to carry
+ * this same composition inline.
+ */
+export function plain(s: string): string {
+  return stripSgr(s).trimEnd();
+}

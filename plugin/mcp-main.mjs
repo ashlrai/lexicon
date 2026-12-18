@@ -14139,6 +14139,15 @@ var init_errors3 = __esm({
   }
 });
 
+// src/util/sleep.ts
+function sleep(ms) {
+  return new Promise((resolve5) => setTimeout(resolve5, ms));
+}
+var init_sleep = __esm({
+  "src/util/sleep.ts"() {
+  }
+});
+
 // src/util/record.ts
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -14517,6 +14526,9 @@ function formatJson(value) {
 }
 function stripSgr(s) {
   return s.replace(/\x1b\[[0-9;]*m/g, "");
+}
+function plain(s) {
+  return stripSgr(s).trimEnd();
 }
 var init_text = __esm({
   "src/util/text.ts"() {
@@ -20714,15 +20726,6 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// src/util/sleep.ts
-function sleep(ms) {
-  return new Promise((resolve5) => setTimeout(resolve5, ms));
-}
-var init_sleep = __esm({
-  "src/util/sleep.ts"() {
-  }
-});
-
 // builtin-cjs:node:module
 var require_node_module = __commonJS({
   "builtin-cjs:node:module"(exports, module) {
@@ -21421,13 +21424,13 @@ function diff(text, node2, next, unit, edits) {
   edits.push({ start: node2.start, end: node2.end, text: render(next, unit, indent2) });
 }
 function editJsonText(text, next) {
-  const plain = formatJson(next);
-  if (text.trim() === "") return plain;
+  const plain2 = formatJson(next);
+  if (text.trim() === "") return plain2;
   let tree;
   try {
     tree = parseTree(text);
   } catch {
-    return plain;
+    return plain2;
   }
   const edits = [];
   diff(text, tree, next, indentUnit(text), edits);
@@ -21437,7 +21440,7 @@ function editJsonText(text, next) {
     if (same(parseJsonc(out), next)) return out;
   } catch {
   }
-  return plain;
+  return plain2;
 }
 var Scanner, same;
 var init_jsonc = __esm({
@@ -21848,6 +21851,9 @@ var init_xdg = __esm({
 // src/core/spellings.ts
 function spellingKey(spelling) {
   return spelling.trim().toLowerCase().normalize("NFC");
+}
+function sameSpelling(a, b) {
+  return spellingKey(a) === spellingKey(b);
 }
 function dedupeCaseInsensitive(values) {
   const seen = /* @__PURE__ */ new Set();
@@ -30393,7 +30399,7 @@ async function removeTerm(canonical, opts = {}) {
     const apply = async () => {
       const file = await readLexiconFileForWrite(target.path, target.scope);
       if (!file.exists) return false;
-      const remaining = file.lexicon.terms.filter((t) => !sameCanonical(t.canonical, canonical));
+      const remaining = file.lexicon.terms.filter((t) => !sameSpelling(t.canonical, canonical));
       if (remaining.length === file.lexicon.terms.length) return false;
       await assertParsedProjectWritable(file, opts);
       if (opts.dryRun) return true;
@@ -30414,18 +30420,18 @@ async function removeTerm(canonical, opts = {}) {
   return false;
 }
 function termHolders(loaded, canonical) {
-  const holds2 = (file) => file?.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical)) === true;
+  const holds2 = (file) => file?.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical)) === true;
   return [loaded.project, loaded.global].filter(holds2).map((f) => ({ scope: f.scope, path: f.path }));
 }
 function untrustedTermHolder(loaded, canonical) {
   const skipped = loaded.skippedProject;
-  if (!skipped || !skipped.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical))) return void 0;
+  if (!skipped || !skipped.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical))) return void 0;
   return { path: skipped.path, trust: loaded.projectTrust === "changed" ? "changed" : "untrusted" };
 }
 function untrustedAliasHolder(loaded, canonical, alias) {
   const skipped = loaded.skippedProject;
   const drop = spellingKey(alias);
-  const term = skipped?.lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  const term = skipped?.lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
   if (!skipped || !drop || !term || !term.aliases.some((a) => spellingKey(a) === drop)) return void 0;
   return { path: skipped.path, trust: loaded.projectTrust === "changed" ? "changed" : "untrusted" };
 }
@@ -30434,7 +30440,7 @@ async function removeAlias(canonical, alias, opts = {}) {
   const drop = alias.trim();
   if (!wanted) throw new InputError("canonical must not be empty");
   if (!drop) throw new InputError("alias must not be empty");
-  if (sameCanonical(wanted, drop)) {
+  if (sameSpelling(wanted, drop)) {
     throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
       nextStep: "remove the whole term instead: lexicon remove <canonical>"
     });
@@ -30539,11 +30545,11 @@ async function recordHits(canonicals, opts = {}) {
 }
 function recordHitsInBackground(result, opts, onError) {
   const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  void recordHits(canonicals, opts).catch(onError);
+  if (canonicals.length === 0) return Promise.resolve();
+  return recordHits(canonicals, opts).catch(onError);
 }
 function findTerm(lexicon, canonical) {
-  return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  return lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
 }
 async function resolveScopeWritePath(scope, opts) {
   if (scope === "global") return resolvePaths(opts).global;
@@ -30562,9 +30568,6 @@ function candidatePaths(opts, scope) {
   if (paths.project) targets.push({ path: paths.project, scope: "project" });
   targets.push({ path: paths.global, scope: "global" });
   return targets;
-}
-function sameCanonical(a, b) {
-  return spellingKey(a) === spellingKey(b);
 }
 function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
@@ -35382,15 +35385,15 @@ function unchangedTermNote(canonical) {
 function said(s) {
   return collapseWhitespace(s);
 }
-function sameSpelling(a, b) {
+function sameSaid(a, b) {
   return said(a).toLowerCase().normalize("NFC") === said(b).toLowerCase().normalize("NFC");
 }
 function learnUnchangedNote(heard, canonical, ctx = {}) {
   const h = said(heard);
-  if (ctx.meant !== void 0 && sameSpelling(h, canonical) && !sameSpelling(ctx.meant, canonical)) {
+  if (ctx.meant !== void 0 && sameSaid(h, canonical) && !sameSaid(ctx.meant, canonical)) {
     return reversedCorrectionNote(h, ctx.meant, canonical, ctx.scope ?? "global", ctx.audience ?? "cli", ctx.platform);
   }
-  return sameSpelling(h, canonical) ? `Nothing was added: ${JSON.stringify(canonical)} is already the canonical spelling; ${JSON.stringify(h)} is corrected to it.` : `Nothing was added: ${JSON.stringify(h)} was already an alias of ${JSON.stringify(canonical)}.`;
+  return sameSaid(h, canonical) ? `Nothing was added: ${JSON.stringify(canonical)} is already the canonical spelling; ${JSON.stringify(h)} is corrected to it.` : `Nothing was added: ${JSON.stringify(h)} was already an alias of ${JSON.stringify(canonical)}.`;
 }
 function reversedCorrectionNote(heard, meant, canonical, scope, audience = "cli", platform = hostPlatform()) {
   const [h, m, c] = [said(heard), said(meant), canonical].map((x) => JSON.stringify(x));
@@ -35480,9 +35483,9 @@ function namesSoundAlike(heard, meant, lexicon) {
   if (kh === "" || km === "") return false;
   if (kh === km && !STOPLIST.has(fold(m))) return true;
   if (!lexicon) return false;
-  const owner = lexicon.terms.find((t) => sameText(t.canonical, meant) || t.aliases.some((a) => sameText(a, meant)));
+  const owner = lexicon.terms.find((t) => sameSpelling(t.canonical, meant) || t.aliases.some((a) => sameSpelling(a, meant)));
   if (!owner) return false;
-  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameText(t.canonical, heard) || t.aliases.some((a) => sameText(a, heard))));
+  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameSpelling(t.canonical, heard) || t.aliases.some((a) => sameSpelling(a, heard))));
   if (heardElsewhere) return false;
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
@@ -35522,11 +35525,8 @@ function parseCorrection(text, opts = {}) {
   }
   return void 0;
 }
-function sameText(a, b) {
-  return spellingKey(a) === spellingKey(b);
-}
 function termFor(lexicon, meant) {
-  return lexicon.terms.find((t) => sameText(t.canonical, meant)) ?? lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
+  return lexicon.terms.find((t) => sameSpelling(t.canonical, meant)) ?? lexicon.terms.find((t) => t.aliases.some((a) => sameSpelling(a, meant)));
 }
 async function learnCorrection(c, opts = {}) {
   const heard = collapseWhitespace(c.heard);
@@ -35561,20 +35561,20 @@ async function learnCorrection(c, opts = {}) {
   const { scope, leaveUntrusted, ...storeOpts2 } = opts;
   const loaded = await loadLexicon(storeOpts2);
   const writeOpts = { ...storeOpts2, ...leaveUntrusted ? { leaveUntrusted } : {} };
-  if (sameText(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
+  if (sameSpelling(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
   const existing = termFor(loaded.merged, meant);
   const conflict = conflictFor(loaded.merged, heard, existing?.canonical ?? meant);
   const untrusted = untrustedClaim(loaded, heard, existing?.canonical ?? meant);
   const withConflict = { ...conflict ? { conflict } : {}, ...untrusted ? { untrustedProject: untrusted } : {} };
   if (existing) {
-    if (sameText(existing.canonical, heard) && !sameText(existing.canonical, meant)) {
+    if (sameSpelling(existing.canonical, heard) && !sameSpelling(existing.canonical, meant)) {
       const holder = (existing.scope === "project" ? loaded.project : loaded.global) ?? loaded.global;
       return { term: existing, created: false, file: holder, aliasAdded: false, reversed: true, ...withConflict };
     }
     const targetScope = scope ?? existing.scope ?? "global";
     const targetFile = targetScope === "project" ? loaded.project : loaded.global;
-    const inTarget = scope === void 0 ? existing : targetFile?.lexicon.terms.find((t) => sameText(t.canonical, existing.canonical));
-    const known = (t) => t !== void 0 && (sameText(t.canonical, heard) || t.aliases.some((a) => sameText(a, heard)));
+    const inTarget = scope === void 0 ? existing : targetFile?.lexicon.terms.find((t) => sameSpelling(t.canonical, existing.canonical));
+    const known = (t) => t !== void 0 && (sameSpelling(t.canonical, heard) || t.aliases.some((a) => sameSpelling(a, heard)));
     if (known(inTarget) && targetFile) {
       return { term: existing, created: false, file: targetFile, aliasAdded: false, ...withConflict };
     }
@@ -35584,7 +35584,7 @@ async function learnCorrection(c, opts = {}) {
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
   }
-  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
+  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameSpelling(a, meant));
   const saved = await addTerm(
     { canonical: meant, aliases, source: "learned" },
     { ...writeOpts, scope: scope ?? "global" }
@@ -35601,10 +35601,10 @@ function spellingConflicts(lexicon, spellings, target) {
 }
 function conflictFor(lexicon, heard, target) {
   for (const t of lexicon.terms) {
-    if (sameText(t.canonical, target)) continue;
+    if (sameSpelling(t.canonical, target)) continue;
     const scope = t.scope ?? "global";
-    if (sameText(t.canonical, heard)) return { canonical: t.canonical, scope, as: "canonical", spelling: t.canonical };
-    const alias = t.aliases.find((a) => sameText(a, heard));
+    if (sameSpelling(t.canonical, heard)) return { canonical: t.canonical, scope, as: "canonical", spelling: t.canonical };
+    const alias = t.aliases.find((a) => sameSpelling(a, heard));
     if (alias !== void 0) return { canonical: t.canonical, scope, as: "alias", spelling: alias };
   }
   return void 0;
@@ -35615,13 +35615,13 @@ function untrustedClaim(loaded, heard, target) {
   return { path: skipped.path, trust: loaded.projectTrust === "changed" ? "changed" : "untrusted" };
 }
 async function learnCaseOnly(heard, meant, loaded, storeOpts2, scope) {
-  const byCanonical = loaded.merged.terms.find((t) => sameText(t.canonical, meant));
+  const byCanonical = loaded.merged.terms.find((t) => sameSpelling(t.canonical, meant));
   const target = byCanonical?.canonical ?? meant;
   const conflict = conflictFor(loaded.merged, heard, target);
   const untrusted = untrustedClaim(loaded, heard, target);
   const withConflict = { ...conflict ? { conflict } : {}, ...untrusted ? { untrustedProject: untrusted } : {} };
   if (!byCanonical) {
-    const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
+    const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameSpelling(a, meant)));
     if (viaAlias) {
       throw Object.assign(
         new InputError(
@@ -35631,7 +35631,7 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts2, scope) {
       );
     }
     const saved2 = await addTerm(
-      { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameText(a, meant)), source: "learned" },
+      { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameSpelling(a, meant)), source: "learned" },
       { ...storeOpts2, scope: scope ?? "global" }
     );
     return { term: saved2.term, created: saved2.created, file: saved2.file, aliasAdded: true, ...withConflict };
@@ -35641,10 +35641,10 @@ async function learnCaseOnly(heard, meant, loaded, storeOpts2, scope) {
   if (byCanonical.canonical.normalize("NFC") === meant.normalize("NFC") && file) {
     return { term: byCanonical, created: false, file, aliasAdded: false, ...withConflict };
   }
-  const onDisk = file?.lexicon.terms.find((t) => sameText(t.canonical, byCanonical.canonical));
+  const onDisk = file?.lexicon.terms.find((t) => sameSpelling(t.canonical, byCanonical.canonical));
   const base = onDisk ?? byCanonical;
   const saved = await addTerm(
-    { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameText(a, meant)) },
+    { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameSpelling(a, meant)) },
     { ...storeOpts2, scope: termScope, merge: false }
   );
   return { term: saved.term, created: false, file: saved.file, aliasAdded: true, ...withConflict };
@@ -43734,7 +43734,6 @@ async function runInstallJson(client, opts, io, deps) {
     written.push({ file, outcome });
     deps.onWritten?.(file, outcome);
   };
-  const plain = (s) => stripSgr(s).trimEnd();
   const name = (client ?? "generic").toLowerCase();
   let code;
   try {
@@ -45114,7 +45113,6 @@ async function runUninstall(client, opts, io, deps = {}) {
   let err = "";
   const buffer = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
   const changes = [];
-  const plain = (s) => stripSgr(s).trimEnd();
   const name = (client ?? "").toLowerCase();
   let code;
   try {
@@ -45821,9 +45819,6 @@ function requestUrl(target) {
   }
   return new URL(base + "/");
 }
-function htmlEscape(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
 function isPairHost(hostHeader, port) {
   if (!hostHeader) return false;
   const h = hostHeader.trim().toLowerCase();
@@ -45858,9 +45853,9 @@ function pairPortNote(port) {
   return `the extension pairs itself on port ${DEFAULT_PORT} only; for port ${port}, open its Options, set Base URL to ${serveUrl(port)} and click "pair in this browser" there, then allow access to that port`;
 }
 function pairPageHtml(input) {
-  const token = htmlEscape(input.token);
+  const token = xmlEscape(input.token);
   const port = String(input.port);
-  const version2 = htmlEscape(input.version);
+  const version2 = xmlEscape(input.version);
   const delay = `${PAIR_INSTALL_HINT_MS / 1e3}s`;
   return [
     "<!doctype html>",
@@ -46511,6 +46506,7 @@ var init_server = __esm({
     init_errors3();
     init_package();
     init_text();
+    init_xml();
     init_lexicon_edit_hint();
     MAX_BODY_BYTES = 1024 * 1024;
     MAX_SERVE_CONFIG_BYTES = 64 * 1024;
@@ -47407,7 +47403,6 @@ async function runServeServiceJson(action, opts, io, deps) {
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
-  const plain = (s) => stripSgr(s).trimEnd();
   const doc = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
     if (failure2) {
@@ -58650,6 +58645,7 @@ var import_node_path14 = __toESM(require_node_path());
 init_zod();
 init_lexicon_edit_hint();
 init_errors3();
+init_sleep();
 init_package();
 init_cli_hint();
 init_shell();
@@ -58682,6 +58678,16 @@ var IMPORT_FORMAT_VALUES = ["auto", "wispr", "superwhisper", "macos", "espanso",
 var SUGGESTION_KINDS = ["alias", "term", "never", "phonetic", "stale"];
 function log(...args) {
   console.error(`[${SERVER_NAME}]`, ...args);
+}
+var pendingWrites = /* @__PURE__ */ new Set();
+function trackPendingWrite(p) {
+  if (p === void 0) return;
+  pendingWrites.add(p);
+  void p.finally(() => pendingWrites.delete(p));
+}
+async function drainPendingWrites(maxMs = 5e3) {
+  if (pendingWrites.size === 0) return;
+  await Promise.race([Promise.allSettled([...pendingWrites]), sleep(maxMs)]);
 }
 function findPackage() {
   const root = findPackageRoot(import.meta.url);
@@ -58923,10 +58929,12 @@ var registerTermTools = (server, ctx) => {
       const tail = text.slice(head.length);
       const result = tail ? { ...matched, input: text, output: matched.output + tail } : matched;
       if (result.changed && !dryRun) {
-        recordHitsInBackground2(
-          result,
-          { cwd: ctx.cwd, loaded },
-          (err) => log("recordHits failed:", errorMessage(err))
+        trackPendingWrite(
+          recordHitsInBackground2(
+            result,
+            { cwd: ctx.cwd, loaded },
+            (err) => log("recordHits failed:", errorMessage(err))
+          )
         );
       }
       const reasons = [...tail ? ["length"] : [], ...timedOut ? ["time"] : []];
@@ -60744,7 +60752,7 @@ async function main() {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    server.close().finally(() => process.exit(0));
+    server.close().then(() => drainPendingWrites()).finally(() => process.exit(0));
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

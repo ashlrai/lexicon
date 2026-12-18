@@ -13494,6 +13494,9 @@ var init_xdg = __esm({
 function spellingKey(spelling) {
   return spelling.trim().toLowerCase().normalize("NFC");
 }
+function sameSpelling(a, b) {
+  return spellingKey(a) === spellingKey(b);
+}
 function dedupeCaseInsensitive(values) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
@@ -21670,8 +21673,8 @@ async function recordHits(canonicals, opts = {}) {
 }
 function recordHitsInBackground(result, opts, onError) {
   const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
-  void recordHits(canonicals, opts).catch(onError);
+  if (canonicals.length === 0) return Promise.resolve();
+  return recordHits(canonicals, opts).catch(onError);
 }
 function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
@@ -22113,9 +22116,9 @@ function namesSoundAlike(heard, meant, lexicon) {
   if (kh === "" || km === "") return false;
   if (kh === km && !STOPLIST.has(fold(m))) return true;
   if (!lexicon) return false;
-  const owner = lexicon.terms.find((t) => sameText(t.canonical, meant) || t.aliases.some((a) => sameText(a, meant)));
+  const owner = lexicon.terms.find((t) => sameSpelling(t.canonical, meant) || t.aliases.some((a) => sameSpelling(a, meant)));
   if (!owner) return false;
-  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameText(t.canonical, heard) || t.aliases.some((a) => sameText(a, heard))));
+  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameSpelling(t.canonical, heard) || t.aliases.some((a) => sameSpelling(a, heard))));
   if (heardElsewhere) return false;
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
@@ -22154,9 +22157,6 @@ function parseCorrection(text, opts = {}) {
     return { heard, meant };
   }
   return void 0;
-}
-function sameText(a, b) {
-  return spellingKey(a) === spellingKey(b);
 }
 
 // src/core/pending.ts
