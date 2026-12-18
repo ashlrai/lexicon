@@ -18,7 +18,6 @@ export function cpuMs(fn: () => void): number {
 // The `IO` that accumulates what a handler printed, so a test can assert on
 // it: the one implementation, shared with setup's steps and the MCP tools.
 export { captureIO as makeIO } from '../src/cli/capture-io.js';
-export type { CapturedIO } from '../src/cli/capture-io.js';
 
 /** One scripted answer: free text, a choice index, or several indices for a multi-select. */
 export type Answer = string | number | number[];
