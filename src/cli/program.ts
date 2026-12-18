@@ -17,8 +17,6 @@ import { commandPath, exampleAfterMissingArgument, nonNegativeIntOption, parsePo
 import type { IO } from './args.js';
 import type {
   AddOptions,
-  ExportCliOptions,
-  HarvestCliOptions,
   InitOptions,
   ListOptions,
   NormalizeCliOptions,
@@ -26,6 +24,8 @@ import type {
   RemoveOptions,
 } from './commands.js';
 import type { DoctorCliOptions } from './cmd-doctor.js';
+import type { ExportCliOptions } from './cmd-export.js';
+import type { HarvestCliOptions } from './cmd-harvest.js';
 import type { InstallOptions } from './cmd-install.js';
 import type { DoctorFixOptions } from './doctor-fix.js';
 import type { ImportCliOptions } from './cmd-import.js';
