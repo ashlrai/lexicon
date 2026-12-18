@@ -59,6 +59,52 @@ describe('system error hints', () => {
     expect(systemErrorHint(sysErr('EACCES', 'EACCES: boom'))).toContain('chmod u+rw <file>');
   });
 
+  // Catches: `spawn xclip ENOENT` was told to `mkdir -p xclip` (the file-ENOENT
+  // step) when the missing thing was the program, not a lexicon file.
+  it('names the missing program for a spawn ENOENT, not a folder to make', () => {
+    const spawn = Object.assign(sysErr('ENOENT', 'spawn xclip ENOENT'), { syscall: 'spawn xclip', path: 'xclip' });
+    expect(systemErrorMessage(spawn)).toBe('could not start xclip: it is not installed or is not on PATH (ENOENT)');
+    const hint = systemErrorHint(spawn) ?? '';
+    expect(hint).toContain('xclip is not installed or is not on PATH');
+    expect(hint).not.toContain('mkdir');
+    // spawnSync reads the same way; a program with no usable name keeps "the program".
+    const sync = Object.assign(sysErr('ENOENT', 'spawnSync git ENOENT'), { syscall: 'spawnSync git', path: 'git' });
+    expect(systemErrorHint(sync)).toContain('git is not installed');
+    const unnamed = Object.assign(sysErr('ENOENT', 'spawn ENOENT'), { syscall: 'spawn ' });
+    expect(systemErrorHint(unnamed)).toContain('the program is not installed');
+  });
+
+  it('says to chmod a program that exists but will not run; other spawn codes pass through', () => {
+    const noexec = Object.assign(sysErr('EACCES', 'spawn /opt/xclip EACCES'), { syscall: 'spawn /opt/xclip', path: '/opt/xclip' });
+    expect(systemErrorMessage(noexec)).toBe('could not start /opt/xclip: it exists but is not executable (EACCES)');
+    expect(systemErrorHint(noexec)).toContain('chmod +x /opt/xclip');
+    const other = Object.assign(sysErr('EIO', 'spawn xclip EIO'), { syscall: 'spawn xclip', path: 'xclip' });
+    expect(systemErrorHint(other)).toBeUndefined();
+    expect(systemErrorMessage(other)).toBeUndefined();
+  });
+
+  // Catches: a Unix-socket EADDRINUSE reported port -1, which printed
+  // "lsof -i :-1" and "--port"; `daemon --expander` takes --socket.
+  it('points a taken unix socket at --socket and names the socket, not a port', () => {
+    const sock = Object.assign(sysErr('EADDRINUSE', "EADDRINUSE: address already in use, listen '/tmp/lexicon expander.sock'"), {
+      syscall: 'listen',
+      port: -1,
+      address: '/tmp/lexicon expander.sock',
+    });
+    const hint = systemErrorHint(sock) ?? '';
+    expect(hint).toContain('--socket');
+    expect(hint).toContain("lsof '/tmp/lexicon expander.sock'");
+    expect(hint).not.toContain('--port');
+    // An unusable address leaves the advice and drops the name.
+    const unsanitary = Object.assign(sysErr('EADDRINUSE', 'x'), { syscall: 'listen', port: -1, address: '/tmp/a\nb' });
+    const bare = systemErrorHint(unsanitary) ?? '';
+    expect(bare).toContain('--socket');
+    expect(bare).not.toContain('/tmp/a');
+    // A TCP bind keeps the port advice.
+    const tcp = Object.assign(sysErr('EADDRINUSE', 'EADDRINUSE: address already in use'), { port: 41733, syscall: 'listen' });
+    expect(systemErrorHint(tcp)).toContain('lsof -i :41733');
+  });
+
   // Catches: a refused lock file beside the lexicon (unwritable folder) was
   // told to `chmod u+rw <lock file>`, a file that does not exist.
   it('points a refused create at the folder, not the missing file', () => {

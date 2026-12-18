@@ -28,6 +28,7 @@ vi.mock('../src/core/schema.js', async (importOriginal) => {
 });
 import { runSuggest } from '../src/cli/cmd-suggest.js';
 import type { SuggestDeps } from '../src/cli/cmd-suggest.js';
+import { UNEXPECTED_ERROR_NEXT_STEP } from '../src/util/errors.js';
 import type { PromptChoice, Prompter } from '../src/cli/prompt.js';
 import { makeIO } from './helpers.js';
 import {
@@ -931,7 +932,7 @@ describe('runSuggest', () => {
     };
     const io = makeIO();
     expect(await runSuggest({}, io, store.deps)).toBe(1);
-    expect(io.err).toBe('lexicon: bad yaml \n');
+    expect(io.err).toBe(`lexicon: bad yaml \nlexicon: ${UNEXPECTED_ERROR_NEXT_STEP}\n`);
 
     const store2 = mockStore();
     store2.deps.addTerms = async () => {

@@ -131,8 +131,9 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
     })),
     removeTerm: coreFns.fn('removeTerm').mockImplementation(async (canonical: string) => canonical === 'Ashlr.AI'),
     removeAlias: coreFns.fn('removeAlias').mockImplementation(async (canonical: string, alias: string, opts?: { scope?: string }) => {
-      if (canonical !== 'Ashlr.AI') throw new Error(`no term "${canonical}" in the global or project lexicon`);
-      if (alias !== 'Ashler') throw new Error(`"${alias}" is not an alias of "Ashlr.AI" in the global or project lexicon`);
+      // The store throws InputError for a miss; a plain Error reads as a lexicon bug.
+      if (canonical !== 'Ashlr.AI') throw new InputError(`no term "${canonical}" in the global or project lexicon`);
+      if (alias !== 'Ashler') throw new InputError(`"${alias}" is not an alias of "Ashlr.AI" in the global or project lexicon`);
       const term = { canonical: 'Ashlr.AI', aliases: ['Ashlar'] };
       return { term, files: [{ path: opts?.scope === 'project' ? '/tmp/proj/.lexicon.yaml' : state.globalPath, scope: opts?.scope ?? 'global', lexicon, exists: true }] };
     }),
@@ -187,7 +188,7 @@ import {
 } from '../src/cli/commands.js';
 import { PROJECT_TRUST_NEXT_STEP, fail } from '../src/cli/io.js';
 import { DEFAULT_NEXT_STEP, positiveIntOption } from '../src/cli/args.js';
-import { InputError } from '../src/util/errors.js';
+import { InputError, UNEXPECTED_ERROR_NEXT_STEP } from '../src/util/errors.js';
 import { registersLexicon } from '../src/cli/cmd-doctor.js';
 import type { DoctorDeps } from '../src/cli/cmd-doctor.js';
 import { codexBlock, targetFor } from '../src/cli/cmd-install.js';
@@ -792,6 +793,24 @@ describe('add / remove / path', () => {
     expect(io.err).toContain('lexicon: --project and --global cannot be combined');
   });
 
+  // Catches: `remove ""` reached the store and came back `term "" not found`
+  // with the empty-lexicon step; the argument was the problem, not the lexicon.
+  it('remove refuses an empty canonical and an empty --alias before any lexicon read', async () => {
+    const term = makeIO();
+    expect(await runRemove('   ', {}, term)).toBe(1);
+    expect(term.err).toBe('lexicon: canonical must not be empty; nothing was removed\nlexicon: pass the term to remove, e.g. lexicon remove "Ashlr.AI"\n');
+    expect(core.loadLexicon).not.toHaveBeenCalled();
+    const alias = makeIO();
+    expect(await runRemove('Nope', { alias: ' ', json: true }, alias)).toBe(1);
+    expect(JSON.parse(alias.out)).toEqual({
+      ok: false,
+      error: 'alias must not be empty; nothing was removed',
+      nextStep: 'pass the alias to drop, e.g. lexicon remove Nope --alias Ashler',
+    });
+    expect(core.loadLexicon).not.toHaveBeenCalled();
+    expect(core.removeAlias).not.toHaveBeenCalled();
+  });
+
   // Catches: on an empty lexicon `lexicon remove Nope` pointed to `lexicon list`, which shows nothing.
   it('remove on an empty lexicon points to lexicon setup / lexicon add, not lexicon list', async () => {
     const empty = { version: 1 as const, terms: [] };
@@ -906,7 +925,7 @@ describe('add / remove / path', () => {
     expect(term.err).toContain('lexicon: run lexicon list to see the exact canonical spellings');
     const alias = makeIO();
     expect(await runRemove('Nope', { json: true, alias: 'x' }, alias)).toBe(1);
-    expect(JSON.parse(alias.out)).toEqual({ ok: false, error: 'no term "Nope" in the global or project lexicon', nextStep: DEFAULT_NEXT_STEP, canonical: 'Nope', alias: 'x', removed: false });
+    expect(JSON.parse(alias.out)).toEqual({ ok: false, error: 'no term "Nope" in the global or project lexicon', nextStep: 'run lexicon list --query Nope to see the exact spellings of the terms', canonical: 'Nope', alias: 'x', removed: false });
     vi.mocked(core.removeTerm).mockRejectedValueOnce(new core.ProjectTrustError('/tmp/proj/.lexicon.yaml', 'untrusted'));
     const trust = makeIO();
     expect(await runRemove('Ashlr.AI', { json: true }, trust)).toBe(1);
@@ -1635,12 +1654,12 @@ describe('handler integer options', () => {
 });
 
 describe('--json failure documents', () => {
-  it('fail() always carries nextStep: the unreadable-lexicon hint, the trust step, else the default', () => {
+  it('fail() always carries nextStep: the unreadable-lexicon hint, the trust step, else the bug-report step', () => {
     const plain = makeIO();
     expect(fail(plain, new Error('disk full'), true)).toBe(1);
-    expect(JSON.parse(plain.out)).toEqual({ ok: false, error: 'disk full', nextStep: 'fix what error names, then run the command again (its --help lists the flags)' });
-    // The generic step stays off stderr: it says nothing the error line does not.
-    expect(plain.err).toBe('lexicon: disk full\n');
+    expect(JSON.parse(plain.out)).toEqual({ ok: false, error: 'disk full', nextStep: UNEXPECTED_ERROR_NEXT_STEP });
+    // An unexpected failure gets its next move on stderr too: --debug and where to report.
+    expect(plain.err).toBe(`lexicon: disk full\nlexicon: ${UNEXPECTED_ERROR_NEXT_STEP}\n`);
     const trust = makeIO();
     fail(trust, new core.ProjectTrustError('/tmp/proj/.lexicon.yaml', 'untrusted'), true);
     expect(JSON.parse(trust.out)).toEqual({ ok: false, error: expect.stringContaining('is untrusted'), nextStep: expect.stringContaining('run lexicon trust') });
