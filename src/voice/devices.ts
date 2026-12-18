@@ -126,6 +126,11 @@ interface ListDevicesOptions {
   platform: NodeJS.Platform;
   ffmpeg: string;
   exec: VoiceExec;
+  /**
+   * Throw when no lookup on Linux ran: `ffmpeg -sources pulse` exited non-zero
+   * and `arecord -l` could not run. Without it that case is an empty list.
+   */
+  failWhenLookupsFail?: boolean;
 }
 
 /**
@@ -151,7 +156,11 @@ export async function listAudioDevices(opts: ListDevicesOptions): Promise<AudioD
       try {
         const alsa = await exec('arecord', ['-l'], { timeoutMs: 10_000 });
         return parseArecordList(alsa.stdout);
-      } catch {
+      } catch (e) {
+        if (opts.failWhenLookupsFail && pulse.code !== 0) {
+          const reason = e instanceof Error ? e.message : String(e);
+          throw new Error(`\`${ffmpeg} -sources pulse\` exited ${pulse.code} and \`arecord -l\` failed (${reason})`);
+        }
         return [];
       }
     }

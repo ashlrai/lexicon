@@ -1309,7 +1309,7 @@ async function listDevices(opts: VoiceOptions, io: VoiceIO, r: Resolved, deps: V
   const tools = await requireTools(r, io, deps, { ffmpeg: true, whisper: false });
   if (!tools) return EXIT_MISSING_TOOL;
   try {
-    const devices = await listAudioDevices({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec });
+    const devices = await listAudioDevices({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec, failWhenLookupsFail: true });
     if (opts.json) io.stdout(`${JSON.stringify(devices)}\n`);
     else io.stdout(formatDeviceList(devices));
     return EXIT_OK;
