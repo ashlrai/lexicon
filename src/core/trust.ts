@@ -232,11 +232,9 @@ export async function writeTrustRegistry(registry: TrustRegistry, opts: StoreOpt
  * immediate directory counts: with `LEXICON_PATH=~/lexicon.yaml` a recursive
  * rule would silently trust every repository under the home directory.
  */
-async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<boolean> {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
-  if (target === globalPath) return true;
-  return path.dirname(target) === path.dirname(globalPath);
+async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<{ inside: boolean; target: string }> {
+  const [globalPath, target] = await Promise.all([canonicalPath(resolvePaths(opts).global), canonicalPath(filePath)]);
+  return { inside: target === globalPath || path.dirname(target) === path.dirname(globalPath), target };
 }
 
 /**
@@ -250,8 +248,8 @@ async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promi
 export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {}): Promise<TrustStatus> {
   if (trustAllEnabled()) return 'trusted';
   if (!projectFile.exists) return 'trusted';
-  if (await isInsideGlobalConfig(projectFile.path, opts)) return 'trusted';
-  const key = await canonicalPath(projectFile.path);
+  const { inside, target: key } = await isInsideGlobalConfig(projectFile.path, opts);
+  if (inside) return 'trusted';
   const registry = await readTrustRegistry(opts);
   const entry = registry.trusted[key];
   if (!entry) return 'untrusted';
@@ -273,9 +271,10 @@ export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {
  */
 export async function untrustedByPath(filePath: string, opts: StoreOptions = {}): Promise<boolean> {
   if (trustAllEnabled()) return false;
-  if (await isInsideGlobalConfig(filePath, opts)) return false;
+  const { inside, target: key } = await isInsideGlobalConfig(filePath, opts);
+  if (inside) return false;
   const registry = await readTrustRegistry(opts);
-  return !registry.trusted[await canonicalPath(filePath)];
+  return !registry.trusted[key];
 }
 
 /**
