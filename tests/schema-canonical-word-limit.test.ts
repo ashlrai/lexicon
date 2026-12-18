@@ -62,6 +62,22 @@ describe('canonical word length boundary', () => {
       `terms[0].canonical: must be at most ${limit} characters`,
     );
   });
+
+  it('accepts two 80-character canonicals and pinpoints the second when extended to 81', () => {
+    const first = 'a'.repeat(80);
+    const second = 'b'.repeat(80);
+    const terms = [{ canonical: first }, { canonical: second }];
+    expect(parseLexicon({ terms }).terms.map((term) => term.canonical)).toEqual([first, second]);
+
+    const invalid = { terms: [terms[0], { canonical: `${second}b` }] };
+    const result = LexiconSchema.safeParse(invalid);
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('Expected the 81-character canonical to be rejected');
+    expect(result.error.issues).toMatchObject([
+      { code: 'too_big', maximum: 80, path: ['terms', 1, 'canonical'], message: 'must be at most 80 characters' },
+    ]);
+    expect(() => parseLexicon(invalid)).toThrow(/^Invalid lexicon:\n  - terms\[1\]\.canonical: must be at most 80 characters$/);
+  });
 });
 
 describe('canonical word length boundary: normalization and code points', () => {
