@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { accessSync, appendFileSync, constants as Fs, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { assetNames, releaseVersion } from './release-contract.mjs';
 
 const REPO = 'ashlrai/lexicon';
@@ -300,7 +300,7 @@ async function main() {
   console.log(JSON.stringify(proof));
 }
 function refuse() { console.error('Release recovery refused; credentials and response bodies are not logged.'); process.exitCode = 1; }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (invokedDirectly(import.meta.url)) {
   if (process.argv[2] === 'assert-candidate-contract') {
     try { assertCandidateContractFromCheckout({ proofPath: join(ROOT, 'proof.json'), candidateRoot: 'candidate' }); }
     catch { refuse(); }

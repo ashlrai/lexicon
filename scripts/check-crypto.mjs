@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export const PATTERNS = [
   ['RSA', /\b(?:RSA-OAEP|RSASSA-PKCS1|RSA-PSS|createSign|createVerify|publicEncrypt|privateDecrypt)\b|\brsa::|\brsa\s*=\s*["{]/],
@@ -55,6 +56,6 @@ export function main(root, opts) {
 
 const ALLOW = {};
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(import.meta.url)) {
   process.exit(main(resolve(fileURLToPath(import.meta.url), '..', '..'), { allow: ALLOW }));
 }

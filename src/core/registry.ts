@@ -26,7 +26,7 @@
  * No hosted accounts, no sync service: the index is read over plain HTTPS or
  * from a local file, which keeps the README's non-goals intact.
  */
-import { promises as fs, realpathSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import * as z from 'zod';
@@ -47,6 +47,7 @@ import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { shellWord } from '../util/shell.js';
 import { formatJson } from '../util/text.js';
+import { canonicalNewPathSync } from '../util/repo-path.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -460,9 +461,7 @@ export interface RegistryStoreOptions extends StoreOptions {
 function registryIdentity(opts: RegistryStoreOptions): string {
   const paths = resolvePaths(opts);
   const file = opts.scope === 'project' ? paths.project ?? defaultProjectPath(opts.cwd) : paths.global;
-  try { return realpathSync.native(file); } catch {
-    try { return path.join(realpathSync.native(path.dirname(file)), path.basename(file)); } catch { return path.resolve(file); }
-  }
+  return canonicalNewPathSync(file);
 }
 
 /** User-owned sidecars; project packs never overwrite global or another project's records. */

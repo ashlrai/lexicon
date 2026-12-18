@@ -4,8 +4,8 @@
  * discovery. Split out of server.ts so each `tools/*.ts` module can be read on
  * its own; server.ts keeps the resources, the prompts and the wiring.
  */
-import { existsSync, realpathSync } from 'node:fs';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import * as z from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -15,7 +15,7 @@ import { errorMessage, nextStepOf } from '../util/errors.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
-import { canonicalPathSync } from '../util/repo-path.js';
+import { canonicalNewPathSync, canonicalPathSync } from '../util/repo-path.js';
 
 /**
  * The lexicon core (yaml, the matcher, every exporter). Loaded on the first
@@ -290,7 +290,7 @@ export function writableProjectFile(ctx: Pick<ToolContext, 'cwd' | 'roots'>, fil
   const own = core().resolvePaths({ cwd: ctx.cwd }).project ?? core().defaultProjectPath(ctx.cwd);
   if (canonicalPathSync(file) === canonicalPathSync(own)) return true;
   const roots = readableRoots(ctx, env);
-  const real = existsSync(file) ? canonicalPathSync(file) : join(canonicalPathSync(dirname(file)), basename(file));
+  const real = canonicalNewPathSync(file);
   return roots.some((root) => isWithin(real, root));
 }
 
