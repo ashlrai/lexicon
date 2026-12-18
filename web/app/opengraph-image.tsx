@@ -1,32 +1,18 @@
 import { ImageResponse } from 'next/og';
-import { DESCRIPTION, SITE_URL } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 
 export const alt =
-  'Lexicon: dictation gets English right and your vocabulary wrong. ' +
+  'Lexicon. Your words, spelled right. ' +
   'A transcript reading "tell ashler to ship it" corrected to "tell Ashlr.AI to ship it".';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-/*
- * Generated rather than drawn, so the card can never disagree with the page.
- * The old /og.png was a 1280x640 file somebody exported once; every copy change
- * since then left it quietly wrong, and 1280x640 is not the 1200x630 that
- * Twitter and LinkedIn crop to.
- *
- * The card is the product demo in one frame: the sentence as dictation wrote it,
- * struck through in the flag colour, and the same sentence corrected in
- * non-photo blue. Someone who never clicks still learns what this does.
- */
-
-const INK = '#070a0f';
-const INK_2 = '#0d131c';
-const RULE = '#1d2836';
-const PAPER = '#e6e9ee';
-const PAPER_2 = '#98a4b5';
-const PAPER_3 = '#5e6b7d';
-const BLUE = '#a4dded';
-const BLUE_DEEP = '#6fc2db';
-const FLAG = '#e0654b';
+const INK = '#07090F';
+const PANEL = '#0B0F1A';
+const RULE = 'rgba(255, 255, 255, 0.08)';
+const PAPER = '#F4F6FB';
+const SECONDARY = '#9BA5BC';
+const INDIGO = '#818CF8';
 
 /**
  * Google serves TTF to an old user agent and WOFF2 to a modern one, and satori
@@ -53,17 +39,17 @@ async function googleFont(family: string, weight: number): Promise<ArrayBuffer |
 
 export default async function Image() {
   const [display, mono] = await Promise.all([
-    googleFont('Newsreader', 400),
-    googleFont('IBM Plex Mono', 500),
+    googleFont('Inter Tight', 600),
+    googleFont('JetBrains Mono', 500),
   ]);
 
   const fonts = [
-    display ? { name: 'Newsreader', data: display, weight: 400 as const, style: 'normal' as const } : null,
-    mono ? { name: 'Plex', data: mono, weight: 500 as const, style: 'normal' as const } : null,
+    display ? { name: 'Inter Tight', data: display, weight: 600 as const, style: 'normal' as const } : null,
+    mono ? { name: 'JetBrains Mono', data: mono, weight: 500 as const, style: 'normal' as const } : null,
   ].filter((f): f is NonNullable<typeof f> => f !== null);
 
-  const display_ = display ? 'Newsreader' : 'sans-serif';
-  const mono_ = mono ? 'Plex' : 'monospace';
+  const display_ = display ? 'Inter Tight' : 'sans-serif';
+  const mono_ = mono ? 'JetBrains Mono' : 'monospace';
 
   return new ImageResponse(
     (
@@ -76,8 +62,6 @@ export default async function Image() {
           justifyContent: 'space-between',
           background: INK,
           padding: '64px 72px',
-          // A faint wash of the accent in one corner, so the card is not a black slab.
-          backgroundImage: `radial-gradient(900px 500px at 88% -10%, ${INK_2} 0%, ${INK} 62%)`,
         }}
       >
         {/* masthead */}
@@ -85,11 +69,8 @@ export default async function Image() {
           <div style={{ fontFamily: display_, fontSize: 40, color: PAPER, letterSpacing: '-0.02em' }}>
             Lexicon
           </div>
-          <div style={{ fontFamily: display_, fontSize: 24, color: BLUE_DEEP, fontStyle: 'italic' }}>
-            \LEK-si-kon\
-          </div>
           <div style={{ flex: 1 }} />
-          <div style={{ fontFamily: mono_, fontSize: 19, color: PAPER_3, letterSpacing: '0.14em' }}>
+          <div style={{ fontFamily: mono_, fontSize: 19, color: SECONDARY, letterSpacing: '0.14em' }}>
             {SITE_URL.replace('https://', '').toUpperCase()}
           </div>
         </div>
@@ -99,17 +80,19 @@ export default async function Image() {
           <div
             style={{
               fontFamily: display_,
-              fontSize: 76,
+              fontSize: 86,
+              fontWeight: 600,
               lineHeight: 1.06,
               color: PAPER,
-              letterSpacing: '-0.025em',
-              maxWidth: 900,
+              letterSpacing: '-0.03em',
               display: 'flex',
+              flexDirection: 'column',
             }}
           >
-            Dictation gets English right and your vocabulary wrong.
+            <span>Your words,</span>
+            <span>spelled right.</span>
           </div>
-          <div style={{ fontSize: 26, lineHeight: 1.45, color: PAPER_2, maxWidth: 780, display: 'flex' }}>
+          <div style={{ fontSize: 26, lineHeight: 1.45, color: SECONDARY, maxWidth: 780, display: 'flex' }}>
             One YAML file of the names you say out loud, applied to every transcript
             before an agent reads it.
           </div>
@@ -123,21 +106,21 @@ export default async function Image() {
             gap: 14,
             border: `1px solid ${RULE}`,
             borderRadius: 12,
-            background: INK_2,
+            background: PANEL,
             padding: '24px 28px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
-            <div style={{ fontFamily: mono_, fontSize: 16, color: PAPER_3, letterSpacing: '0.14em', width: 168 }}>
-              WHAT IT WROTE
+            <div style={{ fontFamily: mono_, fontSize: 16, color: SECONDARY, letterSpacing: '0.14em', width: 168 }}>
+              SPEECH-TO-TEXT
             </div>
             <div
               style={{
                 fontFamily: mono_,
                 fontSize: 27,
-                color: PAPER_2,
+                color: SECONDARY,
                 textDecoration: 'line-through',
-                textDecorationColor: FLAG,
+                textDecorationColor: SECONDARY,
                 display: 'flex',
               }}
             >
@@ -145,10 +128,10 @@ export default async function Image() {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
-            <div style={{ fontFamily: mono_, fontSize: 16, color: PAPER_3, letterSpacing: '0.14em', width: 168 }}>
-              WHAT IT MEANT
+            <div style={{ fontFamily: mono_, fontSize: 16, color: SECONDARY, letterSpacing: '0.14em', width: 168 }}>
+              AGENT RECEIVES
             </div>
-            <div style={{ fontFamily: mono_, fontSize: 27, color: BLUE, display: 'flex' }}>
+            <div style={{ fontFamily: mono_, fontSize: 27, color: INDIGO, display: 'flex' }}>
               tell Ashlr.AI to ship it
             </div>
           </div>
@@ -158,7 +141,3 @@ export default async function Image() {
     { ...size, fonts: fonts.length ? fonts : undefined },
   );
 }
-
-// `DESCRIPTION` is imported so this file fails the typecheck if lib/site.ts is
-// renamed or gutted; the card's copy is intentionally shorter than the meta one.
-void DESCRIPTION;

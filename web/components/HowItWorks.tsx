@@ -43,7 +43,7 @@ export function HowItWorks() {
   const tier = TIERS.find((item) => item.id === active) ?? TIERS[0];
 
   return (
-    <section id="how" className="scroll-mt-14 border-t border-rule-soft">
+    <section id="how" className="border-t border-rule-soft">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">how it works</span>
         <h2 className="h2 max-w-[22ch]">It sits between the transcript and the agent.</h2>
@@ -77,10 +77,10 @@ export function HowItWorks() {
           <p className="text-sm text-paper-2">{tier.detail}</p>
           <p className="mt-4 font-mono text-lg leading-relaxed">
             <span className="tok-flagged">{tier.heard}</span>
-            <span className="text-paper-3"> becomes </span>
+            <span className="text-caption"> becomes </span>
             <span className="text-blue">{tier.fix}</span>
           </p>
-          <p className="mt-3 font-mono text-xs text-paper-3">{tier.note}</p>
+          <p className="mt-3 font-mono text-xs text-caption">{tier.note}</p>
         </div>
       </div>
     </section>

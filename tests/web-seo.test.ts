@@ -9,6 +9,7 @@ import { useCases, useCasePath } from '../web/lib/use-cases.js';
 const validators = await import(new URL('../web/scripts/check-seo.mjs', import.meta.url).href) as {
   validateUseCases: (guides: unknown) => void;
   validateSource: (source: unknown) => void;
+  validateEcosystem: (document: unknown, pathname: string) => void;
   validatePage: (document: unknown, pathname: string, guides: string[]) => void;
   validateSitemap: (document: unknown, routes: string[]) => void;
 };
@@ -74,6 +75,17 @@ describe('sitemap namespace', () => {
     expect(() => validators.validateSitemap(document, [])).not.toThrow();
     document.documentElement.namespaceURI = 'https://www.sitemaps.org/schemas/sitemap/0.9';
     expect(() => validators.validateSitemap(document, [])).toThrow('Sitemap namespace is invalid');
+  });
+});
+
+describe('shared ecosystem navigation', () => {
+  it.each([null, { textContent: ' ' }])('rejects a missing or unlabelled sibling link', (link) => {
+    const document = {
+      querySelector: (selector: string) => selector.includes('https://phm.dev/secrets')
+        ? link
+        : { textContent: 'Site' },
+    };
+    expect(() => validators.validateEcosystem(document, '/')).toThrow('missing named ecosystem link to https://phm.dev/secrets');
   });
 });
 

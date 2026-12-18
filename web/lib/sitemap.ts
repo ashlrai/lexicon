@@ -4,7 +4,7 @@ import { SITE_URL } from '#site/site';
 import { useCases, useCasePath } from '#site/use-cases';
 
 export function sitemapEntries(): { url: string; lastModified: string | undefined }[] {
-  const shared = ['web/app/layout.tsx', 'web/app/globals.css', 'web/lib/site.ts'];
+  const shared = ['web/app/layout.tsx', 'web/app/globals.css', 'web/lib/site.ts', 'web/components/SiteHeader.tsx', 'web/components/Ecosystem.tsx'];
   return [
     {
       url: SITE_URL,

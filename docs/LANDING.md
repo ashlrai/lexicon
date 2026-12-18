@@ -46,6 +46,7 @@ Vercel), and `web/scripts/scan-media.mjs` writes a fifth:
 | `lexicon-core.js` | `lib/demo-entry.ts` bundled by esbuild: `normalize`, `suggestAliases` and `DEFAULT_MIN_CONFIDENCE` straight out of `src/core`. 41 KB. |
 | `lexicon-core.d.ts` | Hand-written types for the above, so the app type-checks. |
 | `demo-lexicon.json` | The nine starter packs (272 terms) plus the `Ashlr.AI` entry from `examples/lexicon.example.yaml`, parsed from the same YAML the CLI ships. |
+| `demo-proof.json` | Input, output and replacement spans from running the matcher on the homepage example. |
 | `brand-icons.json` | Monochrome SVG paths from `simple-icons` for the "works with" wall and the platform row. |
 | `media.json` | Which screenshots and recordings exist in `web/public/media/`, with their pixel dimensions read from the file headers. `{}` when the directory is absent, and the page falls back to its drawn animations. |
 
@@ -153,9 +154,8 @@ curl -sI https://lexicon.ashlr.ai | head -1
 ## Trademark policy
 
 The "works with" wall is nominative use: it states what Lexicon is compatible
-with. It is never framed as endorsement. The section headings say "Lexicon
-corrects what you dictate into" and "Works wherever you talk to an agent",
-never "Trusted by" or "Partners", which would be false.
+with. It is never framed as endorsement. The directory groups agent clients,
+browser chats and dictionary exports by the kind of integration each supports.
 
 The rules applied, in `web/components/WorksWith.tsx` and
 `web/components/Platforms.tsx` (per-brand verdicts and sources in
@@ -232,31 +232,15 @@ Two figures are **not** publishable and are not on the page:
 
 ## Design notes
 
-The direction is called *non-photo blue*. Copy editors and animators marked up
-artwork in a pale cyan the reproduction camera could not see, so the marks did
-their job and vanished from the final print. That is what Lexicon does to a
-transcript, and it is the page's one accent (`#a4dded`). Red appears in exactly
-one role, a spell-check squiggle under a word the matcher has flagged, and
-never as a fill.
+The homepage and guides share the obsidian canvas, hairline borders and navigation
+in `web/app/layout.tsx`. Inter Tight sets the headings, Inter sets body copy, and
+JetBrains Mono sets commands and transcripts. Indigo highlights corrected terms.
+The integration marks keep their neutral foreground.
 
-Type has three jobs, borrowed from the structure of a dictionary entry:
-Newsreader for headwords and prose (and its italic for the `\ASH-ler\`
-pronunciation respellings), Instrument Sans for interface, IBM Plex Mono for
-transcripts and YAML. All three are self-hosted by `next/font` with
-`display: swap` and preloaded, so nothing blocks first paint and there is no
-third-party font request.
-
-Sections carry labels (`the problem`, `try it`, `measurements`) rather than
-numbers, because a dictionary is a labelled reference and nothing on the page is
-a sequence you follow in order.
-
-The page is dark only, declared with `color-scheme: dark`. That is a choice, not
-an omission: the accent is a mark made on ink, and a light theme would not carry
-the idea.
-
-The hero animation degrades to a static before/after under
-`prefers-reduced-motion: reduce`. That same markup is what the server renders,
-so it is also the no-JavaScript and pre-hydration state.
+The server renders both transcripts in the hero from the build-time matcher result.
+Each tick below the example represents one input character. Raised ticks mark the
+spans that changed. The editable demo loads the matcher when it approaches the
+viewport.
 
 ## See also
 

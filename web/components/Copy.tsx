@@ -81,7 +81,7 @@ function CopyButton({
       type="button"
       onClick={copy}
       aria-label={`Copy: ${value}`}
-      className="micro flex-none whitespace-nowrap rounded border border-rule px-2 py-1 transition-colors hover:border-blue-dim hover:text-blue"
+      className="micro flex-none whitespace-nowrap rounded border border-rule px-2 py-1 transition-colors hover:border-rule-hover hover:text-blue"
     >
       <span aria-live="polite">{label}</span>
     </button>
@@ -93,7 +93,7 @@ export function CommandLine({ command, note }: { command: string; note?: string 
   return (
     <div>
       <div className="flex items-center gap-2 rounded-md border border-rule bg-ink-3 py-2.5 pl-4 pr-2.5">
-        <span aria-hidden="true" className="select-none font-mono text-[0.82rem] text-paper-3 sm:text-[0.86rem]">
+        <span aria-hidden="true" className="select-none font-mono text-[0.82rem] text-caption sm:text-[0.86rem]">
           $
         </span>
         <code
@@ -104,7 +104,7 @@ export function CommandLine({ command, note }: { command: string; note?: string 
         </code>
         <CopyButton value={command} target={code} />
       </div>
-      {note ? <p className="mt-2.5 text-[0.82rem] leading-relaxed text-paper-3">{note}</p> : null}
+      {note ? <p className="mt-2.5 text-[0.82rem] leading-relaxed text-caption">{note}</p> : null}
     </div>
   );
 }

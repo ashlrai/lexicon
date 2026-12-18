@@ -1,86 +1,85 @@
-import { REPO } from '@/lib/site';
+import { BENCHMARK, DEMO, DOC, REPO, SITE_URL } from '@/lib/site';
 
-/*
- * Mirrors the README's "Part of the Ashlr.AI ecosystem" section and the
- * ECOSYSTEM block in lib/llms.ts, so the page, the repo and /llms.txt tell the
- * same story. Only Locus and ashlr-md are linked: they are the companions
- * `lexicon doctor` actually reads (DOCTOR_COMPANIONS in src/cli/companions.ts).
- */
-const REPOS: { name: string; href?: string; role: string; self?: boolean }[] = [
-  { name: 'Phantom', role: 'The agent-run software factory the rest of the ecosystem serves.' },
-  {
-    name: 'phantom-secrets',
-    role: 'phantom exec gives an agent phm_ placeholders instead of real provider keys. Lexicon needs no key and runs unchanged under it.',
-  },
-  { name: 'ashlr-plugin', role: 'The Claude Code plugin for agent tooling.' },
-  { name: 'Locus', href: 'https://github.com/ashlrai/locus', role: 'Identity and tenant pinning for agents.' },
-  {
-    name: 'lexicon',
-    href: REPO,
-    role: 'This project: canonical spellings for what speech-to-text writes, fixed before an agent reads it.',
-    self: true,
-  },
-  { name: 'ashlr-md', href: 'https://github.com/ashlrai/ashlr-md', role: 'Ships mdopener-mcp.' },
-  { name: 'ashlr-stack', role: 'The stack CLI; it owns the shared handshake contract.' },
-];
+const sites = [
+  ['Ashlr.AI', 'https://ashlr.ai'],
+  ['Phantom', 'https://phm.dev'],
+  ['Phantom Secrets', 'https://phm.dev/secrets'],
+  ['Phantom World', 'https://github.com/ashlrai/phantom-world'],
+  ['Ashlr Stack', 'https://stack.ashlr.ai'],
+  ['Lexicon', SITE_URL],
+  ['Ashlr Plugin', 'https://plugin.ashlr.ai'],
+  ['Locus', 'https://locus.ashlr.ai'],
+  ['Ashlr MD', 'https://md.ashlr.ai'],
+] as const;
+
+const resources = [
+  ['GitHub', REPO],
+  ['Quickstart', DOC('docs/QUICKSTART.md')],
+  ['CLI reference', DOC('docs/CLI.md')],
+  ['Architecture', DOC('docs/ARCHITECTURE.md')],
+  ['Benchmark', BENCHMARK],
+  ['FAQ', DOC('docs/FAQ.md')],
+  ['Browser demo', DEMO],
+  ['Contribute with an agent', DOC('CONTRIBUTING.md#contribute-with-an-agent')],
+] as const;
 
 export function Ecosystem() {
   return (
-    <section id="ecosystem" className="scroll-mt-14 border-t border-rule-soft">
-      <div className="shell py-16 sm:py-24">
-        <span className="entry-label">ecosystem</span>
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start lg:gap-16">
+    <footer id="ecosystem" className="border-t border-rule bg-ink-2">
+      <div className="shell py-12 sm:py-16">
+        <div className="footer-columns">
           <div>
-            <h2 className="h2 max-w-[20ch]">The voice layer of an agent-run software factory.</h2>
-            <p className="lede mt-6">
-              Phantom and its ecosystem form a fully autonomous, code-first, agent-native software
-              factory, run by agents with the human as a passive board member, chasing open source
-              RSI (recursive self improvement). Lexicon makes sure the names that human dictates
-              reach those agents spelled right.
+            <a className="wordmark" href="/">
+              <img src="/icon.svg" width="32" height="32" alt="" /> Lexicon
+            </a>
+            <p className="mt-4 max-w-[26ch] text-sm leading-relaxed text-paper-2">
+              A personal dictionary for the words you dictate.
             </p>
-            <p className="mt-6 max-w-[56ch] text-[0.92rem] leading-relaxed text-paper-2">
-              Lexicon runs without any of the others.{' '}
-              <span className="font-mono text-paper">lexicon doctor</span> asks{' '}
-              <span className="font-mono text-paper">locus</span> and{' '}
-              <span className="font-mono text-paper">mdopener-mcp</span> for{' '}
-              <span className="font-mono text-paper">--ashlr-handshake --json</span> and reports one
-              info line for each; a missing companion is not an error.
+            <p className="mt-4 max-w-[29ch] text-sm leading-relaxed text-paper-2">
+              Run <code>lexicon doctor</code> to check for Locus and <code>mdopener-mcp</code> on your machine.
             </p>
-            <p className="mt-6 max-w-[56ch] text-[0.92rem] leading-relaxed text-paper-2">
-              Agents write and ship this code. To change it, read{' '}
-              <a className="link-accent" href={`${REPO}/blob/main/AGENTS.md`}>
-                AGENTS.md
-              </a>
-              , then{' '}
-              <a className="link-accent" href={`${REPO}/blob/main/CLAUDE.md`}>
-                CLAUDE.md
-              </a>
-              . Contributors and their agents follow the same path:{' '}
-              <a className="link-accent" href={`${REPO}/blob/main/CONTRIBUTING.md#contribute-with-an-agent`}>
-                contribute with an agent
-              </a>
-              .
-            </p>
+            <a className="link-quiet mt-4 inline-block text-sm" href={DOC('LICENSE')}>MIT license</a>
           </div>
+          <nav aria-labelledby="ecosystem-title">
+            <h2 id="ecosystem-title" className="micro">Ashlr &amp; Phantom</h2>
+            <ul className="footer-list sm:grid-cols-2">
+              {sites.map(([name, href]) => (
+                <li key={href}><a href={href}>{name}</a></li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-labelledby="resources-title">
+            <h2 id="resources-title" className="micro">Resources</h2>
+            <ul className="footer-list sm:grid-cols-2">
+              {resources.map(([label, href]) => (
+                <li key={href}><a href={href}>{label}</a></li>
+              ))}
+            </ul>
+          </nav>
+        </div>
 
-          <dl className="panel m-0 flex flex-col divide-y divide-rule-soft">
-            {REPOS.map((r) => (
-              <div key={r.name} className="px-5 py-4">
-                <dt className={`font-mono text-[0.9rem] ${r.self ? 'text-blue' : 'text-paper'}`}>
-                  {r.href ? (
-                    <a className={r.self ? 'link-accent' : 'link-quiet'} href={r.href}>
-                      {r.name}
-                    </a>
-                  ) : (
-                    r.name
-                  )}
-                </dt>
-                <dd className="mt-1 text-[0.85rem] leading-relaxed text-paper-2">{r.role}</dd>
-              </div>
-            ))}
-          </dl>
+        <nav aria-label="Machine-readable" className="mt-10 flex flex-wrap items-baseline gap-x-5 gap-y-2 border-y border-rule py-5 font-mono text-xs">
+          <span className="micro">For agents</span>
+          {['/llms.txt', '/llms-full.txt', '/mcp.json'].map((path) => (
+            <a key={path} className="link-quiet" href={path}>{path}</a>
+          ))}
+          <a className="link-quiet" href={DOC('docs/AGENTS.md')}>Agent guide</a>
+          <a className="link-quiet" href={DOC('AGENTS.md')}>AGENTS.md</a>
+          <a className="link-quiet" href={DOC('CLAUDE.md')}>CLAUDE.md</a>
+        </nav>
+        <div className="mt-6 max-w-[95ch] space-y-2 text-xs leading-relaxed text-paper-2">
+          <p>
+            All product names, logos and brands are the property of their respective owners. Their
+            use here indicates compatibility only, and does not imply endorsement, sponsorship or affiliation.
+          </p>
+          <p>
+            The penguin is Tux, the Linux mascot: Larry Ewing, lewing@isc.tamu.edu, created with
+            The GIMP. Used and modified with permission, from the{' '}
+            <a className="link-quiet" href="https://commons.wikimedia.org/wiki/File:Tux.svg">copy on Wikimedia Commons</a>.
+            Other third-party marks use CC0 paths from simple-icons.
+          </p>
         </div>
       </div>
-    </section>
+    </footer>
   );
 }
