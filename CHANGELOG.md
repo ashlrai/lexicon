@@ -5,6 +5,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 <!-- fresh:begin table:releases -->
 | Version | Released |
 |---|---|
+| 0.5.18 | 2026-12-18 |
 | 0.5.17 | 2026-12-18 |
 | 0.5.16 | 2026-12-18 |
 | 0.5.14 | 2026-12-14 |
@@ -31,6 +32,8 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 <!-- fresh:end -->
 
 ## Unreleased
+
+## 0.5.18 (2026-12-18)
 
 ## 0.5.17 (2026-12-18)
 
