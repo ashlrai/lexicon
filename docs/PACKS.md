@@ -40,7 +40,7 @@ Some aliases are spellings speech-to-text engines actually produced. Where the T
 
 One rule decides the hard cases: **an ordinary English word is never an alias on its own.** Vercel is left without "vessel", Deel without "deal", Brex without "bricks", and Claude without "cloud", because "the cloud" and "close the deal" are sentences people say. `SaaS -> sass` is the single exception, and it carries `never: [sauce]` so the term cannot eat the other one. Forty-three terms across the nine packs carry a `never` list for the same reason. The `ashlr` pack goes further: its product names are ordinary English words (`phantom`, `lexicon`), so the ordinary spellings are `never` words, and `locus` also carries a [`context`](LEXICON-FILE.md#context) list. Its `Lucas` alias only fires when a fleet word is in the same text, so "open Fantom and run Lucas doctor" becomes "open Phantom and run locus doctor" while a person named Lucas in ordinary prose is left alone. `Weyv` is the other context-gated term: `wave` is an alias, and it only fires when a product cue (push, repo, widget, app, build, ship, incredible, macOS) is in the same text, so "push wave" becomes "push Weyv" while "a wave of PRs" and "sound wave" stay as they are.
 
-This is the same precision rule the benchmark measures: zero of 95 clean synthetic sentences and zero of 72 clean spoken sentences were changed. See [BENCHMARK.md](BENCHMARK.md).
+This is the same precision rule the benchmark measures: zero of 105 clean synthetic sentences and zero of 72 clean spoken sentences were changed. See [BENCHMARK.md](BENCHMARK.md).
 
 ## Community packs
 

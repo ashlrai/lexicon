@@ -83,12 +83,12 @@ slash commands, so `/mcp__lexicon__onboard` for a server added as `lexicon`; or
 > Wyatt; registered in Claude Code (server + hooks) and Cursor. Adding
 > Entire.io next.
 > *calls `add_term { canonical: "Entire.io", category: "brand" }`*
-> Entire.io: aliases "entire io", "entirely oh", "in tire dot io". Veto any?
+> Entire.io: alias "Entire io". Keep it?
 > **User:** fine.
 > **Agent:** Test it in a new session by dictating: "tell Mason Wyatt the
 > Entire.io checkpoint is ready". Here is that sentence the way
 > speech-to-text would mangle it, run through the lexicon just now:
-> *calls `normalize_transcript { text: "tell Mason White the in tire dot io
+> *calls `normalize_transcript { text: "tell Mason White the entire io
 > checkpoint is ready" }`*
 > → "tell Mason Wyatt the Entire.io checkpoint is ready". That is what I will
 > see from now on.
