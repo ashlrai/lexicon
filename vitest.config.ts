@@ -51,6 +51,17 @@ const PERF_FILES = [
   'tests/suggest-terms-perf.test.ts',
 ];
 
+// Suites that listen on the machine-wide expander address. On Windows that is
+// one named pipe per user (\\.\pipe\lexicon-expander-<user>, see
+// defaultExpanderSocketPath), which ignores HOME and the XDG variables a test
+// stubs, so any `lexicon list|ls|stats|path|export` another worker spawns
+// meanwhile is answered by this suite's resident or fake daemon instead of
+// running itself. fast-client.test.ts's "success" peer answers every request
+// with exit code 3, which is how compile-cache.test.ts saw `lexicon path` exit
+// 3 on windows-latest whenever the two files overlapped. They run alone, after
+// every other group.
+const MACHINE_WIDE_FILES = ['tests/daemon/fast-client.test.ts'];
+
 export default defineConfig({
   // The extension imports examples/lexicon.example.yaml as text (esbuild's
   // text loader in scripts/build-extension.mjs); the same here, so a suite can
@@ -79,7 +90,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['tests/**/*.test.ts', 'src/**/*.test.ts', 'bench/**/*.test.ts'],
-          exclude: ['**/node_modules/**', ...(nodeMajor < 22 ? ['tests/extension.test.ts', 'tests/extension-api-health.test.ts', 'tests/extension-frames.test.ts', 'tests/extension-editing.test.ts', 'tests/extension-storage-write.test.ts', 'tests/exporters-xml.test.ts'] : []), ...PERF_FILES],
+          exclude: ['**/node_modules/**', ...(nodeMajor < 22 ? ['tests/extension.test.ts', 'tests/extension-api-health.test.ts', 'tests/extension-frames.test.ts', 'tests/extension-editing.test.ts', 'tests/extension-storage-write.test.ts', 'tests/exporters-xml.test.ts'] : []), ...PERF_FILES, ...MACHINE_WIDE_FILES],
           maxWorkers: unitMaxWorkers,
           sequence: { groupOrder: 0 },
         },
@@ -99,6 +110,19 @@ export default defineConfig({
           fileParallelism: false,
           maxWorkers: 1,
           sequence: { groupOrder: 1 },
+        },
+      },
+      {
+        // groupOrder 2: nothing else is running, so no other CLI can reach the
+        // daemons these files start on the shared expander address.
+        extends: true,
+        test: {
+          name: 'machine-wide',
+          include: MACHINE_WIDE_FILES,
+          pool: 'forks',
+          fileParallelism: false,
+          maxWorkers: 1,
+          sequence: { groupOrder: 2 },
         },
       },
     ],
