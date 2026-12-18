@@ -156,7 +156,7 @@ describe('doctor --fix backups', () => {
     for (let n = 1; n < 100; n++) await fs.writeFile(`${hits}.bak-${STAMP}-${n}`, 'x');
     const r = await doctorFix({ apply: true });
     expect(r.code).toBe(1);
-    expect(r.lines.join('\n')).toContain(`skipped: no free backup name beside ${hits} (100 backups made this second already exist); remove the ones you no longer need (ls ${hits}.bak-*), then run lexicon doctor --fix --apply again`);
+    expect(r.lines.join('\n')).toContain(`skipped: no free backup name beside ${hits} (100 backups made this second already exist) (remove the ones you no longer need (ls ${hits}.bak-*), then run lexicon doctor --fix --apply again)`);
     expect(await fs.readFile(hits, 'utf8')).toBe('{broken');
     expect((await fs.readdir(dir)).filter((f) => f.startsWith('hits.json.bak-'))).toHaveLength(100);
   });

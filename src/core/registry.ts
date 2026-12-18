@@ -764,7 +764,10 @@ async function commitPack(
         // bytes: those were never checked against it (see restoreTrustEntry).
         if (opts.scope === 'project' && !opts.leaveUntrusted) await restoreTrustEntry(target, pinBefore, opts);
       } catch (rollback) {
-        throw new AggregateError([err, rollback], 'registry install failed and rollback was incomplete');
+        throw actionableError(
+          `registry install failed and rollback was incomplete: ${errorMessage(err)} (rollback: ${errorMessage(rollback)})`,
+          `check ${files.join(', ')} (some may be left half-written); lexicon doctor reports lexicon problems, then run the command again`,
+        );
       }
       throw err;
     }
@@ -1023,7 +1026,10 @@ export async function uninstallRegistryPack(
         }
         if (scoped.scope === 'project') await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
-        throw new AggregateError([err, rollback], 'registry removal failed and rollback was incomplete');
+        throw actionableError(
+          `registry removal failed and rollback was incomplete: ${errorMessage(err)} (rollback: ${errorMessage(rollback)})`,
+          `check ${files.join(', ')} (some may be left half-written); lexicon doctor reports lexicon problems, then run the command again`,
+        );
       }
       throw err;
     }

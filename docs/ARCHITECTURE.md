@@ -25,6 +25,7 @@ src/
     builtins.ts             node:crypto and node:child_process loaded on first use, off the hook's and MCP server's startup
     compile-cache.ts        enableCompileCache(): Node's on-disk compile cache beside the global lexicon, for the hook entry and the CLI
     repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
+    debug.ts                debugRequested(): the shared --debug / LEXICON_DEBUG=1 flag check
     sleep.ts                sleep(ms) timer helper
     text.ts                 browser-safe string helpers (stripBom)
     xml.ts                  XML entity escaping and decoding for exports and service files
