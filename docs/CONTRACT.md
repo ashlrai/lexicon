@@ -176,6 +176,7 @@ Reads of files someone else may have put there (a project `.lexicon.yaml` comes 
 - `joinGitPath(root, gitRel, platform?): string`: joins a path git printed (`src/foo.ts`, always `/`, a `\` accepted too) onto `root` for `platform`, `path.win32` on Windows and `path.posix` elsewhere; the harvest's `git ls-files` output goes through it.
 - `canonicalPath(filePath): Promise<string>`: the resolved absolute path with symlinks resolved when the file exists (macOS `/var` vs `/private/var`); the plain resolved path when it does not, a dangling link's missing destination included. The trust registry and the atomic writer key files on it, so one file under two spellings is one entry and one lock.
 - `canonicalPathSync(filePath): string`: the synchronous `canonicalPath`, for the MCP helpers (`readableRoots`, `containedPath`'s siblings) that cannot await.
+- `canonicalNewPathSync(filePath): string`: `canonicalPathSync` for a file that may not exist yet: its own realpath when it does, else the canonicalized parent with the file name reattached, else the resolved path. One level only (`canonicalPathDeep` walks further); the registry scope hash and the MCP `writableProjectFile` gate key a not-yet-written file on it.
 - `canonicalPathDeep(filePath): Promise<string>`: realpath the nearest ancestor that exists, then reattach the missing suffix unchanged; the physical identity of a not-yet-written file under a symlinked directory. The file-lock key and `export --out`'s same-file check go through it.
 
 ### src/util/sleep.ts
