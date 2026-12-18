@@ -5,7 +5,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 <!-- fresh:begin table:releases -->
 | Version | Released |
 |---|---|
-| 0.5.15 | 2026-12-17 |
+| 0.5.16 | 2026-12-18 |
 | 0.5.14 | 2026-12-14 |
 | 0.5.13 | 2026-11-21 |
 | 0.5.12 | 2026-11-09 |
@@ -31,7 +31,17 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
-## 0.5.15 (2026-12-17)
+## 0.5.16 (2026-12-18)
+
+### Fixed
+
+- `lexicon voice --list-devices` on Linux now fails with an error when both device lookups (`pactl` and `arecord`) fail, instead of reporting an empty device list. (#1437)
+
+### Changed
+
+- Tests now assert that `lexicon install` names the config file path when it refuses a config that is not a JSON object. (#1438)
+- `docs/schema-limit-reference.md` runnable example now asserts the `never`, `context`, `settings` and `createdAt` limits. (#1439)
+
 
 ### Changed
 
