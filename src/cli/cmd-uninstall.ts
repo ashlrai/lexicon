@@ -36,7 +36,7 @@ import {
 import type { ClaudeRegistrationFiles } from './claude-settings.js';
 import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhere, explainWrite, isBlankOrComment, isTomlTableHeader, resolveServerPath, targetFor } from './cmd-install.js';
 import type { InstallClient, InstallTarget } from './cmd-install.js';
-import { stripSgr } from '../util/text.js';
+import { plain } from '../util/text.js';
 import { printJson } from './args.js';
 
 export interface UninstallOptions extends CommonOptions {
@@ -393,7 +393,7 @@ export async function runUninstall(client: string | undefined, opts: UninstallOp
   let err = '';
   const buffer: IO = { stdout: (s) => void (out += s), stderr: (s) => void (err += s) };
   const changes: UninstallChange[] = [];
-  const plain = (s: string): string => stripSgr(s).trimEnd();
+
   const name = (client ?? '').toLowerCase();
   let code: number;
   try {
