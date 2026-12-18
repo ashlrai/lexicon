@@ -32,7 +32,7 @@ That installs the latest release. To pin the release this page was written for:
 
 <!-- fresh:begin install:npm -->
 ```bash
-npm install -g @ashlr/lexicon@0.5.16
+npm install -g @ashlr/lexicon@0.5.17
 ```
 <!-- fresh:end -->
 
