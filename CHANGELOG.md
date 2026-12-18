@@ -33,6 +33,11 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Fixed
+
+- Regenerated the Claude Code MCP plugin bundle with the locked SDK and URI resolver so relative JSON Schema references resolve correctly.
+- Voice transcript cleaning removes consecutive bracketed sound tags before punctuation without leaving an extra space or losing spoken words.
+
 ## 0.5.18 (2026-12-18)
 
 ## 0.5.17 (2026-12-18)

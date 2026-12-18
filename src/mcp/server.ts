@@ -25,7 +25,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ErrorCode, McpError, RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
-import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
+import { SERVER_NAME, core, drainPendingWrites, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
@@ -554,7 +554,12 @@ export async function main(): Promise<void> {
   const shutdown = (): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    server.close().finally(() => process.exit(0));
+    // Drain tracked background writes before exiting: process.exit kills a
+    // still-in-flight recordHits write, losing the hit counts a normalize
+    // just counted (the hook keeps the same writes alive in its event loop).
+    server.close()
+      .then(() => drainPendingWrites())
+      .finally(() => process.exit(0));
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);

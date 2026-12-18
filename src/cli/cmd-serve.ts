@@ -31,7 +31,7 @@ import {
   serveLabel,
   systemdUnitPath,
 } from './serve-paths.js';
-import { stripSgr } from '../util/text.js';
+import { plain } from '../util/text.js';
 import { printJson } from './args.js';
 
 /** How long `--status` waits for /health. */
@@ -1120,7 +1120,7 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
-  const plain = (s: string): string => stripSgr(s).trimEnd();
+
   const doc: ServeServiceJson = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
     if (failure) {
