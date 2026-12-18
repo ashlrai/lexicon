@@ -61,7 +61,7 @@ describe('lexicon normalize and index-cache.json', () => {
     const first = makeIO();
     expect(await runNormalize(['ping Ashler'], { cwd: tmp }, first)).toBe(0);
     expect(first.out).toBe('ping Ashlr.AI\n');
-    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: true });
+    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: true, cacheText: expect.any(Promise) });
     // The leaf-module spy also sees loadMatcherIndex's own cache-miss build:
     // exactly that one build, none in runNormalize itself.
     expect(build.buildIndex).toHaveBeenCalledTimes(1);
@@ -97,7 +97,7 @@ describe('lexicon normalize and index-cache.json', () => {
     expect(await runNormalize(['ping Ashler'], { cwd: tmp, dryRun: true }, io)).toBe(0);
     expect(io.out).toBe('ping Ashler\n');
     expect(io.err).toContain('"Ashler" -> "Ashlr.AI"');
-    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: false });
+    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: false, cacheText: expect.any(Promise) });
     expect(existsSync(cachePath)).toBe(false);
   });
 

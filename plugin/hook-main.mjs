@@ -13413,16 +13413,14 @@ async function readTrustRegistry(opts = {}) {
   return (await loadTrustRegistry(opts)).registry;
 }
 async function isInsideGlobalConfig(filePath, opts) {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
-  if (target === globalPath) return true;
-  return import_node_path3.default.dirname(target) === import_node_path3.default.dirname(globalPath);
+  const [globalPath, target] = await Promise.all([canonicalPath(resolvePaths(opts).global), canonicalPath(filePath)]);
+  return { inside: target === globalPath || import_node_path3.default.dirname(target) === import_node_path3.default.dirname(globalPath), target };
 }
 async function isTrusted(projectFile, opts = {}) {
   if (trustAllEnabled()) return "trusted";
   if (!projectFile.exists) return "trusted";
-  if (await isInsideGlobalConfig(projectFile.path, opts)) return "trusted";
-  const key = await canonicalPath(projectFile.path);
+  const { inside, target: key } = await isInsideGlobalConfig(projectFile.path, opts);
+  if (inside) return "trusted";
   const registry2 = await readTrustRegistry(opts);
   const entry = registry2.trusted[key];
   if (!entry) return "untrusted";
@@ -13432,9 +13430,10 @@ async function isTrusted(projectFile, opts = {}) {
 }
 async function untrustedByPath(filePath, opts = {}) {
   if (trustAllEnabled()) return false;
-  if (await isInsideGlobalConfig(filePath, opts)) return false;
+  const { inside, target: key } = await isInsideGlobalConfig(filePath, opts);
+  if (inside) return false;
   const registry2 = await readTrustRegistry(opts);
-  return !registry2.trusted[await canonicalPath(filePath)];
+  return !registry2.trusted[key];
 }
 var import_node_fs4, import_node_path3, TRUST_FILE_NAME, TRUST_ALL_ENV;
 var init_trust = __esm({
@@ -21169,15 +21168,18 @@ function isCachedLexicon(value) {
   return true;
 }
 async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
+  const dir = import_node_path5.default.dirname(filePath);
+  const cacheRead = import_node_fs5.promises.readFile(import_node_path5.default.join(dir, PARSE_CACHE_FILE_NAME), "utf8").catch(() => void 0);
+  const failureRead = import_node_fs5.promises.readFile(import_node_path5.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8").catch(() => void 0);
   const read = await readLexiconText(filePath);
   if (read === void 0) return { file: { path: filePath, scope: "global", lexicon: emptyLexicon(), exists: false } };
   if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, "global") };
-  const cachePath = import_node_path5.default.join(import_node_path5.default.dirname(filePath), PARSE_CACHE_FILE_NAME);
   const key = import_node_path5.default.resolve(filePath);
   let previous;
   let previousText = "";
   try {
-    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(cachePath, "utf8"));
+    const raw = await cacheRead;
+    const cached2 = raw === void 0 ? void 0 : JSON.parse(raw);
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
       if (isCachedLexicon(lexicon)) {
@@ -21191,7 +21193,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     }
   } catch {
   }
-  const failure2 = await readParseFailure(import_node_path5.default.dirname(filePath), key, read.text);
+  const failure2 = parseFailureEntry(await failureRead, key, read.text);
   if (failure2 !== void 0) throw new Error(`${failure2.kind === "yaml" ? "Failed to parse lexicon YAML" : "Invalid lexicon"} at ${filePath}: ${failure2.reason}`);
   if (previous !== void 0) {
     const staleProblem = (await Promise.resolve().then(() => (init_edit_check(), edit_check_exports))).checkLexiconEdit(previousText, read.text);
@@ -21210,10 +21212,10 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   }
   return { file };
 }
-async function readParseFailure(dir, key, text) {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return void 0;
+function parseFailureEntry(raw, key, text) {
+  if (raw === void 0 || text.length < PARSE_CACHE_MIN_BYTES) return void 0;
   try {
-    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(import_node_path5.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
+    const cached2 = JSON.parse(raw);
     if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
       return { kind: cached2.kind, reason: cached2.reason };
     }
@@ -21283,16 +21285,18 @@ async function promoteCacheEntry(mainPath, id, mainId) {
   await import_node_fs5.promises.rename(cacheSpillPath(mainPath, id), mainPath).catch(() => void 0);
 }
 async function readProjectBytes(filePath, globalPath) {
+  const mainPath = import_node_path5.default.join(import_node_path5.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+  const mainRead = import_node_fs5.promises.readFile(mainPath, "utf8").catch(() => void 0);
   const read = await readLexiconText(filePath);
   if (read === void 0) return void 0;
   const out = { text: read.text, bytes: read.bytes };
   const key = import_node_path5.default.resolve(filePath);
-  const mainPath = import_node_path5.default.join(import_node_path5.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
-  const main2 = await readProjectCacheEntry(mainPath, key, read.bytes, read.text);
+  const main2 = parseProjectCacheEntry(await mainRead, key, read.bytes, read.text);
   out.mainId = main2.id;
   if (main2.hit) out.cached = main2.hit;
   else if (main2.id !== key) {
-    const spill = await readProjectCacheEntry(cacheSpillPath(mainPath, key), key, read.bytes, read.text);
+    const spillRaw = await import_node_fs5.promises.readFile(cacheSpillPath(mainPath, key), "utf8").catch(() => void 0);
+    const spill = parseProjectCacheEntry(spillRaw, key, read.bytes, read.text);
     if (spill.hit) {
       out.cached = spill.hit;
       out.fromSpill = true;
@@ -21300,9 +21304,9 @@ async function readProjectBytes(filePath, globalPath) {
   }
   return out;
 }
-async function readProjectCacheEntry(cachePath, key, bytes, text) {
+function parseProjectCacheEntry(raw, key, bytes, text) {
   try {
-    const cached2 = JSON.parse(await import_node_fs5.promises.readFile(cachePath, "utf8"));
+    const cached2 = raw === void 0 ? void 0 : JSON.parse(raw);
     if (!isRecord(cached2) || cached2.version !== PROJECT_PARSE_CACHE_VERSION || typeof cached2.path !== "string") return {};
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
@@ -21371,7 +21375,8 @@ async function loadMatcherIndex(loaded, opts = {}) {
   const head = indexCacheHead(key, project);
   let mainId;
   try {
-    const text = await import_node_fs5.promises.readFile(cachePath, "utf8");
+    let text = await opts.cacheText?.catch(() => void 0);
+    text ??= await import_node_fs5.promises.readFile(cachePath, "utf8");
     const mainProject = indexHeadProject(text);
     mainId = mainProject === null ? "" : mainProject;
     const index2 = indexFromEntry(text, head, key, lexicon);
@@ -21496,14 +21501,15 @@ function validCounts(counts) {
   }
   return entry;
 }
-async function hydrateHits(merged, project, opts) {
+async function hydrateHits(merged, project, opts, hitsRead) {
   if (opts.hydrateHits === false) return;
   let registry2;
   try {
-    registry2 = await readHitsRegistry(opts);
+    registry2 = await (hitsRead ?? readHitsRegistry(opts));
   } catch {
     return;
   }
+  if (registry2 === void 0) return;
   const projectCounts = project ? registry2.projects[await canonicalPath(project.path)] ?? {} : {};
   const globalCounts = registry2.global ?? {};
   if (Object.keys(projectCounts).length === 0 && Object.keys(globalCounts).length === 0) return;
@@ -21516,26 +21522,30 @@ async function hydrateHits(merged, project, opts) {
 }
 async function loadLexicon(opts = {}) {
   const paths = resolvePaths(opts);
+  const hitsRead = opts.hydrateHits === false ? void 0 : readHitsRegistry(opts).catch(() => void 0);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...opts.staleGlobal && !opts.dryRun ? { stale: true } : {},
     ...opts.dryRun ? { writeBack: false } : {}
   });
   const global = read.file;
   if (read.stale) {
-    return { ...await loadLexiconWith(global, paths, opts), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
+    return { ...await loadLexiconWith(global, paths, opts, hitsRead), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
   }
-  return loadLexiconWith(global, paths, opts);
+  return loadLexiconWith(global, paths, opts, hitsRead);
 }
-async function loadLexiconWith(global, paths, opts) {
+async function loadLexiconWith(global, paths, opts, hitsRead) {
   if (!paths.project) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
   const gateFirst = opts.parseSkipped === false && !opts.includeUntrusted;
   let project;
   let fresh;
   let projectTrust;
   let read;
-  if (gateFirst && await untrustedByPath(paths.project, opts) && await projectFileExists(paths.project)) {
-    const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
-    return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
+  if (gateFirst) {
+    const [untrusted, exists] = await Promise.all([untrustedByPath(paths.project, opts), projectFileExists(paths.project)]);
+    if (untrusted && exists) {
+      const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
+      return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
+    }
   }
   try {
     read = await readProjectBytes(paths.project, paths.global);
@@ -21564,12 +21574,12 @@ async function loadLexiconWith(global, paths, opts) {
   }
   if (projectTrust === "trusted" || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);
-    await hydrateHits(merged, project, opts);
+    await hydrateHits(merged, project, opts, hitsRead);
     return { merged, global, project, projectTrust };
   }
   return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: project };
   async function hydrated(merged) {
-    await hydrateHits(merged, void 0, opts);
+    await hydrateHits(merged, void 0, opts, hitsRead);
     return merged;
   }
 }
@@ -22300,8 +22310,14 @@ async function queueCorrections(corrections, opts = {}) {
 init_packs();
 init_registry();
 
-// src/hooks/user-prompt-submit.ts
+// src/util/flag-output.ts
 init_package();
+var HOOK_USAGE = "Usage: hook.mjs [--version] [--help]  (Claude Code UserPromptSubmit and SessionStart hook for the personal lexicon; reads the hook JSON on stdin)";
+function entryFlagOutput(argv, moduleUrl, usage) {
+  if (argv.includes("--version") || argv.includes("-v")) return packageVersion(moduleUrl);
+  if (argv.includes("--help") || argv.includes("-h")) return usage;
+  return void 0;
+}
 
 // src/util/cli-hint.ts
 function cliCommand(args) {
@@ -22362,12 +22378,16 @@ async function claimCacheRefresh(globalPath, now = Date.now()) {
 async function releaseCacheRefresh(globalPath) {
   await import_node_fs12.promises.unlink((0, import_node_path12.join)((0, import_node_path12.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
 }
+function readIndexCacheEntry(cwd) {
+  return import_node_fs12.promises.readFile((0, import_node_path12.join)((0, import_node_path12.dirname)(resolvePaths({ cwd }).global), INDEX_CACHE_FILE_NAME), "utf8").catch(() => void 0);
+}
 async function refreshHookCaches(cwd) {
   let globalPath;
   try {
+    const indexCacheText = readIndexCacheEntry(cwd);
     const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
-    if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
+    if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded, { cacheText: indexCacheText });
   } catch {
   } finally {
     await releaseCacheRefresh(globalPath ?? resolvePaths({ cwd }).global);
@@ -22861,6 +22881,7 @@ async function userPromptSubmit(payload, opts) {
   }
   if (typeof prompt !== "string" || prompt.trim() === "") return "";
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
+  const indexCacheText = readIndexCacheEntry(cwd);
   const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : "";
   if (!attempt.loaded) return emit("UserPromptSubmit", [attempt.note ?? ""]);
@@ -22875,7 +22896,7 @@ async function userPromptSubmit(payload, opts) {
   const corrections = parseCorrections(head, loaded.merged, { shouldStop: () => process.hrtime.bigint() - correctionsStarted >= correctionLimit });
   const correctionNote = corrections.length > 0 ? formatCorrectionNotes(corrections) : "";
   if (corrections.length > 0) await queueForReview(corrections, loaded);
-  const index = loaded.merged.terms.length > 0 ? await loadMatcherIndex(loaded) : void 0;
+  const index = loaded.merged.terms.length > 0 ? await loadMatcherIndex(loaded, { cacheText: indexCacheText }) : void 0;
   const budget = opts.matchBudgetMs ?? (opts.elapsedMs ? hookMatchBudget(opts.elapsedMs(), head.length) : HOOK_MATCH_BUDGET_MS);
   const started = process.hrtime.bigint();
   const limit = BigInt(Math.max(0, Math.round(budget * 1e6)));
@@ -22994,11 +23015,7 @@ function writeStdout(text, sink = processSink) {
   stream.write(bytes.subarray(off));
 }
 function hookFlagOutput(argv) {
-  if (argv.includes("--version") || argv.includes("-v")) return packageVersion(import.meta.url);
-  if (argv.includes("--help") || argv.includes("-h")) {
-    return "Usage: hook.mjs [--version] [--help]  (Claude Code UserPromptSubmit and SessionStart hook for the personal lexicon; reads the hook JSON on stdin)";
-  }
-  return void 0;
+  return entryFlagOutput(argv, import.meta.url, HOOK_USAGE);
 }
 async function main(argv = process.argv.slice(2)) {
   if (argv[0] === REFRESH_CACHE_FLAG) {

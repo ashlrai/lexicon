@@ -4,11 +4,11 @@
  * commands that walk the user through candidates or terms take a `Prompter`
  * so tests can script the answers instead of driving a pty.
  */
-import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
 import { TERM_CATEGORIES } from '../core/types.js';
 import type { TermCategory } from '../core/types.js';
 import { parseCategoryLoose, styler } from './io.js';
+import { nodeReadline } from '../util/builtins.js';
 
 export interface PromptChoice<T> {
   label: string;
@@ -143,7 +143,10 @@ export function createPrompter(io: PrompterIO = {}): Prompter {
 
   const ensure = (): Interface => {
     if (!rl) {
-      rl = createInterface({ input, output, terminal: outputIsTTY(output) });
+      // readline is required on the first prompt, not at import: commands.ts
+      // pulls this module in for isInteractive/splitList, so a static import
+      // cost every command a builtin (and its streams graph) it never used.
+      rl = nodeReadline().createInterface({ input, output, terminal: outputIsTTY(output) });
       rl.on('line', (text) => {
         const waiter = waiters.shift();
         if (waiter) waiter.resolve(text);

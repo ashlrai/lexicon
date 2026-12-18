@@ -7,7 +7,7 @@
  * process; process spawning goes through an injectable `exec` so tests never
  * touch a real clipboard.
  */
-import { spawn } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
 import { findOnPath } from '../util/which.js';
 import { actionableError, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
@@ -164,6 +164,10 @@ export function defaultClipboardExec(
   stdin?: string,
   opts: number | (ClipboardExecOptions & { timeoutMs?: number }) = {},
 ): Promise<string> {
+  // nodeChildProcess, not a static import: program.ts pulls this module in for
+  // parseBackendName, so spawn (and the net/dgram/streams stack behind
+  // node:child_process) loaded on every `lexicon` command, not just the daemon's.
+  const { spawn } = nodeChildProcess();
   const isWrite = stdin !== undefined;
   const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === 'number' ? { timeoutMs: opts, env: undefined } : opts;
   return new Promise((resolve, reject) => {

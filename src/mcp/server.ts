@@ -30,6 +30,7 @@ import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { MCP_USAGE, entryFlagOutput } from '../util/flag-output.js';
 import { plural } from '../util/text.js';
 import { formatJson } from '../util/text.js';
 
@@ -533,11 +534,7 @@ export async function main(): Promise<void> {
  * server. Returns the text to print, or undefined when the server should run.
  */
 export function cliFlagOutput(argv: readonly string[]): string | undefined {
-  if (argv.includes('--version') || argv.includes('-v')) return readPackageVersion();
-  if (argv.includes('--help') || argv.includes('-h')) {
-    return 'Usage: lexicon-mcp [--version] [--help]  (stdio MCP server for the personal lexicon; run it from an MCP client)';
-  }
-  return undefined;
+  return entryFlagOutput(argv, import.meta.url, MCP_USAGE);
 }
 
 /**
