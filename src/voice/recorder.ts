@@ -20,7 +20,7 @@ import { listAudioDevices, pickDevice } from './devices.js';
 import type { AudioDevice } from './devices.js';
 import type { ChildHandle, ProcessDescribe, ProcessList, VoiceExec, VoiceSpawn } from './process.js';
 import { uniqueSuffix, writeFileAtomic } from '../util/atomic.js';
-import { errorCode } from '../util/errors.js';
+import { errorCode, InputError } from '../util/errors.js';
 import { sleep as defaultSleep } from '../util/sleep.js';
 
 /** A forgotten `--toggle` must not fill the disk: ffmpeg stops on its own after this. */
@@ -321,7 +321,7 @@ interface ResolveInputOptions {
 function noSuchIndex(devices: readonly AudioDevice[], device: string): undefined {
   if (!/^\d+$/.test(device.trim())) return undefined;
   const range = devices.length === 0 ? 'none' : devices.length === 1 ? 'only index 0' : `0 to ${devices.length - 1}`;
-  throw new Error(`no audio input device has index ${device.trim()} (the list has ${range}); run lexicon voice --list-devices to see them`);
+  throw new InputError(`no audio input device has index ${device.trim()} (the list has ${range}); run lexicon voice --list-devices to see them`);
 }
 
 /**
@@ -349,7 +349,7 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<InputSpec
         return { format: 'dshow', input: `audio=${picked ? picked.id : device}` };
       }
       const devices = opts.devices ?? (await listAudioDevices(opts));
-      if (devices.length === 0) throw new Error('no dshow audio input device found; pass --device <name> (see --list-devices)');
+      if (devices.length === 0) throw new InputError('no dshow audio input device found; pass --device <name> (see --list-devices)');
       return { format: 'dshow', input: `audio=${devices[0].id}` };
     }
     default: {

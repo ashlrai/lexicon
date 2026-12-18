@@ -18,7 +18,7 @@ Every file under `src/` (tests aside) is listed once below. Each layer imports f
 
 ```text
 src/util/          errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint,
-                   entry, repo-path, sleep, xml, builtins, compile-cache, hash   <- nothing (the bottom layer)
+                   entry, repo-path, debug, sleep, xml, builtins, compile-cache, hash   <- nothing (the bottom layer)
 src/core/          types, caps, schema, store, edit-check, trust, parsed-hash, spellings,
                    matcher (facade over matcher/{build,text,tokenize,tuning,enumeration} + stoplist; matcher/serialize is store's),
                    normalize, collate, conflict-note, notes, suggest, learn, pending, stats, suggestTerms, harvest, packs, registry, demo,
@@ -98,7 +98,7 @@ see [bench/README.md](../bench/README.md); measured results, if needed, live in
 fixture, not recognition quality or real-world performance across speakers and languages.
 
 
-## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint, entry, repo-path, sleep, xml, builtins, compile-cache, hash)
+## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint, entry, repo-path, debug, sleep, xml, builtins, compile-cache, hash)
 
 The bottom layer: no imports from `src/core`, `src/cli` or anything else in the tree. Every other layer imports these directly by path rather than through `core/index.js`, which is the one documented exception to the sibling rule. These exist because seven waves of agents each wrote their own copy; if you find yourself writing an eightieth `String(err)` or `PATH.split(':')`, it belongs here.
 
@@ -178,6 +178,9 @@ Reads of files someone else may have put there (a project `.lexicon.yaml` comes 
 - `canonicalPathSync(filePath): string`: the synchronous `canonicalPath`, for the MCP helpers (`readableRoots`, `containedPath`'s siblings) that cannot await.
 - `canonicalNewPathSync(filePath): string`: `canonicalPathSync` for a file that may not exist yet: its own realpath when it does, else the canonicalized parent with the file name reattached, else the resolved path. One level only (`canonicalPathDeep` walks further); the registry scope hash and the MCP `writableProjectFile` gate key a not-yet-written file on it.
 - `canonicalPathDeep(filePath): Promise<string>`: realpath the nearest ancestor that exists, then reattach the missing suffix unchanged; the physical identity of a not-yet-written file under a symlinked directory. The file-lock key and `export --out`'s same-file check go through it.
+
+### src/util/debug.ts
+- `debugRequested(argv = process.argv, env = process.env): boolean`: true under the global `--debug` flag (before any `--`) or `LEXICON_DEBUG=1`; gates every stack trace. Lives in `src/util/` rather than `cli/io.ts` so the MCP server's fatal handler can ask it without loading the core; `cli/io.ts` re-exports it for its existing callers.
 
 ### src/util/sleep.ts
 - `sleep(ms): Promise<void>`: `setTimeout` as a promise; the wait behind the service writer's and recorder's polls and the lock retry in `atomic.ts`.
@@ -918,7 +921,7 @@ Claude Code hook entry for two events, dispatched on the payload's `hook_event_n
 
 `src/mcp/plugin-entry.ts` (bundled as `plugin/mcp-server.mjs`, the file `.claude-plugin/plugin.json` and `.mcp.json` run) calls `enableCompileCache({ onlyBesideExistingLexiconDir: true })`, then imports `mcp-main.mjs` from beside itself and calls its `run(argv)`; a missing, unparsable or mismatched bundle prints `lexicon-mcp: <error>` and the update fix on stderr and exits 1, with nothing on stdout. `server.ts` exports `run(argv: readonly string[]): Promise<void>`: answers `--version` / `-v` / `--help` / `-h` through `cliFlagOutput`, else starts the stdio server with `main()`; running the file directly calls it.
 
-`server.ts` exports `ServerOptions`, `strictInput`, `withAnnotations`, `strictPromptArgs`, `ROOTS_TIMEOUT_MS`, `dirsFromRoots` (every `file:` root naming an existing directory, in order; the first is the server's working directory), `MODEL_CONTEXT_MAX_CHARS`, `LEXICON_JSON_MAX_CHARS`, `createServer`, `main` and `cliFlagOutput(argv): string | undefined` (the `--version`/`-v` package version or the `--help`/`-h` one-line usage, printed to stdout with exit 0 instead of starting the stdio server; undefined means run the server); it owns the server object, the three resources, the two prompts and the stdio wiring. The twenty-one tools live in `tools/*.ts`, one registrar per module, collected in registration order by `TOOL_REGISTRARS` in `tools/index.ts`:
+`server.ts` exports `ServerOptions`, `strictInput`, `withAnnotations`, `strictPromptArgs`, `ROOTS_TIMEOUT_MS`, `dirsFromRoots` (every `file:` root naming an existing directory, in order; the first is the server's working directory), `MODEL_CONTEXT_MAX_CHARS`, `LEXICON_JSON_MAX_CHARS`, `createServer`, `main`, `fatalReport(err, argv?, env?): string[]` (the stderr lines of a fatal startup failure: the message, then the stack under `--debug`/`LEXICON_DEBUG=1`, else the `lexicon doctor` check to run) and `cliFlagOutput(argv): string | undefined` (the `--version`/`-v` package version or the `--help`/`-h` one-line usage, printed to stdout with exit 0 instead of starting the stdio server; undefined means run the server); it owns the server object, the three resources, the two prompts and the stdio wiring. The twenty-one tools live in `tools/*.ts`, one registrar per module, collected in registration order by `TOOL_REGISTRARS` in `tools/index.ts`:
 
 | module | registrar | tools |
 | --- | --- | --- |

@@ -27,6 +27,7 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
 import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
+import { debugRequested } from '../util/debug.js';
 import { isRecord } from '../util/record.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
 import { toolAnnotations } from './annotations.js';
@@ -593,9 +594,21 @@ export async function run(argv: readonly string[]): Promise<void> {
   await main();
 }
 
+/**
+ * The stderr lines of a fatal startup failure: the message, then the stack
+ * when --debug/LEXICON_DEBUG=1 asked for it, else the check that usually
+ * names the cause (a broken lexicon or a stale install). The stack goes to
+ * the client's log on request only.
+ */
+export function fatalReport(err: unknown, argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): string[] {
+  const first = `fatal: ${errorMessage(err)}`;
+  if (debugRequested(argv, env) && err instanceof Error && err.stack) return [first, err.stack];
+  return [first, 'run lexicon doctor to check the install; rerun with LEXICON_DEBUG=1 to print the stack'];
+}
+
 if (isMainModule(import.meta.url)) {
   run(process.argv.slice(2)).catch((err: unknown) => {
-    log('fatal:', errorMessage(err));
+    for (const line of fatalReport(err)) log(line);
     process.exit(1);
   });
 }

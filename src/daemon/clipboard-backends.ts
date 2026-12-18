@@ -494,9 +494,9 @@ export async function detectClipboardBackend(
       throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
     }
     default:
-      throw new Error(
-        `clipboard daemon does not support platform "${platform}"; pass --backend <${CLIPBOARD_BACKEND_NAMES.join('|')}> if one of those tools works here, ` +
-          'or pipe the text through lexicon normalize instead',
+      throw actionableError(
+        `clipboard daemon does not support platform "${platform}"`,
+        `pass --backend <${CLIPBOARD_BACKEND_NAMES.join('|')}> if one of those tools works here, or pipe the text through lexicon normalize instead`,
       );
   }
 }
