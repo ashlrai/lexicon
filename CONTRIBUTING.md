@@ -188,7 +188,7 @@ per-module files are listed below), then the full suite before claiming the
 change works. A new mapping belongs in that table only after its coverage has
 been reviewed, with a case in `tests/test-select.test.ts`.
 
-Vitest. Tests live under `tests/`: one file per core module, plus a few hundred focused files named after the behaviour or regression they pin. Vitest also picks up the few `src/**/*.test.ts` files colocated with their module and `bench/**/*.test.ts`. The wall-clock files listed in `PERF_FILES` in `vitest.config.ts` run in their own `perf` project, one worker, after the rest finishes. The per-module files:
+Vitest. Tests live under `tests/`: one file per core module, plus a few hundred focused files named after the behaviour or regression they pin. Vitest also picks up the few `src/**/*.test.ts` files colocated with their module and `bench/**/*.test.ts`. The wall-clock files listed in `PERF_FILES` in `vitest.config.ts` run in their own `perf` project, one worker, after the rest finishes. The files listed in `MACHINE_WIDE_FILES` listen on the real expander address (on Windows one named pipe per user, whatever HOME a test sets), so they run in the `machine-wide` project, one worker, after the `perf` project; `tests/vitest-perf-files.test.ts` fails if a test file calls `defaultExpanderSocketPath()` with no arguments and is not listed there. The per-module files:
 
 ```text
 tests/

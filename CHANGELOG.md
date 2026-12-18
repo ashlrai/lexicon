@@ -31,6 +31,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Fixed
+
+- The test suite runs `tests/daemon/fast-client.test.ts` on its own, after every other file. On Windows the expander's named pipe is shared by every process of the user, so its stand-in daemon answered `lexicon path` in `tests/compile-cache.test.ts` with exit code 3 whenever the two files ran at once, which failed the full CI run on the `v0.5.16` tag.
+
 ## 0.5.16 (2026-12-18)
 
 ### Fixed
