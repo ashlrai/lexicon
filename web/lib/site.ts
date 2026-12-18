@@ -39,12 +39,6 @@ export const DESCRIPTION =
  */
 export const PRIMARY_COMMAND = 'curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh';
 
-/** What happens after you run it, in one line. */
-export const PRIMARY_RESULT =
-  'Takes about a minute: it writes ~/.config/lexicon/lexicon.yaml, asks how your ' +
-  'company and your own name should be spelled, and tries each detected agent ' +
-  'client, reporting any failure in the setup summary.';
-
 export const INSTALL_COMMANDS = {
   script: PRIMARY_COMMAND,
   npx: 'npx @ashlr/lexicon@latest setup',
