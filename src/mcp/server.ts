@@ -9,12 +9,15 @@
  * Invariants:
  *  - Nothing is ever written to stdout except MCP protocol frames (stdio transport
  *    owns stdout). All diagnostics go through `log()` -> stderr.
- *  - The lexicon is re-read from disk on every tool/resource/prompt call so edits
- *    made by the CLI or by hand show up without restarting the server.
+ *  - The lexicon is checked against disk on every tool/resource/prompt call
+ *    (a few `stat`s; see the load stamp in createServer) and re-read whenever
+ *    it changed, so edits made by the CLI or by hand show up without
+ *    restarting the server.
  *  - Tool handlers never throw; failures come back as `{ isError: true }` results so
  *    the calling agent sees a readable message instead of a protocol error.
  */
 import { statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as z from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -264,11 +267,46 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   // model-chosen path (harvest_repo, suggest_terms, trust_project, import_dictionary) may read inside these.
   let clientRoots: string[] = [];
   let rootsPending: Promise<void> | undefined;
-  const load = async (loadOpts: Pick<LoadOptions, 'parseSkipped'> = {}): Promise<LoadedLexicon> => {
+  /**
+   * One `LoadedLexicon` per `load` options pair, served while the files it
+   * came from are unchanged. A hit costs the stat calls below (microseconds)
+   * in place of a fresh `loadLexicon`'s read, parse-cache check, trust gate
+   * and merge (about 3 ms warm at 2000 terms) plus the index-cache re-read
+   * `matcherIndex` (shared.ts) would repeat after it (about 10 ms more): the
+   * same `loaded` instance is what the index memo keys on. A write by a tool,
+   * the CLI or a hand edit moves one of the stamped files, so the next call
+   * loads fresh. `hits.json` is stamped only for a caller that wants counts
+   * hydrated, since every counted normalize rewrites it.
+   */
+  const loadCache = new Map<string, { stamp: string; loaded: LoadedLexicon }>();
+  const load = async (loadOpts: Pick<LoadOptions, 'parseSkipped' | 'hydrateHits'> = {}): Promise<LoadedLexicon> => {
     // A call that races the first roots/list answer waits for it (bounded by the timeout).
     if (rootsPending) await rootsPending;
-    const { loadLexicon } = await loadCore();
-    return loadLexicon({ cwd, ...loadOpts });
+    const { loadLexicon, resolvePaths, TRUST_FILE_NAME, HITS_FILE_NAME } = await loadCore();
+    const paths = resolvePaths({ cwd });
+    const dir = dirname(paths.global);
+    const files = [paths.global, paths.project ?? '', join(dir, TRUST_FILE_NAME)];
+    if (loadOpts.hydrateHits !== false) files.push(join(dir, HITS_FILE_NAME));
+    // size+mtime+inode catches a write whether it replaced or rewrote the
+    // file ('-' when it is missing), the stamp lexiconFilesStamp gives the
+    // daemons; the project path itself is in it so a roots change misses.
+    const stamp = `${paths.project ?? ''}|${files
+      .map((file) => {
+        if (file === '') return '-';
+        try {
+          const st = statSync(file, { throwIfNoEntry: false });
+          return st ? `${st.size}:${st.mtimeMs}:${st.ino}` : '-';
+        } catch {
+          return '-';
+        }
+      })
+      .join('|')}`;
+    const optsKey = `${loadOpts.parseSkipped ?? ''}|${loadOpts.hydrateHits ?? ''}`;
+    const hit = loadCache.get(optsKey);
+    if (hit && hit.stamp === stamp) return hit.loaded;
+    const loaded = await loadLexicon({ cwd, ...loadOpts });
+    loadCache.set(optsKey, { stamp, loaded });
+    return loaded;
   };
 
   const server = new McpServer(
