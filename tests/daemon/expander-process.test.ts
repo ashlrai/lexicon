@@ -17,13 +17,16 @@
  * tsx, or dist/ under plain node with LEXICON_E2E_DIST=1, and
  * LEXICON_SKIP_E2E=1 skips the file.
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline';
+import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -42,6 +45,7 @@ const nodeArgs = (script: string): string[] => [...loader(script), script];
 const VERSION = (JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 const LISTENING = 'lexicon expander listening on';
 const SPAWN_TIMEOUT_MS = 20_000;
+const execNode = promisify(execFile);
 
 const ASHLR = 'version: 1\nterms:\n  - canonical: "Ashlr.AI"\n    aliases: ["Ashler"]\n';
 const WITH_LOCUS = `${ASHLR}  - canonical: "Locus"\n    aliases: ["Lokus"]\n`;
@@ -144,28 +148,19 @@ interface Client {
 async function connect(socketPath = sock): Promise<Client> {
   const socket = net.connect(socketPath);
   sockets.push(socket);
-  await new Promise<void>((resolve, reject) => {
-    socket.once('connect', () => resolve());
-    socket.once('error', reject);
-  });
-  socket.setEncoding('utf8');
-  let buffered = '';
-  const waiting: ((v: Record<string, unknown>) => void)[] = [];
-  socket.on('data', (d: string) => {
-    buffered += d;
-    let nl: number;
-    while ((nl = buffered.indexOf('\n')) !== -1) {
-      const line = buffered.slice(0, nl);
-      buffered = buffered.slice(nl + 1);
-      waiting.shift()?.(JSON.parse(line) as Record<string, unknown>);
-    }
-  });
-  const ask = (req: unknown): Promise<Record<string, unknown>> =>
-    new Promise((resolve) => {
-      waiting.push(resolve);
+  await once(socket, 'connect');
+  // readline splits the answers into lines; each one settles the oldest ask.
+  const answers = readline.createInterface({ input: socket, crlfDelay: Infinity });
+  const pending: Array<(answer: Record<string, unknown>) => void> = [];
+  answers.on('line', (text) => pending.shift()?.(JSON.parse(text) as Record<string, unknown>));
+  return {
+    socket,
+    ask: (req) => {
+      const answer = new Promise<Record<string, unknown>>((settle) => pending.push(settle));
       socket.write(`${JSON.stringify(req)}\n`);
-    });
-  return { ask, socket };
+      return answer;
+    },
+  };
 }
 
 /** One request on a fresh connection. */
@@ -197,23 +192,16 @@ interface Run {
 }
 
 /** Runs node with `args` in the test directory and environment, collecting everything. */
-function runNode(args: string[]): Promise<Run> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
-    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error(`node ${args.join(' ')} timed out; stderr: ${stderr}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.once('error', reject);
-    child.once('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
+async function runNode(args: string[]): Promise<Run> {
+  try {
+    const { stdout, stderr } = await execNode(process.execPath, args, { cwd: dir, env, timeout: SPAWN_TIMEOUT_MS, encoding: 'utf8' });
+    return { code: 0, stdout, stderr };
+  } catch (e) {
+    // execFile rejects on a non-zero exit, carrying the status and both streams.
+    const failed = e as { code?: unknown; stdout?: string; stderr?: string };
+    if (typeof failed.code !== 'number') throw e;
+    return { code: failed.code, stdout: failed.stdout ?? '', stderr: failed.stderr ?? '' };
+  }
 }
 
 /**
