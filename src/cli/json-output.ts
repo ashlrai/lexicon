@@ -1,5 +1,6 @@
 /** Stable CLI transport around the existing command-specific JSON payloads. */
 import type { IO } from './args.js';
+import { formatJson } from '../util/text.js';
 
 export interface CliJsonV1<T = unknown> {
   schemaVersion: 1;
@@ -31,7 +32,7 @@ export function jsonInvocation(args: readonly string[]): { args: string[]; versi
 /** Handlers write a complete JSON document per stdout call, including errors. */
 export function versionedIO(io: IO): IO {
   return {
-    stdout: (text) => io.stdout(`${JSON.stringify(jsonV1(JSON.parse(text)), null, 2)}\n`),
+    stdout: (text) => io.stdout(formatJson(jsonV1(JSON.parse(text)))),
     stderr: (text) => io.stderr(text),
   };
 }

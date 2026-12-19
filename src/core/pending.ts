@@ -13,7 +13,6 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { parse, stringify } from 'yaml';
 import { writeFileAtomic } from '../util/atomic.js';
 import { MAX_CORRECTION_LENGTH, learnCorrection } from './learn.js';
 import type { LearnResult } from './learn.js';
@@ -52,6 +51,15 @@ export interface RejectedAlias {
   id: string;
   rejectedAt: string;
 }
+
+/**
+ * yaml loads on demand: it is off the prompt hook's warm path. The `default`
+ * fallback is load-bearing, as in store.ts's loader: yaml is CommonJS, and in
+ * the esbuild CLI bundle its dynamic import resolves to a chunk that exports
+ * only `default`, so `parse` read straight off the namespace is undefined.
+ */
+const yamlModule = (): Promise<typeof import('yaml')> =>
+  import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
 
 export class PendingFileError extends Error {
   readonly nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
@@ -136,7 +144,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
   }
   let doc: unknown;
   try {
-    doc = parse(text);
+    doc = (await yamlModule()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -167,7 +175,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
 async function writePending(file: string, entries: PendingAlias[], rejected: RejectedAlias[]): Promise<void> {
   const doc: Record<string, unknown> = { version: 1, pending: entries };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + stringify(doc), { mode: 0o600 });
+  await writeFileAtomic(file, HEADER + (await yamlModule()).stringify(doc), { mode: 0o600 });
 }
 
 export interface QueueOptions extends StoreOptions {

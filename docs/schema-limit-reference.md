@@ -91,6 +91,7 @@ const word = '🙂'.repeat(80);
 assert.equal(parseLexicon({ terms: [{ canonical: word, aliases: [word] }] }).terms[0].canonical, word);
 assert.throws(() => parseLexicon({ terms: [{ canonical: `${word}🙂` }] }), /canonical: must be at most 80 characters/);
 assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', aliases: [`${word}🙂`] }] }), /aliases\[0\]: must be at most 80 characters/);
+assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', never: [`${word}🙂`] }] }), /never\[0\]: must be at most 80 characters/);
 // Padding and the zero-width space are removed before measuring.
 assert.equal(parseLexicon({ terms: [{ canonical: `  ${word}\u200b  ` }] }).terms[0].canonical, word);
 
@@ -102,14 +103,31 @@ assert.equal(term.phonetic, text);
 assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', notes: `${text}🙂` }] }), /notes: must be at most 200 characters/);
 assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', phonetic: `${text}🙂` }] }), /phonetic: must be at most 200 characters/);
 
-// aliases: aliases and never each have their own 64-entry cap per term.
+// aliases: aliases, never and context each have their own 64-entry cap per term.
 const aliases = Array.from({ length: 64 }, (_, i) => `alias${i}`);
 const never = Array.from({ length: 64 }, (_, i) => `never${i}`);
-const lists = parseLexicon({ terms: [{ canonical: 'X', aliases: [...aliases, ' '], never }] }).terms[0];
+const context = Array.from({ length: 64 }, (_, i) => `context${i}`);
+const lists = parseLexicon({ terms: [{ canonical: 'X', aliases: [...aliases, ' '], never, context }] }).terms[0];
 assert.equal(lists.aliases.length, 64); // The blank is removed before counting.
 assert.equal(lists.never.length, 64);
+assert.equal(lists.context.length, 64);
 assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', aliases: [...aliases, 'extra'] }] }), /aliases: at most 64 aliases per term/);
 assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', never: [...never, 'extra'] }] }), /never: at most 64 never words per term/);
+assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', context: [...context, 'extra'] }] }), /context: at most 64 context words per term/);
+
+// settings: packs shares the 64-entry cap; protectedWords allows 1000 entries.
+const packs = Array.from({ length: 64 }, (_, i) => `pack${i}`);
+const protectedWords = Array.from({ length: 1000 }, (_, i) => `word${i}`);
+const settings = parseLexicon({ settings: { packs, protectedWords } }).settings;
+assert.equal(settings.packs.length, 64);
+assert.equal(settings.protectedWords.length, 1000);
+assert.throws(() => parseLexicon({ settings: { packs: [...packs, 'extra'] } }), /settings\.packs: at most 64 packs/); // check-facts:ignore (the schema message, not a starter pack count)
+assert.throws(() => parseLexicon({ settings: { protectedWords: [...protectedWords, 'extra'] } }), /settings\.protectedWords: at most 1000 protected words/);
+
+// createdAt: a term's createdAt has a 64-code-point cap.
+const createdAt = '🙂'.repeat(64);
+assert.equal(parseLexicon({ terms: [{ canonical: 'X', createdAt }] }).terms[0].createdAt, createdAt);
+assert.throws(() => parseLexicon({ terms: [{ canonical: 'X', createdAt: `${createdAt}🙂` }] }), /createdAt: must be at most 64 characters/);
 
 // terms: the cap applies to the file, not to each individual term.
 const terms = Array.from({ length: 5000 }, (_, i) => ({ canonical: `Term${i}` }));

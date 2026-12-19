@@ -9,11 +9,10 @@ import { promises as fs } from 'node:fs';
 import { writeFileAtomic } from './atomic.js';
 import { errorMessage, isEnoent } from './errors.js';
 import { editJsonText, parseJsonc } from './jsonc.js';
+import { formatJson } from './text.js';
 
-/** How a JSON config file is formatted when this tool writes it. */
-export function formatJson(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`;
-}
+/** How a JSON config file is formatted when this tool writes it (shared with stdout writers). */
+export { formatJson };
 
 /**
  * The outcome of reading a JSON config: missing, parsed, or present but

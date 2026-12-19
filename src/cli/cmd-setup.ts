@@ -59,15 +59,14 @@ import {
   stepPacks,
   stepServe,
 } from './setup/steps.js';
+import { printJson } from './args.js';
 
 /**
  * The wizard's vocabulary, its machine detection and its seven steps live under
- * ./setup/; re-exported here because cmd-setup.js is the import path the MCP
- * `setup_lexicon` tool, index.ts and the tests already use.
+ * ./setup/; the options type is re-exported because cmd-setup.js is the import
+ * path the MCP `setup_lexicon` tool uses.
  */
-export { SETUP_CLIENTS } from './setup/types.js';
-export type { SetupDeps, SetupOptions, SetupPlan, SetupSummary } from './setup/types.js';
-export { detectClients, parseClientList, suggestCompany } from './setup/detect.js';
+export type { SetupOptions } from './setup/types.js';
 
 /**
  * Step h (dry run): the plan card.
@@ -416,7 +415,7 @@ export async function runSetup(
     ctx.summary.stoppedAt !== undefined || ctx.summary.failedAt !== undefined || ctx.summary.serve === 'failed' || ctx.summary.clients.some((c) => c.status === 'failed');
   // `ok` leads the document so a script reads success the same way it reads
   // the `{ ok: false, error, nextStep }` refusal; false when a client or serve failed (exit 1).
-  if (opts.json) io.stdout(`${JSON.stringify({ ok: !failed, ...(ctx.plan ?? ctx.summary) }, null, 2)}\n`);
+  if (opts.json) printJson(io, { ok: !failed, ...(ctx.plan ?? ctx.summary) });
   return { code: failed ? 1 : 0, summary: ctx.summary, ...(ctx.plan ? { plan: ctx.plan } : {}) };
 }
 
@@ -432,7 +431,7 @@ export async function runSetupCli(program: { opts(): { cwd?: string } }, io: IO,
     // Under --json stdout is the one document a script reads: a refusal
     // (an unknown --app or client, a step that threw) is `{ ok: false,
     // error }` there, with the usual stderr line, rather than nothing.
-    io.stdout(`${JSON.stringify(jsonError(errorMessage(err), ownNextStep(err) ?? 'fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)'), null, 2)}\n`);
+    printJson(io, jsonError(errorMessage(err), ownNextStep(err) ?? 'fix what error names, then run lexicon setup --json again (lexicon setup --help lists the flags)'));
     code = fail(io, err);
   }
   if (code !== 0) process.exitCode = code;

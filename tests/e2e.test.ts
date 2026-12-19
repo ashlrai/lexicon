@@ -971,6 +971,20 @@ describe.skipIf(process.env.LEXICON_SKIP_E2E).concurrent('e2e: UserPromptSubmit 
     await expect(fs.stat(path.join(dir, 'hits.json'))).rejects.toThrow();
   });
 
+  // Catches: the bundled CLI read `parse` and `stringify` off a yaml chunk that
+  // exports only `default`, so `lexicon hook` queued nothing and `lexicon
+  // pending` called a queue the plugin hook wrote invalid YAML.
+  it('queues a correction through `lexicon hook` that `lexicon pending` can list', async () => {
+    const h = await cloneOf(shared, 'hook-pending');
+    const queued = await runNode(CLI, ['hook'], { env: h.env, stdin: payload("it's Vercel not versel", h.repo) });
+    expect(queued.code, queued.stderr).toBe(0);
+    expect(queued.stderr).not.toContain('could not queue');
+    const listed = await runCli(['pending', 'list', '--json'], { env: h.env, cwd: h.repo });
+    expect(listed.code, listed.stderr).toBe(0);
+    const { pending } = JSON.parse(listed.stdout) as { pending: { heard: string; meant: string }[] };
+    expect(pending).toMatchObject([{ heard: 'versel', meant: 'Vercel' }]);
+  });
+
   it('is reachable through `lexicon hook` as well', async () => {
     const h = await cloneOf(shared, 'hook-cli');
     const r = await runCli(['hook'], { env: h.env, stdin: payload('ping Ashler', h.repo) });

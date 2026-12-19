@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const artifact = resolve(root, 'artifacts/bundle-diff.patch');
@@ -16,7 +17,9 @@ export function capDiff(diff, limit = MAX_DIFF_LINES) {
 }
 
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] });
+  // The plugin bundle diff can run to tens of MB; the 1MB spawnSync default
+  // overflows before capDiff() gets a chance to shorten it.
+  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'], maxBuffer: 128 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
   return result.stdout;
@@ -39,4 +42,4 @@ function main() {
   process.exitCode = 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (invokedDirectly(import.meta.url)) main();

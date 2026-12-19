@@ -48,6 +48,8 @@ import type { ClaudeMcpRegistration, ClaudeRegistrationFiles } from './claude-se
 
 export { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
 import { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
+import { plain } from '../util/text.js';
+import { printJson } from './args.js';
 
 export interface InstallOptions extends CommonOptions {
   /** Write the change instead of printing it. */
@@ -608,7 +610,7 @@ export function upsertTomlTable(text: string, header: string, block: string): Me
 // File IO
 // ---------------------------------------------------------------------------
 
-async function readText(file: string): Promise<{ text: string; existed: boolean }> {
+export async function readText(file: string): Promise<{ text: string; existed: boolean }> {
   try {
     return { text: await fs.readFile(file, 'utf8'), existed: true };
   } catch (err) {
@@ -850,8 +852,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
     written.push({ file, outcome });
     deps.onWritten?.(file, outcome);
   };
-  const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
-  const print = (doc: object): void => line(io, JSON.stringify(doc, null, 2));
+
   const name = (client ?? 'generic').toLowerCase();
   let code: number;
   try {
@@ -860,7 +861,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
     const message = errorMessage(e);
     const nextStep =
       errorNextStep(e) ?? `fix the problem in error, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`;
-    print(jsonError(message, nextStep));
+    printJson(io, jsonError(message, nextStep));
     // On stderr too, as every other --json refusal (`fail`, `refuse`) is.
     io.stderr(`lexicon: ${safeMessage(message)}\nlexicon: ${safeMessage(nextStep)}\n`);
     debugStack(io, e);
@@ -868,7 +869,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
   }
   if (err) io.stderr(err);
   if (code !== 0) {
-    print({
+    printJson(io, {
       ...jsonError(`lexicon install ${name} did not complete; output says which step failed`, `fix that step, then run lexicon install ${name}${opts.apply ? ' --apply' : ''} --json again`),
       output: plain(out),
     });
@@ -876,7 +877,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
   }
   const scope = (opts.scope ?? (opts.project ? 'project' : 'user')) as 'user' | 'project';
   const result: InstallJsonResult = { ok: true, client: name, scope, applied: opts.apply === true, written, output: plain(out) };
-  print(result);
+  printJson(io, result);
   return 0;
 }
 

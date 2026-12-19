@@ -40,9 +40,28 @@ export async function canonicalPath(filePath: string): Promise<string> {
 export function canonicalPathSync(filePath: string): string {
   const resolved = path.resolve(filePath);
   try {
-    return realpathSync(resolved);
+    // The native realpath, like fs.promises.realpath: on Windows it expands
+    // 8.3 short names (RUNNER~1), so the sync and async forms always agree.
+    return realpathSync.native(resolved);
   } catch {
     return resolved;
+  }
+}
+
+/**
+ * `canonicalPathSync` for a file that may not exist yet: its own realpath when
+ * it does, else the canonicalized parent directory with the file name
+ * reattached, else the plain resolved path. One level only: a parent that is
+ * missing too keeps its spelling (`canonicalPathDeep` walks further up). The
+ * registry scope hash and the MCP write gate key a not-yet-written file on
+ * this, so a path under a symlinked directory gets the identity the file will
+ * have once it is written.
+ */
+export function canonicalNewPathSync(filePath: string): string {
+  try {
+    return realpathSync.native(path.resolve(filePath));
+  } catch {
+    return path.join(canonicalPathSync(path.dirname(filePath)), path.basename(filePath));
   }
 }
 

@@ -10,6 +10,7 @@ import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
 import { plural } from '../../util/text.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 export const AZURE_PHRASES_MAX = 500;
 
@@ -20,5 +21,5 @@ export function exportAzure(lexicon: Lexicon, _opts: ExportOptions = {}, sink?: 
   if (dropped.length > 0) {
     sink?.notes.push(`left out ${plural(dropped.length, 'phrase')} past the ${AZURE_PHRASES_MAX} kept (the most used; the phrase list size Azure documents): ${quotedNames(dropped)}`);
   }
-  return JSON.stringify({ phraseList }, null, 2) + '\n';
+  return formatJson({ phraseList });
 }

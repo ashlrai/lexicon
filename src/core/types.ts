@@ -126,6 +126,11 @@ export interface LexiconFile {
   exists: boolean;
 }
 
+/** A lexicon with nothing in it: the valid value a missing or empty file reads as. */
+export function emptyLexicon(): Lexicon {
+  return { version: 1, terms: [] };
+}
+
 /** Global + project lexicons merged. Project terms win on canonical collision. */
 export interface LoadedLexicon {
   merged: Lexicon;

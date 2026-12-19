@@ -32,17 +32,10 @@ import { spellingKey } from './spellings.js';
 import type { Lexicon, Term } from './types.js';
 import { errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
-import { lineStart } from '../util/text.js';
+import { lineNumber, lineStart, yamlErrorOffset } from '../util/text.js';
 
 /** Largest edited region (characters, whole list items) the check parses; a bigger edit is left to the background refresh. */
 export const EDIT_CHECK_MAX_CHARS = 32 * 1024;
-
-/** 1-based line number of offset `at`. */
-function lineNumber(text: string, at: number): number {
-  let n = 1;
-  for (let i = text.indexOf('\n'); i !== -1 && i < at; i = text.indexOf('\n', i + 1)) n += 1;
-  return n;
-}
 
 /**
  * Why the list items an edit from `before` to `after` touched do not parse or
@@ -165,12 +158,6 @@ function checkOutsideList(after: string, termsAt: number, listEnd: number): stri
 function checkWhole(after: string): string | undefined {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return undefined;
   return checkText(after, (offset) => lineNumber(after, offset));
-}
-
-/** Character offset carried by a YAML parse error's `pos` tuple, or `fallback`. */
-function yamlErrorOffset(err: unknown, fallback: number): number {
-  const pos = isRecord(err) ? err.pos : undefined;
-  return Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : fallback;
 }
 
 /** Parse and validate `text` as a whole lexicon, naming a YAML error's line through `lineOf` and a term by its place in the list. */

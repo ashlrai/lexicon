@@ -25,7 +25,7 @@ function withCode(text: string) {
  */
 export function Faq() {
   return (
-    <section id="faq" className="border-t border-rule-soft scroll-mt-14">
+    <section id="faq" className="border-t border-rule-soft">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">questions</span>
         <h2 className="h2 max-w-[20ch]">What people ask before they install it.</h2>
@@ -45,7 +45,7 @@ export function Faq() {
           ))}
         </div>
 
-        <p className="mt-8 text-[0.88rem] leading-relaxed text-paper-3">
+        <p className="mt-8 text-[0.88rem] leading-relaxed text-caption">
           The same answers live in{' '}
           <a className="link-accent" href={DOC('docs/FAQ.md')}>
             docs/FAQ.md

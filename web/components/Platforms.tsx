@@ -27,7 +27,7 @@ const MARKS = icons as Record<string, Mark>;
 
 function Glyph({ children }: { children: React.ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[19px] flex-none fill-paper-2">
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0 fill-paper-2">
       {children}
     </svg>
   );
@@ -138,19 +138,19 @@ export function Platforms() {
   return (
     <div>
       <span className="micro mb-4 block">platforms</span>
-      <ul className="grid gap-3 sm:grid-cols-3">
+      <ul className="grid gap-3">
         {PLATFORMS.map((p) => (
           <li
             key={p.id}
-            className="flex flex-col rounded-md border border-rule-soft bg-ink-2 px-3.5 py-3"
+            className="grid grid-cols-[1.5rem_1fr] items-center gap-x-3 rounded-md border border-rule bg-ink-2 p-4"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="contents">
               {p.glyph}
               <span className="text-[0.9rem] font-medium leading-none text-paper">{p.name}</span>
             </div>
-            <p className="mt-2.5 text-[0.8rem] leading-relaxed text-paper-3">{p.body}</p>
+            <p className="col-start-2 mt-1 text-[0.85rem] leading-relaxed text-caption">{p.body}</p>
             {p.download ? (
-              <a className="link-accent mt-2.5 font-mono text-[0.78rem]" href={p.download.href}>
+              <a className="link-accent col-start-2 mt-2 font-mono text-[0.78rem]" href={p.download.href}>
                 {p.download.label}
               </a>
             ) : null}

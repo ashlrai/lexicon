@@ -1,33 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from 'next/font/google';
+import { Inter, Inter_Tight, JetBrains_Mono } from 'next/font/google';
+import { SiteHeader } from '@/components/SiteHeader';
+import { Ecosystem } from '@/components/Ecosystem';
 import { DESCRIPTION, SITE_URL, TAGLINE } from '@/lib/site';
 import './globals.css';
 
-/*
- * Three faces, three jobs, the way a dictionary entry is set: a headword face,
- * an interface face, and a face for the raw material. All self-hosted by
- * next/font with `display: swap`, so nothing blocks first paint.
- */
-const newsreader = Newsreader({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-newsreader',
-  weight: ['400', '500'],
-  style: ['normal', 'italic'],
-});
-
-const instrument = Instrument_Sans({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-instrument',
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-plex-mono',
-  weight: ['400', '500'],
-});
+const display = Inter_Tight({ subsets: ['latin'], display: 'swap', variable: '--font-inter-tight' });
+const sans = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
+const mono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-jetbrains' });
 
 const TITLE = `Lexicon: ${TAGLINE}`;
 
@@ -96,7 +76,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#070a0f',
+  themeColor: '#07090F',
   colorScheme: 'dark',
 };
 
@@ -104,7 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${instrument.variable} ${plexMono.variable}`}
+      className={`${display.variable} ${sans.variable} ${mono.variable}`}
     >
       {/*
         * The llms.txt v2 discovery convention (llmstxt.org): `rel="describedby"`
@@ -115,7 +95,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         * crawler honours is not something we get to find out.
         */}
       <link rel="describedby" type="text/plain" href="/llms.txt" />
-      <body>{children}</body>
+      <body>
+        <SiteHeader />
+        <main id="main-content">{children}</main>
+        <Ecosystem />
+      </body>
     </html>
   );
 }

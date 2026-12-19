@@ -9,6 +9,7 @@ import type { Correction, LexiconStats, TermScope } from '../core/index.js';
 import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { collapseWhitespace } from '../util/text.js';
+import { printJson } from './args.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
 function usageHint(io: IO): void {
@@ -100,7 +101,9 @@ export async function runLearn(words: readonly string[], opts: LearnOptions, io:
   const option = optionLikeWord(words);
   if (option !== undefined) {
     const error = `unknown option '${option}'; nothing was learned`;
-    const nextStep = 'see the usage: lexicon learn --help (learn takes --from, --project, --dry-run and --json)';
+    // `--heard Ashler --meant Ashlr.AI` is the likely guess: the spellings are words.
+    const nextStep =
+      'pass the two spellings as words, heard first: lexicon learn Ashler Ashlr.AI; the options are --from, --project, --dry-run and --json (see: lexicon learn --help)';
     if (opts.json) printJsonError(io, error, nextStep);
     io.stderr(`lexicon: unknown option '${safe(option)}'; nothing was learned\n`);
     io.stderr(`lexicon: ${nextStep}\n`);
@@ -293,7 +296,7 @@ export async function runStats(opts: StatsOptions, io: IO): Promise<number> {
     const stats = computeStats(loaded);
     const empty = emptyStatsNote(loaded);
     if (opts.json) {
-      line(io, JSON.stringify(jsonOk({ schemaVersion: 1, ...stats, ...skippedProjectJson(loaded), ...(empty ? { note: empty } : {}) }), null, 2));
+      printJson(io, jsonOk({ schemaVersion: 1, ...stats, ...skippedProjectJson(loaded), ...(empty ? { note: empty } : {}) }));
     } else {
       io.stdout(renderStats(stats, empty));
     }

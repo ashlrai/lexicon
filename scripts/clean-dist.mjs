@@ -7,6 +7,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /**
  * @param {string} dir the directory to remove; a missing one is fine
@@ -16,6 +17,6 @@ export async function cleanDist(dir) {
   await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(import.meta.url)) {
   await cleanDist(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'));
 }

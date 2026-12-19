@@ -28,7 +28,7 @@ import { build } from 'esbuild';
 import { readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { banner, sideEffectFreeSrc } from './bundle-shared.mjs';
+import { banner, builtinsViaRequire, lazyAjvProvider, lazyCommanderChildProcess, sideEffectFreeSrc } from './bundle-shared.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outfile = resolve(root, 'dist/cli/run.js');
@@ -53,7 +53,7 @@ await build({
   // No builtins-via-require here: with code splitting its CJS facade leaves
   // `(await import('node:crypto')).createHash` undefined, and a CLI run has no
   // hook-sized startup budget to win back.
-  plugins: [sideEffectFreeSrc],
+  plugins: [sideEffectFreeSrc, lazyCommanderChildProcess],
 });
 const chunks = readdirSync(resolve(root, 'dist/cli/chunks')).length;
 process.stdout.write(`dist/cli/run.js  ${(statSync(outfile).size / 1024).toFixed(0)} KB + ${chunks} chunks\n`);
@@ -78,3 +78,24 @@ await build({
   plugins: [sideEffectFreeSrc],
 });
 process.stdout.write(`dist/cli/index.js  ${(statSync(resolve(root, 'dist/cli/index.js')).size / 1024).toFixed(0)} KB\n`);
+
+const mcpOutfile = resolve(root, 'dist/mcp/server.js');
+await build({
+  absWorkingDir: root,
+  entryPoints: [resolve(root, 'src/mcp/server.ts')],
+  outfile: mcpOutfile,
+  allowOverwrite: true,
+  bundle: true,
+  platform: 'node',
+  target: 'node20',
+  format: 'esm',
+  banner: { js: banner },
+  legalComments: 'none',
+  minify: false,
+  sourcemap: false,
+  logLevel: 'warning',
+  // builtinsViaRequire is safe here only because there is no code splitting
+  // (the note above the run.js build). The plugin bundle proves the trio.
+  plugins: [sideEffectFreeSrc, builtinsViaRequire, lazyAjvProvider],
+});
+process.stdout.write(`dist/mcp/server.js  ${(statSync(mcpOutfile).size / 1024).toFixed(0)} KB\n`);

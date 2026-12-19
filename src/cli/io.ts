@@ -10,9 +10,19 @@
  */
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { TERM_CATEGORIES, commandLine, isProjectTrustError, sanitizeForDisplay, sanitizeForDisplayMax, shellWord, skippedProjectNote } from '../core/index.js';
-import type { LearnConflict, LoadedLexicon, StoreOptions, TermCategory, TermHolder } from '../core/index.js';
-import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
+// Leaf modules, not '../core/index.js': io.ts is on every command's eager
+// path, and the barrel's `export *` graph (exporters, importers, packs,
+// registry, ...) is evaluated wherever the barrel is.
+import { sanitizeForDisplay, sanitizeForDisplayMax } from '../core/sanitize.js';
+import { commandLine, shellWord } from '../util/shell.js';
+import { isProjectTrustError } from '../core/store.js';
+import { skippedProjectNote } from '../core/notes.js';
+import { TERM_CATEGORIES } from '../core/types.js';
+import type { LearnConflict } from '../core/conflict-note.js';
+import type { LoadedLexicon, TermCategory } from '../core/types.js';
+import type { StoreOptions, TermHolder } from '../core/store.js';
+import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
@@ -21,12 +31,13 @@ import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
 // file's core import. Re-exported so existing `from './io.js'` imports stay.
 export {
   CliRefusal,
-  DEFAULT_NEXT_STEP,
   jsonError,
   line,
+  parseIntOption,
+  parseOffsetOption,
   positiveIntOption,
+  printJson,
   printJsonError,
-  wholeNumber,
   type IO,
 } from './args.js';
 
@@ -303,13 +314,44 @@ export function debugStack(io: IO, err: unknown): void {
  * the commander wiring in index.ts stays a thin pass-through of exit codes.
  */
 export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_FAILURE): number {
-  const message = errorMessage(err);
-  const hint = errorNextStep(err);
+  const message = systemErrorMessage(err) ?? errorMessage(err);
+  const hint = errorNextStep(err) ?? unexpectedErrorHint(err);
   if (json) printJsonError(io, message, hint);
   io.stderr(`lexicon: ${safeMessage(message)}\n`);
   if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
   debugStack(io, err);
   return code;
+}
+
+/** What each fs syscall was doing, for systemErrorMessage. */
+const SYSCALL_ACTIONS: Readonly<Record<string, string>> = {
+  open: 'open', read: 'read', write: 'write', mkdir: 'create folder', rmdir: 'remove folder',
+  scandir: 'list folder', opendir: 'list folder', stat: 'read', lstat: 'read', access: 'read',
+  rename: 'move', unlink: 'remove', copyfile: 'copy', chmod: 'change permissions of',
+  symlink: 'link', realpath: 'resolve', utime: 'touch',
+};
+
+/**
+ * Node's bare fs error `ENOENT: no such file or directory, mkdir '/x'` as a
+ * sentence that says what lexicon was doing: `could not create folder /x: no
+ * such file or directory (ENOENT)`. A subprocess that could not be started
+ * (`spawn xclip ENOENT`) reads the same way. The errno code stays at the end
+ * for searching. Undefined for anything else (a lexicon error, an fs error
+ * whose message was already rewritten, a network error), which prints as it is.
+ */
+export function systemErrorMessage(err: unknown): string | undefined {
+  const code = errorCode(err);
+  if (code === undefined) return undefined;
+  if (isSpawnError(err)) {
+    if (code !== 'ENOENT' && code !== 'EACCES') return undefined;
+    const bin = (err as { path?: unknown }).path;
+    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : 'it exists but is not executable';
+    return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason} (${code})`;
+  }
+  const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
+  if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return undefined;
+  const [, , reason, syscall, from, to] = match;
+  return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === undefined ? '' : ` to ${to}`}: ${reason} (${code})`;
 }
 
 /** True under the global `--debug` flag or `LEXICON_DEBUG=1`. */
@@ -343,12 +385,57 @@ const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
   ETIMEDOUT: 'the connection timed out: check your network connection, then run the command again',
 };
 
+const CREATE_REFUSED_HINT =
+  'permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor';
+
+function pathExists(file: string): boolean {
+  try {
+    statSync(file);
+    return true;
+  } catch (err) {
+    // Only a confirmed absence counts; EACCES on stat means it may well exist.
+    return errorCode(err) !== 'ENOENT';
+  }
+}
+
+/** True for a subprocess-start failure: `spawn xclip ENOENT` carries syscall `spawn xclip` (or `spawnSync`). */
+function isSpawnError(err: unknown): boolean {
+  const syscall = typeof err === 'object' && err !== null ? (err as { syscall?: unknown }).syscall : undefined;
+  return typeof syscall === 'string' && (syscall.startsWith('spawn ') || syscall.startsWith('spawnSync '));
+}
+
+/** The bin a spawn error names (`err.path` is the command), shell-quoted; undefined when unusable. */
+function spawnBin(err: unknown): string | undefined {
+  const bin = (err as { path?: unknown }).path;
+  if (typeof bin !== 'string' || !bin) return undefined;
+  const word = shellWord(bin.startsWith('-') ? `./${bin}` : bin);
+  return sanitizeForDisplayMax(word, Infinity) === word ? word : undefined;
+}
+
 /** The next step for a Node system error, from its errno `code`. */
 export function systemErrorHint(err: unknown): string | undefined {
   const code = errorCode(err);
+  // A subprocess that could not start is not a missing lexicon file: `spawn
+  // xclip ENOENT` was told to `mkdir -p` the command's own name.
+  if (isSpawnError(err)) {
+    const bin = spawnBin(err) ?? 'the program';
+    if (code === 'ENOENT') return `${bin} is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again`;
+    if (code === 'EACCES') return `${bin} is on PATH but cannot be run: make it executable (chmod +x ${bin}), then run the command again`;
+    return undefined;
+  }
   // A port the process may not bind is not a file permission problem.
   if (code === 'EACCES' && (err as { syscall?: unknown }).syscall === 'listen') {
     return 'that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)';
+  }
+  // A Unix-socket listen reports port -1 (there is no port): "lsof -i :-1"
+  // and "--port" were nonsense for `daemon --expander`, whose flag is --socket.
+  if (code === 'EADDRINUSE' && (err as { syscall?: unknown }).syscall === 'listen' && (err as { port?: unknown }).port === -1) {
+    const address = (err as { address?: unknown }).address;
+    const where =
+      typeof address === 'string' && address && sanitizeForDisplayMax(address, Infinity) === address
+        ? ` (${address}; lsof ${shellWord(address)} finds it)`
+        : '';
+    return `that socket is already in use: a running expander or another process holds it${where}; stop it, or pass another path with --socket <path>`;
   }
   // A mkdir that cannot even make the first missing folder (read-only or unwritable parent): `mkdir -p` would fail the same way.
   if (code === 'ENOENT' && (err as { syscall?: unknown }).syscall === 'mkdir') {
@@ -356,7 +443,13 @@ export function systemErrorHint(err: unknown): string | undefined {
   }
   if (code === undefined || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return undefined;
   const { path: file, port } = err as { path?: unknown; port?: unknown };
-  return SYSTEM_ERROR_HINTS[code].replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
+  // Refused creating a file that is not there yet (a lock or temp file beside
+  // the lexicon): the folder is what needs fixing, so `chmod u+rw <file>`
+  // named a file that does not exist.
+  const template = (code === 'EACCES' || code === 'EPERM') && typeof file === 'string' && file && !pathExists(file)
+    ? CREATE_REFUSED_HINT
+    : SYSTEM_ERROR_HINTS[code];
+  return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
     if (placeholder === '<port>') return typeof port === 'number' ? String(port) : placeholder;
     if (typeof file !== 'string' || !file) return placeholder;
     const target = placeholder === '<dir>' ? path.dirname(file) : file;
@@ -404,18 +497,19 @@ export function jsonOk<T extends object>(doc: T): { ok: true } & T {
 
 /**
  * A `--category` value, trimmed and lowercased; undefined when the flag is
- * absent. An unknown one is a CliRefusal naming the categories, so every
- * command that takes `--category` (list, add, export, review) gives the same
- * next step. Trimmed as the local API trims `?category=`: `--category " brand"`
+ * absent. An unknown one is a CliRefusal naming the categories, with an
+ * example in the calling command's own form (`usage`, e.g. `lexicon add
+ * <canonical> <alias>`): every command used to suggest `lexicon list
+ * --category brand`, so `add --category nope` was told to run a list. Trimmed as the local API trims `?category=`: `--category " brand"`
  * (a quoted shell list) was refused there but taken by the HTTP API.
  */
-export function parseCategory(value: string | undefined): TermCategory | undefined {
+export function parseCategory(value: string | undefined, usage: string): TermCategory | undefined {
   if (value === undefined) return undefined;
   const lower = value.trim().toLowerCase();
   if (!(TERM_CATEGORIES as readonly string[]).includes(lower)) {
     throw new CliRefusal(
       `unknown category "${value.trim()}" (expected one of: ${TERM_CATEGORIES.join(', ')})`,
-      'use one of the listed categories, for example: lexicon list --category brand',
+      `use one of the listed categories, for example: ${usage} --category brand`,
     );
   }
   return lower as TermCategory;
@@ -437,11 +531,8 @@ export function parseCategoryLoose(value: string): TermCategory | undefined {
  */
 export function cwdOptionProblem(cwd: string | undefined): CliRefusal | undefined {
   if (cwd === undefined) return undefined;
-  try {
-    if (statSync(cwd).isDirectory()) return undefined;
-  } catch {
-    // missing or unreadable: refused below
-  }
+  // Missing or unreadable is refused below.
+  if (statIfPresentSync(cwd)?.isDirectory()) return undefined;
   return new CliRefusal(
     `--cwd "${safePath(cwd)}" is not an accessible directory`,
     'pass an existing directory you can access. Check the current directory with: lexicon --cwd . path',

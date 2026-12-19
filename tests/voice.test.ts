@@ -1714,6 +1714,35 @@ describe('lexicon voice (foreground)', () => {
     expect(code).toBe(EXIT_OK);
     expect(h.out.join('')).toBe('[0] Mason’s iPhone Microphone\n[1] External Microphone\n[2] MacBook Pro Microphone\n');
   });
+
+  // Catches: on Linux a failed pulse lookup plus an arecord that could not run printed "no audio input devices found" and exited 0.
+  it('--list-devices on Linux fails when both device lookups fail, and lists or reports none when one ran', async () => {
+    const linux = async (arecord: () => ExecResult) => {
+      const h = await harness({ platform: 'linux' });
+      h.deps.env = { PATH: h.binDir, LEXICON_FFMPEG_BIN: '/fake/bin/ffmpeg', LEXICON_WHISPER_BIN: '/fake/bin/whisper-cli' };
+      h.deps.exec = async (cmd, args) => {
+        if (path.basename(cmd) === 'arecord') return arecord();
+        if (args.includes('-sources')) return { code: 1, stdout: '', stderr: 'Unknown input format: pulse' };
+        return { code: 0, stdout: '', stderr: '' };
+      };
+      return { h, code: await runVoiceListDevices(h.opts, h.io, h.deps) };
+    };
+
+    const failed = await linux(() => {
+      throw new Error('spawn arecord ENOENT');
+    });
+    expect(failed.code).toBe(EXIT_ERROR);
+    expect(failed.h.out.join('')).toBe('');
+    expect(failed.h.err.join('')).toMatch(/could not list devices: `\S*ffmpeg -sources pulse` exited 1 and `arecord -l` failed \(spawn arecord ENOENT\)/);
+
+    const listed = await linux(() => ({ code: 0, stdout: ARECORD_LIST, stderr: '' }));
+    expect(listed.code).toBe(EXIT_OK);
+    expect(listed.h.out.join('')).toBe('[0] HDA Intel PCH (ALC295 Analog)  (hw:0,0)\n[1] Yeti Stereo Microphone (USB Audio)  (hw:1,0)\n');
+
+    const none = await linux(() => ({ code: 0, stdout: '', stderr: '' }));
+    expect(none.code).toBe(EXIT_OK);
+    expect(none.h.out.join('')).toBe('no audio input devices found\n');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1775,6 +1804,25 @@ describe('lexicon voice --json failures', () => {
     expect(doc.nextStep).toContain('--list-devices');
     expect(doc).not.toHaveProperty('output');
     expect(h.err.join('')).toContain('lexicon voice: recording failed (the recording is empty)');
+  });
+
+  // Catches: an error that carries no nextStep got only the message line,
+  // with nothing to run next and the stack hidden even for a bug report.
+  it('an unexpected throw names the bug report on stderr and in the document', async () => {
+    const h = await harness();
+    h.deps.exists = async () => {
+      throw new TypeError('probe broke');
+    };
+    expect(await runVoiceListDevices({ ...h.opts, json: true }, h.io, h.deps)).toBe(EXIT_ERROR);
+    expect(h.err.join('')).toContain('lexicon voice: probe broke\n');
+    expect(h.err.join('')).toContain('this may be a bug in lexicon');
+    expect(onlyDocument(h)).toMatchObject({
+      ok: false,
+      error: 'probe broke',
+      nextStep: expect.stringContaining('report it at https://github.com/ashlrai/lexicon/issues'),
+      code: EXIT_ERROR,
+    });
+    expect(h.err.join('')).not.toMatch(/\n\s+at /);
   });
 
   it('a whisper failure keeps the audio and says so in error', async () => {
@@ -1955,6 +2003,14 @@ describe('cleanTranscript', () => {
 
   it('preserves plain transcript words and punctuation unchanged', () => {
     const transcript = "Hello, Mason! Let's ship version 2.0: is it ready? Yes; it is.";
+    expect(cleanTranscript(transcript)).toBe(transcript);
+  });
+
+  it.each([
+    'Music and applause filled the room. Everyone laughs, then waits in silence.',
+    'Please pause the recording until the background noise and static fade.',
+    'Café guests enjoyed the music, and the pianist played a well-known melody.',
+  ])('preserves ordinary unmarked prose verbatim: %s', (transcript) => {
     expect(cleanTranscript(transcript)).toBe(transcript);
   });
 

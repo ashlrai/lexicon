@@ -351,6 +351,9 @@ describe('voice and clipboard paste failures carry actionable steps on stderr an
     const baseDeps = {
       platform: 'darwin' as const,
       env: { PATH: binDir },
+      // The simulated darwin lookup splits PATH on ':', which cuts a Windows
+      // host's drive letter (D:\...), so name the stand-ins' folder directly too.
+      extraBinDirs: [binDir],
       globalPath,
       tmpDir: tmp,
       modelFallbackDirs: [] as string[],

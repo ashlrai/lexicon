@@ -21,6 +21,58 @@ const FIXED_LEXICON: Lexicon = {
   ],
 };
 
+// One vi.fn per mocked core name, shared by the barrel mock and the leaf-module
+// mocks below: commands.ts and io.ts import store/normalize/suggest/trust/types
+// directly (the barrel's `export *` targets evaluate wherever it is imported,
+// so the eager path must not touch it), which means mocking only
+// '../src/core/index.js' would leave those imports unmocked. Registering the
+// same fn under both import paths keeps `vi.mocked(core.X)` effective either way.
+const coreFns = vi.hoisted(() => {
+  const fns = new Map<string, ReturnType<typeof vi.fn>>();
+  return {
+    fn(name: string): ReturnType<typeof vi.fn> {
+      let f = fns.get(name);
+      if (!f) {
+        f = vi.fn();
+        fns.set(name, f);
+      }
+      return f;
+    },
+  };
+});
+
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
+  return {
+    ...actual,
+    loadLexicon: coreFns.fn('loadLexicon'),
+    readLexiconFile: coreFns.fn('readLexiconFile'),
+    resolvePaths: coreFns.fn('resolvePaths'),
+    addTerm: coreFns.fn('addTerm'),
+    addTerms: coreFns.fn('addTerms'),
+    removeTerm: coreFns.fn('removeTerm'),
+    removeAlias: coreFns.fn('removeAlias'),
+    writeLexiconFile: coreFns.fn('writeLexiconFile'),
+    findTerm: coreFns.fn('findTerm'),
+  };
+});
+vi.mock('../src/core/normalize.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/normalize.js')>();
+  return { ...actual, normalize: coreFns.fn('normalize'), normalizeWithIndex: coreFns.fn('normalizeWithIndex'), diffSummary: coreFns.fn('diffSummary') };
+});
+vi.mock('../src/core/suggest.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/suggest.js')>();
+  return { ...actual, suggestAliases: coreFns.fn('suggestAliases') };
+});
+vi.mock('../src/core/trust.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/trust.js')>();
+  return { ...actual, isTrusted: coreFns.fn('isTrusted'), getTrustPath: coreFns.fn('getTrustPath') };
+});
+vi.mock('../src/core/types.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/types.js')>();
+  return { ...actual, emptyLexicon: coreFns.fn('emptyLexicon') };
+});
+
 vi.mock('../src/core/index.js', async (importOriginal) => {
   // The core's plain data (the sanitizer, the TERM_CATEGORIES / EXPORT_FORMATS
   // tuples) is real; everything that touches disk is replaced below.
@@ -51,46 +103,47 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
     const output = text.replace(re, 'Ashlr.AI');
     return { input: text, output, replacements, changed: output !== text };
   };
-  const harvestRepo = vi.fn(async () => []);
+  const harvestRepo = coreFns.fn('harvestRepo').mockImplementation(async () => []);
   return {
     ...actual,
     // runNormalize matches through an index (loadMatcherIndex, the real one: two terms are built in memory).
-    normalizeWithIndex: vi.fn((text: string) => normalize(text)),
-    diffSummary: vi.fn((r: NormalizeResult) =>
+    normalizeWithIndex: coreFns.fn('normalizeWithIndex').mockImplementation((text: string) => normalize(text)),
+    diffSummary: coreFns.fn('diffSummary').mockImplementation((r: NormalizeResult) =>
       r.replacements.map((x) => `"${x.original}" -> "${x.replacement}" (${x.reason}, ${x.confidence.toFixed(2)})`).join('\n'),
     ),
-    loadLexicon: vi.fn(async () => ({
+    loadLexicon: coreFns.fn('loadLexicon').mockImplementation(async () => ({
       merged: lexicon,
       global: { path: state.globalPath, scope: 'global', lexicon, exists: true },
       ...(state.projectPath
         ? { project: { path: state.projectPath, scope: 'project', lexicon: { version: 1, terms: [] }, exists: true } }
         : {}),
     })),
-    readLexiconFile: vi.fn(async (p: string, scope: string) => ({ path: p, scope, lexicon, exists: true })),
-    resolvePaths: vi.fn(() => (state.projectPath ? { global: state.globalPath, project: state.projectPath } : { global: state.globalPath })),
-    addTerm: vi.fn(async (term: { canonical: string; aliases: string[] }, opts?: { scope?: string; defaultAliases?: string[] }) => ({
+    readLexiconFile: coreFns.fn('readLexiconFile').mockImplementation(async (p: string, scope: string) => ({ path: p, scope, lexicon, exists: true })),
+    resolvePaths: coreFns.fn('resolvePaths').mockImplementation(() => (state.projectPath ? { global: state.globalPath, project: state.projectPath } : { global: state.globalPath })),
+    addTerm: coreFns.fn('addTerm').mockImplementation(async (term: { canonical: string; aliases: string[] }, opts?: { scope?: string; defaultAliases?: string[] }) => ({
       file: { path: opts?.scope === 'project' ? '/tmp/proj/.lexicon.yaml' : state.globalPath, scope: opts?.scope ?? 'global', lexicon, exists: true },
       term: term.aliases.length === 0 && opts?.defaultAliases ? { ...term, aliases: opts.defaultAliases } : term,
       created: true,
     })),
-    addTerms: vi.fn(async (terms: { canonical: string; aliases: string[] }[], opts?: { scope?: string }) => ({
+    addTerms: coreFns.fn('addTerms').mockImplementation(async (terms: { canonical: string; aliases: string[] }[], opts?: { scope?: string }) => ({
       file: { path: opts?.scope === 'project' ? '/tmp/proj/.lexicon.yaml' : state.globalPath, scope: opts?.scope ?? 'global', lexicon, exists: true },
       results: terms.map((term) => ({ term, created: true })),
     })),
-    removeTerm: vi.fn(async (canonical: string) => canonical === 'Ashlr.AI'),
-    removeAlias: vi.fn(async (canonical: string, alias: string, opts?: { scope?: string }) => {
-      if (canonical !== 'Ashlr.AI') throw new Error(`no term "${canonical}" in the global or project lexicon`);
-      if (alias !== 'Ashler') throw new Error(`"${alias}" is not an alias of "Ashlr.AI" in the global or project lexicon`);
+    removeTerm: coreFns.fn('removeTerm').mockImplementation(async (canonical: string) => canonical === 'Ashlr.AI'),
+    removeAlias: coreFns.fn('removeAlias').mockImplementation(async (canonical: string, alias: string, opts?: { scope?: string }) => {
+      // The store throws InputError for a miss; a plain Error reads as a lexicon bug.
+      if (canonical !== 'Ashlr.AI') throw new InputError(`no term "${canonical}" in the global or project lexicon`);
+      if (alias !== 'Ashler') throw new InputError(`"${alias}" is not an alias of "Ashlr.AI" in the global or project lexicon`);
       const term = { canonical: 'Ashlr.AI', aliases: ['Ashlar'] };
       return { term, files: [{ path: opts?.scope === 'project' ? '/tmp/proj/.lexicon.yaml' : state.globalPath, scope: opts?.scope ?? 'global', lexicon, exists: true }] };
     }),
     isProjectTrustError: actual.isProjectTrustError,
-    findTerm: vi.fn(),
+    findTerm: coreFns.fn('findTerm'),
     harvestRepo,
     // runHarvest reads the report; the candidates still come from the harvestRepo mock.
-    harvestReport: async (...args: unknown[]) => ({ candidates: await (harvestRepo as (...a: unknown[]) => Promise<unknown>)(...args), truncated: false, filesScanned: 0, belowMinCount: 0, symbolsOnly: 0 }),
-    exportLexicon: vi.fn((_l: Lexicon, format: string) => `export:${format}`),
-    exportLexiconWithNotes: vi.fn((_l: Lexicon, format: string) => ({
+    harvestReport: async (...args: unknown[]) => ({ candidates: await (harvestRepo as unknown as (...a: unknown[]) => Promise<unknown>)(...args), truncated: false, filesScanned: 0, belowMinCount: 0, symbolsOnly: 0 }),
+    exportLexicon: coreFns.fn('exportLexicon').mockImplementation((_l: Lexicon, format: string) => `export:${format}`),
+    exportLexiconWithNotes: coreFns.fn('exportLexiconWithNotes').mockImplementation((_l: Lexicon, format: string) => ({
       text: `export:${format}`,
       notes: format === 'google' ? ['left out 1 phrase over 100 characters: "X"'] : [],
     })),
@@ -101,17 +154,18 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
       'claude-md': { description: 'Markdown snippet for CLAUDE.md', ext: 'md' },
       json: { description: 'Raw lexicon JSON', ext: 'json' },
     },
-    suggestAliases: vi.fn((c: string) => (c === 'Ashlr.AI' ? ['Ashler', 'Ashlar', 'Ashlr AI'] : [])),
-    writeLexiconFile: vi.fn(async () => undefined),
-    emptyLexicon: vi.fn((): Lexicon => ({ version: 1, terms: [] })),
-    getTrustPath: vi.fn(() => path.join(path.dirname(state.globalPath), 'trust.json')),
-    isTrusted: vi.fn(async () => 'trusted'),
+    suggestAliases: coreFns.fn('suggestAliases').mockImplementation((c: string) => (c === 'Ashlr.AI' ? ['Ashler', 'Ashlar', 'Ashlr AI'] : [])),
+    writeLexiconFile: coreFns.fn('writeLexiconFile').mockImplementation(async () => undefined),
+    emptyLexicon: coreFns.fn('emptyLexicon').mockImplementation((): Lexicon => ({ version: 1, terms: [] })),
+    getTrustPath: coreFns.fn('getTrustPath').mockImplementation(() => path.join(path.dirname(state.globalPath), 'trust.json')),
+    isTrusted: coreFns.fn('isTrusted').mockImplementation(async () => 'trusted'),
     sanitizeForDisplay,
   };
 });
 
 import * as core from '../src/core/index.js';
-import { findPackageRoot, resolveCliEntry } from '../src/cli/cli-entry.js';
+import { resolveCliEntry } from '../src/cli/cli-entry.js';
+import { findPackageRoot } from '../src/util/package.js';
 import { launchAgentPlist, scheduledTaskXml, systemdUnit } from '../src/cli/cmd-serve.js';
 import { HOOK_EVENTS, findInstalledLexiconPlugin, mergeHookIntoSettings, resolveIntegrationPaths, settingsHasLexiconHook } from '../src/cli/claude-settings.js';
 import {
@@ -132,8 +186,9 @@ import {
   runRemove,
   runHarvest,
 } from '../src/cli/commands.js';
-import { DEFAULT_NEXT_STEP, PROJECT_TRUST_NEXT_STEP, fail, positiveIntOption } from '../src/cli/io.js';
-import { InputError } from '../src/util/errors.js';
+import { PROJECT_TRUST_NEXT_STEP, fail } from '../src/cli/io.js';
+import { DEFAULT_NEXT_STEP, positiveIntOption } from '../src/cli/args.js';
+import { InputError, UNEXPECTED_ERROR_NEXT_STEP } from '../src/util/errors.js';
 import { registersLexicon } from '../src/cli/cmd-doctor.js';
 import type { DoctorDeps } from '../src/cli/cmd-doctor.js';
 import { codexBlock, targetFor } from '../src/cli/cmd-install.js';
@@ -738,6 +793,24 @@ describe('add / remove / path', () => {
     expect(io.err).toContain('lexicon: --project and --global cannot be combined');
   });
 
+  // Catches: `remove ""` reached the store and came back `term "" not found`
+  // with the empty-lexicon step; the argument was the problem, not the lexicon.
+  it('remove refuses an empty canonical and an empty --alias before any lexicon read', async () => {
+    const term = makeIO();
+    expect(await runRemove('   ', {}, term)).toBe(1);
+    expect(term.err).toBe('lexicon: canonical must not be empty; nothing was removed\nlexicon: pass the term to remove, e.g. lexicon remove "Ashlr.AI"\n');
+    expect(core.loadLexicon).not.toHaveBeenCalled();
+    const alias = makeIO();
+    expect(await runRemove('Nope', { alias: ' ', json: true }, alias)).toBe(1);
+    expect(JSON.parse(alias.out)).toEqual({
+      ok: false,
+      error: 'alias must not be empty; nothing was removed',
+      nextStep: 'pass the alias to drop, e.g. lexicon remove Nope --alias Ashler',
+    });
+    expect(core.loadLexicon).not.toHaveBeenCalled();
+    expect(core.removeAlias).not.toHaveBeenCalled();
+  });
+
   // Catches: on an empty lexicon `lexicon remove Nope` pointed to `lexicon list`, which shows nothing.
   it('remove on an empty lexicon points to lexicon setup / lexicon add, not lexicon list', async () => {
     const empty = { version: 1 as const, terms: [] };
@@ -852,7 +925,7 @@ describe('add / remove / path', () => {
     expect(term.err).toContain('lexicon: run lexicon list to see the exact canonical spellings');
     const alias = makeIO();
     expect(await runRemove('Nope', { json: true, alias: 'x' }, alias)).toBe(1);
-    expect(JSON.parse(alias.out)).toEqual({ ok: false, error: 'no term "Nope" in the global or project lexicon', nextStep: DEFAULT_NEXT_STEP, canonical: 'Nope', alias: 'x', removed: false });
+    expect(JSON.parse(alias.out)).toEqual({ ok: false, error: 'no term "Nope" in the global or project lexicon', nextStep: 'run lexicon list --query Nope to see the exact spellings of the terms', canonical: 'Nope', alias: 'x', removed: false });
     vi.mocked(core.removeTerm).mockRejectedValueOnce(new core.ProjectTrustError('/tmp/proj/.lexicon.yaml', 'untrusted'));
     const trust = makeIO();
     expect(await runRemove('Ashlr.AI', { json: true }, trust)).toBe(1);
@@ -1581,12 +1654,12 @@ describe('handler integer options', () => {
 });
 
 describe('--json failure documents', () => {
-  it('fail() always carries nextStep: the unreadable-lexicon hint, the trust step, else the default', () => {
+  it('fail() always carries nextStep: the unreadable-lexicon hint, the trust step, else the bug-report step', () => {
     const plain = makeIO();
     expect(fail(plain, new Error('disk full'), true)).toBe(1);
-    expect(JSON.parse(plain.out)).toEqual({ ok: false, error: 'disk full', nextStep: 'fix what error names, then run the command again (its --help lists the flags)' });
-    // The generic step stays off stderr: it says nothing the error line does not.
-    expect(plain.err).toBe('lexicon: disk full\n');
+    expect(JSON.parse(plain.out)).toEqual({ ok: false, error: 'disk full', nextStep: UNEXPECTED_ERROR_NEXT_STEP });
+    // An unexpected failure gets its next move on stderr too: --debug and where to report.
+    expect(plain.err).toBe(`lexicon: disk full\nlexicon: ${UNEXPECTED_ERROR_NEXT_STEP}\n`);
     const trust = makeIO();
     fail(trust, new core.ProjectTrustError('/tmp/proj/.lexicon.yaml', 'untrusted'), true);
     expect(JSON.parse(trust.out)).toEqual({ ok: false, error: expect.stringContaining('is untrusted'), nextStep: expect.stringContaining('run lexicon trust') });

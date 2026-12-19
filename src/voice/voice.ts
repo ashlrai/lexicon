@@ -81,7 +81,7 @@ import {
 import type { RecordingState, WavCheck } from './recorder.js';
 import { MissingToolError, TranscribeInterruptedError, WhisperExitError, WhisperTimeoutError, transcribeFile } from './transcribe.js';
 import type { TranscribeOptions, TranscribeResult } from './transcribe.js';
-import { errorCode, errorMessage, nextStepOf } from '../util/errors.js';
+import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
 import { plural } from '../util/text.js';
 
 export const EXIT_OK = 0;
@@ -286,7 +286,7 @@ async function runReported(
     code = await body(tracked, r);
   } catch (e) {
     const msg = errorMessage(e);
-    const step = nextStepOf(e);
+    const step = nextStepOf(e) ?? unexpectedErrorHint(e);
     io.stderr(`lexicon voice: ${msg}\n${step ? `  ${step}\n` : ''}`);
     if (debugRequested(process.argv, r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
     code = failed(r, EXIT_ERROR, msg, step);
@@ -822,7 +822,7 @@ function transcribeFailed(r: Resolved, io: VoiceIO, e: unknown, wav: string, opt
     ? installSteps(r.platform, { ffmpeg: false, whisper: true }).join(' ')
     : e instanceof WhisperExitError
       ? whisperExitStep(e, wav, opts.model ?? DEFAULT_MODEL, r.platform)
-      : nextStepOf(e);
+      : (nextStepOf(e) ?? unexpectedErrorHint(e));
   io.stderr(`lexicon voice: ${errorMessage(e)} (audio kept at ${wav})\n${step && !missing ? `  ${step}\n` : ''}`);
   if (debugRequested(process.argv, r.env) && e instanceof Error && e.stack) io.stderr(`${e.stack}\n`);
   return failed(r, missing ? EXIT_MISSING_TOOL : EXIT_ERROR, `${errorMessage(e)} (audio kept at ${wav})`, step);
@@ -1309,7 +1309,7 @@ async function listDevices(opts: VoiceOptions, io: VoiceIO, r: Resolved, deps: V
   const tools = await requireTools(r, io, deps, { ffmpeg: true, whisper: false });
   if (!tools) return EXIT_MISSING_TOOL;
   try {
-    const devices = await listAudioDevices({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec });
+    const devices = await listAudioDevices({ platform: r.platform, ffmpeg: tools.ffmpeg, exec: r.exec, failWhenLookupsFail: true });
     if (opts.json) io.stdout(`${JSON.stringify(devices)}\n`);
     else io.stdout(formatDeviceList(devices));
     return EXIT_OK;

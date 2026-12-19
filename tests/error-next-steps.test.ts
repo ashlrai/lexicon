@@ -12,12 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runImport } from '../src/cli/cmd-import.js';
 import { runTermsAdd } from '../src/cli/cmd-terms.js';
 import { runAdd, runExport, runHarvest, runList } from '../src/cli/commands.js';
-import { DEFAULT_NEXT_STEP } from '../src/cli/args.js';
+import { CliRefusal } from '../src/cli/args.js';
 import { fail, ownNextStep } from '../src/cli/io.js';
 import { parsePackList, unknownSetupApp } from '../src/cli/setup/detect.js';
 import { findRegistryEntry, loadRegistryIndex } from '../src/core/registry.js';
 import type { Prompter } from '../src/cli/prompt.js';
-import { actionableError, nextStepOf } from '../src/util/errors.js';
+import { InputError, UNEXPECTED_ERROR_NEXT_STEP, actionableError, nextStepOf, unexpectedErrorHint } from '../src/util/errors.js';
 import { makeIO } from './helpers.js';
 
 let tmp: string;
@@ -68,6 +68,20 @@ describe('actionableError and nextStepOf', () => {
   });
 });
 
+describe('unexpectedErrorHint', () => {
+  it('names the bug report for anything unexpected, including a thrown string', () => {
+    expect(unexpectedErrorHint(new TypeError('undefined is not a function'))).toBe(UNEXPECTED_ERROR_NEXT_STEP);
+    expect(unexpectedErrorHint('thrown string')).toBe(UNEXPECTED_ERROR_NEXT_STEP);
+  });
+
+  it('stays out of refusals and errors whose message already carries the step', () => {
+    expect(unexpectedErrorHint(new InputError('term "Nope" not found'))).toBeUndefined();
+    expect(unexpectedErrorHint(new CliRefusal('nope', 'do this'))).toBeUndefined();
+    expect(unexpectedErrorHint(new CliRefusal('nope'))).toBeUndefined();
+    expect(unexpectedErrorHint(Object.assign(new Error('x'), { name: 'TrustRegistryUnreadableError' }))).toBeUndefined();
+  });
+});
+
 describe('fail', () => {
   it('prints the error, then its next step, and no stack trace', () => {
     const shown = reported(actionableError('what happened', 'run: lexicon doctor'));
@@ -80,10 +94,22 @@ describe('fail', () => {
     expect(JSON.parse(shown.out)).toEqual({ ok: false, error: 'what happened', nextStep: 'run: lexicon doctor' });
   });
 
-  it('keeps the default next step for an error that has none', () => {
+  it('points an error that has no next step at the bug report', () => {
     const shown = reported(new Error('bare'), true);
-    expect(shown.err).toBe('lexicon: bare\n');
-    expect(JSON.parse(shown.out).nextStep).toBe(DEFAULT_NEXT_STEP);
+    expect(shown.err).toBe(`lexicon: bare\nlexicon: ${UNEXPECTED_ERROR_NEXT_STEP}\n`);
+    expect(JSON.parse(shown.out).nextStep).toBe(UNEXPECTED_ERROR_NEXT_STEP);
+  });
+
+  it('adds no fallback line to an error the user caused', () => {
+    for (const err of [
+      new InputError('term "Nope" not found'),
+      new CliRefusal('unknown option --bogus'),
+      new CliRefusal('still nothing to do'), // no nextStep of its own: the message stands
+      Object.assign(new Error('the trust registry at /x is not valid JSON'), { name: 'TrustRegistryUnreadableError' }),
+    ]) {
+      const shown = reported(err);
+      expect(shown.err).toBe(`lexicon: ${err.message}\n`);
+    }
   });
 
   it('prints the stack only under LEXICON_DEBUG=1', () => {
@@ -192,7 +218,7 @@ describe('import', () => {
     const category = await thrownBy(() => runImport('terms.csv', { format: 'csv', cwd: tmp, category: 'nope' }, makeIO(), read));
     expect(category).toMatchObject({
       message: expect.stringMatching(/^unknown category "nope"/),
-      nextStep: expect.stringContaining('lexicon list --category brand'),
+      nextStep: expect.stringContaining('lexicon import <file> --category brand'),
     });
     await expect(fs.access(globalPath)).rejects.toThrow();
   });

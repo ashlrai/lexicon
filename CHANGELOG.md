@@ -5,6 +5,9 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 <!-- fresh:begin table:releases -->
 | Version | Released |
 |---|---|
+| 0.5.18 | 2026-12-18 |
+| 0.5.17 | 2026-12-18 |
+| 0.5.16 | 2026-12-18 |
 | 0.5.14 | 2026-12-14 |
 | 0.5.13 | 2026-11-21 |
 | 0.5.12 | 2026-11-09 |
@@ -32,24 +35,72 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Changed
 
+- The MCP server now keeps warm lexicon loads and matcher indexes while the underlying files are unchanged, still notices edits immediately, and records `normalize_transcript` hit counts off the response path while draining those writes on shutdown. Repeated calls no longer re-read and re-parse an unchanged lexicon, and a client that disconnects right after a successful normalize no longer drops those hit counters.
+- The Claude Code prompt hook now imports only the modules on its warm path instead of the whole core barrel, keeping packs, registry and schema code out of the hook bundle and off every prompt that never touches them.
+- Session start is about a quarter faster on a typical lexicon (150 terms: 25.7 ms to 18.5 ms of the hook's own time), and `lexicon export claude-md` saves the same 6 ms. Sorting canonicals no longer builds an `Intl.Collator` when the text is printable ASCII (loading ICU's collation data cost 6 to 8 ms of every fresh process; the order is unchanged and tested against the collator pair by pair), and the capped session table sorts and renders each term once instead of three times.
+
+### Fixed
+
+- `lexicon pending` reads the review queue again from an installed CLI, and `lexicon hook` queues into it. The bundled CLI could not load its YAML parser for that one file, so `lexicon pending` (and `lexicon suggest`, `lexicon doctor`) called a healthy `pending-aliases.yaml` invalid YAML, `lexicon doctor --fix --apply` would have moved it aside, and a hook registered as `lexicon hook` queued nothing. The plugin's hook was not affected.
+- Spelling ownership checks now use the same NFC-aware comparison everywhere the store does. `learn_correction`, term lookup and removal, project merges, and the MCP write gate all treat another Unicode normalization form of the same spelling as the same term, and project writes under symlinked directories key the not-yet-written file to the path it will really have on disk.
+- A hand-edited lexicon file that fails the schema now says what YAML read and how to write it, on every surface that shows the error (`lexicon list`, `doctor`, the MCP tools, the local API). `terms[0].aliases: Invalid input: expected array, received string` is now `terms[0].aliases: is a string, not a list: write aliases: [first, second]`. The same goes for a missing or empty canonical, an unquoted number or `true` where text belongs, terms written as a mapping or a bare word, a quoted flag or `minConfidence`, an out-of-range `minConfidence` or hit count, and an unknown category or scope. The offending value is never quoted back.
+- Import candidates with the same count (`lexicon import git`, `github`, `contacts` and the other sources) are listed in the fixed text order every other list uses. The tie was broken with a bare `localeCompare`, so under a Swedish locale `Äpple` came after `Zeta`.
+- Voice transcript cleaning removes consecutive bracketed sound tags before punctuation without leaving an extra space or losing spoken words.
+- `lexicon import --guided` (and MCP `import_vocabulary`) reads quoted calendar attendee names as the name itself. A Calendar entry like `CN="Doe, Jane"` was proposed as `"Doe, Jane"` with its quotes, a name holding a colon was cut off at it, and an empty `CN=""` became a person named `""`.
+- `lexicon harvest` no longer proposes a Go module, Rust crate or Python project literally named `app`, `cli` or `server` as a product, as it already refused for `package.json`.
+
+### Internal
+
+- `tests/daemon/expander-process.test.ts` runs the resident expander as a real `lexicon daemon --expander` process (POSIX) against a real lexicon file (#220): SIGTERM and SIGINT exit 143 and 130 and remove the socket, a second start on a live socket is refused and leaves the first serving, the stale socket a SIGKILL leaves behind is replaced on restart, edits are picked up live while a broken edit keeps the previous lexicon and is reported once, a lexicon that will not load exits before listening, clients that hang up mid-request do not stop it, and a CLI fast read through it matches the direct CLI.
+- Refresh the landing-page implementation and supporting docs (`docs/LANDING.md`, `docs/PLATFORMS.md`, `docs/WINDOWS-APP.md`, `docs/PACKS.md`, `docs/AGENT-NATIVE.md`, `apps/windows/README.md`) to match the current site build, Windows tray-app verification status, and pack guidance.
+
+## 0.5.18 (2026-12-18)
+
+## 0.5.17 (2026-12-18)
+
+### Fixed
+
+- The test suite runs `tests/daemon/fast-client.test.ts` on its own, after every other file. On Windows the expander's named pipe is shared by every process of the user, so its stand-in daemon answered `lexicon path` in `tests/compile-cache.test.ts` with exit code 3 whenever the two files ran at once, which failed the full CI run on the `v0.5.16` tag.
+
+## 0.5.16 (2026-12-18)
+
+### Fixed
+
+- `lexicon voice --list-devices` on Linux now fails with an error when both device lookups (`pactl` and `arecord`) fail, instead of reporting an empty device list. (#1437)
+
+### Changed
+
+- Tests now assert that `lexicon install` names the config file path when it refuses a config that is not a JSON object. (#1438)
+- `docs/schema-limit-reference.md` runnable example now asserts the `never`, `context`, `settings` and `createdAt` limits. (#1439)
+
+
+### Changed
+
 - `lexicon doctor --help` now lists the MCP client, clipboard, voice and login service checks. (#1170)
 - Usage and file errors name the next step: an unknown option lists what the command takes and its flags, `alias`, `unalias`, `match`, `rewrite`, `ls` and `rm` point at the command that does that job, a failed file write names the real path in its `chmod`/`mkdir`/`lsof` fix, a small binary file is called binary instead of a cut-off UTF-16 export, and `lexicon doctor` names the unreadable Claude config file and how to fix it.
 - More refusals say what to run next, on a second `lexicon:` line and as `nextStep` under `--json` (which used to carry the generic one): an empty canonical for `add` and `terms add`; `add --interactive` and `harvest --interactive` off a terminal or with `--json`; `import` of a missing file, a directory or an unknown `--source`; `install` with an unknown client, a bad `--scope`, `--project` for a client that has no project config, or a config file that is not valid JSON; `review --project --global`; `setup` with an unknown `--app`, `--clients` or `--packs` name; and `pack add` / `pack remove` with a missing registry index, an unknown ref, a version the registry does not have, or a pack that is not installed. `setup --json` and `install --json` now print the same next step on stdout as on stderr.
 - The fix an error carries now reaches the MCP server and the local API, not only the CLI: a tool or resource error adds a `Next step:` line (an unknown export format, a pack with no terms, a harvest path that is not a folder, an import that does not parse or is not UTF-8, a `LEXICON_PATH` that is not a regular file, a broken hits file, an unreadable project file to trust, a registry that cannot be fetched), and a `lexicon serve` error body adds `nextStep` (never on an anonymous 500). A refused write to an untrusted project lexicon prints `run lexicon trust ...` on stderr too, not only under `--json`, and `lexicon serve` on a taken port names `lexicon serve --port 0`.
 - `lexicon` starts faster: `npm run build` now bundles `dist/cli/run.js` with esbuild, so a run loads one file instead of about 200 (95 of them zod). `lexicon list`, `stats`, `path` and `normalize` use about 45% less CPU.
 - `lexicon` commands reuse compiled code between runs: the CLI turns on Node's compile cache (Node 22.1 or later), in the `node-compile-cache` directory beside the global lexicon that the prompt hook already uses. Each command spends about 22 ms less CPU (`lexicon list` about 10% less in total). Nothing is cached when the lexicon directory does not exist yet or under `--dry-run`, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off.
+- The plugin's MCP server reuses compiled code between sessions: `plugin/mcp-server.mjs` is now a small entry that turns on Node's compile cache (beside an existing lexicon directory, as the CLI does) and loads the server bundle, `plugin/mcp-main.mjs`. A session start spends about 25 ms (9%) less CPU. Client configs keep pointing at `plugin/mcp-server.mjs`.
 - The prompt hook and the MCP server no longer load `node:crypto` or `node:child_process` at startup (about 6 ms and some 45 builtin modules per prompt or session start): hashing, lock tokens, pack preview tokens and `git` for `harvest` load them on first use. A prompt with nothing to correct loads neither.
 - Browser extension: the background worker checks the shape of each runtime message before routing it, and the content script, popup, options and pairing pages check each reply against the request that produced it. A correction whose `reason` is not `alias`, `phonetic` or `fuzzy` is rejected, and an unreadable reply fails with `unexpected reply from background`. (#1292)
 - `packaging/homebrew/lexicon.rb` points at the v0.5.14 tag archive. (#1278)
 
 ### Fixed
 
+- `lexicon add -i` lists the valid categories when it asks again after an unknown category. (#1171)
+- `lexicon pack update` no longer points at a flag it does not have. When an update approval no longer matched the installed pack, the next step said to run `lexicon pack update --preview`, which fails with `unknown option`; it now names `lexicon pack update --dry-run`. A test checks the flags of every `lexicon` command the source prints against the CLI, as the docs are already checked.
 - "it's port 8080 not port 3000" (also "version 2 not version 3", "node 22 not node 20", "p1 not p2") is no longer read as a spelling correction: two unquoted sides that differ only in their numbers are two values. The prompt hook asked the agent to call `learn_correction` for them and queued a pending alias, and the alias learned rewrote every later "port 3000". A name written with a digit ("it's k8s not kates") is still caught, and quoting both sides still records the pair. The hook's own check for two ordinary words now sets aside the words both sides share, so "it's the handler not the helper" is left alone the way "it's handler not helper" was.
 - Local API: a 400 for a `POST /add` body now lists `context?` among the fields the route takes, as the endpoint accepts it and docs/LOCAL-API.md says. The field lists in every body 400 are now derived from the request schemas, so they cannot drift again.
 - The once-a-day onboarding note (`SessionStart` with an empty lexicon) is no longer silenced by a `lastNotedAt` in the future in `onboard-note.json`. A clock that was wrong when the note was recorded, or a config directory synced from a machine ahead of this one, kept the note away until that time came; a time a day or more ahead is now read as never noted and rewritten.
 - The first-run guides distinguish doctor readiness from its exit status and give runnable examples for dictionary exports and the bundled community registry.
 - CLI errors for invalid working directories and categories, harvest paths, import input, missing project lexicons, pending aliases, and clipboard mode conflicts name a recovery command. Thrown refusals include a stack trace only in debug mode.
 - Numbered prompts (`lexicon setup`, `lexicon add`, `lexicon import --guided`) take whole numbers only. `1-3` in a checklist toggled item 1 alone and `2x` picked choice 2; both are now asked again.
+- `lexicon import --project --dry-run` names the project lexicon the real run would create. With no `.lexicon.yaml` yet, the preview left the destination out of the summary and of `path` under `--json`.
+- espanso import reports an entry that is not a mapping (a bare string in `matches:`) at its own line as `match is not a mapping`. It was reported at its position in the list, as a match with no `replace`.
+- A plain-text dictionary with a term named `matches` (`matches: maches`) imports as text. Format detection took the line for an espanso file and the import failed.
+- An imported term whose `never` or `context` list repeats a word in another case keeps one copy.
 - `lexicon import` merges rows the way the store compares spellings (any case, Unicode NFC). A file with `Café` written precomposed and decomposed previewed as two new terms, and an alias that only re-spelled the canonical was kept. Merging many rows into one canonical is now linear: 20,000 such rows took about 12 seconds.
 
 ### Internal

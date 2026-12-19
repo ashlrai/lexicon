@@ -15,6 +15,7 @@ import type { ExportOptions, Lexicon } from '../types.js';
 import { canonicalList, quotedNames, sortByImportance } from './shared.js';
 import { plural } from '../../util/text.js';
 import type { ExportSink } from './shared.js';
+import { formatJson } from '../../util/text.js';
 
 export const ASSEMBLYAI_WORD_BOOST_MAX = 1000;
 export const ASSEMBLYAI_PHRASE_MAX_WORDS = 6;
@@ -34,5 +35,5 @@ export function exportAssemblyai(lexicon: Lexicon, _opts: ExportOptions = {}, si
   if (overCap.length > 0) {
     sink?.notes.push(`left out ${plural(overCap.length, 'phrase')} past AssemblyAI's ${ASSEMBLYAI_WORD_BOOST_MAX} word_boost entries (the most used kept): ${quotedNames(overCap)}`);
   }
-  return JSON.stringify({ word_boost, boost_param: 'high' }, null, 2) + '\n';
+  return formatJson({ word_boost, boost_param: 'high' });
 }

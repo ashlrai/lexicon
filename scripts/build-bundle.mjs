@@ -2,7 +2,9 @@
 /**
  * Builds the self-contained Claude Code plugin entry points:
  *
- *   plugin/mcp-server.mjs  <- src/mcp/server.ts
+ *   plugin/mcp-main.mjs    <- src/mcp/server.ts
+ *   plugin/mcp-server.mjs  <- src/mcp/plugin-entry.ts (enables Node's
+ *                             compile cache, then imports mcp-main.mjs)
  *   plugin/hook-main.mjs   <- src/hooks/user-prompt-submit.ts
  *   plugin/hook.mjs        <- src/hooks/plugin-entry.ts (enables Node's
  *                             compile cache, then imports hook-main.mjs)
@@ -27,7 +29,8 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const entryPoints = {
-  'mcp-server': resolve(root, 'src/mcp/server.ts'),
+  'mcp-main': resolve(root, 'src/mcp/server.ts'),
+  'mcp-server': resolve(root, 'src/mcp/plugin-entry.ts'),
   'hook-main': resolve(root, 'src/hooks/user-prompt-submit.ts'),
   hook: resolve(root, 'src/hooks/plugin-entry.ts'),
 };

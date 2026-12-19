@@ -11,7 +11,7 @@
  * registration without it.
  */
 import { BUILTIN_MATCHES } from './adapters.js';
-import { ANY_SITE_DENIED_MESSAGE, STORAGE_KEYS } from './shared.js';
+import { ANY_SITE_DENIED_MESSAGE, errorMessage, STORAGE_KEYS } from './shared.js';
 
 export const ANY_SITE_SCRIPT_ID = 'lexicon-any-site';
 
@@ -126,7 +126,7 @@ export async function setAnySite(api: AnySiteApi, enabled: boolean): Promise<voi
     // A browser that does not know the key (Firefox, Chrome before 119)
     // refuses the whole registration; without it, frames with a host of
     // their own are still covered.
-    if (/duplicate/i.test(err instanceof Error ? err.message : String(err))) throw err;
+    if (/duplicate/i.test(errorMessage(err))) throw err;
     await api.scripting.registerContentScripts([anySiteScript(false)]);
     await rememberRefusal(api, true);
     return;

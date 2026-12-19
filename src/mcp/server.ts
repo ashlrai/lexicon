@@ -9,20 +9,22 @@
  * Invariants:
  *  - Nothing is ever written to stdout except MCP protocol frames (stdio transport
  *    owns stdout). All diagnostics go through `log()` -> stderr.
- *  - The lexicon is re-read from disk on every tool/resource/prompt call so edits
- *    made by the CLI or by hand show up without restarting the server.
+ *  - The lexicon is checked against disk on every tool/resource/prompt call
+ *    (a few `stat`s; see the load stamp in createServer) and re-read whenever
+ *    it changed, so edits made by the CLI or by hand show up without
+ *    restarting the server.
  *  - Tool handlers never throw; failures come back as `{ isError: true }` results so
  *    the calling agent sees a readable message instead of a protocol error.
  */
-import { statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import * as z from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ErrorCode, McpError, RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { LoadOptions, LoadedLexicon } from '../core/index.js';
-import { SERVER_NAME, core, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
+import { SERVER_NAME, core, drainPendingWrites, loadCore, log, readPackageVersion, skippedProjectFields, errorMessageWithFix } from './shared.js';
 import { errorMessage } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { TOOL_REGISTRARS } from './tools/index.js';
@@ -30,7 +32,9 @@ import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { filesStampSync, statIfPresentSync } from '../util/fs.js';
 import { plural } from '../util/text.js';
+import { formatJson } from '../util/text.js';
 
 export interface ServerOptions {
   /**
@@ -104,7 +108,7 @@ export function dirsFromRoots(roots: ReadonlyArray<{ uri: string }>): string[] {
     if (typeof root?.uri !== 'string' || !root.uri.startsWith('file:')) continue;
     try {
       const dir = fileURLToPath(root.uri);
-      if (statSync(dir).isDirectory()) dirs.push(dir);
+      if (statIfPresentSync(dir)?.isDirectory()) dirs.push(dir);
     } catch {
       // not a usable local path; try the next root
     }
@@ -170,7 +174,7 @@ function jsonOmittedNote(omitted: number, total: number): string {
  */
 function lexiconJsonWithin(merged: LoadedLexicon['merged'], extra: { note?: string; [key: string]: unknown }): string {
   const render = (terms: LoadedLexicon['merged']['terms'], more: Record<string, unknown>): string =>
-    `${JSON.stringify({ ...merged, terms, ...extra, ...more }, null, 2)}\n`;
+    formatJson({ ...merged, terms, ...extra, ...more });
   const full = render(merged.terms, {});
   if (full.length <= LEXICON_JSON_MAX_CHARS) return full;
   const total = merged.terms.length;
@@ -263,11 +267,36 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   // model-chosen path (harvest_repo, suggest_terms, trust_project, import_dictionary) may read inside these.
   let clientRoots: string[] = [];
   let rootsPending: Promise<void> | undefined;
+  /**
+   * One `LoadedLexicon` per `load` options pair, served while the files it
+   * came from are unchanged. A hit costs the stat calls below (microseconds)
+   * in place of a fresh `loadLexicon`'s read, parse-cache check, trust gate
+   * and merge (about 3 ms warm at 2000 terms) plus the index-cache re-read
+   * `matcherIndex` (shared.ts) would repeat after it (about 10 ms more): the
+   * same `loaded` instance is what the index memo keys on. A write by a tool,
+   * the CLI or a hand edit moves one of the stamped files, so the next call
+   * loads fresh. `hits.json` is stamped only for a caller that wants counts
+   * hydrated, since every counted normalize rewrites it.
+   */
+  const loadCache = new Map<string, { stamp: string; loaded: LoadedLexicon }>();
   const load = async (loadOpts: Pick<LoadOptions, 'parseSkipped' | 'hydrateHits'> = {}): Promise<LoadedLexicon> => {
     // A call that races the first roots/list answer waits for it (bounded by the timeout).
     if (rootsPending) await rootsPending;
-    const { loadLexicon } = await loadCore();
-    return loadLexicon({ cwd, ...loadOpts });
+    const { loadLexicon, resolvePaths, TRUST_FILE_NAME, HITS_FILE_NAME } = await loadCore();
+    const paths = resolvePaths({ cwd });
+    const dir = dirname(paths.global);
+    const files = [paths.global, paths.project ?? '', join(dir, TRUST_FILE_NAME)];
+    if (loadOpts.hydrateHits !== false) files.push(join(dir, HITS_FILE_NAME));
+    // size+mtime+inode catches a write whether it replaced or rewrote the
+    // file ('-' when it is missing), the stamp lexiconFilesStamp gives the
+    // daemons; the project path itself is in it so a roots change misses.
+    const stamp = `${paths.project ?? ''}|${filesStampSync(files)}`;
+    const optsKey = `${loadOpts.parseSkipped ?? ''}|${loadOpts.hydrateHits ?? ''}`;
+    const hit = loadCache.get(optsKey);
+    if (hit && hit.stamp === stamp) return hit.loaded;
+    const loaded = await loadLexicon({ cwd, ...loadOpts });
+    loadCache.set(optsKey, { stamp, loaded });
+    return loaded;
   };
 
   const server = new McpServer(
@@ -515,7 +544,12 @@ export async function main(): Promise<void> {
   const shutdown = (): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    server.close().finally(() => process.exit(0));
+    // Drain tracked background writes before exiting: process.exit kills a
+    // still-in-flight recordHits write, losing the hit counts a normalize
+    // just counted (the hook keeps the same writes alive in its event loop).
+    server.close()
+      .then(() => drainPendingWrites())
+      .finally(() => process.exit(0));
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
@@ -539,14 +573,24 @@ export function cliFlagOutput(argv: readonly string[]): string | undefined {
   return undefined;
 }
 
-if (isMainModule(import.meta.url)) {
-  const flagOutput = cliFlagOutput(process.argv.slice(2));
+/**
+ * What running the server file means: answer a lone version or help flag, or
+ * start the stdio server. Shared by the direct entry below and the plugin's
+ * `mcp-server.mjs` stub (src/mcp/plugin-entry.ts), which imports this module
+ * after turning on the compile cache and so is not the main module.
+ */
+export async function run(argv: readonly string[]): Promise<void> {
+  const flagOutput = cliFlagOutput(argv);
   if (flagOutput !== undefined) {
     process.stdout.write(`${flagOutput}\n`);
-  } else {
-    main().catch((err: unknown) => {
-      log('fatal:', errorMessage(err));
-      process.exit(1);
-    });
+    return;
   }
+  await main();
+}
+
+if (isMainModule(import.meta.url)) {
+  run(process.argv.slice(2)).catch((err: unknown) => {
+    log('fatal:', errorMessage(err));
+    process.exit(1);
+  });
 }

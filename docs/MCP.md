@@ -2,7 +2,7 @@
 
 Every tool, resource and prompt the `lexicon` server exposes, for anyone wiring it into an MCP client or writing an agent that calls it. To *register* the server in a client, use [CLIENTS.md](CLIENTS.md); this page is what it answers once it is running.
 
-Server name: `lexicon`. Transport: stdio. Bin: `lexicon-mcp` (or `lexicon mcp`, or `node plugin/mcp-server.mjs`). `lexicon-mcp --version` prints the package version and `--help` a one-line usage, both exiting 0 without starting the server (check the installed version before relying on source features). The lexicon is re-read on every call, so edits to the file take effect immediately. Twenty-one tools, three resources, two prompts. Tool registrations come from
+Server name: `lexicon`. Transport: stdio. Bin: `lexicon-mcp` (or `lexicon mcp`, or `node plugin/mcp-server.mjs`). `lexicon-mcp --version` prints the package version and `--help` a one-line usage, both exiting 0 without starting the server (check the installed version before relying on source features). The server checks the lexicon files on every call and re-reads them when one changed, so edits still take effect immediately without a restart while repeated calls against unchanged files stay warm. Twenty-one tools, three resources, two prompts. Tool registrations come from
 `src/mcp/tools/index.ts`; `tests/docs-freshness.test.ts` compares this table
 with the running source server, including every input argument.
 

@@ -5,6 +5,7 @@
  */
 import { InvalidArgumentError } from 'commander';
 import type { Command } from 'commander';
+import { formatJson } from '../util/text.js';
 
 /**
  * Where a command writes. Handlers take one instead of touching `process`
@@ -29,6 +30,11 @@ export function line(io: IO, s = ''): void {
   io.stdout(`${s}\n`);
 }
 
+/** Write `value` to stdout as one formatted JSON document (`formatJson`). */
+export function printJson(io: IO, value: unknown): void {
+  io.stdout(formatJson(value));
+}
+
 /**
  * The stdout document of a `--json` command that failed: `{ ok: false, error,
  * nextStep }`. The process exit code is in exit-codes.ts. `nextStep` is always there: the
@@ -49,7 +55,7 @@ export function jsonError(error: string, nextStep?: string): JsonError {
 
 /** Print `jsonError(error, nextStep)` on stdout. */
 export function printJsonError(io: IO, error: string, nextStep?: string): void {
-  io.stdout(`${JSON.stringify(jsonError(error, nextStep), null, 2)}\n`);
+  printJson(io, jsonError(error, nextStep));
 }
 
 /**
@@ -197,6 +203,7 @@ export function subcommandVerbHint(command: string, verb: string): string | unde
 const ARG_EXAMPLES: Readonly<Record<string, string>> = {
   format: 'wispr',
   canonical: '"Ashlr.AI"',
+  aliases: '"Ashlr.AI" Ashler Ashlar',
   file: './terms.csv',
   client: 'cursor',
   name: 'developer',
@@ -244,6 +251,29 @@ export function nonNegativeIntOption(flag: string, example: number): (value: str
     if (n === undefined) throw new InvalidArgumentError(`expected a whole number (0 or more), e.g. ${flag} ${example}`);
     return n;
   };
+}
+
+/**
+ * An integer option handed to a handler directly (commander already parsed
+ * `--limit` with positiveIntOption). A string takes the same digits-only rule
+ * (wholeNumber): parseInt read `5abc` as 5. Zero is refused as
+ * positiveIntOption refuses it: a direct `limit: 0` csv export wrote nothing
+ * and then said the lexicon had no rows.
+ */
+export function parseIntOption(value: string | number | undefined, flag: string, max?: number): number | undefined {
+  if (value === undefined) return undefined;
+  const n = typeof value === 'number' ? value : wholeNumber(value);
+  if (n === undefined || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
+  if (max !== undefined && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
+  return n;
+}
+
+/** An `--offset`: like parseIntOption, but 0 (the first term) is allowed. */
+export function parseOffsetOption(value: string | number | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  const n = typeof value === 'number' ? value : wholeNumber(value);
+  if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
+  return n;
 }
 
 /**

@@ -26,7 +26,7 @@ import { readBoundedRegularFile } from '../util/bounded-read.js';
 import { recalledParsedHash } from './parsed-hash.js';
 import { sha256Hex } from '../util/hash.js';
 import { formatJson } from '../util/json.js';
-import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './schema.js';
+import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './sanitize.js';
 import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { stripBom } from '../util/text.js';

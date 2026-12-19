@@ -17,6 +17,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const verbose = process.argv.includes('--verbose');
@@ -31,7 +32,7 @@ function markdownUnder(rootDir, dir) {
     if (entry.isDirectory()) out.push(...markdownUnder(rootDir, rel));
     else if (/\.md$/i.test(entry.name)) out.push(rel);
   }
-  return out.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return out.sort();
 }
 
 /**
@@ -45,7 +46,7 @@ export function targets(rootDir = root) {
     if (entry.isFile() && /\.md$/i.test(entry.name)) out.push(entry.name);
   }
   for (const dir of ['docs', '.github', 'examples', 'bench']) out.push(...markdownUnder(rootDir, dir));
-  return [...new Set(out)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return [...new Set(out)].sort();
 }
 
 /** GitHub's heading slug: lowercase, strip anything but word chars/space/dash, spaces to dashes. */
@@ -162,6 +163,6 @@ export function main(rootDir = root) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(import.meta.url)) {
   process.exit(main());
 }

@@ -8,7 +8,7 @@ import { EXIT_ERROR, runVoice, runVoiceListDevices, runVoiceStatus, runVoiceTogg
 import type { VoiceOptions } from '../voice/voice.js';
 import type { IO } from './io.js';
 
-interface VoiceCliOptions {
+export interface VoiceCliOptions {
   toggle?: boolean;
   status?: boolean;
   listDevices?: boolean;

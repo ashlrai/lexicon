@@ -20,7 +20,7 @@ import {
 } from './adapters.js';
 import type { SiteAdapter } from './adapters.js';
 import { applyCorrections, caretOffset, codeRanges, composerTooLarge, invertCorrections, maskCode, performEnterDefault, readText, setCaret, snapshot } from './editable.js';
-import { incompleteNotice, LIVE_DEBOUNCE_MS, PRECHECK_DEBOUNCE_MS } from './shared.js';
+import { errorMessage, incompleteNotice, LIVE_DEBOUNCE_MS, PRECHECK_DEBOUNCE_MS } from './shared.js';
 import type { Correction, NormalizeReply, NormalizeRequest } from './shared.js';
 import { removeToast, showToast } from './toast.js';
 
@@ -107,7 +107,7 @@ export function installContent(deps: ContentDeps): ContentHandle {
     try {
       return await deps.send({ type: 'normalize', text, dryRun });
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      return { ok: false, error: errorMessage(err) };
     }
   }
 

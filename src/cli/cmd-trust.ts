@@ -14,7 +14,7 @@ import { dryRunPlan } from './dry-run-plan.js';
  * environment-variable bypass. With `--yes` it prints the path and the sha256
  * it pinned.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   PROJECT_FILE_NAME,
@@ -39,6 +39,8 @@ import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
+import { statIfPresentSync } from '../util/fs.js';
+import { printJson } from './args.js';
 
 export interface TrustOptions extends CommonOptions {
   list?: boolean;
@@ -65,12 +67,8 @@ const PREVIEW_ROWS = 25;
 function resolveTarget(target: string | undefined, cwd: string): string | undefined {
   if (!target) return resolvePaths({ cwd }).project;
   const resolved = path.resolve(cwd, target);
-  try {
-    if (statSync(resolved).isDirectory()) return path.join(resolved, PROJECT_FILE_NAME);
-  } catch {
-    // Missing path: fall through so the caller reports it.
-  }
-  return resolved;
+  // A missing path falls through so the caller reports it.
+  return statIfPresentSync(resolved)?.isDirectory() ? path.join(resolved, PROJECT_FILE_NAME) : resolved;
 }
 
 /** First alias plus a count, e.g. `Ashler (+3)`; renderTable sanitizes the cell so the table stays one row per term. */
@@ -88,10 +86,6 @@ function renderPreview(file: LexiconFile, write: (s: string) => void): void {
   const rows = terms.slice(0, PREVIEW_ROWS).map((t) => [t.canonical, previewAliases(t), t.notes ? 'has notes' : '']);
   write(renderTable(rows, ['canonical', 'first alias', '']));
   if (terms.length > PREVIEW_ROWS) write(`... and ${terms.length - PREVIEW_ROWS} more\n`);
-}
-
-function printJson(io: IO, payload: unknown): void {
-  line(io, JSON.stringify(payload, null, 2));
 }
 
 /**

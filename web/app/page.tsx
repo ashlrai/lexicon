@@ -1,7 +1,6 @@
 import { Clip } from '@/components/Clip';
 import { CommandLine } from '@/components/Copy';
 import { CorrectionProof } from '@/components/CorrectionProof';
-import { Ecosystem } from '@/components/Ecosystem';
 import { Faq } from '@/components/Faq';
 import { HowItWorks } from '@/components/HowItWorks';
 import { Install } from '@/components/Install';
@@ -14,17 +13,12 @@ import { clip, shot } from '@/lib/media';
 import { useCases, useCasePath } from '@/lib/use-cases';
 import {
   BENCHMARK,
-  DEMO,
   DOC,
   DOWNLOADS,
-  INSTALL_COMMANDS,
   MCP_SERVER_CONFIG,
   PRIMARY_COMMAND,
-  PRIMARY_RESULT,
   REPO,
 } from '@/lib/site';
-
-export const revalidate = 3600;
 
 /*
  * How wide each shot actually renders, so the browser fetches the right file
@@ -54,117 +48,35 @@ const FULL_WIDE =
  * canonical for this route.
  */
 
-/** Star count, refreshed hourly. A rate limit or an outage just drops the number. */
-async function stars(): Promise<number | null> {
-  try {
-    const res = await fetch('https://api.github.com/repos/ashlrai/lexicon', {
-      headers: { Accept: 'application/vnd.github+json' },
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    const n = (data as { stargazers_count?: unknown }).stargazers_count;
-    // A genuine 0 is hidden the same way a rate limit is: a lonely "0" next to a
-    // GitHub link reads as a broken widget, not as information.
-    return typeof n === 'number' && n > 0 ? n : null;
-  } catch {
-    return null;
-  }
-}
-
-export default async function Page() {
-  const starCount = await stars();
-
+export default function Page() {
   return (
     <>
-      <a
-        href="#demo"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-blue focus:px-3 focus:py-2 focus:text-sm focus:text-ink"
-      >
-        Skip to the live demo
-      </a>
-
       <StructuredData />
-      <Header stars={starCount} />
-
-      <main>
-        <Hero stars={starCount} />
-        <Problem />
-        <HowItWorks />
-        <Demo />
-        <UseCases />
-        <Coverage />
-        <Surfaces />
-        <Numbers />
-        <InstallSection />
-        <ForAgents />
-        <Faq />
-        <OpenSource />
-        <Ecosystem />
-      </main>
-
-      <Footer />
+      <Hero />
+      <Demo />
+      <Coverage />
+      <Problem />
+      <HowItWorks />
+      <UseCases />
+      <Surfaces />
+      <Numbers />
+      <InstallSection />
+      <ForAgents />
+      <Faq />
+      <OpenSource />
     </>
   );
 }
 
-/* ------------------------------------------------------------------- header */
-
-function Header({ stars }: { stars: number | null }) {
-  return (
-    <header className="sticky top-0 z-40 border-b border-rule-soft bg-ink/85 backdrop-blur-md">
-      <div className="shell flex h-14 items-center justify-between gap-4">
-        <a href="#top" className="flex items-baseline gap-2.5">
-          <span className="display text-[1.35rem] leading-none">Lexicon</span>
-          <span className="respell hidden text-[0.8rem] leading-none sm:inline">
-            \LEK-si-kon\
-          </span>
-        </a>
-        <nav className="flex items-center gap-1 sm:gap-2">
-          <a href="#how" className="micro hidden px-2 py-1 transition-colors hover:text-paper sm:inline">
-            How
-          </a>
-          <a href="#demo" className="micro hidden px-2 py-1 transition-colors hover:text-paper md:inline">
-            Demo
-          </a>
-          <a href="#use-cases" className="micro px-2 py-1 transition-colors hover:text-paper">
-            Guides
-          </a>
-          <a href="#numbers" className="micro hidden px-2 py-1 transition-colors hover:text-paper sm:inline">
-            Numbers
-          </a>
-          <a href="#agents" className="micro hidden px-2 py-1 transition-colors hover:text-paper sm:inline">
-            Agents
-          </a>
-          <a href="#install" className="micro px-2 py-1 transition-colors hover:text-paper">
-            Install
-          </a>
-          <a href="#faq" className="micro hidden px-2 py-1 transition-colors hover:text-paper sm:inline">
-            FAQ
-          </a>
-          <a
-            href={REPO}
-            className="micro ml-1 rounded border border-rule px-2.5 py-1 transition-colors hover:border-blue-dim hover:text-blue"
-          >
-            GitHub{stars !== null ? ` ${stars}` : ''}
-          </a>
-        </nav>
-      </div>
-    </header>
-  );
-}
-
-/* --------------------------------------------------------------------- hero */
-
 function UseCases() {
   return (
-    <section id="use-cases" className="scroll-mt-14 border-t border-rule-soft">
+    <section id="use-cases" className="border-t border-rule-soft">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">practical guides</span>
         <h2 className="h2 max-w-[24ch]">Start with the words you keep correcting.</h2>
         <div className="mt-9 grid gap-5 lg:grid-cols-3">
           {useCases.map((guide) => (
-            <a key={guide.slug} href={useCasePath(guide.slug)} className="panel p-6 transition-colors hover:border-blue-dim">
+            <a key={guide.slug} href={useCasePath(guide.slug)} className="panel p-6 transition-colors hover:border-rule-hover">
               <h3 className="display text-2xl text-blue">{guide.title}</h3>
               <p className="mt-4 text-sm leading-relaxed text-paper-2">{guide.description}</p>
               <span className="mt-6 block text-sm text-blue">Read the guide →</span>
@@ -180,55 +92,35 @@ function UseCases() {
   );
 }
 
-function Hero({ stars }: { stars: number | null }) {
+function Hero() {
   return (
-    <section id="top" className="shell pb-16 pt-14 sm:pb-24 sm:pt-24">
-      <h1 className="display max-w-[16ch] text-[clamp(2.6rem,1.4rem+4.6vw,5rem)]">
-        Dictation gets English right and your vocabulary wrong.
-      </h1>
-
-      <p className="lede mt-7 max-w-[46ch]">
-        Lexicon is one YAML file of the words you actually say (brands, people, products,
-        acronyms), applied to every transcript before an agent reads it. It is not a dictation
-        app. It sits between the one you already use and whatever you are talking to.
-      </p>
-
-      {/*
-        * The command itself, not a button that scrolls to a command. Someone who
-        * arrived convinced should be able to copy and paste without moving.
-        */}
-      <div className="mt-9 max-w-[42rem]">
-        <CommandLine command={PRIMARY_COMMAND} note={PRIMARY_RESULT} />
-        <p className="mt-3 text-[0.82rem] leading-relaxed text-paper-3">
-          No global install:{' '}
-          <code className="font-mono text-paper-2">{INSTALL_COMMANDS.npx}</code>. Homebrew, npm and
-          the Claude Code plugin are{' '}
-          <a className="link-accent" href="#install">
-            under install
-          </a>
-          .
-        </p>
-      </div>
-
-      <div className="mt-8 flex flex-wrap items-center gap-3">
-        <a href="#demo" className="btn btn-primary">
-          See it fix a sentence
-        </a>
-        <a href={REPO} className="btn btn-ghost">
-          <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 fill-current">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-          </svg>
-          GitHub
-          {stars !== null ? (
-            <span className="ml-0.5 border-l border-rule pl-2 font-mono text-[0.8rem] tabular-nums text-paper-2">
-              {stars.toLocaleString('en-US')}
-            </span>
-          ) : null}
-        </a>
-      </div>
-
-      <div className="mt-14 sm:mt-16">
+    <section id="top" className="hero shell">
+      <div className="hero-grid">
+        <div>
+          <p className="entry-label">Personal lexicon for dictation</p>
+          <h1 className="display hero-title">
+            Your words,{' '}<br />spelled right.
+          </h1>
+          <p className="lede mt-6 max-w-[40ch]">
+            Keep the names, tools and acronyms you dictate in one YAML file.
+            Lexicon fixes their spelling before your agent reads the transcript.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <a href="#demo" className="btn btn-primary">Try the live demo <span aria-hidden="true">↓</span></a>
+            <a href={DOC('docs/QUICKSTART.md')} className="btn btn-ghost">Read the quickstart</a>
+          </div>
+        </div>
         <CorrectionProof />
+      </div>
+      <div className="quick-install">
+        <div>
+          <h2 className="font-medium">Install the CLI</h2>
+          <p className="mt-1 text-sm text-paper-2">macOS and Linux</p>
+        </div>
+        <CommandLine command={PRIMARY_COMMAND} />
+        <a className="text-sm text-blue underline-offset-4 hover:underline" href="#install">
+          All install methods <span aria-hidden="true">→</span>
+        </a>
       </div>
     </section>
   );
@@ -274,7 +166,7 @@ function Problem() {
                 <span className="font-mono text-[0.9rem] text-paper-2">
                   <span className="tok-flagged">{wrote}</span>
                 </span>
-                <span className="text-[0.88rem] text-paper-3">{meaning}</span>
+                <span className="text-[0.88rem] text-caption">{meaning}</span>
               </li>
             ))}
           </ul>
@@ -294,16 +186,14 @@ function Problem() {
 
 function Demo() {
   return (
-    <section id="demo" className="border-t border-rule-soft scroll-mt-14">
+    <section id="demo" className="border-t border-rule-soft">
       <div className="shell py-16 sm:py-24">
-        <span className="entry-label">try it</span>
+        <span className="entry-label">Live demo</span>
         <div className="mb-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <h2 className="h2 max-w-[18ch]">The real matcher, in your browser.</h2>
+          <h2 className="h2 max-w-[18ch]">Try it with your own words.</h2>
           <p className="max-w-[46ch] text-[0.95rem] leading-relaxed text-paper-2">
-            This is not a mock-up. The page compiles Lexicon’s{' '}
-            <code className="font-mono text-[0.88em] text-paper">src/core</code> to a browser
-            bundle, loads the 196 curated starter terms, and runs the same matcher the CLI runs.
-            Type anything. Nothing you write is sent anywhere.
+            Type a sentence or choose an example. The same matcher that powers the CLI
+            highlights each correction, right in your browser.
           </p>
         </div>
         <LiveDemo />
@@ -343,7 +233,7 @@ function CliNormalize() {
           <Shot shot={png} sizes={FULL_WIDE} />
         </Wide>
       </Frame>
-      <p className="mt-4 max-w-[62ch] text-[0.85rem] leading-relaxed text-paper-3">
+      <p className="mt-4 max-w-[62ch] text-[0.85rem] leading-relaxed text-caption">
         Nothing above is a browser trick. The same call is one command, and{' '}
         <span className="font-mono text-paper-2">--diff</span> prints every replacement it made
         above the line it produced, so you can see what it touched before you trust it with a
@@ -357,9 +247,9 @@ function CliNormalize() {
 
 function Coverage() {
   return (
-    <section className="border-t border-rule-soft bg-ink-2/40">
+    <section id="integrations" className="border-t border-rule-soft bg-ink-2/40">
       <div className="shell py-16 sm:py-24">
-        <span className="entry-label">coverage</span>
+        <span className="entry-label">Integrations</span>
         <h2 className="h2 mb-12 max-w-[22ch]">Works wherever you talk to an agent.</h2>
         <WorksWith />
         <YourWords />
@@ -665,7 +555,7 @@ const COMPARISON: { how: string; recovered: string; prose: string; ours?: boolea
 
 function Numbers() {
   return (
-    <section id="numbers" className="border-t border-rule-soft bg-ink-2/40 scroll-mt-14">
+    <section id="numbers" className="border-t border-rule-soft bg-ink-2/40">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">measurements</span>
         <h2 className="h2 max-w-[20ch]">Measured, with the caveats attached.</h2>
@@ -674,8 +564,8 @@ function Numbers() {
           {STATS.map((s) => (
             <div key={s.label} className="bg-ink px-5 py-7">
               <p className="flex items-baseline gap-2 font-mono tabular-nums">
-                <span className="text-[1.15rem] text-paper-3">{s.before}</span>
-                <span className="text-paper-3">→</span>
+                <span className="text-[1.15rem] text-caption">{s.before}</span>
+                <span className="text-caption">→</span>
                 <span className="text-[1.9rem] font-medium leading-none text-blue">{s.after}</span>
               </p>
               <p className="mt-3.5 text-[0.82rem] leading-relaxed text-paper-2">{s.label}</p>
@@ -683,7 +573,7 @@ function Numbers() {
           ))}
           <div className="bg-ink px-5 py-7">
             <p className="font-mono text-[1.9rem] font-medium leading-none tabular-nums text-paper">
-              0<span className="text-[1.15rem] text-paper-3"> / 72</span>
+              0<span className="text-[1.15rem] text-caption"> / 72</span>
             </p>
             <p className="mt-3.5 text-[0.82rem] leading-relaxed text-paper-2">
               ordinary prose sentences changed
@@ -691,7 +581,7 @@ function Numbers() {
           </div>
           <div className="bg-ink px-5 py-7">
             <p className="font-mono text-[1.9rem] font-medium leading-none tabular-nums text-paper">
-              0.3<span className="text-[1.15rem] text-paper-3"> ms</span>
+              0.3<span className="text-[1.15rem] text-caption"> ms</span>
             </p>
             <p className="mt-3.5 text-[0.82rem] leading-relaxed text-paper-2">
               to normalize one sentence
@@ -701,7 +591,7 @@ function Numbers() {
 
         <div className="mt-14">
           <h3 className="text-[1.05rem] text-paper">Against the alternatives</h3>
-          <p className="mt-2 max-w-[62ch] text-[0.85rem] leading-relaxed text-paper-3">
+          <p className="mt-2 max-w-[62ch] text-[0.85rem] leading-relaxed text-caption">
             The same 330 clips through the same recognizer, with the same seventy-term lexicon in
             every row. The only thing that changes is how the proper nouns get fixed.
           </p>
@@ -710,9 +600,9 @@ function Numbers() {
             <table className="w-full border-collapse text-left text-[0.85rem]">
               <thead>
                 <tr className="border-b border-rule bg-ink-2/60">
-                  <th className="px-5 py-3 font-normal text-paper-3">how the words get fixed</th>
-                  <th className="px-5 py-3 text-right font-normal text-paper-3">recovered</th>
-                  <th className="hidden px-5 py-3 text-right font-normal text-paper-3 sm:table-cell">
+                  <th className="px-5 py-3 font-normal text-caption">how the words get fixed</th>
+                  <th className="px-5 py-3 text-right font-normal text-caption">recovered</th>
+                  <th className="hidden px-5 py-3 text-right font-normal text-caption sm:table-cell">
                     prose wrongly changed
                   </th>
                 </tr>
@@ -732,7 +622,7 @@ function Numbers() {
                     >
                       {row.recovered}
                     </td>
-                    <td className="hidden px-5 py-3.5 text-right font-mono tabular-nums text-paper-3 sm:table-cell">
+                    <td className="hidden px-5 py-3.5 text-right font-mono tabular-nums text-caption sm:table-cell">
                       {row.prose}
                     </td>
                   </tr>
@@ -741,7 +631,7 @@ function Numbers() {
             </table>
           </div>
 
-          <p className="mt-4 max-w-[78ch] text-[0.85rem] leading-relaxed text-paper-3">
+          <p className="mt-4 max-w-[78ch] text-[0.85rem] leading-relaxed text-caption">
             Exact substitution recovers the spellings someone already wrote down and nothing else.
             It cannot reach a mistake you have not heard yet, which is what the phonetic and fuzzy
             tiers are for: they recover 31 of the 279 names on their own, about eleven points, and
@@ -754,7 +644,7 @@ function Numbers() {
           </p>
         </div>
 
-        <div className="mt-8 grid max-w-[78ch] gap-4 text-[0.85rem] leading-relaxed text-paper-3">
+        <div className="mt-8 grid max-w-[78ch] gap-4 text-[0.85rem] leading-relaxed text-caption">
           <p>
             <span className="text-paper-2">How the audio rows were produced.</span> macOS
             text-to-speech, three voices, 110 sentences each, read into whisper.cpp. That is far
@@ -788,12 +678,12 @@ function Numbers() {
 
 function InstallSection() {
   return (
-    <section id="install" className="border-t border-rule-soft scroll-mt-14">
+    <section id="install" className="border-t border-rule-soft">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">install</span>
         <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-14">
           <div>
-            <h2 className="h2 max-w-[16ch]">Install once. Say it once.</h2>
+            <h2 className="h2 max-w-[16ch]">Install Lexicon.</h2>
             <p className="lede mt-6">
               The setup wizard writes your lexicon, offers to harvest candidate terms from the repo
               you are standing in, and tries each detected agent client, reporting any failure in
@@ -831,13 +721,13 @@ function InstallSection() {
                     <a className="link-accent text-[0.95rem]" href={d.href}>
                       {d.label}
                     </a>
-                    <p className="mt-1 max-w-[46ch] text-[0.82rem] leading-relaxed text-paper-3">
+                    <p className="mt-1 max-w-[46ch] text-[0.82rem] leading-relaxed text-caption">
                       {d.note}
                     </p>
                   </li>
                 ))}
               </ul>
-              <p className="mt-5 text-[0.82rem] leading-relaxed text-paper-3">
+              <p className="mt-5 text-[0.82rem] leading-relaxed text-caption">
                 Both come from the{' '}
                 <a className="link-accent" href={`${REPO}/releases/latest`}>
                   latest release
@@ -902,7 +792,7 @@ const MCP_BLOCK = JSON.stringify(MCP_SERVER_CONFIG, null, 2);
 
 function ForAgents() {
   return (
-    <section id="agents" className="border-t border-rule-soft bg-ink-2/40 scroll-mt-14">
+    <section id="agents" className="border-t border-rule-soft bg-ink-2/40">
       <div className="shell py-16 sm:py-24">
         <span className="entry-label">for agents</span>
         <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-14">
@@ -943,7 +833,7 @@ lexicon install codex --json`}</code>
               />
             </dl>
 
-            <p className="mt-9 max-w-[52ch] text-[0.88rem] leading-relaxed text-paper-3">
+            <p className="mt-9 max-w-[52ch] text-[0.88rem] leading-relaxed text-caption">
               Lexicon writes only where it is told to. <span className="font-mono text-paper-2">setup_lexicon</span>,{' '}
               <span className="font-mono text-paper-2">install_client</span> and{' '}
               <span className="font-mono text-paper-2">trust_project</span> return a plan by default
@@ -960,7 +850,7 @@ lexicon install codex --json`}</code>
             <pre className="overflow-x-auto px-5 py-5 font-mono text-[0.76rem] leading-[1.75] text-paper-2 sm:text-[0.82rem]">
               <code>{MCP_BLOCK}</code>
             </pre>
-            <div className="border-t border-rule px-5 py-4 text-[0.82rem] leading-relaxed text-paper-3">
+            <div className="border-t border-rule px-5 py-4 text-[0.82rem] leading-relaxed text-caption">
               After a global install, <span className="font-mono text-paper-2">lexicon-mcp</span> is
               on the PATH. For a named client,{' '}
               <span className="font-mono text-paper-2">lexicon install cursor --apply</span> writes
@@ -1058,11 +948,11 @@ function LexiconFile() {
         <code>
           <Y k="version">1</Y>
           {'\n'}
-          <span className="text-paper-3">terms:</span>
+          <span className="text-caption">terms:</span>
           {'\n  - '}
           <Y k="canonical">Ashlr.AI</Y>
           {'\n    '}
-          <span className="text-paper-3">aliases:</span>
+          <span className="text-caption">aliases:</span>
           {'\n      - '}
           <span className="tok-flagged text-paper-2">Ashler</span>
           {'\n      - '}
@@ -1074,23 +964,23 @@ function LexiconFile() {
           {'\n    '}
           <Y k="category">brand</Y>
           {'\n    '}
-          <span className="text-paper-3">notes: </span>
+          <span className="text-caption">notes: </span>
           <span className="text-paper-2">
             My company. Never write &quot;Ashlar&quot;.
           </span>
           {'\n\n  - '}
           <Y k="canonical">SaaS</Y>
           {'\n    '}
-          <span className="text-paper-3">aliases: </span>
+          <span className="text-caption">aliases: </span>
           <span className="text-paper-2">[</span>
           <span className="tok-flagged text-paper-2">sass</span>
           <span className="text-paper-2">]</span>
           {'\n    '}
           <Y k="category">acronym</Y>
           {'\n    '}
-          <span className="text-paper-3">never: </span>
+          <span className="text-caption">never: </span>
           <span className="text-paper-2">[sauce]</span>
-          <span className="text-paper-3">{'   # a real word. leave it alone.'}</span>
+          <span className="text-caption">{'   # a real word. leave it alone.'}</span>
         </code>
       </pre>
     </figure>
@@ -1100,95 +990,8 @@ function LexiconFile() {
 function Y({ k, children }: { k: string; children: React.ReactNode }) {
   return (
     <>
-      <span className="text-paper-3">{k}: </span>
+      <span className="text-caption">{k}: </span>
       <span className="font-medium text-blue">{children}</span>
     </>
-  );
-}
-
-/* ------------------------------------------------------------------- footer */
-
-function Footer() {
-  return (
-    <footer className="border-t border-rule-soft">
-      <div className="shell flex flex-col gap-8 py-12">
-        <div className="flex flex-wrap items-baseline justify-between gap-6">
-          <div className="flex items-baseline gap-2.5">
-            <span className="display text-[1.2rem]">Lexicon</span>
-            <span className="respell text-[0.75rem]">\LEK-si-kon\</span>
-          </div>
-          <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[0.85rem]">
-            <a className="link-quiet" href={REPO}>
-              GitHub
-            </a>
-            <a className="link-quiet" href={`${REPO}/blob/main/docs/QUICKSTART.md`}>
-              Quickstart
-            </a>
-            <a className="link-quiet" href={`${REPO}/blob/main/docs/CLI.md`}>
-              CLI
-            </a>
-            <a className="link-quiet" href={`${REPO}/blob/main/docs/ARCHITECTURE.md`}>
-              Architecture
-            </a>
-            <a className="link-quiet" href={BENCHMARK}>
-              Benchmark
-            </a>
-            <a className="link-quiet" href={`${REPO}/blob/main/docs/FAQ.md`}>
-              FAQ
-            </a>
-            <a className="link-quiet" href={DEMO}>
-              Browser demo
-            </a>
-            <a className="link-quiet" href={`${REPO}/blob/main/LICENSE`}>
-              MIT
-            </a>
-            <a className="link-quiet" href="#ecosystem">
-              Ecosystem
-            </a>
-            <a className="link-quiet" href="https://ashlr.ai">
-              Ashlr.AI
-            </a>
-          </nav>
-        </div>
-
-        {/* Linked, not just declared in the head: a model reading the text finds them. */}
-        <nav aria-label="Machine-readable" className="flex flex-wrap gap-x-5 gap-y-2">
-          <span className="micro">for models</span>
-          <a className="link-quiet font-mono text-[0.8rem]" href="/llms.txt">
-            /llms.txt
-          </a>
-          <a className="link-quiet font-mono text-[0.8rem]" href="/llms-full.txt">
-            /llms-full.txt
-          </a>
-          <a className="link-quiet font-mono text-[0.8rem]" href="/mcp.json">
-            /mcp.json
-          </a>
-          <a className="link-quiet font-mono text-[0.8rem]" href={`${REPO}/blob/main/docs/AGENTS.md`}>
-            docs/AGENTS.md
-          </a>
-        </nav>
-
-        <div className="flex max-w-[80ch] flex-col gap-3 text-[0.78rem] leading-relaxed text-paper-3">
-          <p>
-            All product names, logos and brands are the property of their respective owners. Their
-            use here indicates compatibility only, and does not imply endorsement, sponsorship or
-            affiliation. Lexicon is an independent open-source project from Ashlr.AI.
-          </p>
-          {/*
-            * Ewing's grant is conditional on this credit, and the wording is his,
-            * so it is reproduced exactly rather than paraphrased. His original
-            * page at isc.tamu.edu now 404s, so the citation points at Commons.
-            */}
-          <p>
-            The penguin is Tux, the Linux mascot: Larry Ewing, lewing@isc.tamu.edu, created with
-            The GIMP. Used and modified with permission, from the{' '}
-            <a className="link-quiet" href="https://commons.wikimedia.org/wiki/File:Tux.svg">
-              copy on Wikimedia Commons
-            </a>
-            . The other marks on this page are the CC0 paths published by simple-icons.
-          </p>
-        </div>
-      </div>
-    </footer>
   );
 }

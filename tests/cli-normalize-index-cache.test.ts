@@ -10,12 +10,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/core/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/core/index.js')>();
-  return { ...actual, loadMatcherIndex: vi.fn(actual.loadMatcherIndex), buildIndex: vi.fn(actual.buildIndex) };
+// runNormalize imports the leaf modules (not the core barrel), so the spies go on those.
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
+  return { ...actual, loadMatcherIndex: vi.fn(actual.loadMatcherIndex) };
+});
+vi.mock('../src/core/matcher/build.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/matcher/build.js')>();
+  return { ...actual, buildIndex: vi.fn(actual.buildIndex) };
 });
 
 import * as core from '../src/core/index.js';
+import * as store from '../src/core/store.js';
+import * as build from '../src/core/matcher/build.js';
 import { runNormalize } from '../src/cli/commands.js';
 import { makeIO } from './helpers.js';
 
@@ -38,8 +45,8 @@ beforeEach(async () => {
   await fs.mkdir(path.dirname(globalPath), { recursive: true });
   prevPath = process.env.LEXICON_PATH;
   process.env.LEXICON_PATH = globalPath;
-  vi.mocked(core.loadMatcherIndex).mockClear();
-  vi.mocked(core.buildIndex).mockClear();
+  vi.mocked(store.loadMatcherIndex).mockClear();
+  vi.mocked(build.buildIndex).mockClear();
 });
 
 afterEach(async () => {
@@ -54,8 +61,10 @@ describe('lexicon normalize and index-cache.json', () => {
     const first = makeIO();
     expect(await runNormalize(['ping Ashler'], { cwd: tmp }, first)).toBe(0);
     expect(first.out).toBe('ping Ashlr.AI\n');
-    expect(core.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: true });
-    expect(core.buildIndex).not.toHaveBeenCalled();
+    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: true });
+    // The leaf-module spy also sees loadMatcherIndex's own cache-miss build:
+    // exactly that one build, none in runNormalize itself.
+    expect(build.buildIndex).toHaveBeenCalledTimes(1);
     const written = await fs.readFile(cachePath, 'utf8');
 
     // The second run is served by that entry: it is left exactly as written,
@@ -88,7 +97,7 @@ describe('lexicon normalize and index-cache.json', () => {
     expect(await runNormalize(['ping Ashler'], { cwd: tmp, dryRun: true }, io)).toBe(0);
     expect(io.out).toBe('ping Ashler\n');
     expect(io.err).toContain('"Ashler" -> "Ashlr.AI"');
-    expect(core.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: false });
+    expect(store.loadMatcherIndex).toHaveBeenCalledWith(expect.anything(), { write: false });
     expect(existsSync(cachePath)).toBe(false);
   });
 
@@ -100,8 +109,8 @@ describe('lexicon normalize and index-cache.json', () => {
     const io = makeIO();
     expect(await runNormalize(['cube control for Ashler'], { cwd: repo, includeUntrusted: true }, io)).toBe(0);
     expect(io.out).toBe('Kubectl for Ashlr.AI\n');
-    expect(core.loadMatcherIndex).not.toHaveBeenCalled();
-    expect(core.buildIndex).toHaveBeenCalledTimes(1);
+    expect(store.loadMatcherIndex).not.toHaveBeenCalled();
+    expect(build.buildIndex).toHaveBeenCalledTimes(1);
     expect(existsSync(cachePath)).toBe(false);
   });
 
@@ -110,8 +119,8 @@ describe('lexicon normalize and index-cache.json', () => {
     const io = makeIO();
     expect(await runNormalize(['ping ashler'], { cwd: tmp }, io)).toBe(0);
     expect(io.err).toContain('built-in example');
-    expect(core.loadMatcherIndex).not.toHaveBeenCalled();
-    expect(core.buildIndex).toHaveBeenCalledWith(core.DEMO_LEXICON);
+    expect(store.loadMatcherIndex).not.toHaveBeenCalled();
+    expect(build.buildIndex).toHaveBeenCalledWith(core.DEMO_LEXICON);
     expect(existsSync(cachePath)).toBe(false);
   });
 

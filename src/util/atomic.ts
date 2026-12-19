@@ -239,9 +239,14 @@ export function isTransientWindowsError(err: unknown, platform: NodeJS.Platform 
 /**
  * `rename(from, to)`, retrying for up to `WINDOWS_RENAME_RETRY_MS` while
  * Windows refuses to replace `to` because someone else has it open. Anything
- * else, and anything on another platform, fails at once.
+ * else, and anything on another platform (unless `opts.platform` is `'win32'`),
+ * fails at once.
  */
-async function renameReplacing(from: string, to: string): Promise<void> {
+export async function renameReplacing(
+  from: string,
+  to: string,
+  opts: { platform?: NodeJS.Platform } = {},
+): Promise<void> {
   const deadline = Date.now() + WINDOWS_RENAME_RETRY_MS;
   let wait = 5;
   for (;;) {
@@ -249,7 +254,7 @@ async function renameReplacing(from: string, to: string): Promise<void> {
       await fs.rename(from, to);
       return;
     } catch (err) {
-      if (!isTransientWindowsError(err) || Date.now() >= deadline) throw err;
+      if (!isTransientWindowsError(err, opts.platform) || Date.now() >= deadline) throw err;
     }
     await sleep(wait);
     wait = Math.min(wait * 2, 100);
@@ -514,25 +519,37 @@ function startHeartbeat(lockPath: string, token: string, staleMs: number): () =>
   return () => clearInterval(timer);
 }
 
-/** The nearest existing ancestor of `dir` (or `dir` itself) that is not a directory, for the error that names it. */
+/**
+ * The nearest existing ancestor of `dir` (or `dir` itself) when it is not a
+ * directory, else undefined: a missing path under a missing directory has
+ * nothing in the way.
+ */
+export async function findBlockingFile(dir: string): Promise<string | undefined> {
+  for (let p = dir; ; p = path.dirname(p)) {
+    try {
+      return (await fs.stat(p)).isDirectory() ? undefined : p;
+    } catch {
+      // missing (or unreadable): look further up
+    }
+    if (path.dirname(p) === p) return undefined;
+  }
+}
+
 /**
  * The nearest ancestor of `dir` (or `dir` itself) that exists but is not a
  * directory: the file an ENOTDIR under `dir` is about. `dir` when none is found.
  */
 export async function blockingFile(dir: string): Promise<string> {
-  for (let p = dir; ; p = path.dirname(p)) {
-    try {
-      if (!(await fs.stat(p)).isDirectory()) return p;
-    } catch {
-      // missing (or unreadable): look further up
-    }
-    if (path.dirname(p) === p) return dir;
-  }
+  return (await findBlockingFile(dir)) ?? dir;
 }
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {
-  // node:crypto loads here, on the first lock, not when this module is imported.
-  const token = `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(8).toString('hex')}`;
+  // The token only has to be unique so `release` can tell our lock file from
+  // a third process's, and src/ keeps to crypto-safe randomness (S2245). The
+  // global WebCrypto `crypto` gives that without `import 'node:crypto'`,
+  // which loaded the module into every prompt-hook or CLI process taking its
+  // first lock.
+  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex')}`;
   const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -578,7 +595,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
-    await sleep(wait / 2 + nodeCrypto().randomInt(wait));
+    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
     wait = Math.min(wait * 2, 120);
   }
 }

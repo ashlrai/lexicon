@@ -26,7 +26,7 @@
  * No hosted accounts, no sync service: the index is read over plain HTTPS or
  * from a local file, which keeps the README's non-goals intact.
  */
-import { promises as fs, realpathSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import * as z from 'zod';
@@ -37,6 +37,7 @@ import type { InstallPackResult, Pack, UninstallPackResult } from './packs.js';
 import { defaultProjectPath, MAX_LEXICON_BYTES, resolveGlobalPath, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
 import { restoreTrustEntry, trustEntryOf } from './trust.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
@@ -46,6 +47,8 @@ import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { shellWord } from '../util/shell.js';
+import { formatJson, yamlErrorLine } from '../util/text.js';
+import { canonicalNewPathSync } from '../util/repo-path.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
 export const REGISTRY_REF_RE = /^([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9][a-z0-9-]{0,63})(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?$/;
@@ -285,7 +288,7 @@ function parseIndexYaml(text: string, source: string): RegistryIndex {
     // local file must not quote that file back into the conversation.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${yamlErrorLine(err, text)}${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
@@ -459,9 +462,7 @@ export interface RegistryStoreOptions extends StoreOptions {
 function registryIdentity(opts: RegistryStoreOptions): string {
   const paths = resolvePaths(opts);
   const file = opts.scope === 'project' ? paths.project ?? defaultProjectPath(opts.cwd) : paths.global;
-  try { return realpathSync.native(file); } catch {
-    try { return path.join(realpathSync.native(path.dirname(file)), path.basename(file)); } catch { return path.resolve(file); }
-  }
+  return canonicalNewPathSync(file);
 }
 
 /** User-owned sidecars; project packs never overwrite global or another project's records. */
@@ -492,13 +493,8 @@ export async function readRegistryState(opts: RegistryStoreOptions = {}): Promis
       `registry state at ${file} ${why}`,
       `move it aside (mv ${shellWord(file)} ${shellWord(`${file}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`,
     );
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, 'utf8');
-  } catch (err) {
-    if (isEnoent(err)) return { packs: {} };
-    throw err;
-  }
+  const raw = await readFileIfPresent(file, 'utf8');
+  if (raw === undefined) return { packs: {} };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -517,7 +513,7 @@ export async function readRegistryState(opts: RegistryStoreOptions = {}): Promis
 
 export async function writeRegistryState(state: RegistryState, opts: RegistryStoreOptions = {}): Promise<void> {
   await fs.mkdir(registryDir(opts), { recursive: true });
-  await writeFileAtomic(stateFile(opts), `${JSON.stringify({ ...state, scope: opts.scope ?? 'global', target: registryIdentity(opts) }, null, 2)}\n`, { mode: 0o600 });
+  await writeFileAtomic(stateFile(opts), formatJson({ ...state, scope: opts.scope ?? 'global', target: registryIdentity(opts) }), { mode: 0o600 });
 }
 
 /** Refs currently recorded as installed from a registry. */
@@ -709,10 +705,6 @@ function validatedPack(bytes: Buffer, entry: RegistryIndexEntry): Pack {
   return pack;
 }
 
-async function snapshot(file: string): Promise<Buffer | undefined> {
-  try { return await fs.readFile(file); } catch (err) { if (isEnoent(err)) return undefined; throw err; }
-}
-
 /** Serialize lexicon and scoped metadata together; rejected writes preserve the last good cache. */
 async function commitPack(
   pack: Pack, bytes: Buffer, entry: RegistryIndexEntry, indexSource: string,
@@ -738,7 +730,7 @@ async function commitPack(
       // are not written either, so there is nothing to snapshot or roll back.
       return await installLoadedPack(pack, entry.ref, opts);
     }
-    const before = await Promise.all(files.map(snapshot));
+    const before = await Promise.all(files.map((file) => readFileIfPresent(file)));
     const pinBefore = opts.scope === 'project' && !opts.leaveUntrusted ? await trustEntryOf(target, opts) : undefined;
     try {
       const result = await installLoadedPack(pack, entry.ref, opts);
@@ -910,15 +902,11 @@ export async function cachedPackCanonicals(ref: string, opts: RegistryStoreOptio
 }
 
 async function readCachedPack(ref: string, opts: RegistryStoreOptions, checksum: string): Promise<Pack | undefined> {
-  try {
-    const file = cachedPackPath(ref, opts);
-    const bytes = await fs.readFile(file);
-    verifyPackChecksum(bytes, checksum, ref);
-    return parsePackText(new TextDecoder('utf-8', { fatal: true }).decode(bytes), file, parseRegistryRef(ref).name);
-  } catch (err) {
-    if (isEnoent(err)) return undefined;
-    throw err;
-  }
+  const file = cachedPackPath(ref, opts);
+  const bytes = await readFileIfPresent(file);
+  if (bytes === undefined) return undefined;
+  verifyPackChecksum(bytes, checksum, ref);
+  return parsePackText(new TextDecoder('utf-8', { fatal: true }).decode(bytes), file, parseRegistryRef(ref).name);
 }
 
 /**
@@ -942,7 +930,7 @@ export async function applyRegistryUpdate(
     if (preview.scopeIdentity !== registryIdentity(opts) || preview.approvedChecksum !== entry.checksum || !preview.installedChecksum || !/^[0-9a-f]{64}$/.test(preview.installedStateDigest ?? '')) {
       throw actionableError(
         'update approval does not match this scope or content; preview and approve it again',
-        'run the preview again and approve from its fresh output: lexicon pack update --preview',
+        'run the preview again and approve from its fresh output: lexicon pack update --dry-run',
       );
     }
     const bytes = await downloadPack(entry, base, deps);
@@ -1006,7 +994,7 @@ export async function uninstallRegistryPack(
       // (which terms would go, which stay) is the whole plan.
       return { ...await uninstallLoadedPack(pack, parsed.ref, scoped), registryRemoved: true };
     }
-    const before = await Promise.all(files.map(snapshot));
+    const before = await Promise.all(files.map((file) => readFileIfPresent(file)));
     const pinBefore = scoped.scope === 'project' ? await trustEntryOf(target, scoped) : undefined;
     try {
       const result = await uninstallLoadedPack(pack, parsed.ref, scoped);

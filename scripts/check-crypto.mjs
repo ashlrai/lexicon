@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export const PATTERNS = [
   ['RSA', /\b(?:RSA-OAEP|RSASSA-PKCS1|RSA-PSS|createSign|createVerify|publicEncrypt|privateDecrypt)\b|\brsa::|\brsa\s*=\s*["{]/],
@@ -32,7 +33,7 @@ export function scan(root, { allow = {}, dirs = ['.'], selfNames = ['check-crypt
       if (/(^|\/)(__tests__|tests?)\//.test(rel) || /\.test\.[a-z]+$/.test(rel)) continue;
       const kinds = new Set();
       for (const [kind, re] of PATTERNS) if (re.test(readFileSync(p, 'utf8'))) kinds.add(kind);
-      if (kinds.size) hits.push({ file: rel, kinds: [...kinds].sort(compareText), allowed: rel in allow, reason: allow[rel] });
+      if (kinds.size) hits.push({ file: rel, kinds: [...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), allowed: rel in allow, reason: allow[rel] });
     }
   };
   for (const d of dirs) walk(resolve(root, d));
@@ -55,6 +56,6 @@ export function main(root, opts) {
 
 const ALLOW = {};
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(import.meta.url)) {
   process.exit(main(resolve(fileURLToPath(import.meta.url), '..', '..'), { allow: ALLOW }));
 }

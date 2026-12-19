@@ -8,7 +8,7 @@
  * the full preview is left to `lexicon trust` in the user's terminal. Keep it
  * that way -- the file, and the directory it sits in, are attacker-controlled.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { PROJECT_FILE_NAME } from '../../core/caps.js';
 import type { LexiconFile } from '../../core/index.js';
 import { HARVEST_ROOTS_ENV, containedPath, coreFn, guarded, nonBlank, shellWord, textResult, trustPreview } from '../shared.js';
@@ -17,6 +17,7 @@ import { errorMessage } from '../../util/errors.js';
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { cliCommand } from '../../util/cli-hint.js';
+import { statIfPresentSync } from '../../util/fs.js';
 
 const getTrustPath = coreFn('getTrustPath');
 const hashFile = coreFn('hashFile');
@@ -61,11 +62,8 @@ function explicitLexiconPath(ctx: Parameters<typeof containedPath>[0], path: str
 /** `untrust`'s target: like `lexicon untrust <path>`, a directory means the `.lexicon.yaml` inside it. */
 function untrustTarget(cwd: string, path: string): string {
   const resolved = resolve(cwd, path);
-  try {
-    if (statSync(resolved).isDirectory()) return join(resolved, PROJECT_FILE_NAME);
-  } catch {
-    // missing: untrustProject reports it was not registered
-  }
+  // Missing: untrustProject reports it was not registered.
+  if (statIfPresentSync(resolved)?.isDirectory()) return join(resolved, PROJECT_FILE_NAME);
   return resolved;
 }
 

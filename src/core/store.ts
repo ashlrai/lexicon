@@ -20,12 +20,10 @@
 import { promises as fs, existsSync, lstatSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import type { Document, YAMLMap } from 'yaml';
 import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
-import { assertNoBlankTermEntries, emptyLexicon, parseLexicon, showTermEntry, stripInvisible } from './schema.js';
-import { checkLexiconEdit } from './edit-check.js';
+import { assertNoBlankTermEntries, showTermEntry, stripInvisible } from './sanitize.js';
 import { buildIndex } from './matcher.js';
 import type { MatcherIndex } from './matcher.js';
 import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from './matcher/serialize.js';
@@ -33,15 +31,14 @@ import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
 import { actionableError, errorCode, errorMessage, InputError, isEnoent } from '../util/errors.js';
-import { blockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
+import { blockingFile, findBlockingFile, withFileLock, writeFileAtomic } from '../util/atomic.js';
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
-import { formatJson } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
-import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
-import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES } from './types.js';
+import { dedupeCaseInsensitive, sameSpelling, spellingKey } from './spellings.js';
+import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES, emptyLexicon } from './types.js';
 import type {
   Lexicon,
   LexiconFile,
@@ -51,7 +48,7 @@ import type {
   Term,
   TermScope,
 } from './types.js';
-import { stripBom } from '../util/text.js';
+import { formatJson, stripBom, yamlErrorLine } from '../util/text.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -202,10 +199,18 @@ export function defaultProjectPath(cwd: string = process.cwd()): string {
 // Read / write
 // ---------------------------------------------------------------------------
 
+/**
+ * yaml and the zod schema load on first real parse, not at import: every read
+ * goes through the parse caches first, so a warm `list`, `normalize` or prompt
+ * never evaluates them (~1 MB of module code every command used to load).
+ */
+const yamlModule = () => import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
+const schemaModule = () => import('./schema.js');
+
 export async function readLexiconFile(filePath: string, scope: TermScope): Promise<LexiconFile> {
   const read = await readLexiconText(filePath);
   if (read === undefined) return { path: filePath, scope, lexicon: emptyLexicon(), exists: false };
-  const file = parseLexiconText(read.text, filePath, scope);
+  const file = await parseLexiconText(read.text, filePath, scope);
   // The trust gate checks these bytes, not a second read (see parsed-hash.ts).
   if (scope === 'project') rememberParsedBytes(file, read.bytes);
   return file;
@@ -227,7 +232,7 @@ async function readLexiconText(filePath: string): Promise<{ text: string; mode: 
       // Windows answers a path under a regular file (`notes.txt\lexicon.yaml`)
       // with ENOENT, not ENOTDIR, so the lexicon read as missing and a write
       // later failed. Name the file in the way there as well.
-      const inTheWay = await fileInTheWay(path.dirname(filePath));
+      const inTheWay = await findBlockingFile(path.dirname(filePath));
       if (inTheWay === undefined) return undefined;
       throw Object.assign(new Error(`Cannot read lexicon at ${filePath}: ${inTheWay} is not a directory, so no lexicon file can be there`, { cause: err }), { code: 'ENOTDIR' });
     }
@@ -265,22 +270,6 @@ async function unreadableLexiconError(filePath: string, err: unknown): Promise<E
 }
 
 /**
- * The nearest existing ancestor of `dir` (itself included) when it is not a
- * directory, else undefined: a missing lexicon under a missing directory is
- * just missing.
- */
-async function fileInTheWay(dir: string): Promise<string | undefined> {
-  for (let p = dir; ; p = path.dirname(p)) {
-    try {
-      return (await fs.stat(p)).isDirectory() ? undefined : p;
-    } catch {
-      // missing (or unreadable): look further up
-    }
-    if (path.dirname(p) === p) return undefined;
-  }
-}
-
-/**
  * parseLexicon's message without its own "Invalid lexicon:" heading, which
  * the caller's "Invalid lexicon at <file>:" already says (it read
  * "Invalid lexicon at X: Invalid lexicon:"). One problem stays on the line;
@@ -292,7 +281,8 @@ function schemaProblems(message: string): string {
   return detail.includes('\n') ? `these fields are wrong:\n  ${detail}` : detail.replace(/^- /, '');
 }
 
-function parseLexiconText(text: string, filePath: string, scope: TermScope): LexiconFile {
+async function parseLexiconText(text: string, filePath: string, scope: TermScope): Promise<LexiconFile> {
+  const [{ parse: parseYaml }, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
   let raw: unknown;
   try {
     // prettyErrors embeds up to ~80 characters of the offending source line,
@@ -302,7 +292,7 @@ function parseLexiconText(text: string, filePath: string, scope: TermScope): Lex
     // way to get that line quoted back into a model's context.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   // An empty file is a valid, empty lexicon.
   if (raw === null || raw === undefined) {
@@ -453,7 +443,7 @@ async function readGlobalLexiconMaybeStale(
 ): Promise<{ file: LexiconFile; stale?: true; staleProblem?: string }> {
   const read = await readLexiconText(filePath);
   if (read === undefined) return { file: { path: filePath, scope: 'global', lexicon: emptyLexicon(), exists: false } };
-  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: parseLexiconText(read.text, filePath, 'global') };
+  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, 'global') };
   const cachePath = path.join(path.dirname(filePath), PARSE_CACHE_FILE_NAME);
   const key = path.resolve(filePath);
   let previous: Lexicon | undefined;
@@ -487,12 +477,12 @@ async function readGlobalLexiconMaybeStale(
   if (previous !== undefined) {
     // A few milliseconds on the list items the edit touched, so a broken edit
     // is named now rather than from the prompt after the background refresh.
-    const staleProblem = checkLexiconEdit(previousText, read.text);
+    const staleProblem = (await import('./edit-check.js')).checkLexiconEdit(previousText, read.text);
     return { file: { path: filePath, scope: 'global', lexicon: previous, exists: true }, stale: true, ...(staleProblem !== undefined ? { staleProblem } : {}) };
   }
   let file: LexiconFile;
   try {
-    file = parseLexiconText(read.text, filePath, 'global');
+    file = await parseLexiconText(read.text, filePath, 'global');
   } catch (err) {
     if (opts.writeBack !== false) await writeParseFailure(filePath, read.text, err, read.mode);
     throw err;
@@ -805,14 +795,14 @@ async function projectFileExists(filePath: string): Promise<boolean> {
 }
 
 /** The project `LexiconFile` for `read`: the cached parse, or the YAML parsed now (which throws for a bad file). */
-function projectFileOf(filePath: string, read: ProjectBytes | undefined): ProjectRead {
+async function projectFileOf(filePath: string, read: ProjectBytes | undefined): Promise<ProjectRead> {
   if (read === undefined) return { file: { path: filePath, scope: 'project', lexicon: emptyLexicon(), exists: false } };
   if (read.cached) {
     const file: LexiconFile = { path: filePath, scope: 'project', lexicon: read.cached.lexicon, exists: true };
     rememberProjectBytes(file, read);
     return { file };
   }
-  const file = parseLexiconText(read.text, filePath, 'project');
+  const file = await parseLexiconText(read.text, filePath, 'project');
   rememberProjectBytes(file, read);
   return { file, fresh: { text: read.text } };
 }
@@ -1168,13 +1158,14 @@ async function prepareLexiconWrite(file: LexiconFile): Promise<{ text: string; r
   await pinCommittedHits(file);
   const ordered = orderLexicon(file.lexicon);
   const existing = await readLexiconText(file.path).catch(() => undefined);
+  const [yaml, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
   const header = HEADER_COMMENT.split('\n')
     .map((line) => (line ? `# ${line}` : '#'))
     .join('\n');
   const text =
-    (existing && updateInPlace(existing.text, ordered)) ??
-    `${header}\n\n${stringifyYaml(ordered, { lineWidth: 0 })}`;
-  return { text, readBack: assertReadsBack(text, file.path) };
+    (existing && updateInPlace(existing.text, ordered, yaml)) ??
+    `${header}\n\n${yaml.stringify(ordered, { lineWidth: 0 })}`;
+  return { text, readBack: assertReadsBack(text, file.path, { parseYaml: yaml.parse, parseLexicon }) };
 }
 
 /**
@@ -1197,10 +1188,11 @@ interface OrderedLexicon {
   terms: Record<string, unknown>[];
 }
 
-function updateInPlace(text: string, ordered: OrderedLexicon): string | undefined {
+function updateInPlace(text: string, ordered: OrderedLexicon, yaml: typeof import('yaml')): string | undefined {
+  const { isMap, isScalar, isSeq } = yaml;
   let doc: Document;
   try {
-    doc = parseDocument(text, { prettyErrors: false });
+    doc = yaml.parseDocument(text, { prettyErrors: false });
   } catch {
     return undefined;
   }
@@ -1221,12 +1213,12 @@ function updateInPlace(text: string, ordered: OrderedLexicon): string | undefine
     }
   }
   const { terms: newTerms, ...top } = ordered;
-  updateMap(doc, root, top, ['terms']);
+  updateMap(doc, root, top, ['terms'], yaml);
   const items = newTerms.map((term) => {
     const node = byCanonical.get(String(term.canonical).toLowerCase());
     if (!node) return doc.createNode(term);
     byCanonical.delete(String(term.canonical).toLowerCase());
-    updateMap(doc, node, term, []);
+    updateMap(doc, node, term, [], yaml);
     return node;
   });
   if (isSeq(terms)) {
@@ -1238,7 +1230,8 @@ function updateInPlace(text: string, ordered: OrderedLexicon): string | undefine
 }
 
 /** Make `node` hold `value`'s keys, rewriting only the entries whose value changed. */
-function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>, keep: string[]): void {
+function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>, keep: string[], yaml: typeof import('yaml')): void {
+  const { isMap, isNode, isScalar, isSeq } = yaml;
   for (const pair of [...node.items]) {
     const key = isScalar(pair.key) ? pair.key.value : pair.key;
     if (typeof key === 'string' && !(key in value) && !keep.includes(key)) node.delete(key);
@@ -1248,7 +1241,7 @@ function updateMap(doc: Document, node: YAMLMap, value: Record<string, unknown>,
     // An empty list the file did not have (`never: []` from a caller) is not worth adding.
     if (current === undefined && Array.isArray(next) && next.length === 0) continue;
     if (isMap(current) && isRecord(next)) {
-      updateMap(doc, current, next, []);
+      updateMap(doc, current, next, [], yaml);
       continue;
     }
     const was: unknown = current === undefined ? undefined : isScalar(current) ? current.value : isNode(current) ? current.toJSON() : current;
@@ -1305,7 +1298,12 @@ async function pinCommittedHits(file: LexiconFile): Promise<void> {
  * value that YAML cannot express, or that the schema rejects, actually shows
  * up.
  */
-function assertReadsBack(text: string, filePath: string): Lexicon {
+function assertReadsBack(
+  text: string,
+  filePath: string,
+  deps: { parseYaml: (s: string, o?: { prettyErrors?: boolean }) => unknown; parseLexicon: (raw: unknown) => Lexicon },
+): Lexicon {
+  const { parseYaml, parseLexicon } = deps;
   let raw: unknown;
   try {
     raw = parseYaml(text, { prettyErrors: false });
@@ -1750,10 +1748,10 @@ async function loadLexiconWith(
       if (projectTrust !== 'trusted') {
         return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: probe };
       }
-      ({ file: project, fresh } = projectFileOf(projectPath, read));
+      ({ file: project, fresh } = await projectFileOf(projectPath, read));
       shareParsedHash(probe, project);
     } else {
-      ({ file: project, fresh } = projectFileOf(projectPath, read));
+      ({ file: project, fresh } = await projectFileOf(projectPath, read));
     }
   } catch (err) {
     const placeholder: LexiconFile = { path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true };
@@ -1788,7 +1786,7 @@ async function loadLexiconWith(
 export function mergeLexicons(global: Lexicon, project?: Lexicon): Lexicon {
   const terms: Term[] = global.terms.map((t) => ({ ...t, aliases: [...t.aliases], scope: t.scope ?? 'global' }));
   if (project) {
-    // The first term holding each canonical (sameCanonical's key), so a
+    // The first term holding each canonical (spellingKey's key), so a
     // project term finds its global counterpart without a scan: a findIndex
     // per project term cost a 2000-term global and 200-term project merge
     // about 40 ms of every prompt, plus the garbage of the lowercased copies.
@@ -1944,7 +1942,7 @@ export type AddTermOptions = StoreOptions & {
  * context words; throws on an empty canonical or a blank entry of any of them
  * (see assertNoBlankTermEntries).
  */
-function prepareIncoming(term: Term): Term {
+async function prepareIncoming(term: Term): Promise<Term> {
   const trimmed = term.canonical.trim();
   if (!trimmed) {
     throw Object.assign(new InputError('canonical must not be empty'), {
@@ -1969,7 +1967,7 @@ function prepareIncoming(term: Term): Term {
   const context = dedupeCaseInsensitive((term.context ?? []).map(clean));
   if (context.length > 0) prepared.context = context;
   else delete prepared.context;
-  assertTermFields(prepared);
+  await assertTermFields(prepared);
   return prepared;
 }
 
@@ -1992,7 +1990,8 @@ function termListField(term: Term, field: string): readonly string[] | undefined
   return undefined;
 }
 
-function assertTermFields(term: Term): void {
+async function assertTermFields(term: Term): Promise<void> {
+  const { parseLexicon } = await schemaModule();
   try {
     parseLexicon({ version: 1, terms: [term] });
   } catch (err) {
@@ -2072,7 +2071,7 @@ export async function addTerm(
   // The trust gate stays ahead of every other check, as it was when this
   // resolved the file rather than the path.
   const targetPath = await resolveScopeWritePath(scope, opts);
-  const incoming = prepareIncoming(term);
+  const incoming = await prepareIncoming(term);
 
   // Read, edit and write inside one lock: a concurrent add that read the same
   // file before this one wrote would otherwise rename its own copy over the
@@ -2125,7 +2124,7 @@ export async function addTerms(
 ): Promise<{ file: LexiconFile; results: { term: Term; created: boolean; unchanged?: true }[] }> {
   const scope: TermScope = opts.scope ?? 'global';
   const targetPath = await resolveScopeWritePath(scope, opts);
-  const incoming = terms.map(prepareIncoming);
+  const incoming = await Promise.all(terms.map(prepareIncoming));
   const apply = async () => {
     const file = await readLexiconFileForWrite(targetPath, scope);
     if (!opts.leaveUntrusted) await assertParsedProjectWritable(file, opts);
@@ -2179,7 +2178,7 @@ export async function removeTerm(
     const apply = async () => {
       const file = await readLexiconFileForWrite(target.path, target.scope);
       if (!file.exists) return false;
-      const remaining = file.lexicon.terms.filter((t) => !sameCanonical(t.canonical, canonical));
+      const remaining = file.lexicon.terms.filter((t) => !sameSpelling(t.canonical, canonical));
       if (remaining.length === file.lexicon.terms.length) return false;
       await assertParsedProjectWritable(file, opts);
       if (opts.dryRun) return true;
@@ -2218,7 +2217,7 @@ export interface TermHolder {
  */
 export function termHolders(loaded: Pick<LoadedLexicon, 'global' | 'project'>, canonical: string): TermHolder[] {
   const holds = (file: LexiconFile | undefined): file is LexiconFile =>
-    file?.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical)) === true;
+    file?.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical)) === true;
   return [loaded.project, loaded.global].filter(holds).map((f) => ({ scope: f.scope, path: f.path }));
 }
 
@@ -2234,7 +2233,7 @@ export function untrustedTermHolder(
   canonical: string,
 ): { path: string; trust: 'untrusted' | 'changed' } | undefined {
   const skipped = loaded.skippedProject;
-  if (!skipped || !skipped.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical))) return undefined;
+  if (!skipped || !skipped.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical))) return undefined;
   return { path: skipped.path, trust: loaded.projectTrust === 'changed' ? 'changed' : 'untrusted' };
 }
 
@@ -2253,7 +2252,7 @@ export function untrustedAliasHolder(
 ): { path: string; trust: 'untrusted' | 'changed' } | undefined {
   const skipped = loaded.skippedProject;
   const drop = spellingKey(alias);
-  const term = skipped?.lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  const term = skipped?.lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
   if (!skipped || !drop || !term || !term.aliases.some((a) => spellingKey(a) === drop)) return undefined;
   return { path: skipped.path, trust: loaded.projectTrust === 'changed' ? 'changed' : 'untrusted' };
 }
@@ -2290,7 +2289,7 @@ export async function removeAlias(
   const drop = alias.trim();
   if (!wanted) throw new InputError('canonical must not be empty');
   if (!drop) throw new InputError('alias must not be empty');
-  if (sameCanonical(wanted, drop)) {
+  if (sameSpelling(wanted, drop)) {
     throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
       nextStep: 'remove the whole term instead: lexicon remove <canonical>',
     });
@@ -2455,21 +2454,23 @@ export async function recordHits(
  * exit (the clipboard daemon's poll loop, the prompt hook's process).
  * `recordHits` is best-effort by contract; `onError` only sees a rejecting
  * call (a mocked or future implementation) and is how each caller logs.
+ * The returned promise settles when the write has landed: a caller that
+ * force-exits (the stdio MCP server) can track and drain it first.
  */
 export function recordHitsInBackground(
   result: Pick<NormalizeResult, 'replacements'>,
   opts: RecordHitsOptions,
   onError: (err: unknown) => void,
-): void {
+): Promise<void> {
   const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
+  if (canonicals.length === 0) return Promise.resolve();
   // `loaded` (the load the corrections came from) spares recordHits reading
   // both lexicon files again, and it holds a project file only when trusted.
-  void recordHits(canonicals, opts).catch(onError);
+  return recordHits(canonicals, opts).catch(onError);
 }
 
 export function findTerm(lexicon: Lexicon, canonical: string): Term | undefined {
-  return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  return lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
 }
 
 // ---------------------------------------------------------------------------
@@ -2512,10 +2513,6 @@ function candidatePaths(opts: StoreOptions, scope?: TermScope): { path: string; 
   if (paths.project) targets.push({ path: paths.project, scope: 'project' });
   targets.push({ path: paths.global, scope: 'global' });
   return targets;
-}
-
-function sameCanonical(a: string, b: string): boolean {
-  return spellingKey(a) === spellingKey(b);
 }
 
 /** Trim, drop empties and anything equal to the canonical, dedupe case-insensitively and under NFC (first spelling wins). */

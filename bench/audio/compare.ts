@@ -31,7 +31,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { exportWhisperPrompt, normalize } from '../../src/core/index.js';
 import type { Lexicon } from '../../src/core/types.js';
 import { escapeRegExp } from '../../src/util/text.js';
-import { DEFAULT_LEXICON, countOccurrences, isHard, loadLexicon } from '../lib.js';
+import { DEFAULT_LEXICON, countOccurrences, isHard, loadLexicon, table } from '../lib.js';
 import { CACHE_PATH, DEFAULT_MODELS, DEFAULT_VOICES, cacheKey, loadSentences, loose, type Sentence, type TranscriptCache } from './shared.js';
 
 // ---------------------------------------------------------------------------
@@ -223,12 +223,6 @@ function pct(hit: number, total: number): string {
   return `${((hit / total) * 100).toFixed(1)}% (${hit}/${total})`;
 }
 
-function table(rows: string[][]): string {
-  const head = rows[0];
-  const sep = head.map(() => '---');
-  return [head, sep, ...rows.slice(1)].map((r) => `| ${r.join(' | ')} |`).join('\n');
-}
-
 function main(): void {
   const argv = process.argv.slice(2);
   let models = DEFAULT_MODELS;
@@ -334,16 +328,16 @@ function main(): void {
     lines.push(`## ${model}`);
     lines.push('');
     lines.push(
-      table([
+      table(
         ['condition', 'terms recovered', 'sentences exactly right', 'clean prose wrongly changed', 'spurious terms introduced'],
-        ...scores.map((s) => [
+        scores.map((s) => [
           s.label,
           `**${pct(s.termHit, s.termSlots)}**`,
           pct(s.sentenceOk, s.positives),
           s.postProcesses ? pct(s.proseChanged, s.proseTotal) : 'n/a, nothing runs',
           s.postProcesses ? String(s.spurious) : 'n/a, nothing runs',
         ]),
-      ]),
+      ),
     );
     lines.push('');
     lines.push(
@@ -351,13 +345,13 @@ function main(): void {
     );
     lines.push('');
     lines.push(
-      table([
+      table(
         ['condition', 'clean prose wrongly changed, expected-hard included'],
-        ...scores.map((s) => [
+        scores.map((s) => [
           s.label,
           s.postProcesses ? pct(s.proseChangedAll, s.proseTotalAll) : 'n/a, nothing runs',
         ]),
-      ]),
+      ),
     );
     lines.push('');
   }

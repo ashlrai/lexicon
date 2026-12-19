@@ -27,9 +27,21 @@ vi.mock('../src/core/schema.js', async (importOriginal) => {
   };
 });
 
+// commands.ts imports the store leaf module directly, not the barrel, so the
+// loadLexicon spy must be the same fn under both import paths.
+const loadLexiconSpy = vi.hoisted(() => ({ fn: vi.fn() }));
+
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
+  loadLexiconSpy.fn.mockImplementation(actual.loadLexicon);
+  return { ...actual, loadLexicon: loadLexiconSpy.fn };
+});
+
 vi.mock('../src/core/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/core/index.js')>();
-  return { ...actual, loadLexicon: vi.fn(actual.loadLexicon) };
+  // The barrel's loadLexicon re-export already resolves through the mocked
+  // store.js above, so only the store factory sets the spy's implementation.
+  return { ...actual, loadLexicon: loadLexiconSpy.fn };
 });
 
 import * as core from '../src/core/index.js';

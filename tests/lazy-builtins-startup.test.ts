@@ -16,9 +16,12 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
+import { banner, builtinsViaRequire, lazyCommanderChildProcess } from '../scripts/bundle-shared.mjs';
 
 const PLUGIN = fileURLToPath(new URL('../plugin/', import.meta.url));
+const REPO = fileURLToPath(new URL('..', import.meta.url));
 const LAZY = ['crypto', 'child_process'];
 const dirs: string[] = [];
 
@@ -76,13 +79,13 @@ describe('builtins the hot paths leave unloaded', () => {
     expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
   });
 
-  it('a prompt it corrects still corrects, and loads crypto only for the hits lock', async () => {
+  it('a prompt it corrects still corrects, and the hits lock stays crypto-free', async () => {
     const r = await run('hook.mjs', prompt('deploy ashler today'));
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('Ashlr.AI');
-    // Recording the hit takes hits.json's lock, whose token is crypto-random.
-    expect(r.loaded).toContain('crypto');
-    expect(r.loaded).not.toContain('child_process');
+    // Recording the hit takes hits.json's lock; its token uses the global
+    // WebCrypto (no `node:crypto` import), so neither builtin should load.
+    expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
   });
 
   it('the MCP server starts, initializes and lists its tools without either', async () => {
@@ -96,5 +99,43 @@ describe('builtins the hot paths leave unloaded', () => {
     expect(r.stdout).toContain('"id":2');
     expect(r.stdout).toContain('normalize_transcript');
     expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
+  });
+});
+
+describe('builtins the CLI command handlers leave unloaded', () => {
+  it('importing the shared command handlers and commander loads neither readline nor child_process', async () => {
+    // `list`, `stats` and the other everyday commands import src/cli/commands.ts
+    // and, through it, the core index. readline is only for interactive prompts
+    // and child_process only for git and the import sources, so both load on use.
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-lazy-cli-')));
+    dirs.push(root);
+    const outfile = path.join(root, 'commands.mjs');
+    await build({
+      absWorkingDir: REPO,
+      entryPoints: ['src/cli/commands.ts'],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node20',
+      banner: { js: banner },
+      logLevel: 'silent',
+      plugins: [builtinsViaRequire, lazyCommanderChildProcess],
+    });
+    const probe = path.join(root, 'probe.mjs');
+    await fs.writeFile(
+      probe,
+      [
+        'const before = new Set(process.moduleLoadList);',
+        `await import(${JSON.stringify(outfile)});`,
+        "const loaded = process.moduleLoadList.filter((m) => !before.has(m) && m.startsWith('NativeModule ')).map((m) => m.slice(13));",
+        'console.log(JSON.stringify(loaded));',
+      ].join('\n'),
+    );
+    const r = spawnSync(process.execPath, [probe], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, HOME: root } });
+    expect(r.stderr).toBe('');
+    const loaded = JSON.parse(r.stdout) as string[];
+    expect(loaded.length).toBeGreaterThan(0);
+    expect(loaded.filter((m) => ['readline', 'child_process'].includes(m))).toEqual([]);
   });
 });

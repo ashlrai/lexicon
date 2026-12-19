@@ -10,7 +10,7 @@ Lexicon is one YAML file of the words you actually say. It rewrites the transcri
 
 [![CI](https://github.com/ashlrai/lexicon/actions/workflows/ci.yml/badge.svg)](https://github.com/ashlrai/lexicon/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40ashlr%2Flexicon)](https://www.npmjs.com/package/@ashlr/lexicon)
-<!-- fresh:begin badge:release -->[![source version](https://img.shields.io/badge/source-v0.5.14-blue)](package.json)<!-- fresh:end -->
+<!-- fresh:begin badge:release -->[![source version](https://img.shields.io/badge/source-v0.5.18-blue)](package.json)<!-- fresh:end -->
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![node >=20](https://img.shields.io/node/v/%40ashlr%2Flexicon)](package.json)
 [![GitHub stars](https://img.shields.io/github/stars/ashlrai/lexicon?logo=github)](https://github.com/ashlrai/lexicon/stargazers)
@@ -91,7 +91,7 @@ exceptions and long-running services.
 
 The same contract, in one fetch: [llms.txt](llms.txt) (index) and [llms-full.txt](llms-full.txt) (install, tools, privacy, FAQ). The page written to an agent is [docs/AGENTS.md](docs/AGENTS.md). Copy-paste only, no commentary: [docs/COPY-PASTE.md](docs/COPY-PASTE.md).
 
-This tree is source version <!-- fresh:begin pin:version -->0.5.14<!-- fresh:end -->. Check `lexicon --version` and `npm view @ashlr/lexicon version` before you pin; source and npm releases can differ.
+This tree is source version <!-- fresh:begin pin:version -->0.5.18<!-- fresh:end -->. Check `lexicon --version` and `npm view @ashlr/lexicon version` before you pin; source and npm releases can differ.
 
 ## MCP server
 
@@ -182,11 +182,11 @@ Rules: [docs/MATCHING.md](docs/MATCHING.md).
 
 ![A terminal running lexicon setup through seven steps and finishing on a dictated sentence corrected from Mason Wiatt and Ashler to Mason Wyatt and Ashlr.AI.](docs/assets/cli-setup.gif)
 
-[Watch the terminal setup recording](docs/assets/cli-setup.cast). It shows version 0.5.1; use the current [CLI reference](docs/CLI.md) for today's prompts and flags.
+[Watch the terminal setup recording](docs/assets/cli-setup.cast). It shows a historical 0.5.1 run; use the current [CLI reference](docs/CLI.md) for today's prompts and flags.
 
 ![A TextEdit note where the dictated line rewrites itself in place to Ashlr.AI, Kubernetes and Vercel, with a bubble listing the three fixes.](docs/assets/fix-in-place.gif)
 
-The TextEdit capture shows LexiconBar 0.4.0. See the current
+The TextEdit capture is historical too. See the current
 [macOS guide](docs/MACOS-APP.md) for settings and the
 [asset manifest](docs/assets/MANIFEST.md) for capture versions and provenance.
 
@@ -275,7 +275,7 @@ Optional PowerShell wrapper, which runs the same npm install:
 irm https://raw.githubusercontent.com/ashlrai/lexicon/main/scripts/install.ps1 | iex
 ```
 
-<!-- fresh:begin pin:github -->`npm i -g github:ashlrai/lexicon#v0.5.14`<!-- fresh:end --> installs that tag from GitHub and builds on install.
+<!-- fresh:begin pin:github -->`npm i -g github:ashlrai/lexicon#v0.5.18`<!-- fresh:end --> installs that tag from GitHub and builds on install.
 
 Homebrew formula: [ashlrai/homebrew-tap](https://github.com/ashlrai/homebrew-tap). Release zips (extension, LexiconBar, checksums): [GitHub releases](https://github.com/ashlrai/lexicon/releases/latest).
 

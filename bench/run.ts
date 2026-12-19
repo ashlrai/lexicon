@@ -17,8 +17,10 @@ import {
   DEFAULT_LEXICON,
   loadCorpus,
   loadLexicon,
+  pct,
   runBench,
   sweep,
+  table,
   type BenchCategory,
   type BenchOptions,
   type BenchReport,
@@ -127,13 +129,7 @@ function parseArgs(argv: string[]): Args {
 
 // ---------------------------------------------------------------------------
 
-const pct = (n: number): string => `${(n * 100).toFixed(1)}%`;
 const frac = (r: { hit: number; total: number; rate: number }): string => `${pct(r.rate)} (${r.hit}/${r.total})`;
-
-function table(header: string[], rows: string[][]): string {
-  const line = (cells: string[]): string => `| ${cells.join(' | ')} |`;
-  return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
-}
 
 function describeConfig(r: BenchReport): string {
   const parts = [
@@ -202,7 +198,7 @@ function renderReport(r: BenchReport): string {
           row('baseline (untagged)', r.lang.baseline),
           row('non-English (all)', r.lang.nonEnglish),
           ...Object.keys(r.lang.byLang)
-            .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+            .sort()
             .map((lang) => row(lang, r.lang!.byLang[lang])),
         ],
       ),

@@ -29,6 +29,11 @@ describe('cleanTranscript two-word asterisk tag', () => {
       .toBe('Please send the report today.');
   });
 
+  it('keeps the same two words when they are spoken outside the tag', () => {
+    expect(cleanTranscript('We ordered ice cream, *ice cream* and shared the ice cream.'))
+      .toBe('We ordered ice cream, and shared the ice cream.');
+  });
+
   it('preserves the surrounding sentence when cleaned again', () => {
     const cleaned = cleanTranscript('After the meeting, *phone rings* please call the team.');
     expect(cleaned).toBe('After the meeting, please call the team.');

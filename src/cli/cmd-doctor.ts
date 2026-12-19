@@ -57,7 +57,7 @@ import {
   serveLabel,
   systemdUnitPath,
 } from './serve-paths.js';
-import { dim, green, line, plural, red, resolveCwd, safeMessage, yellow } from './io.js';
+import { dim, green, line, plural, printJson, red, resolveCwd, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { LEXICON_READ_ERROR_RE } from './lexicon-edit-hint.js';
 import { collapseWhitespace } from '../util/text.js';
@@ -326,7 +326,7 @@ export interface DoctorReport {
 }
 
 
-interface LoginServiceProbe {
+export interface LoginServiceProbe {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
   exec: (file: string, args: readonly string[]) => string;
@@ -753,7 +753,7 @@ export async function runDoctor(opts: DoctorCliOptions, io: IO, deps: DoctorDeps
   const report = await runDoctorReport(opts, deps);
   if (opts.json) {
     // Same exit code as the text report, so `doctor --json` still gates a script.
-    line(io, JSON.stringify(withDoctorEnvelope(report), null, 2));
+    printJson(io, withDoctorEnvelope(report));
     return report.checks.some((c) => c.level === 'fail') ? 1 : 0;
   }
   return renderDoctorReport(report, io);

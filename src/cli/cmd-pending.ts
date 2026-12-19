@@ -8,6 +8,7 @@ import { acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } 
 import type { PendingAlias } from '../core/index.js';
 import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
+import { printJson } from './args.js';
 
 export interface PendingOptions extends CommonOptions {
   json?: boolean;
@@ -35,7 +36,7 @@ export async function runPendingList(opts: PendingOptions, io: IO): Promise<numb
     // Listing does not need the lexicon; without it nothing is marked known.
   }
   if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ file, pending: entries.map((e) => ({ ...e, alreadyKnown: known.has(e.id) })) }), null, 2));
+    printJson(io, jsonOk({ file, pending: entries.map((e) => ({ ...e, alreadyKnown: known.has(e.id) })) }));
     return 0;
   }
   if (entries.length === 0) {
@@ -136,10 +137,7 @@ export async function runPendingReject(ids: readonly string[], opts: PendingOpti
   }
   const code = res.unknown.length > 0 ? 1 : 0;
   if (opts.json) {
-    line(
-      io,
-      JSON.stringify({ ok: code === 0, ...partialFailure([], res.unknown), file: res.file, ...(opts.dryRun ? { dryRun: true } : {}), rejected: res.rejected.map((e) => e.id), unknown: res.unknown }, null, 2),
-    );
+    printJson(io, { ok: code === 0, ...partialFailure([], res.unknown), file: res.file, ...(opts.dryRun ? { dryRun: true } : {}), rejected: res.rejected.map((e) => e.id), unknown: res.unknown });
   } else {
     if (res.rejected.length === 0 && res.unknown.length === 0) line(io, emptyQueueLine('reject', res.file));
     for (const e of res.rejected) line(io, `${opts.dryRun ? 'would reject' : 'rejected'} ${e.id}: ${safe(e.heard)} -> ${safe(e.meant)} (not learned)`);

@@ -5,7 +5,7 @@
  * flags. Nothing here writes, and nothing spawns a process except through the
  * injected `SetupExec`, so a test can describe a machine instead of having one.
  */
-import { execFileSync } from 'node:child_process';
+import { nodeChildProcess } from '../../util/builtins.js';
 import { existsSync, promises as fs } from 'node:fs';
 import { homeDir } from '../../util/xdg.js';
 import path from 'node:path';
@@ -16,11 +16,12 @@ import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
 import type { DetectedClient, SetupApp, SetupClient, SetupDeps, SetupExec } from './types.js';
+import { stripSgr } from '../../util/text.js';
 
 export function lastLine(text: string): string {
   const lines = text
     .split('\n')
-    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .map((l) => stripSgr(l).trim())
     .filter(Boolean);
   return lines[lines.length - 1] ?? '';
 }
@@ -170,7 +171,7 @@ export async function readPackageIdentity(cwd: string): Promise<{ name?: string;
 export const defaultSetupExec: SetupExec = (file, args) => {
   // On Windows, `git` can resolve to git.cmd, which CreateProcess will not start.
   const runnable = findRunnableSync(file) ?? file;
-  return execFileSync(runnable, args, { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  return nodeChildProcess().execFileSync(runnable, args, { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 };
 
 export function tryExec(exec: SetupExec, file: string, args: readonly string[]): string | undefined {

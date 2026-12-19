@@ -10,8 +10,13 @@ import { actionableError, errorMessage } from '../../util/errors.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
 
+/**
+ * A `matches:` key that opens a list: nothing after the colon but a flow list
+ * or a comment. A plain-text line for a term named "matches"
+ * (`matches: maches, matchs`) is not an espanso file.
+ */
 export function looksLikeEspanso(content: string): boolean {
-  return /^matches\s*:/m.test(stripBom(content));
+  return /^matches\s*:[ \t]*(?:\[|#|\r?$)/m.test(stripBom(content));
 }
 
 export function parseEspansoImport(content: string): RawImport {

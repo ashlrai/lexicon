@@ -392,7 +392,7 @@ export function runBench(cases: BenchCase[], lexicon: Lexicon, opts: BenchOption
   const tagged = results.filter((r) => r.lang !== undefined);
   if (tagged.length > 0) {
     const byLang: Record<string, SubsetReport> = {};
-    for (const lang of [...new Set(tagged.map((r) => r.lang as string))].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)) {
+    for (const lang of [...new Set(tagged.map((r) => r.lang as string))].sort()) {
       byLang[lang] = subsetReport(tagged.filter((r) => r.lang === lang));
     }
     report.lang = {
@@ -510,4 +510,19 @@ export function sweep(cases: BenchCase[], lexicon: Lexicon, base: Omit<BenchOpti
         : {}),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Report rendering shared by bench/run.ts and the audio benchmarks
+// ---------------------------------------------------------------------------
+
+/** A 0..1 rate as a percentage with one decimal: 0.9234 is "92.3%". */
+export function pct(n: number): string {
+  return `${(n * 100).toFixed(1)}%`;
+}
+
+/** A GitHub-flavored markdown table. Cells are written as given. */
+export function table(header: string[], rows: string[][]): string {
+  const line = (cells: string[]): string => `| ${cells.join(' | ')} |`;
+  return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
 }

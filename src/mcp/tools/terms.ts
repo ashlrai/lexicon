@@ -3,7 +3,7 @@
  * adding/removing/listing terms, exporting, and the two lookup helpers a model
  * reaches for when a dictated word looks garbled.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   DEFAULT_MIN_CONFIDENCE,
   EXPORT_ALIAS_ROW_FORMATS,
@@ -17,11 +17,11 @@ import {
 } from '../../core/caps.js';
 import { EXPORT_FORMATS, TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { NormalizeIncomplete, NormalizeResult, Term, TermScope } from '../../core/index.js';
-import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
+import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, matcherIndex, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, trackPendingWrite, untrustedWriteFields } from '../shared.js';
 import type { ToolRegistrar } from '../shared.js';
 import { errorMessage, isInputError } from '../../util/errors.js';
 import { cliCommand } from '../../util/cli-hint.js';
-import { collapseWhitespace } from '../../util/text.js';
+import { collapseWhitespace, cutAtWordBoundary } from '../../util/text.js';
 
 const addTerm = coreFn('addTerm');
 const computeStats = coreFn('computeStats');
@@ -32,12 +32,11 @@ const emptyLexiconNote = coreFn('emptyLexiconNote');
 const emptyStatsNote = coreFn('emptyStatsNote');
 const exportLexiconWithNotes = coreFn('exportLexiconWithNotes');
 const learnCorrection = coreFn('learnCorrection');
-const loadMatcherIndex = coreFn('loadMatcherIndex');
 const noTermMatchesNote = coreFn('noTermMatchesNote');
 const offsetPastEndNote = coreFn('offsetPastEndNote');
 const pageTermList = coreFn('pageTermList');
 const normalizeWithIndex = coreFn('normalizeWithIndex');
-const recordHits = coreFn('recordHits');
+const recordHitsInBackground = coreFn('recordHitsInBackground');
 const removeAlias = coreFn('removeAlias');
 const removeTerm = coreFn('removeTerm');
 const resolveExportFormat = coreFn('resolveExportFormat');
@@ -95,14 +94,7 @@ const CUT_LOOKBACK_CHARS = 64;
  * never between the halves of a surrogate pair.
  */
 export function normalizeCut(text: string, max: number): number {
-  if (text.length <= max) return text.length;
-  let cut = Math.max(0, max);
-  const code = text.charCodeAt(cut - 1);
-  if (cut > 0 && code >= 0xd800 && code <= 0xdbff) cut -= 1;
-  for (let i = cut; i > 0 && i > cut - CUT_LOOKBACK_CHARS; i--) {
-    if (/\s/.test(text.charAt(i - 1))) return i;
-  }
-  return cut;
+  return cutAtWordBoundary(text, max, CUT_LOOKBACK_CHARS);
 }
 
 /** The canonical as `file` spells it, when it holds `canonical` (compared as the store compares). */
@@ -201,13 +193,14 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
       guarded(async () => {
         // parseSkipped: false, as the prompt hook loads: this tool names a
         // skipped project file by path only, so an untrusted or changed one
-        // is never parsed on the way to leaving it out.
-        // hydrateHits: false, as the prompt hook loads: matching and
-        // recordHits never read a count, so hits.json is not read here.
+        // is never parsed on the way to leaving it out. hydrateHits: false
+        // too: matching and recordHits never read a count, and the write a
+        // counted normalize makes must not stale the next call's `loaded`.
         const loaded = await load({ parseSkipped: false, hydrateHits: false });
-        // Cached on disk for a large lexicon (index-cache.json, shared with the
-        // hook and serve), so a call does not rebuild the matcher every time.
-        const index = await loadMatcherIndex(loaded);
+        // The matcher index for this `loaded` is built once per lexicon
+        // version (or read from index-cache.json, the on-disk entry the hook
+        // and serve share), not once per call (shared.ts's matcherIndex).
+        const index = await matcherIndex(loaded);
         const cut = normalizeCut(text, ctx.normalizeMaxChars);
         const head = cut < text.length ? text.slice(0, cut) : text;
         const started = Date.now();
@@ -222,12 +215,16 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
           ? { ...matched, input: text, output: matched.output + tail }
           : matched;
         if (result.changed && !dryRun) {
-          const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-          // Best effort: recordHits is contractually non-throwing, but guard anyway so
-          // a store hiccup can never turn a successful normalize into an error.
-          // `loaded` spares recordHits re-reading (and re-parsing) both files.
-          await recordHits(canonicals, { cwd: ctx.cwd, loaded }).catch((err: unknown) =>
-            log('recordHits failed:', errorMessage(err)),
+          // Counted in the background, as the prompt hook does: hits are
+          // bookkeeping (best effort, never throwing) and the file lock and
+          // atomic write used to sit on the response path, ~7 ms a call.
+          // `loaded` spares the write re-reading (and re-parsing) both files.
+          // Tracked so shutdown can drain it: a client that closes stdin right
+          // after this response used to take the write down mid-flight.
+          trackPendingWrite(
+            recordHitsInBackground(result, { cwd: ctx.cwd, loaded }, (err: unknown) =>
+              log('recordHits failed:', errorMessage(err)),
+            ),
           );
         }
         const reasons: NormalizeIncomplete['reasons'] = [...(tail ? (['length'] as const) : []), ...(timedOut ? (['time'] as const) : [])];

@@ -11,8 +11,9 @@
  * them, and the MCP `lexicon://json` resource keeps the merged view whole.
  */
 import type { ExportOptions, Lexicon } from '../types.js';
+import { formatJson } from '../../util/text.js';
 
 export function exportJson(lexicon: Lexicon, _opts: ExportOptions = {}): string {
   const terms = lexicon.terms.map(({ scope: _scope, hits: _hits, ...rest }) => rest);
-  return JSON.stringify({ ...lexicon, terms }, null, 2) + '\n';
+  return formatJson({ ...lexicon, terms });
 }

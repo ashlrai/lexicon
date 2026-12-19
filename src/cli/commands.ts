@@ -52,73 +52,53 @@ import { dryRunPlan } from './dry-run-plan.js';
  *    src/util/ (`errorMessage`, `isRecord`, `findOnPath`, ...). If you find
  *    yourself writing a second copy of one, import it instead.
  */
-import { existsSync, promises as fs, statSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
+// Leaf modules, not '../core/index.js': commands.ts is the eager graph of
+// every term command, and the barrel's `export *` graph (exporters,
+// importers, packs, registry, pending, ...) is evaluated wherever the barrel
+// is instantiated -- for `lexicon list` that was most of the bundle's payload.
+import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
+import { commandLine } from '../util/shell.js';
+import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
-  DEMO_LEXICON,
-  commandLine,
-  EXPORT_ALIAS_ROW_FORMATS,
-  EXPORT_FORMATS,
-  EXPORT_FORMAT_INFO,
   addTerm,
-  addTerms,
-  buildIndex,
-  conflictNote,
-  unchangedTermNote,
-  diffSummary,
   defaultProjectPath,
-  emptyExportNote,
-  emptyExportReason,
-  emptyLexicon,
-  emptyLexiconNote,
-  isEmptyLexicon,
-  exportLexiconWithNotes,
-  selectExportTerms,
-  resolveExportFormat,
-  suggestExportFormat,
-  harvestReport,
-  harvestTruncatedNote,
-  loadLexicon,
-  loadMatcherIndex,
-  normalizeWithIndex,
   isProjectTrustError,
-  isTrusted,
-  ProjectTrustError,
+  loadLexicon,
   removeAlias,
   removeTerm,
+  resolvePaths,
   termHolders,
   untrustedAliasHolder,
   untrustedTermHolder,
+  withLexiconLock,
+  writeLexiconFile,
+  loadMatcherIndex,
+} from '../core/store.js';
+import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
+import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
+import { buildIndex } from '../core/matcher/build.js';
+import {
+  emptyLexiconNote,
   noTermMatchesNote,
-  offsetPastEndNote,
-  pageTermList,
   noTermsYet,
+  offsetPastEndNote,
   onlyUntrustedTerms,
-  resolvePaths,
-  spellingConflicts,
-  suggestAliases,
-  trustProject,
-  trustRegistryProblem,
+  pageTermList,
+} from '../core/notes.js';
+import { spellingConflicts } from '../core/learn.js';
+import { suggestAliases } from '../core/suggest.js';
+import {
   TrustRegistryUnreadableError,
   getTrustPath,
-  withLexiconLock,
-  spellingKey,
-  writeLexiconFile,
-} from '../core/index.js';
-import { EXPORT_MAX_LIMIT, HARVEST_MAX_LIMIT } from '../core/index.js';
-import type {
-  ExportFormat,
-  ExportOptions,
-  HarvestCandidate,
-  HarvestOptions,
-  LexiconFile,
-  LoadedLexicon,
-  NormalizeOptions,
-  RemoveAliasResult,
-  Term,
-  TermCategory,
-  TermScope,
-} from '../core/index.js';
+  isTrusted,
+  trustProject,
+  trustRegistryProblem,
+} from '../core/trust.js';
+import { spellingKey } from '../core/spellings.js';
+import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermCategory, TermScope } from '../core/types.js';
+import type { RemoveAliasResult } from '../core/store.js';
 import {
   bold,
   CliRefusal,
@@ -133,6 +113,8 @@ import {
   jsonOk,
   line,
   parseCategory,
+  parseIntOption,
+  parseOffsetOption,
   plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
@@ -145,7 +127,6 @@ import {
   shownCommand,
   shownWord,
   skippedProjectJson,
-  wholeNumber,
   stillInLine,
   storeOpts,
   untrustedAliasLine,
@@ -159,39 +140,35 @@ import type { CommonOptions, IO } from './io.js';
  */
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
+/**
+ * `harvest` and `export` live in their own modules; commands.js keeps their
+ * handlers as lazy wrappers because this is the import path program.ts, the
+ * daemon and the tests already use. Static re-exports made every term command
+ * compile those graphs too -- the exporters alone were half a megabyte of the
+ * bundle's cold path. `doctor` and `install claude` are imported from
+ * cmd-doctor.js and cmd-install.js directly.
+ */
+import type { ExportCliOptions } from './cmd-export.js';
+import type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
+export type { ExportCliOptions } from './cmd-export.js';
+export type { HarvestCliOptions } from './cmd-harvest.js';
+
+export function runHarvest(root: string | undefined, opts: HarvestCliOptions, io: IO, deps: HarvestDeps = {}): Promise<number> {
+  return import('./cmd-harvest.js').then((m) => m.runHarvest(root, opts, io, deps));
+}
+
+export function runExport(requested: string | undefined, opts: ExportCliOptions, io: IO): Promise<number> {
+  return import('./cmd-export.js').then((m) => m.runExport(requested, opts, io));
+}
 import { PromptClosedError, askCategory, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { errorMessage, isInputError } from '../util/errors.js';
-import { writeFileAtomic } from '../util/atomic.js';
-import { canonicalPathDeep } from '../util/repo-path.js';
+import { errorMessage, isInputError, unexpectedErrorHint } from '../util/errors.js';
 import { EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_USAGE } from './exit-codes.js';
 
 // ---------------------------------------------------------------------------
 // IO + shared helpers
 // ---------------------------------------------------------------------------
 
-/**
- * An integer option handed to a handler directly (commander already parsed
- * `--limit` with positiveIntOption). A string takes the same digits-only rule
- * (wholeNumber): parseInt read `5abc` as 5. Zero is refused as
- * positiveIntOption refuses it: a direct `limit: 0` csv export wrote nothing
- * and then said the lexicon had no rows.
- */
-function parseIntOption(value: string | number | undefined, flag: string, max?: number): number | undefined {
-  if (value === undefined) return undefined;
-  const n = typeof value === 'number' ? value : wholeNumber(value);
-  if (n === undefined || !Number.isSafeInteger(n) || n <= 0) throw new CliRefusal(`${flag} must be a positive integer`, `pass a whole number of 1 or more, e.g. ${flag} 50`);
-  if (max !== undefined && n > max) throw new CliRefusal(`${flag} must be at most ${max}`, `pass a whole number from 1 to ${max}, e.g. ${flag} ${Math.min(50, max)}`);
-  return n;
-}
-
-/** An `--offset`: like parseIntOption, but 0 (the first term) is allowed. */
-function parseOffsetOption(value: string | number | undefined, flag: string): number | undefined {
-  if (value === undefined) return undefined;
-  const n = typeof value === 'number' ? value : wholeNumber(value);
-  if (n === undefined || !Number.isSafeInteger(n) || n < 0) throw new CliRefusal(`${flag} must be a whole number (0 or more)`, `pass 0 to start at the first item, or a count to skip, e.g. ${flag} 50`);
-  return n;
-}
 
 // ---------------------------------------------------------------------------
 // init
@@ -411,13 +388,13 @@ export async function runAdd(
 
   const term: Term = { canonical: trimmed, aliases };
   if (opts.phonetic) term.phonetic = opts.phonetic;
-  let category = parseCategory(opts.category);
+  let category = parseCategory(opts.category, 'lexicon add <canonical> <alias>');
   if (p) {
     try {
       const phonetic = (await p.ask('phonetic hint (e.g. ASH-ler, Enter for none)', { default: opts.phonetic ?? '' })).trim();
       if (phonetic) term.phonetic = phonetic;
       else delete term.phonetic;
-      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}"\n`) });
+      category = await askCategory(p, category ?? 'other', { onUnknown: (answer) => io.stderr(`lexicon: unknown category "${answer}" (expected one of: ${TERM_CATEGORIES.join(', ')})\n`) });
     } catch (err) {
       return addInputClosed(err, trimmed, io);
     } finally {
@@ -513,6 +490,11 @@ export async function runRemove(canonical: string, opts: RemoveOptions, io: IO):
   const cwd = resolveCwd(opts);
   if (opts.project && opts.global) {
     return refuse(io, opts.json, '--project and --global cannot be combined', 'pass one of --project or --global, or omit both to try the project lexicon, then the global one');
+  }
+  // An empty canonical used to reach the store and come back as `term "" not
+  // found` with the lexicon-empty step, when the real problem was the argument.
+  if (canonical.trim() === '') {
+    return refuse(io, opts.json, 'canonical must not be empty; nothing was removed', 'pass the term to remove, e.g. lexicon remove "Ashlr.AI"');
   }
   const scope: TermScope | undefined = opts.project ? 'project' : opts.global ? 'global' : undefined;
   if (opts.alias !== undefined) return runRemoveAlias(canonical, opts.alias, opts, scope, cwd, io);
@@ -630,6 +612,12 @@ async function runRemoveAlias(
   cwd: string,
   io: IO,
 ): Promise<number> {
+  // An empty alias got the store's `alias must not be empty` with a next step
+  // naming the term's other aliases or an empty lexicon: the flag value was
+  // the problem, not the lexicon.
+  if (alias.trim() === '') {
+    return refuse(io, opts.json, 'alias must not be empty; nothing was removed', `pass the alias to drop, e.g. ${shownCommand(['lexicon', 'remove', canonical, '--alias', 'Ashler'])}`);
+  }
   // Best effort: a lexicon that will not load just loses the report.
   const loaded = await loadLexicon({ cwd, ...(opts.dryRun ? { dryRun: true } : {}), hydrateHits: false }).catch(() => undefined);
   const untrusted = loaded ? untrustedAliasHolder(loaded, canonical, alias) : undefined;
@@ -661,7 +649,7 @@ async function runRemoveAlias(
         : isInputError(err) && !untrusted
           ? (emptyLexiconRemoveStep(loaded) ?? aliasMissStep(loaded, scope, canonical))
           : !isInputError(err)
-            ? errorNextStep(err)
+            ? (errorNextStep(err) ?? unexpectedErrorHint(err))
             : undefined;
     const jsonNextStep = isProjectTrustError(err)
       ? globalHasAlias
@@ -723,7 +711,7 @@ export async function runList(opts: ListOptions, io: IO): Promise<number> {
   const loaded = await loadLexicon({ cwd, parseSkipped: false });
   warnSkippedProject(loaded, io);
   let terms = loaded.merged.terms;
-  const category = parseCategory(opts.category);
+  const category = parseCategory(opts.category, 'lexicon list');
   // A term without a category is an `other` one, as for export --category.
   if (category) terms = terms.filter((t) => (t.category ?? 'other') === category);
   // Trimmed, as MCP list_terms trims it: a pasted " Ashler" matched nothing
@@ -981,401 +969,6 @@ export async function runNormalize(
     return 1;
   }
   return 0;
-}
-
-// ---------------------------------------------------------------------------
-// harvest
-// ---------------------------------------------------------------------------
-
-export interface HarvestCliOptions extends CommonOptions {
-  limit?: string | number;
-  minCount?: string | number;
-  add?: boolean;
-  json?: boolean;
-  /**
-   * Print one object instead of the bare candidate array `--json` prints: the
-   * keys MCP `harvest_repo` returns (`root`, `candidates`, `count`, and with
-   * `--add` the number `added`) plus `created`, `merged` and `path` for an add.
-   * Implies `json`. Printed after the add, so it reports what was written.
-   */
-  full?: boolean;
-  /** `-i`: walk candidates one by one. Implied by `--add` on a terminal unless `--yes`. */
-  interactive?: boolean;
-  /** With `--add`: add every candidate without prompting even on a terminal. */
-  yes?: boolean;
-  /** Also propose names seen only as a PascalCase symbol in source. */
-  symbols?: boolean;
-  /** With --add: report what would be added to the project lexicon; write nothing. */
-  dryRun?: boolean;
-  /** Explicit global lexicon path (test hook, no CLI flag). */
-  globalPath?: string;
-}
-
-/** Test hooks for runHarvest: TTY detection and the prompter used for the walkthrough. */
-export interface HarvestDeps {
-  isInteractive?: () => boolean;
-  createPrompter?: () => Prompter;
-}
-
-export async function runHarvest(
-  root: string | undefined,
-  opts: HarvestCliOptions,
-  io: IO,
-  deps: HarvestDeps = {},
-): Promise<number> {
-  const cwd = resolveCwd(opts);
-  const target = path.resolve(cwd, root ?? '.');
-  // --full is --json with one object on stdout instead of the bare array.
-  const json = opts.json === true || opts.full === true;
-  if (!existsSync(target)) {
-    const fallback = shownCommand(['lexicon', 'harvest', opts.cwd ? cwd : '.']);
-    return refuse(io, json, `harvest: path does not exist: ${target}`, `check the path, or scan the working directory with: ${fallback}`, EXIT_NOT_FOUND);
-  }
-  if (!statSync(target).isDirectory()) {
-    return refuse(io, json, `harvest: not a directory: ${target}`, `scan the containing directory with: ${shownCommand(['lexicon', 'harvest', path.dirname(target)])}`);
-  }
-
-  const tty = (deps.isInteractive ?? isInteractive)();
-  if (opts.interactive && !tty) {
-    throw new CliRefusal(
-      'harvest --interactive needs a terminal (stdin and stdout must be a TTY); nothing was added',
-      'run lexicon harvest to list the candidates, or lexicon harvest --add --yes to add every one without prompts',
-    );
-  }
-  if (opts.interactive && json) {
-    throw new CliRefusal(
-      'harvest: --interactive and --json cannot be combined (the prompts would be mixed into the JSON); nothing was added',
-      'drop one of them: lexicon harvest --interactive on a terminal, or lexicon harvest --json (add --add --yes to write) in a script',
-    );
-  }
-  const interactive = opts.interactive === true || (opts.add === true && !opts.yes && !json && tty);
-
-  // The flags first: a bad --limit or --min-count is the error to report,
-  // not the project-trust refusal below, which fixing the flag cannot clear.
-  const harvestOpts: HarvestOptions = {};
-  const limit = parseIntOption(opts.limit, '--limit', HARVEST_MAX_LIMIT);
-  const minCount = parseIntOption(opts.minCount, '--min-count');
-  if (limit !== undefined) harvestOpts.limit = limit;
-  if (minCount !== undefined) harvestOpts.minCount = minCount;
-  if (opts.symbols) harvestOpts.symbols = true;
-
-  // `--add` writes to the project file, which refuses an untrusted one. Check
-  // up front, as the interactive walk does: the table (or the --json array)
-  // used to print first, so the output read as a success right before exit 1.
-  const store = storeOpts(opts, target);
-  if (opts.add && !interactive) {
-    const projectPath = resolvePaths(store).project;
-    if (projectPath && existsSync(projectPath)) {
-      const status = await isTrusted({ path: projectPath, scope: 'project', lexicon: emptyLexicon(), exists: true }, store);
-      if (status !== 'trusted') {
-        const message = new ProjectTrustError(projectPath, status).message;
-        const nextStep = `review ${projectPath} and run lexicon trust, then run lexicon harvest --add again`;
-        if (json) line(io, JSON.stringify({ ...jsonError(message, nextStep), added: false, path: projectPath, projectTrust: status }));
-        io.stderr(`lexicon: ${safeMessage(message)}\n`);
-        io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);
-        return EXIT_FAILURE;
-      }
-    }
-  }
-
-  const report = await harvestReport(target, harvestOpts);
-  const candidates: HarvestCandidate[] = report.candidates;
-  // The 5000-file cap was never reported, so a large tree looked fully scanned.
-  const truncatedLine = report.truncated ? `warn: ${harvestTruncatedNote(target)}` : undefined;
-  const scan = { root: target, minCount: harvestOpts.minCount ?? 2, filesScanned: report.filesScanned, belowMinCount: report.belowMinCount, symbolsOnly: report.symbolsOnly };
-
-  if (interactive) {
-    // The walkthrough is the display; the table would only repeat it.
-    const prompter = (deps.createPrompter ?? (() => createPrompter({ input: process.stdin, output: process.stdout })))();
-    try {
-      if (truncatedLine) line(io, safeMessage(truncatedLine));
-      // The walkthrough (and the editor spawn it shares a module with) loads
-      // only here: list, add and normalize start without it.
-      const { runHarvestInteractive } = await import('./cmd-review.js');
-      return await runHarvestInteractive(
-        candidates,
-        { ...storeOpts(opts, target, opts.dryRun === true), harvest: scan },
-        io,
-        prompter,
-      );
-    } finally {
-      prompter.close();
-    }
-  }
-
-  if (opts.full || (opts.json && opts.add)) {
-    // Printed once the add (if any) is done, below: stdout under --json is
-    // one document, so a write that fails partway prints only the failure.
-  } else if (opts.json) {
-    line(io, JSON.stringify(candidates));
-  } else if (candidates.length === 0) {
-    const { noHarvestCandidatesLine } = await import('./cmd-review.js');
-    line(io, dim(noHarvestCandidatesLine(scan)));
-  } else {
-    const rows = candidates.map((c) => [
-      c.canonical,
-      c.category,
-      String(c.count),
-      c.suggestedAliases.join(', '),
-      c.evidence[0] ?? '',
-    ]);
-    io.stdout(renderTable(rows, ['canonical', 'category', 'count', 'suggested aliases', 'evidence'], { pathColumns: [4] }));
-  }
-
-  if (truncatedLine) {
-    if (json) io.stderr(`lexicon: ${safeMessage(truncatedLine.replace(/^warn: /, ''))}\n`);
-    else line(io, safeMessage(truncatedLine));
-  }
-
-  let created = 0;
-  let merged = 0;
-  let filePath: string | undefined;
-  if (opts.add && candidates.length > 0) {
-    try {
-      // One read and one write for the whole list: one addTerm per candidate
-      // re-parsed the growing file on every write, so 50 names took seconds.
-      // The batch is all or nothing, so a failure leaves nothing half-added.
-      const terms: Term[] = candidates.map((c) => ({
-        canonical: c.canonical,
-        aliases: c.suggestedAliases,
-        category: c.category,
-        source: c.source,
-      }));
-      const { file, results } = await addTerms(terms, { ...store, scope: 'project', ...(opts.dryRun ? { dryRun: true } : {}) });
-      filePath = file.path;
-      for (const r of results) {
-        if (r.created) created += 1;
-        else merged += 1;
-      }
-    } catch (err) {
-      // A trust refusal names its own next step (fail prints it); any other
-      // write failure says, as --json does, that nothing was added. It was
-      // thrown raw in text mode, so a user saw `disk full` with no word of
-      // whether part of the batch was written.
-      if (!json && isProjectTrustError(err)) throw err;
-      const message = errorMessage(err);
-      const hint = errorNextStep(err);
-      const code = EXIT_FAILURE;
-      if (json) {
-        // The one --json document for a write that failed: the error and the
-        // counts (0: the batch writes all or none), never the candidate array.
-        const where = filePath ? { path: filePath } : {};
-        line(io, JSON.stringify({ ...jsonError(message, hint), added: created + merged, created, merged, ...where }));
-      }
-      io.stderr(`lexicon: ${safeMessage(message)}\n`);
-      if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-      io.stderr('lexicon: nothing was added: the candidates are written together, so none of them are in the project lexicon\n');
-      debugStack(io, err);
-      return code;
-    }
-    const where = filePath ? ` in ${safe(filePath)}` : '';
-    const summary = opts.dryRun
-      ? `would add ${plural(created, 'new term')}, merge ${merged}${where}; nothing was written`
-      : `added ${plural(created, 'new term')}, merged ${merged}${where}`;
-    if (json) io.stderr(`${summary}\n`);
-    else line(io, opts.dryRun ? summary : green(summary));
-    // addTerm(scope: 'project') registers the file as trusted at its new content.
-    if (filePath && !json && !opts.dryRun) line(io, dim(`project lexicon trusted (${safe(filePath)})`));
-  }
-  if (!opts.full && opts.json && opts.add) line(io, JSON.stringify(candidates));
-  if (opts.full) {
-    const addResult = opts.add ? { added: created + merged, created, merged, ...(filePath ? { path: filePath } : {}), ...(opts.dryRun ? { dryRun: true } : {}) } : {};
-    const truncated = report.truncated ? { truncated: true as const, note: harvestTruncatedNote(target) } : {};
-    line(io, JSON.stringify(jsonOk({ root: target, candidates, count: candidates.length, ...truncated, ...addResult })));
-  }
-  return 0;
-}
-
-// ---------------------------------------------------------------------------
-// export
-// ---------------------------------------------------------------------------
-
-export interface ExportCliOptions extends CommonOptions {
-  out?: string;
-  category?: string[];
-  limit?: string | number;
-  /**
-   * Print a JSON document instead of the bare export: `{ ok: true, format,
-   * terms, bytes, path }` after writing `--out`, `{ ok: true, format, terms,
-   * bytes, content }` (the export as a string) without it, and `{ ok: true,
-   * formats }` when no format is given. A format that writes one row per
-   * alias (EXPORT_ALIAS_ROW_FORMATS) adds `rows`, the rows it wrote: a term
-   * without an alias is in `terms` but writes none. `dropped` (only when
-   * there is something in it) holds one sentence per kind of entry the
-   * format left out to fit its target (`exportLexiconWithNotes`); without
-   * `--json` the same sentences go to stderr.
-   */
-  json?: boolean;
-  /** With --out: report what would be written (format, terms, bytes, path); the file is not touched. */
-  dryRun?: boolean;
-}
-
-/** One row of `lexicon export --json` with no format: what `lexicon export` lists. */
-export interface ExportFormatJson {
-  name: ExportFormat;
-  description: string;
-  ext: string;
-}
-
-function formatList(): string {
-  const rows = EXPORT_FORMATS.map((f) => [f, EXPORT_FORMAT_INFO[f].description, `.${EXPORT_FORMAT_INFO[f].ext}`]);
-  return `available formats:\n${renderTable(rows)}`;
-}
-
-function formatListJson(): ExportFormatJson[] {
-  return EXPORT_FORMATS.map((f) => ({ name: f, description: EXPORT_FORMAT_INFO[f].description, ext: EXPORT_FORMAT_INFO[f].ext }));
-}
-
-/** The nextStep of an export that named no format, or one that does not exist. */
-function exportFormatNextStep(): string {
-  return `run: lexicon export <format>, with one of: ${EXPORT_FORMATS.join(', ')} (lexicon export with no format describes each)`;
-}
-
-export async function runExport(requested: string | undefined, opts: ExportCliOptions, io: IO): Promise<number> {
-  const json = opts.json === true;
-  if (requested === undefined) {
-    // `lexicon export --out lex.md` (format forgotten) printed the format list
-    // and exited 0, so a script believed the file was written.
-    const given = [
-      ...(opts.out !== undefined ? ['--out'] : []),
-      ...(opts.category !== undefined && opts.category.length > 0 ? ['--category'] : []),
-      ...(opts.limit !== undefined ? ['--limit'] : []),
-    ];
-    if (given.length > 0) {
-      const error = `${given.join(', ')} ${given.length === 1 ? 'needs' : 'need'} a format; nothing was exported`;
-      if (json) return refuse(io, true, error, exportFormatNextStep());
-      const code = refuse(io, false, error, 'run: lexicon export <format> (formats below)');
-      io.stderr(formatList());
-      return code;
-    }
-    if (json) {
-      line(io, JSON.stringify(jsonOk({ formats: formatListJson() })));
-      return 0;
-    }
-    line(io, 'usage: lexicon export <format> [--out <file>] [--category <c...>] [--limit <n>] [--json]');
-    io.stdout(formatList());
-    return 0;
-  }
-  const format = resolveExportFormat(requested);
-  if (format === undefined) {
-    const error = `unknown export format "${requested}"`;
-    if (json) return refuse(io, true, error, exportFormatNextStep());
-    io.stderr(`lexicon: unknown export format "${safe(requested)}"\n`);
-    const meant = suggestExportFormat(requested);
-    if (meant !== undefined) io.stderr(`Did you mean ${meant}? Run: lexicon export ${meant}\n`);
-    io.stderr(formatList());
-    return 1;
-  }
-
-  const exportOpts: ExportOptions = {};
-  if (opts.category && opts.category.length > 0) {
-    // Space- or comma-separated, as GET /export/:format?category=brand,person
-    // takes them: `--category brand,person` was refused as one unknown
-    // category. A blank piece of a comma list is skipped, as the API skips it.
-    const categories: TermCategory[] = [];
-    for (const value of opts.category) {
-      const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
-      for (const piece of pieces) {
-        const category = parseCategory(piece);
-        if (category && !categories.includes(category)) categories.push(category);
-      }
-    }
-    exportOpts.categories = categories;
-  }
-  const limit = parseIntOption(opts.limit, '--limit', EXPORT_MAX_LIMIT);
-  if (limit !== undefined) exportOpts.limit = limit;
-
-  const cwd = resolveCwd(opts);
-  const loaded = await loadLexicon({ cwd, parseSkipped: false });
-  // stderr only: stdout (or --out) is the export, and it leaves the skipped file out.
-  warnSkippedProject(loaded, io);
-  const { merged } = loaded;
-  const exported = exportLexiconWithNotes(merged, format, exportOpts);
-  const text = ensureNewline(exported.text);
-  // What the format left out to stay within its target's limits: stderr
-  // only (stdout or --out is the export itself), and `dropped` under --json.
-  if (!json) for (const n of exported.notes) io.stderr(`lexicon: ${format} export ${safeMessage(n)}\n`);
-  const dropped = exported.notes.length > 0 ? { dropped: exported.notes } : {};
-  // The terms actually exported: the same category filter and cap exportLexicon applies.
-  const selected = selectExportTerms(merged, exportOpts, format);
-  // A name-list format reports the names it wrote: the selected count also
-  // held the names its prompt-token window or default cap left out.
-  const terms = exported.names ?? selected.length;
-  // An alias-row format writes one row per non-blank alias (aliasPairs), so a
-  // term without one writes nothing: "wrote csv export (2 terms)" counted it.
-  const aliasRows = EXPORT_ALIAS_ROW_FORMATS.includes(format)
-    ? // One row per distinct alias in NFC, as aliasPairs writes them.
-      selected.map((t) => new Set(t.aliases.map((a) => a.trim().normalize('NFC')).filter((a) => a !== '')).size)
-    : undefined;
-  // The rows the exporter wrote: fewer than the aliases when it left some out (a formula cell, a shared trigger).
-  const rows = aliasRows !== undefined ? (exported.rows ?? aliasRows.reduce((sum, n) => sum + n, 0)) : undefined;
-  const bytes = Buffer.byteLength(text, 'utf8');
-  // An empty export read as a complete one: no word on stderr or under --json,
-  // where MCP export_lexicon says why in a note. stderr only, as above.
-  const reason = emptyExportReason(loaded, format, exportOpts);
-  const empty = reason && emptyExportNote(reason, { format, filter: `--category ${(exportOpts.categories ?? []).join(' ')}` });
-  if (empty) io.stderr(`lexicon: ${safe(empty.charAt(0).toLowerCase() + empty.slice(1))}\n`);
-  const skipped = skippedProjectJson(loaded, 'Its terms are not in the export.');
-  const notes = { ...skipped, ...(empty || skipped.note ? { note: [empty, skipped.note].filter(Boolean).join(' ') } : {}) };
-
-  const rowsField = rows !== undefined ? { rows } : {};
-
-  if (opts.out) {
-    const outPath = path.resolve(cwd, opts.out);
-    const problem = await exportTargetProblem(outPath, loaded);
-    if (problem) return refuse(io, json, problem, 'name another file with --out, or leave --out off to print the export');
-    if (!opts.dryRun) {
-      // Through a temp file and a rename: an export cut short (a full disk, a
-      // killed process) left a truncated file where the last good export was.
-      await writeFileAtomic(outPath, text);
-    }
-    if (json) {
-      line(io, JSON.stringify(jsonOk({ format, terms, ...rowsField, bytes, path: outPath, ...(opts.dryRun ? { dryRun: true } : {}), ...dropped, ...notes })));
-    } else {
-      let counted = plural(terms, 'term');
-      if (aliasRows !== undefined && rows !== undefined) {
-        const without = aliasRows.filter((n) => n === 0).length;
-        counted = `${plural(rows, 'row')} from ${plural(terms - without, 'term')}`;
-        if (without > 0) counted += `; ${plural(without, 'term')} without an alias wrote no row`;
-      }
-      line(io, opts.dryRun ? `would write ${format} export (${counted}, ${plural(bytes, 'byte')}) to ${safeMessage(outPath)}` : `wrote ${format} export (${counted}) to ${safeMessage(outPath)}`);
-    }
-  } else if (json) {
-    line(io, JSON.stringify(jsonOk({ format, terms, ...rowsField, bytes, content: text, ...dropped, ...notes })));
-  } else {
-    io.stdout(text);
-  }
-  return 0;
-}
-
-/** `p` resolved through links when it exists, case-folded where the filesystem usually ignores case. */
-async function samePathKey(p: string): Promise<string> {
-  // The deep walk, not plain canonicalPath: an --out reaching a lexicon path
-  // that does not exist yet through a symlinked directory (`link/lexicon.yaml`,
-  // `link` -> its directory) still compares equal. The path as given missed it.
-  const real = await canonicalPathDeep(p);
-  return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase().normalize('NFC') : real;
-}
-
-/**
- * Why `lexicon export --out <outPath>` must not write there, or undefined. A
- * directory failed with a bare EISDIR, and the lexicon file the export was
- * read from (`--out ~/.config/lexicon/lexicon.yaml`, a slip of the shell
- * history) was overwritten with the export, losing every term.
- */
-async function exportTargetProblem(outPath: string, loaded: LoadedLexicon): Promise<string | undefined> {
-  try {
-    if ((await fs.stat(outPath)).isDirectory()) return `--out ${outPath} is a directory, so nothing was exported`;
-  } catch {
-    // Nothing there: the export creates it.
-  }
-  const target = await samePathKey(outPath);
-  for (const file of [loaded.global, loaded.project, loaded.skippedProject]) {
-    if (file && (await samePathKey(file.path)) === target) {
-      return `--out ${outPath} is the ${file.scope} lexicon file the export reads, so nothing was written (it would replace your terms with the export)`;
-    }
-  }
-  return undefined;
 }
 
 // ---------------------------------------------------------------------------

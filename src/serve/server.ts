@@ -28,7 +28,7 @@ import { promises as fs, realpathSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   EXPORT_FORMATS,
   EXPORT_FORMAT_INFO,
@@ -103,6 +103,7 @@ import { isHeldLockError } from '../util/atomic.js';
 import { actionableError, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
 import { packageVersion } from '../util/package.js';
 import { plural, stripBom } from '../util/text.js';
+import { xmlEscape } from '../util/xml.js';
 import { LEXICON_PARSE_ERROR_RE } from '../cli/lexicon-edit-hint.js';
 
 // ---------------------------------------------------------------------------
@@ -841,10 +842,6 @@ interface CachedLexicon {
 // Pairing page
 // ---------------------------------------------------------------------------
 
-function htmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 /**
  * True when `hostHeader` is exactly `127.0.0.1:<port>` or `localhost:<port>`.
  * A browser sends the Host it navigated to, so a page on another origin that
@@ -928,9 +925,9 @@ interface PairPageInput {
  * extension is there to hide it.
  */
 export function pairPageHtml(input: PairPageInput): string {
-  const token = htmlEscape(input.token);
+  const token = xmlEscape(input.token);
   const port = String(input.port);
-  const version = htmlEscape(input.version);
+  const version = xmlEscape(input.version);
   const delay = `${PAIR_INSTALL_HINT_MS / 1000}s`;
   return [
     '<!doctype html>',

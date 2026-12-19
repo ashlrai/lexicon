@@ -19,6 +19,7 @@ src/
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
+    fs.ts                   readFileIfPresent(): a file's bytes or text, undefined only when it is missing
     record.ts               object-shape predicates
     entry.ts                isMainModule(): entry-point guard for directly run modules
     hash.ts                 synchronous sha256 helper for checksums, digests and ids
@@ -31,7 +32,9 @@ src/
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing
-    schema.ts               zod schemas, parseLexicon(), LIMITS, invisible-character stripping
+    sanitize.ts             the display/model string rules (strip/sanitize/neutralize,
+                            unencodable units); no zod, so io and trust load it alone
+    schema.ts               zod schemas, parseLexicon(), LIMITS; re-exports sanitize.ts
     store.ts                path resolution, YAML read/write, global+project merge,
                             addTerm / removeTerm / recordHits, the project-write trust gate,
                             per-user hit counts (hits.json), the parsed-YAML caches (parse-cache.json,
@@ -130,14 +133,18 @@ src/
     user-prompt-submit.ts   Claude Code hook for SessionStart and UserPromptSubmit (lexicon hook)
     plugin-entry.ts         the plugin's hook entry: enables Node's compile cache, then loads the hook bundle
   mcp/
-    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (bin: lexicon-mcp)
+    server.ts               stdio MCP server "lexicon": 21 tools, 3 resources, 2 prompts (npm run build replaces
+                            dist/mcp/server.js with an esbuild bundle of it; `node dist/mcp/server.js` still runs)
+    npm-entry.ts            the lexicon-mcp bin (dist/mcp/npm-entry.js): enables Node's compile cache, then
+                            imports the server bundle, the same shape plugin/hook.mjs has
     shared.ts               per-server context, result wrappers, guarded(), the lazy loadCore()
     annotations.ts          every tool's readOnly / destructive / idempotent / openWorld hints, in one table
     tools/                  index.ts (TOOL_REGISTRARS, the advertised order) and one module per family:
                             terms, harvest, packs, setup, trust
 
 plugin/
-  mcp-server.mjs            esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
+  mcp-server.mjs            esbuild bundle of src/mcp/plugin-entry.ts: enables Node's compile cache, imports mcp-main.mjs (committed)
+  mcp-main.mjs              esbuild bundle of src/mcp/server.ts, every dependency inlined (committed)
   hook.mjs                  esbuild bundle of src/hooks/plugin-entry.ts: enables Node's compile cache, imports hook-main.mjs (committed)
   hook-main.mjs             esbuild bundle of src/hooks/user-prompt-submit.ts (committed)
 extension/
@@ -392,11 +399,11 @@ The `UserPromptSubmit` note only fires when a prompt changes, so a model that ne
 
 ### The hook flags corrections but never writes
 
-`parseCorrection` runs in the hook, but the hook only appends a line asking the model to call `learn_correction`. Writing from the hook would turn a regex false positive ("replace the icon with the logo") into a lexicon entry the user never asked for, with no confirmation and no diff. Routing the write through the model means the user sees the tool call, the skill can decline when the sentence was not a correction, and the same code path serves clients that have no hook at all.
+`parseCorrection` runs in the hook, but the hook only appends a line asking the model to call `learn_correction` and queues the correction in `pending-aliases.yaml` for `lexicon pending` review; it never changes a term. Writing a term from the hook would turn a regex false positive ("replace the icon with the logo") into a lexicon entry the user never asked for, with no confirmation and no diff. Routing the write through the model means the user sees the tool call, the skill can decline when the sentence was not a correction, and the same code path serves clients that have no hook at all.
 
 ### Bundle the plugin instead of committing dist
 
-`claude plugin install` clones the repo and runs nothing: no `npm install`, no build. The first version pointed `.mcp.json` at `dist/mcp/server.js`, which meant either committing `dist/` (and `node_modules/` transitively, since the server imports zod, yaml and the MCP SDK) or documenting a manual build step that every install would skip. Instead `scripts/build-bundle.mjs` runs esbuild over the two entry points and commits `plugin/mcp-server.mjs`, the `plugin/hook.mjs` entry stub and `plugin/hook-main.mjs` with dependencies bundled. The files are unminified so they stay reviewable, and the only runtime requirement is Node 20. `dist/` stays untracked for the npm package and library types. CI rebuilds the bundles and fails on any diff so they cannot drift from `src/`. `lexicon install claude` and `lexicon install <client>` point at the same bundles, so a plugin install, a manual install and an npm install all run identical code.
+`claude plugin install` clones the repo and runs nothing: no `npm install`, no build. The first version pointed `.mcp.json` at `dist/mcp/server.js`, which meant either committing `dist/` (and `node_modules/` transitively, since the server imports zod, yaml and the MCP SDK) or documenting a manual build step that every install would skip. Instead `scripts/build-bundle.mjs` runs esbuild over the two entry points and commits the `plugin/mcp-server.mjs` and `plugin/hook.mjs` entry stubs and the bundles they import, `plugin/mcp-main.mjs` and `plugin/hook-main.mjs`, with dependencies bundled. The files are unminified so they stay reviewable, and the only runtime requirement is Node 20. `dist/` stays untracked for the npm package and library types. CI rebuilds the bundles and fails on any diff so they cannot drift from `src/`. `lexicon install claude` and `lexicon install <client>` point at the same bundles, so a plugin install, a manual install and an npm install all run identical code.
 
 ### Trust gate, and refuse to write rather than launder
 

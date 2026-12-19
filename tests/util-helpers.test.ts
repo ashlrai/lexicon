@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
+import { mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { errorCode, isEnoent } from '../src/util/errors.js';
-import { collapseWhitespace, escapeRegExp, lineEnd, lineStart, plural, stripBom } from '../src/util/text.js';
+import { filesStampSync, readFileIfPresent, statIfPresentSync } from '../src/util/fs.js';
+import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, formatJson, lineEnd, lineStart, plural, stripBom, stripSgr } from '../src/util/text.js';
+import { printJson } from '../src/cli/args.js';
 import { isMainModule } from '../src/util/entry.js';
 import { sha256Hex } from '../src/util/hash.js';
 import { sha256Hex as coreSha256Hex } from '../src/core/index.js';
@@ -130,5 +135,134 @@ describe('lineStart / lineEnd', () => {
     expect(lineStart('x', 0)).toBe(0);
     expect(lineEnd('x', 0)).toBe(1);
     expect(lineEnd('', 0)).toBe(0);
+  });
+});
+
+describe('formatJson', () => {
+  // Catches: a drift between the copies it replaced (exporters, CLI --json
+  // output, config writers), which all wrote 2-space JSON plus one newline.
+  it('is 2-space JSON with exactly one trailing newline', () => {
+    const value = { b: [1, { c: 'x' }], a: null };
+    expect(formatJson(value)).toBe(JSON.stringify(value, null, 2) + '\n');
+    expect(formatJson({})).toBe('{}\n');
+    expect(formatJson('s')).toBe('"s"\n');
+  });
+
+  it('printJson writes one formatJson document to stdout and nothing to stderr', () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    printJson({ stdout: (s) => out.push(s), stderr: (s) => err.push(s) }, { ok: true, n: 1 });
+    expect(out).toEqual([formatJson({ ok: true, n: 1 })]);
+    expect(err).toEqual([]);
+  });
+});
+
+describe('stripSgr', () => {
+  it('removes color and style escapes and keeps the text', () => {
+    expect(stripSgr('\x1b[1mbold\x1b[0m and \x1b[31;1mred\x1b[0m')).toBe('bold and red');
+    expect(stripSgr('plain')).toBe('plain');
+    expect(stripSgr('')).toBe('');
+  });
+
+  it('leaves non-SGR escapes alone, as the inline regex it replaced did', () => {
+    expect(stripSgr('\x1b[2K\x1b[1mx')).toBe('\x1b[2Kx');
+  });
+});
+
+describe('cutAtWordBoundary', () => {
+  it('cuts after the last whitespace inside lookback without splitting a surrogate pair', () => {
+    expect(cutAtWordBoundary('hello world', 20, 10)).toBe(11);
+    expect(cutAtWordBoundary('alpha beta gamma', 12, 8)).toBe(11);
+    expect(cutAtWordBoundary('abcdefghijkl', 6, 4)).toBe(6);
+    expect(cutAtWordBoundary('ab😀cd', 3, 0)).toBe(2);
+    expect(cutAtWordBoundary('hello', 0, 10)).toBe(0);
+  });
+});
+
+describe('readFileIfPresent', () => {
+  it('returns bytes by default and text with utf8', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      const file = join(dir, 'a.txt');
+      await writeFile(file, 'héllo');
+      const bytes = await readFileIfPresent(file);
+      expect(Buffer.isBuffer(bytes)).toBe(true);
+      expect(bytes?.toString('utf8')).toBe('héllo');
+      expect(await readFileIfPresent(file, 'utf8')).toBe('héllo');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is undefined only for a missing file, and an empty file is not missing', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      expect(await readFileIfPresent(join(dir, 'nope'))).toBeUndefined();
+      expect(await readFileIfPresent(join(dir, 'nope'), 'utf8')).toBeUndefined();
+      await writeFile(join(dir, 'empty'), '');
+      expect(await readFileIfPresent(join(dir, 'empty'), 'utf8')).toBe('');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Catches: a catch-all here would read a serve.json that is a directory, or a
+  // path under a file, as "not there yet" and let the caller write over it.
+  it('throws every failure other than ENOENT as Node raised it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      await expect(readFileIfPresent(dir, 'utf8')).rejects.toMatchObject({ code: 'EISDIR' });
+      await writeFile(join(dir, 'file'), 'x');
+      await expect(readFileIfPresent(join(dir, 'file', 'child'))).rejects.toMatchObject({ code: 'ENOTDIR' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('statIfPresentSync', () => {
+  it('returns the stats of a file or directory and undefined for any failure', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      const file = join(dir, 'f.txt');
+      await writeFile(file, 'abc');
+      expect(statIfPresentSync(file)?.size).toBe(3);
+      expect(statIfPresentSync(dir)?.isDirectory()).toBe(true);
+      expect(statIfPresentSync(join(dir, 'nope'))).toBeUndefined();
+      // ENOTDIR (a path through a file) is a "no" too, not a throw.
+      expect(statIfPresentSync(join(file, 'child'))).toBeUndefined();
+      expect(statIfPresentSync('bad\0path')).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('filesStampSync', () => {
+  it('stamps size:mtimeMs:ino per file, - for an empty or missing path', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      const file = join(dir, 'a.yaml');
+      await writeFile(file, 'terms: []\n');
+      const st = await stat(file);
+      expect(filesStampSync([file, '', join(dir, 'missing')])).toBe(`${st.size}:${st.mtimeMs}:${st.ino}|-|-`);
+      expect(filesStampSync([])).toBe('');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('changes when a file is replaced by a rename even at the same size', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      const file = join(dir, 'a.yaml');
+      await writeFile(file, 'one');
+      const before = filesStampSync([file]);
+      await writeFile(join(dir, 'tmp'), 'two');
+      await rename(join(dir, 'tmp'), file);
+      expect(filesStampSync([file])).not.toBe(before);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

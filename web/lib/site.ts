@@ -17,7 +17,7 @@ export const SITE_URL = 'https://lexicon.ashlr.ai';
 export const REPO = 'https://github.com/ashlrai/lexicon';
 export const NPM = 'https://www.npmjs.com/package/@ashlr/lexicon';
 export const DEMO = 'https://ashlrai.github.io/lexicon/';
-export const VERSION = '0.5.14';
+export const VERSION = '0.5.18';
 
 export const DOC = (file: string) => `${REPO}/blob/main/${file}`;
 export const BENCHMARK = DOC('docs/BENCHMARK.md');
@@ -38,12 +38,6 @@ export const DESCRIPTION =
  * configured lexicon rather than an installed binary and no idea what is next.
  */
 export const PRIMARY_COMMAND = 'curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh';
-
-/** What happens after you run it, in one line. */
-export const PRIMARY_RESULT =
-  'Takes about a minute: it writes ~/.config/lexicon/lexicon.yaml, asks how your ' +
-  'company and your own name should be spelled, and tries each detected agent ' +
-  'client, reporting any failure in the setup summary.';
 
 export const INSTALL_COMMANDS = {
   script: PRIMARY_COMMAND,

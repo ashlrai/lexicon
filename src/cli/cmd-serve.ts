@@ -5,7 +5,8 @@
  * user unit on Linux, a Task Scheduler logon task on Windows).
  * Handlers are exported for tests; registerServeCommands() in program.ts only wires commander.
  */
-import { spawn } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
+import type { spawn } from 'node:child_process';
 import { existsSync, fstatSync, ftruncateSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import { homeDir } from '../util/xdg.js';
@@ -31,8 +32,9 @@ import {
   serveLabel,
   systemdUnitPath,
 } from './serve-paths.js';
+import { plain } from '../util/text.js';
+import { printJson } from './args.js';
 
-export { LAUNCH_AGENT_LABEL, SCHEDULED_TASK_NAME, SERVE_LABEL_ENV_VAR, SYSTEMD_UNIT_NAME, launchAgentLogPath, launchAgentPath, programPathFromTaskXml, scheduledTaskName, systemdUnitPath } from './serve-paths.js';
 /** How long `--status` waits for /health. */
 export const STATUS_TIMEOUT_MS = 1_500;
 
@@ -158,7 +160,7 @@ export const defaultServeExec: ServeExec = (cmd, args) =>
     let stderr = '';
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = nodeChildProcess().spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (err) {
       resolve({ code: null, stdout: '', stderr: errorMessage(err) });
       return;
@@ -184,7 +186,7 @@ export async function runServeShow(opts: ServeOptions, io: IO, deps: ServeDeps =
   const url = serveUrl(port, opts.host ?? DEFAULT_HOST);
   const configPath = getServePath(serveStoreOpts(opts));
   if (opts.json) {
-    line(io, JSON.stringify(jsonOk({ url, port, token: config.token, configPath }), null, 2));
+    printJson(io, jsonOk({ url, port, token: config.token, configPath }));
     return 0;
   }
   line(io, `url:    ${url}`);
@@ -226,7 +228,7 @@ export async function runServeStatus(opts: ServeOptions, io: IO, deps: ServeDeps
     // `{ ok: false, error, nextStep }` found nothing here.
     if (typeof rest.hint === 'string') rest.nextStep = rest.hint;
     // `ok` equal to up (exit code 0) first, as every other --json document leads with it.
-    line(io, JSON.stringify({ ok: up, up, url, ...rest, ...notConfigured }, null, 2));
+    printJson(io, { ok: up, up, url, ...rest, ...notConfigured });
     return up ? 0 : 1;
   }
   if (!config) line(io, `serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}`);
@@ -293,7 +295,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
     const why = unusableServeConfigReason(configPath);
     const error = `serve is not configured: ${configPath} ${why}`;
     const nextStep = 'run `lexicon serve --install` (or `lexicon serve` in the foreground) first, then run `lexicon serve --pair` again';
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error, nextStep), up: false, configured: false, configPath }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error, nextStep), up: false, configured: false, configPath });
     io.stderr(`lexicon: serve is not configured: ${safe(tildify(configPath, deps.home ?? homeDir()))} ${why}\n`);
     io.stderr(`lexicon: ${nextStep}\n`);
     return 1;
@@ -321,7 +323,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   }
   if (foreign) {
     const error = `${FOREIGN_HEALTH_ERROR} (${healthUrl})`;
-    if (opts.json) line(io, JSON.stringify({ ...jsonError(error, SERVE_STATUS_HINTS.foreign), up: false, url, reason: 'unexpected /health response' }, null, 2));
+    if (opts.json) printJson(io, { ...jsonError(error, SERVE_STATUS_HINTS.foreign), up: false, url, reason: 'unexpected /health response' });
     io.stderr(`lexicon: ${safeMessage(error)}\n`);
     io.stderr(`lexicon: ${SERVE_STATUS_HINTS.foreign}\n`);
     return 1;
@@ -330,7 +332,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
     if (opts.json) {
       const error = `lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${reason})` : ''}`;
       const nextStep = 'start it with `lexicon serve` or `lexicon serve --install` first, then run `lexicon serve --pair` again';
-      line(io, JSON.stringify({ ...jsonError(error, nextStep), up: false, url, reason }, null, 2));
+      printJson(io, { ...jsonError(error, nextStep), up: false, url, reason });
     } else {
       io.stderr(`lexicon: lexicon serve is down at ${serveUrl(port, DEFAULT_HOST)}${reason ? ` (${safe(reason)})` : ''}\n`);
       io.stderr('lexicon: start it with `lexicon serve` or `lexicon serve --install` first, then run `lexicon serve --pair` again\n');
@@ -353,7 +355,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   // another port is paired from its Options.
   const note = port === DEFAULT_PORT ? undefined : pairPortNote(port);
   if (opts.json) {
-    line(io, JSON.stringify({ ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError }), ...(note ? { note } : {}) }, null, 2));
+    printJson(io, { ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError }), ...(note ? { note } : {}) });
     return opened ? 0 : 1;
   }
   if (opened) {
@@ -909,40 +911,20 @@ function schtasksNotFound(result: ExecResult): boolean {
  * Delete a login-service file for --uninstall. A missing file is the "was not
  * installed" case (true, exit 0); any other failure (permissions, a directory
  * in its place) is reported on stderr and returns false, so the command does
- * not say the service is gone while its file is still there.
+ * not say the service is gone while its file is still there. `quietIfMissing`
+ * is for the serve.env an install wrote beside the Windows Scheduled Task,
+ * which uninstall used to leave behind: missing is fine there and says nothing.
  */
-async function removeServiceFile(file: string, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
+async function removeServiceFile(file: string, io: IO, onFailure?: (f: ServiceFailure) => void, quietIfMissing = false): Promise<boolean> {
   try {
     await fs.unlink(file);
     line(io, `removed ${safe(file)}`);
     return true;
   } catch (err) {
     if (isEnoent(err)) {
-      line(io, `${safe(file)} was not installed`);
+      if (!quietIfMissing) line(io, `${safe(file)} was not installed`);
       return true;
     }
-    const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
-    const hint = errorNextStep(err);
-    onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
-    io.stderr(`lexicon: ${error}\n`);
-    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-    return false;
-  }
-}
-
-/**
- * Remove the serve.env an install wrote for the Scheduled Task; uninstall
- * left it behind. Missing is fine and says nothing. False (reported) when it
- * is there and cannot be removed.
- */
-async function removeServeEnv(opts: ServeOptions, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
-  const file = serveEnvPath(opts);
-  try {
-    await fs.unlink(file);
-    line(io, `removed ${safe(file)}`);
-    return true;
-  } catch (err) {
-    if (isEnoent(err)) return true;
     const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
     const hint = errorNextStep(err);
     onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
@@ -991,7 +973,7 @@ async function serveUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, 
     const deleted = await runAndReport(exec, io, 'schtasks', ['/Delete', '/TN', taskName, '/F']);
     if (deleted.code === 0) {
       line(io, `removed Scheduled Task ${safe(taskName)}`);
-      return (await removeServeEnv(opts, io, onFailure)) && !endFailed ? 0 : 1;
+      return (await removeServiceFile(serveEnvPath(opts), io, onFailure, true)) && !endFailed ? 0 : 1;
     }
     // schtasks exits non-zero when the task is not there, which is the same
     // "was not installed" case the other two platforms report rather than
@@ -1002,7 +984,7 @@ async function serveUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, 
     // the fallback.
     if (!(await schtasksTaskState(exec, taskName)).exists || schtasksNotFound(deleted)) {
       line(io, `Scheduled Task ${safe(taskName)} was not installed`);
-      return (await removeServeEnv(opts, io, onFailure)) ? 0 : 1;
+      return (await removeServiceFile(serveEnvPath(opts), io, onFailure, true)) ? 0 : 1;
     }
     const why = (deleted.stderr || deleted.stdout).trim() || `exit ${deleted.code ?? 'error'}`;
     io.stderr(`lexicon: could not remove the Scheduled Task "${safe(taskName)}": ${safeLines(why)}\n`);
@@ -1119,7 +1101,7 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
     code = fail(buffer, e);
   }
   if (err) io.stderr(err);
-  const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
+
   const doc: ServeServiceJson = { ok: code === 0, action, platform: deps.platform ?? process.platform, output: plain(out) };
   if (code !== 0) {
     if (failure) {
@@ -1132,7 +1114,7 @@ async function runServeServiceJson(action: 'install' | 'uninstall', opts: ServeO
       doc.nextStep = `fix the problem in error, then run lexicon serve --${action} --json again`;
     }
   }
-  line(io, JSON.stringify(doc, null, 2));
+  printJson(io, doc);
   return code;
 }
 
