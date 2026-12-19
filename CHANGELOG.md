@@ -33,10 +33,20 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Changed
+
+- The MCP server now keeps warm lexicon loads and matcher indexes while the underlying files are unchanged, still notices edits immediately, and records `normalize_transcript` hit counts off the response path while draining those writes on shutdown. Repeated calls no longer re-read and re-parse an unchanged lexicon, and a client that disconnects right after a successful normalize no longer drops those hit counters.
+- The Claude Code prompt hook now imports only the modules on its warm path instead of the whole core barrel, keeping packs, registry and schema code out of the hook bundle and off every prompt that never touches them.
+
 ### Fixed
 
+- Spelling ownership checks now use the same NFC-aware comparison everywhere the store does. `learn_correction`, term lookup and removal, project merges, and the MCP write gate all treat another Unicode normalization form of the same spelling as the same term, and project writes under symlinked directories key the not-yet-written file to the path it will really have on disk.
 - A hand-edited lexicon file that fails the schema now says what YAML read and how to write it, on every surface that shows the error (`lexicon list`, `doctor`, the MCP tools, the local API). `terms[0].aliases: Invalid input: expected array, received string` is now `terms[0].aliases: is a string, not a list: write aliases: [first, second]`. The same goes for a missing or empty canonical, an unquoted number or `true` where text belongs, terms written as a mapping or a bare word, a quoted flag or `minConfidence`, an out-of-range `minConfidence` or hit count, and an unknown category or scope. The offending value is never quoted back.
 - Voice transcript cleaning removes consecutive bracketed sound tags before punctuation without leaving an extra space or losing spoken words.
+
+### Internal
+
+- Refresh the landing-page implementation and supporting docs (`docs/LANDING.md`, `docs/PLATFORMS.md`, `docs/WINDOWS-APP.md`, `docs/PACKS.md`, `docs/AGENT-NATIVE.md`, `apps/windows/README.md`) to match the current site build, Windows tray-app verification status, and pack guidance.
 
 ## 0.5.18 (2026-12-18)
 
