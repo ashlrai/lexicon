@@ -320,7 +320,11 @@ async function parseLexiconText(text: string, filePath: string, scope: TermScope
  * of a hash of it is exact and keeps `node:crypto`, whose load alone cost the
  * hook about as much as the comparison saves, off the prompt path. It is
  * written with the lexicon's own permission bits, since it holds the same
- * names.
+ * names, less any group or world write bit (`cacheWriteMode`), and a hit
+ * narrows an entry the lexicon has since been chmod'd tighter than
+ * (`narrowCacheMode`). An entry another account owns, or one any other
+ * account can write, is never reused (`ownCacheSidecar`): it is parsed for
+ * real and replaced.
  *
  * The cached lexicon is stored as the JSON text `parseLexicon` produced,
  * beside a checksum of that text (`sum`, FNV-1a; see `cacheChecksum`). An
@@ -345,6 +349,88 @@ export const PARSE_CACHE_FILE_NAME = 'parse-cache.json';
 export const PARSE_CACHE_MIN_BYTES = 32;
 
 /**
+ * True when `text`, encoded as UTF-8, is at least PARSE_CACHE_MIN_BYTES. The
+ * floor is documented in bytes; `text.length` counts UTF-16 code units, which
+ * left a short lexicon of non-ASCII names (`東京` is 2 units, 6 bytes)
+ * uncached. A text of that many code units is always that many bytes too
+ * (no code unit encodes to fewer than one byte), so only a short text pays
+ * for the byte count.
+ */
+function cacheableText(text: string): boolean {
+  return text.length >= PARSE_CACHE_MIN_BYTES || Buffer.byteLength(text, 'utf8') >= PARSE_CACHE_MIN_BYTES;
+}
+
+/** A sidecar cache file as read: its text and the owner and permission bits of the file the text came from. */
+interface CacheSidecar {
+  text: string;
+  mode: number;
+  uid: number;
+}
+
+/**
+ * Group and world write bits, which a sidecar cache is never written with and
+ * never reused with: an entry any other account can write could hold any parse.
+ */
+const FOREIGN_WRITE_BITS = 0o022;
+
+/**
+ * Read the sidecar cache file at `p` (parse-cache.json, parse-failure.json)
+ * with the owner and mode of the file actually read (fstat on the open
+ * descriptor, so a file swapped in between a stat and the read cannot pass
+ * for the one checked). Undefined when it is missing or unreadable. Never
+ * throws.
+ */
+async function readCacheSidecar(p: string): Promise<CacheSidecar | undefined> {
+  let handle: fs.FileHandle | undefined;
+  try {
+    handle = await fs.open(p, 'r');
+    const st = await handle.stat();
+    if (!st.isFile()) return undefined;
+    return { text: await handle.readFile('utf8'), mode: st.mode & 0o777, uid: st.uid };
+  } catch {
+    return undefined;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Whether a sidecar cache may be reused. On POSIX it must be owned by this
+ * process's user and writable by no one else: a parse-cache.json another
+ * local account created or can write in a shared global lexicon directory
+ * would otherwise supply terms that are not in the lexicon (the checksum is a
+ * corruption check, not a signature). Windows has no uid or POSIX mode bits
+ * to check, and is left as it was.
+ */
+function ownCacheSidecar(sidecar: CacheSidecar): boolean {
+  if (process.platform === 'win32' || typeof process.getuid !== 'function') return true;
+  return sidecar.uid === process.getuid() && (sidecar.mode & FOREIGN_WRITE_BITS) === 0;
+}
+
+/**
+ * The mode a sidecar cache of a lexicon with permission bits `lexiconMode`
+ * is written with: the lexicon's own, without group or world write.
+ */
+function cacheWriteMode(lexiconMode: number): number {
+  return lexiconMode & 0o777 & ~FOREIGN_WRITE_BITS;
+}
+
+/**
+ * On a cache hit, take from the entry at `p` any permission bit the lexicon
+ * no longer has. A hit writes nothing, so a lexicon chmod'd from 0644 to 0600
+ * after it was cached kept its names readable by other local accounts in the
+ * cache beside it until its text next changed. Only ever narrows: an entry
+ * already tighter than the lexicon is left as it is. Best effort, never
+ * throws; POSIX only (Windows has no mode bits to narrow).
+ */
+async function narrowCacheMode(p: string, sidecar: CacheSidecar, lexiconMode: number): Promise<void> {
+  if (process.platform === 'win32') return;
+  const narrowed = sidecar.mode & lexiconMode & 0o777;
+  if (narrowed === sidecar.mode) return;
+  await fs.chmod(p, narrowed).catch(() => undefined);
+}
+
+/**
  * Entry format. 1 was keyed by a sha256 of the text, 2 held the lexicon as an
  * object and re-validated it, 3 held a parse that gave every term `never: []`
  * (and settings `protectedWords: []`, `packs: []`), 4 held a parse made
@@ -355,8 +441,9 @@ export const PARSE_CACHE_VERSION = 5;
 
 /**
  * 32-bit FNV-1a of `text`'s UTF-16 code units, as 8 hex digits. A corruption
- * check for this module's own cache files, not a security boundary: anyone who
- * can write the cache can write the lexicon beside it.
+ * check for this module's own cache files, not a security boundary: who may
+ * supply an entry is decided by the file's owner and mode (`ownCacheSidecar`),
+ * not by this sum.
  */
 export function cacheChecksum(text: string): string {
   let h = 0x811c9dc5;
@@ -447,18 +534,22 @@ async function readGlobalLexiconMaybeStale(
   // warm run all three resolve together instead of paying one fs round-trip
   // at a time. A small or missing lexicon leaves them as cheap ENOs.
   const dir = path.dirname(filePath);
-  const cacheRead = fs.readFile(path.join(dir, PARSE_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
-  const failureRead = fs.readFile(path.join(dir, PARSE_FAILURE_FILE_NAME), 'utf8').catch(() => undefined);
+  const cachePath = path.join(dir, PARSE_CACHE_FILE_NAME);
+  const failurePath = path.join(dir, PARSE_FAILURE_FILE_NAME);
+  const cacheRead = readCacheSidecar(cachePath);
+  const failureRead = readCacheSidecar(failurePath);
   const read = await readLexiconText(filePath);
   if (read === undefined) return { file: { path: filePath, scope: 'global', lexicon: emptyLexicon(), exists: false } };
-  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, 'global') };
+  if (!cacheableText(read.text)) return { file: await parseLexiconText(read.text, filePath, 'global') };
   const key = path.resolve(filePath);
   let previous: Lexicon | undefined;
   let previousText = '';
   try {
-    const raw = await cacheRead;
-    const cached: unknown = raw === undefined ? undefined : JSON.parse(raw);
+    const sidecar = await cacheRead;
+    const own = sidecar !== undefined && ownCacheSidecar(sidecar) ? sidecar : undefined;
+    const cached: unknown = own === undefined ? undefined : JSON.parse(own.text);
     if (
+      own !== undefined &&
       isRecord(cached) &&
       cached.version === PARSE_CACHE_VERSION &&
       cached.path === key &&
@@ -469,7 +560,10 @@ async function readGlobalLexiconMaybeStale(
       const lexicon: unknown = JSON.parse(cached.lexicon);
       if (isCachedLexicon(lexicon)) {
         const file: LexiconFile = { path: filePath, scope: 'global', lexicon, exists: true };
-        if (cached.text === read.text) return { file };
+        if (cached.text === read.text) {
+          await narrowCacheMode(cachePath, own, read.mode);
+          return { file };
+        }
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
           previous = file.lexicon;
           previousText = cached.text;
@@ -480,7 +574,10 @@ async function readGlobalLexiconMaybeStale(
     // missing, unreadable or stale: parse for real below
   }
   // The same bytes failed last time: say so again without the parse.
-  const failure = parseFailureEntry(await failureRead, key, read.text);
+  const failureSidecar = await failureRead;
+  const ownFailure = failureSidecar !== undefined && ownCacheSidecar(failureSidecar) ? failureSidecar : undefined;
+  const failure = ownFailure === undefined ? undefined : parseFailureEntry(ownFailure.text, key, read.text);
+  if (ownFailure !== undefined && failure !== undefined) await narrowCacheMode(failurePath, ownFailure, read.mode);
   if (failure !== undefined) throw new Error(`${failure.kind === 'yaml' ? 'Failed to parse lexicon YAML' : 'Invalid lexicon'} at ${filePath}: ${failure.reason}`);
   if (previous !== undefined) {
     // A few milliseconds on the list items the edit touched, so a broken edit
@@ -497,7 +594,7 @@ async function readGlobalLexiconMaybeStale(
   }
   if (opts.writeBack !== false) {
     await writeParseCache(filePath, read.text, file.lexicon, read.mode);
-    await fs.unlink(path.join(path.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => undefined);
+    await fs.unlink(failurePath).catch(() => undefined);
   }
   return { file };
 }
@@ -540,7 +637,7 @@ interface ParseFailure {
 
 /** The cached failure in `raw` (PARSE_FAILURE_FILE_NAME's text, undefined when missing) for exactly `text` of the global file `key`, else undefined. Never throws. */
 function parseFailureEntry(raw: string | undefined, key: string, text: string): ParseFailure | undefined {
-  if (raw === undefined || text.length < PARSE_CACHE_MIN_BYTES) return undefined;
+  if (raw === undefined || !cacheableText(text)) return undefined;
   try {
     const cached: unknown = JSON.parse(raw);
     if (
@@ -561,7 +658,7 @@ function parseFailureEntry(raw: string | undefined, key: string, text: string): 
 
 /** Record `err` (a parseLexiconText error) as the failure of `text`. Best effort, never throws. */
 async function writeParseFailure(filePath: string, text: string, err: unknown, mode: number): Promise<void> {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return;
+  if (!cacheableText(text)) return;
   const message = errorMessage(err);
   const yaml = `Failed to parse lexicon YAML at ${filePath}: `;
   const schema = `Invalid lexicon at ${filePath}: `;
@@ -575,7 +672,7 @@ async function writeParseFailure(filePath: string, text: string, err: unknown, m
     await writeFileAtomic(
       path.join(path.dirname(filePath), PARSE_FAILURE_FILE_NAME),
       JSON.stringify({ version: PARSE_FAILURE_VERSION, path: path.resolve(filePath), text, ...failure }),
-      { mode },
+      { mode: cacheWriteMode(mode) },
     );
   } catch {
     // a cache, not state: the next read parses again
@@ -588,13 +685,13 @@ async function writeParseFailure(filePath: string, text: string, err: unknown, m
  * what `parseLexicon` returned for exactly `text`.
  */
 async function writeParseCache(filePath: string, text: string, lexicon: Lexicon, mode: number): Promise<void> {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return;
+  if (!cacheableText(text)) return;
   try {
     const lexiconJson = JSON.stringify(lexicon);
     await writeFileAtomic(
       path.join(path.dirname(filePath), PARSE_CACHE_FILE_NAME),
       JSON.stringify({ version: PARSE_CACHE_VERSION, path: path.resolve(filePath), text, sum: cacheChecksum(lexiconJson), lexicon: lexiconJson }),
-      { mode },
+      { mode: cacheWriteMode(mode) },
     );
   } catch {
     // a cache, not state: the next read parses again
