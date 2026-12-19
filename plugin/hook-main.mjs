@@ -15343,44 +15343,6 @@ var import_fastest_levenshtein2 = __toESM(require_mod());
 
 // src/core/matcher/tuning.ts
 init_caps();
-var MAX_WINDOW = 5;
-var PHONETIC_BASE = 0.9;
-var PHONETIC_LENGTH_WEIGHT = 0.25;
-var MAX_PHONETIC_KEYS_PER_TERM = 24;
-var PHONETIC_MIN_KEY = 3;
-var PHONETIC_MIN_WINDOW = 4;
-var ALIASED_PLAIN_WORD_MIN = 0.88;
-var PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
-var VOWEL_RE = /^[aeiouy]/;
-var PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
-var PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
-function loneTokenMinSim(keyLength) {
-  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
-  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
-  return 0;
-}
-var DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
-var NO_LETTERS_RE = /^[^\p{L}]+$/u;
-var SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
-function isNonWordToken(lower) {
-  return NO_LETTERS_RE.test(lower) || SPELLED_ABBREVIATION_RE.test(lower);
-}
-var FUNCTION_WORDS = new Set(
-  `
-a an the
-and or but nor so yet if then than because although while whether unless
-at by for from in into of off on onto to with without about over under up down out through across between among
-after before during until since around near above below behind beside upon toward towards via per
-i me my mine you your yours he him his she hers it its we us our ours they them their theirs
-this that these those who whom whose which what
-am is are was were be been being do does did done have has had having
-can could may might must shall should will would
-not no yes there here now when where why how
-`.split(/\s+/).filter((w) => w.length > 0)
-);
-
-// src/core/matcher.ts
-init_text();
 
 // src/core/stoplist.ts
 var WORDS = `
@@ -18793,6 +18755,46 @@ function freeze(set) {
   return Object.freeze(set);
 }
 var STOPLIST = freeze(new Set(WORDS.split("\n").filter((w) => w.length > 0)));
+
+// src/core/matcher/tuning.ts
+var MAX_WINDOW = 5;
+var PHONETIC_BASE = 0.9;
+var PHONETIC_LENGTH_WEIGHT = 0.25;
+var MAX_PHONETIC_KEYS_PER_TERM = 24;
+var PHONETIC_MIN_KEY = 3;
+var PHONETIC_MIN_WINDOW = 4;
+var ALIASED_PLAIN_WORD_MIN = 0.88;
+var PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
+var VOWEL_RE = /^[aeiouy]/;
+var PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
+var PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
+function loneTokenMinSim(keyLength) {
+  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
+  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
+  return 0;
+}
+var DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
+var NO_LETTERS_RE = /^[^\p{L}]+$/u;
+var SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
+function isNonWordToken(lower) {
+  return NO_LETTERS_RE.test(lower) || SPELLED_ABBREVIATION_RE.test(lower);
+}
+var FUNCTION_WORDS = new Set(
+  `
+a an the
+and or but nor so yet if then than because although while whether unless
+at by for from in into of off on onto to with without about over under up down out through across between among
+after before during until since around near above below behind beside upon toward towards via per
+i me my mine you your yours he him his she hers it its we us our ours they them their theirs
+this that these those who whom whose which what
+am is are was were be been being do does did done have has had having
+can could may might must shall should will would
+not no yes there here now when where why how
+`.split(/\s+/).filter((w) => w.length > 0)
+);
+
+// src/core/matcher.ts
+init_text();
 
 // src/core/matcher/build.ts
 init_text();

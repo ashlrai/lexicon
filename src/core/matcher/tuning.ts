@@ -8,6 +8,7 @@
  * time and re-run the benchmark.
  */
 import { DEFAULT_MIN_CONFIDENCE, INVENTED_BOUNDARY_CONFIDENCE } from '../caps.js';
+import { STOPLIST } from '../stoplist.js';
 
 export { DEFAULT_MIN_CONFIDENCE };
 /** Longest token window we ever consider. */
@@ -140,6 +141,14 @@ export { INVENTED_BOUNDARY_CONFIDENCE };
 
 /** Domain-style suffixes stripped to derive an implicit short alias ("Ashlr.AI" -> "Ashlr"). */
 export const DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
+
+/**
+ * Built-in stoplist (src/core/stoplist.ts): common English words plus
+ * everyday tech vocabulary that the phonetic/fuzzy passes must never rewrite.
+ * Exact aliases the user listed explicitly still fire on these words (user
+ * intent wins). Re-exported here so `STOPLIST` keeps its import path.
+ */
+export { STOPLIST };
 
 /**
  * A token that carries no word sound of its own: a bare numeral ("2", "42",

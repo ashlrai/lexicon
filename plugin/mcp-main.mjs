@@ -15626,143 +15626,6 @@ var require_mod = __commonJS({
   }
 });
 
-// src/core/matcher/tuning.ts
-function loneTokenMinSim(keyLength) {
-  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
-  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
-  return 0;
-}
-function isNonWordToken(lower2) {
-  return NO_LETTERS_RE.test(lower2) || SPELLED_ABBREVIATION_RE.test(lower2);
-}
-var MAX_WINDOW, PHONETIC_BASE, PHONETIC_LENGTH_WEIGHT, MAX_PHONETIC_KEYS_PER_TERM, PHONETIC_MIN_KEY, PHONETIC_MIN_WINDOW, ALIASED_PLAIN_WORD_MIN, PHONETIC_LONE_TOKEN_MIN_SIM, VOWEL_RE, PHONETIC_LONE_KEY3_MIN_SIM, PHONETIC_LONE_KEY4_MIN_SIM, DOMAIN_SUFFIX, NO_LETTERS_RE, SPELLED_ABBREVIATION_RE, FUNCTION_WORDS;
-var init_tuning = __esm({
-  "src/core/matcher/tuning.ts"() {
-    init_caps();
-    MAX_WINDOW = 5;
-    PHONETIC_BASE = 0.9;
-    PHONETIC_LENGTH_WEIGHT = 0.25;
-    MAX_PHONETIC_KEYS_PER_TERM = 24;
-    PHONETIC_MIN_KEY = 3;
-    PHONETIC_MIN_WINDOW = 4;
-    ALIASED_PLAIN_WORD_MIN = 0.88;
-    PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
-    VOWEL_RE = /^[aeiouy]/;
-    PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
-    PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
-    DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
-    NO_LETTERS_RE = /^[^\p{L}]+$/u;
-    SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
-    FUNCTION_WORDS = new Set(
-      `
-a an the
-and or but nor so yet if then than because although while whether unless
-at by for from in into of off on onto to with without about over under up down out through across between among
-after before during until since around near above below behind beside upon toward towards via per
-i me my mine you your yours he him his she hers it its we us our ours they them their theirs
-this that these those who whom whose which what
-am is are was were be been being do does did done have has had having
-can could may might must shall should will would
-not no yes there here now when where why how
-`.split(/\s+/).filter((w) => w.length > 0)
-    );
-  }
-});
-
-// src/core/matcher/text.ts
-function foldDiacritics(s) {
-  if (!NON_ASCII_RE.test(s)) return s;
-  return s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "").replace(ASCII_FOLD_RE, (c) => ASCII_FOLD[c] ?? c);
-}
-function foldLower(s) {
-  return foldDiacritics(s).toLowerCase();
-}
-function alphaOnly(s) {
-  return foldDiacritics(s).replace(/[^\p{L}]+/gu, "").toLowerCase();
-}
-function collapse(s) {
-  return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
-}
-function phoneticKey(s) {
-  const alpha = alphaOnly(s);
-  if (alpha.length === 0) return "";
-  return doubleMetaphone(alpha)[0];
-}
-function osaDistance(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n === 0) return m;
-  if (m === 0) return n;
-  let prev2 = OSA_ROWS[0];
-  let prev = OSA_ROWS[1];
-  let cur = OSA_ROWS[2];
-  for (let j = 0; j <= m; j++) prev[j] = j;
-  for (let i = 1; i <= n; i++) {
-    cur[0] = i;
-    const ai = a.charCodeAt(i - 1);
-    for (let j = 1; j <= m; j++) {
-      const bj = b.charCodeAt(j - 1);
-      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ai === bj ? 0 : 1));
-      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) {
-        d = Math.min(d, prev2[j - 2] + 1);
-      }
-      cur[j] = d;
-    }
-    const spare = prev2;
-    prev2 = prev;
-    prev = cur;
-    cur = spare;
-  }
-  return prev[m];
-}
-function charMask(s) {
-  let m = 0;
-  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
-  return m;
-}
-function maskDistanceBound(a, b) {
-  let x = a ^ b;
-  x -= x >>> 1 & 1431655765;
-  x = (x & 858993459) + (x >>> 2 & 858993459);
-  const pop = (x + (x >>> 4) & 252645135) * 16843009 >>> 24;
-  return pop + 1 >>> 1;
-}
-function similarity(a, b) {
-  const max = Math.max(a.length, b.length);
-  if (max === 0) return 1;
-  const d = max <= OSA_MAX_LENGTH ? osaDistance(a, b) : (0, import_fastest_levenshtein.distance)(a, b);
-  return 1 - d / max;
-}
-var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text2 = __esm({
-  "src/core/matcher/text.ts"() {
-    init_double_metaphone();
-    import_fastest_levenshtein = __toESM(require_mod());
-    ASCII_FOLD = {
-      \u00F8: "o",
-      \u00D8: "O",
-      \u0142: "l",
-      \u0141: "L",
-      \u0111: "d",
-      \u0110: "D",
-      \u00F0: "d",
-      \u00D0: "D",
-      \u00FE: "th",
-      \u00DE: "Th",
-      \u00DF: "ss",
-      \u00E6: "ae",
-      \u00C6: "AE",
-      \u0153: "oe",
-      \u0152: "OE",
-      \u0131: "i"
-    };
-    ASCII_FOLD_RE = /[øØłŁđĐðÐþÞßæÆœŒı]/g;
-    NON_ASCII_RE = /[^\x00-\x7f]/;
-    OSA_MAX_LENGTH = 40;
-    OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
-  }
-});
-
 // src/core/stoplist.ts
 function freeze(set) {
   const refuse2 = () => {
@@ -19177,6 +19040,143 @@ zones
 zoo
 `;
     STOPLIST = freeze(new Set(WORDS.split("\n").filter((w) => w.length > 0)));
+  }
+});
+
+// src/core/matcher/tuning.ts
+function loneTokenMinSim(keyLength) {
+  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
+  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
+  return 0;
+}
+function isNonWordToken(lower2) {
+  return NO_LETTERS_RE.test(lower2) || SPELLED_ABBREVIATION_RE.test(lower2);
+}
+var MAX_WINDOW, PHONETIC_BASE, PHONETIC_LENGTH_WEIGHT, MAX_PHONETIC_KEYS_PER_TERM, PHONETIC_MIN_KEY, PHONETIC_MIN_WINDOW, ALIASED_PLAIN_WORD_MIN, PHONETIC_LONE_TOKEN_MIN_SIM, VOWEL_RE, PHONETIC_LONE_KEY3_MIN_SIM, PHONETIC_LONE_KEY4_MIN_SIM, DOMAIN_SUFFIX, NO_LETTERS_RE, SPELLED_ABBREVIATION_RE, FUNCTION_WORDS;
+var init_tuning = __esm({
+  "src/core/matcher/tuning.ts"() {
+    init_caps();
+    MAX_WINDOW = 5;
+    PHONETIC_BASE = 0.9;
+    PHONETIC_LENGTH_WEIGHT = 0.25;
+    MAX_PHONETIC_KEYS_PER_TERM = 24;
+    PHONETIC_MIN_KEY = 3;
+    PHONETIC_MIN_WINDOW = 4;
+    ALIASED_PLAIN_WORD_MIN = 0.88;
+    PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
+    VOWEL_RE = /^[aeiouy]/;
+    PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
+    PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
+    DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
+    NO_LETTERS_RE = /^[^\p{L}]+$/u;
+    SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
+    FUNCTION_WORDS = new Set(
+      `
+a an the
+and or but nor so yet if then than because although while whether unless
+at by for from in into of off on onto to with without about over under up down out through across between among
+after before during until since around near above below behind beside upon toward towards via per
+i me my mine you your yours he him his she hers it its we us our ours they them their theirs
+this that these those who whom whose which what
+am is are was were be been being do does did done have has had having
+can could may might must shall should will would
+not no yes there here now when where why how
+`.split(/\s+/).filter((w) => w.length > 0)
+    );
+  }
+});
+
+// src/core/matcher/text.ts
+function foldDiacritics(s) {
+  if (!NON_ASCII_RE.test(s)) return s;
+  return s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "").replace(ASCII_FOLD_RE, (c) => ASCII_FOLD[c] ?? c);
+}
+function foldLower(s) {
+  return foldDiacritics(s).toLowerCase();
+}
+function alphaOnly(s) {
+  return foldDiacritics(s).replace(/[^\p{L}]+/gu, "").toLowerCase();
+}
+function collapse(s) {
+  return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function phoneticKey(s) {
+  const alpha = alphaOnly(s);
+  if (alpha.length === 0) return "";
+  return doubleMetaphone(alpha)[0];
+}
+function osaDistance(a, b) {
+  const n = a.length;
+  const m = b.length;
+  if (n === 0) return m;
+  if (m === 0) return n;
+  let prev2 = OSA_ROWS[0];
+  let prev = OSA_ROWS[1];
+  let cur = OSA_ROWS[2];
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    const ai = a.charCodeAt(i - 1);
+    for (let j = 1; j <= m; j++) {
+      const bj = b.charCodeAt(j - 1);
+      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ai === bj ? 0 : 1));
+      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) {
+        d = Math.min(d, prev2[j - 2] + 1);
+      }
+      cur[j] = d;
+    }
+    const spare = prev2;
+    prev2 = prev;
+    prev = cur;
+    cur = spare;
+  }
+  return prev[m];
+}
+function charMask(s) {
+  let m = 0;
+  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
+  return m;
+}
+function maskDistanceBound(a, b) {
+  let x = a ^ b;
+  x -= x >>> 1 & 1431655765;
+  x = (x & 858993459) + (x >>> 2 & 858993459);
+  const pop = (x + (x >>> 4) & 252645135) * 16843009 >>> 24;
+  return pop + 1 >>> 1;
+}
+function similarity(a, b) {
+  const max = Math.max(a.length, b.length);
+  if (max === 0) return 1;
+  const d = max <= OSA_MAX_LENGTH ? osaDistance(a, b) : (0, import_fastest_levenshtein.distance)(a, b);
+  return 1 - d / max;
+}
+var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
+var init_text2 = __esm({
+  "src/core/matcher/text.ts"() {
+    init_double_metaphone();
+    import_fastest_levenshtein = __toESM(require_mod());
+    ASCII_FOLD = {
+      \u00F8: "o",
+      \u00D8: "O",
+      \u0142: "l",
+      \u0141: "L",
+      \u0111: "d",
+      \u0110: "D",
+      \u00F0: "d",
+      \u00D0: "D",
+      \u00FE: "th",
+      \u00DE: "Th",
+      \u00DF: "ss",
+      \u00E6: "ae",
+      \u00C6: "AE",
+      \u0153: "oe",
+      \u0152: "OE",
+      \u0131: "i"
+    };
+    ASCII_FOLD_RE = /[øØłŁđĐðÐþÞßæÆœŒı]/g;
+    NON_ASCII_RE = /[^\x00-\x7f]/;
+    OSA_MAX_LENGTH = 40;
+    OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
   }
 });
 
