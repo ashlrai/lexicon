@@ -21756,6 +21756,7 @@ init_text();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
+var yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var PendingFileError = class extends Error {
   nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
 };
@@ -21807,7 +21808,7 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await Promise.resolve().then(() => __toESM(require_dist()))).parse(text);
+    doc = (await yamlModule2()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -21837,7 +21838,7 @@ async function readPendingFile(file) {
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await Promise.resolve().then(() => __toESM(require_dist()))).stringify(doc), { mode: 384 });
+  await writeFileAtomic(file, HEADER + (await yamlModule2()).stringify(doc), { mode: 384 });
 }
 async function queueCorrections(corrections, opts = {}) {
   const file = pendingPath(opts);
