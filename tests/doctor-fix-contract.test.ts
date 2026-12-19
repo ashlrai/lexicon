@@ -80,7 +80,7 @@ describe('doctor --fix output', () => {
     ]);
     // The queue is kept in the backup, byte for byte, and the original is gone.
     expect(await fs.readFile(`${pending}.bak-${STAMP}`, 'utf8')).toBe('pending: {not: [a list\n');
-    expect(await names()).toEqual(['lexicon.yaml', `pending-aliases.yaml.bak-${STAMP}`]);
+    expect(await names()).toEqual(['lexicon.yaml', 'parse-cache.json', `pending-aliases.yaml.bak-${STAMP}`]);
     expect((await doctorFix({ apply: true })).out).toBe('doctor --fix: nothing to repair\n');
   });
 

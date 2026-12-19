@@ -1425,10 +1425,17 @@ describe('global parse failure cache', () => {
     }
   });
 
-  it('leaves a small file uncached', async () => {
+  it('leaves a file too short to hold a term uncached', async () => {
+    await fs.writeFile(globalPath, 'terms: [x\n');
+    expect(Buffer.byteLength('terms: [x\n')).toBeLessThan(PARSE_CACHE_MIN_BYTES);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Failed to parse lexicon YAML');
+    await expect(fs.stat(failurePath())).rejects.toThrow();
+  });
+
+  it('records the failure of a short file with a term in it too', async () => {
     await fs.writeFile(globalPath, 'version: 1\nterms:\n  - canonical: Broken\n    aliases: []\n');
     await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
-    await expect(fs.stat(failurePath())).rejects.toThrow();
+    expect(JSON.parse(await fs.readFile(failurePath(), 'utf8')).kind).toBe('schema');
   });
 });
 
@@ -1437,10 +1444,21 @@ describe('global parse cache', () => {
   /** A YAML comment that takes a lexicon past the size the cache starts at. */
   const PAD = `${'# padding\n'.repeat(Math.ceil(PARSE_CACHE_MIN_BYTES / 10))}`;
 
-  it('leaves a small lexicon uncached', async () => {
+  // Catches: a floor of 8 KB left the typical small lexicon uncached, so every
+  // prompt hook re-ran the YAML parse and schema validation (about 20 ms).
+  it('caches a small lexicon too', async () => {
     await fs.mkdir(path.dirname(globalPath), { recursive: true });
-    await fs.writeFile(globalPath, 'version: 1\nterms:\n  - canonical: Small\n    aliases: []\n');
+    const small = 'version: 1\nterms:\n  - canonical: Small\n    aliases: []\n';
+    expect(Buffer.byteLength(small)).toBeLessThan(8 * 1024);
+    await fs.writeFile(globalPath, small);
     expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'Small')).toBeDefined();
+    expect(JSON.parse(await fs.readFile(cachePath(), 'utf8')).text).toBe(small);
+  });
+
+  it('leaves a lexicon too short to hold a term uncached', async () => {
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    await fs.writeFile(globalPath, 'terms: []\n');
+    await loadLexicon({ cwd: tmp, globalPath });
     await expect(fs.stat(cachePath())).rejects.toThrow();
   });
 
@@ -1787,7 +1805,7 @@ describe('project parse cache', () => {
   // trusted repo file still cost every prompt a parse and node:crypto.
   it('caches a small trusted project file too, under the same byte-exact rule', async () => {
     const small = 'version: 1\nterms:\n  - canonical: P\n    aliases: [pee]\n';
-    expect(Buffer.byteLength(small)).toBeLessThan(PARSE_CACHE_MIN_BYTES);
+    expect(Buffer.byteLength(small)).toBeLessThan(8 * 1024);
     const { root, projectPath } = await trustedRepo(small);
     expect((await loadLexicon({ cwd: root, globalPath })).projectTrust).toBe('trusted');
     const entry = await readEntry();
