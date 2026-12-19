@@ -38392,12 +38392,11 @@ function parseServeJson(text) {
   return JSON.parse(stripBom(text));
 }
 function readErrorResult(file, err) {
-  const code = errorCode(err);
-  if (code === "ENOENT") return { status: "missing", path: file, reason: MISSING_REASON };
+  if (isEnoent(err)) return { status: "missing", path: file, reason: MISSING_REASON };
   return {
     status: "unusable",
     path: file,
-    reason: `could not be read (${typeof code === "string" ? code : errorMessage(err)}); make it a readable file, or remove it so lexicon serve makes a new token`
+    reason: `could not be read (${errorCode(err) ?? errorMessage(err)}); make it a readable file, or remove it so lexicon serve makes a new token`
   };
 }
 function textResult2(file, text) {
