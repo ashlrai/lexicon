@@ -1735,6 +1735,11 @@ export async function loadLexicon(opts: LoadOptions = {}): Promise<LoadedLexicon
     project !== undefined && opts.parseSkipped === false && !opts.includeUntrusted
       ? untrustedGate(project, opts)
       : undefined;
+  // The gate is awaited only once the global read settles (or never, if that
+  // read throws). A handler on a copy keeps a rejection in the meantime from
+  // surfacing as an unhandled rejection; the original is still awaited below,
+  // so it rejects there exactly as before.
+  gate?.catch(() => undefined);
   const hits = opts.hydrateHits === false ? undefined : readHitsRegistry(opts).catch(() => undefined);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...(opts.staleGlobal && !opts.dryRun ? { stale: true } : {}),

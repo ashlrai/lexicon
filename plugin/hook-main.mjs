@@ -21427,6 +21427,7 @@ async function loadLexicon(opts = {}) {
   const paths = resolvePaths(opts);
   const project = paths.project;
   const gate = project !== void 0 && opts.parseSkipped === false && !opts.includeUntrusted ? untrustedGate(project, opts) : void 0;
+  gate?.catch(() => void 0);
   const hits = opts.hydrateHits === false ? void 0 : readHitsRegistry(opts).catch(() => void 0);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...opts.staleGlobal && !opts.dryRun ? { stale: true } : {},
