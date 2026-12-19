@@ -35911,7 +35911,7 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await Promise.resolve().then(() => __toESM(require_dist2()))).parse(text);
+    doc = (await yamlModule2()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -35941,7 +35941,7 @@ async function readPendingFile(file) {
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await Promise.resolve().then(() => __toESM(require_dist2()))).stringify(doc), { mode: 384 });
+  await writeFileAtomic(file, HEADER + (await yamlModule2()).stringify(doc), { mode: 384 });
 }
 async function queueCorrections(corrections, opts = {}) {
   const file = pendingPath(opts);
@@ -36040,7 +36040,7 @@ async function acceptPending(sel, opts = {}, learn = learnCorrection) {
     return { accepted, unknown: unknown2, file };
   }));
 }
-var import_node_fs12, import_node_path10, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
+var import_node_fs12, import_node_path10, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, yamlModule2, PendingFileError, HEADER;
 var init_pending = __esm({
   "src/core/pending.ts"() {
     import_node_fs12 = __toESM(require_node_fs());
@@ -36056,6 +36056,7 @@ var init_pending = __esm({
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
     MAX_REJECTED = 500;
+    yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     PendingFileError = class extends Error {
       nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
     };
