@@ -37,7 +37,7 @@ import {
 	trustRegistryProblem,
 } from "../core/index.js";
 import { readServeConfigResult } from "../serve/config.js";
-import { errorCode, errorMessage } from "../util/errors.js";
+import { actionableError, errorCode, errorMessage, nextStepOf } from "../util/errors.js";
 import { homeDir } from "../util/xdg.js";
 import { createLexiconFile } from "./commands.js";
 import type { CommonOptions, IO } from "./io.js";
@@ -239,8 +239,9 @@ async function backup(file: string, now: Date): Promise<string> {
 			if (errorCode(e) !== "EEXIST") throw e;
 		}
 	}
-	throw new Error(
-		`no free backup name beside ${file} (100 backups made this second already exist); remove the ones you no longer need (ls ${file}.bak-*), then run lexicon doctor --fix --apply again`,
+	throw actionableError(
+		`no free backup name beside ${file} (100 backups made this second already exist)`,
+		`remove the ones you no longer need (ls ${file}.bak-*), then run lexicon doctor --fix --apply again`,
 	);
 }
 
@@ -305,10 +306,13 @@ export async function applyFixes(
 			await fs.unlink(fix.file);
 			results.push({ fix, applied: true, backup: saved });
 		} catch (err) {
+			// An actionable failure keeps its step in the skip note: the note is
+			// all a `skipped` line shows, so a bare message would hide the fix.
+			const step = nextStepOf(err);
 			results.push({
 				fix,
 				applied: false,
-				message: `skipped: ${errorMessage(err)}`,
+				message: `skipped: ${errorMessage(err)}${step ? ` (${step})` : ""}`,
 			});
 		}
 	}

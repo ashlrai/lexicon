@@ -63,11 +63,24 @@ export interface ExpansionAction {
   replacements: { original: string; replacement: string; canonical: string }[];
 }
 
+/** Local caller context used as additional evidence for context-gated terms. */
+export type ExpanderContext = NonNullable<NormalizeOptions['context']>;
+
 export interface ExpanderOptions {
   /** Matcher options. Default `{ phonetic: false, fuzzy: false }`: aliases only. */
   normalize?: NormalizeOptions;
+  /** Initial local caller context (e.g. focused app bundleId or surrounding recentText). */
+  context?: ExpanderContext;
   /** Characters of typed text kept as context. Default 256; at least 32. */
   maxBuffer?: number;
+}
+
+function cloneContext(context: ExpanderContext | undefined): ExpanderContext | undefined {
+  if (!context) return undefined;
+  const next: ExpanderContext = {};
+  if (context.recentText !== undefined && context.recentText !== '') next.recentText = context.recentText;
+  if (context.bundleId !== undefined && context.bundleId !== '') next.bundleId = context.bundleId;
+  return next.recentText !== undefined || next.bundleId !== undefined ? next : undefined;
 }
 
 export const DEFAULT_EXPANDER_BUFFER = 256;
@@ -110,6 +123,7 @@ export class Expander {
   private index: MatcherIndex;
   private readonly matchOpts: NormalizeOptions;
   private readonly maxBuffer: number;
+  private ctx: ExpanderContext | undefined;
   private text = '';
   /** Text before this offset is settled: no correction may end at or before it. */
   private settled = 0;
@@ -119,13 +133,24 @@ export class Expander {
 
   constructor(lexicon: Lexicon | MatcherIndex, opts: ExpanderOptions = {}) {
     this.index = 'terms' in lexicon ? buildIndex(lexicon) : lexicon;
-    this.matchOpts = { phonetic: false, fuzzy: false, ...opts.normalize, dryRun: false };
+    const { context: initialContext, ...restNormalize } = opts.normalize ?? {};
+    this.matchOpts = { phonetic: false, fuzzy: false, ...restNormalize, dryRun: false };
+    this.ctx = cloneContext(opts.context ?? initialContext);
     this.maxBuffer = Math.max(MIN_EXPANDER_BUFFER, Math.floor(opts.maxBuffer ?? DEFAULT_EXPANDER_BUFFER));
   }
 
   /** The typed text the expander currently believes is before the cursor. */
   get buffer(): string {
     return this.text;
+  }
+
+  /** The local caller context currently attached to this expander, if any. */
+  get context(): ExpanderContext | undefined {
+    return cloneContext(this.ctx);
+  }
+
+  setContext(context: ExpanderContext | undefined): void {
+    this.ctx = cloneContext(context);
   }
 
   setIndex(lexicon: Lexicon | MatcherIndex): void {
@@ -183,7 +208,8 @@ export class Expander {
   private expand(done: number): ExpansionAction | undefined {
     const region = this.text.slice(0, done);
     if (!LETTER_RE.test(region.slice(this.settled))) return undefined;
-    const result = normalizeWithIndex(region, this.index, this.matchOpts);
+    const opts = this.ctx ? { ...this.matchOpts, context: this.ctx } : this.matchOpts;
+    const result = normalizeWithIndex(region, this.index, opts);
     const picked = result.replacements.filter(
       (r: Replacement) => r.end > this.settled && r.start >= this.floor && r.replacement !== r.original,
     );

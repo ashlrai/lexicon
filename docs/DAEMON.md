@@ -115,11 +115,12 @@ in order; an `id` is echoed back.
 | --- | --- |
 | `{"op":"cli-read","argv":["list","--json"],"context":"..."}` | `{"ok":true,"stdout":"...","stderr":"","code":0}` |
 | `{"op":"ping"}` | `{"ok":true,"version":"...","terms":12}` |
-| `{"op":"normalize","text":"..."}` | `{"ok":true,"output":"...","changed":true,"replacements":[...]}` |
+| `{"op":"normalize","text":"...","context":{"recentText":"...","bundleId":"..."}}` | `{"ok":true,"output":"...","changed":true,"replacements":[...]}` |
 | `{"op":"clipboard","paste":true}` | `{"ok":true,"changed":true,"written":true,"corrections":1,"pasted":true}` |
 | `{"op":"type","text":"a"}` | `{"ok":true,"action":null}` or an action |
 | `{"op":"key","key":"Backspace"}` | `{"ok":true,"action":null}` or an undo action |
-| `{"op":"reset"}` | `{"ok":true}` |
+| `{"op":"context","context":{"recentText":"...","bundleId":"..."}}` | `{"ok":true}` (`context: null` clears it) |
+| `{"op":"reset","context":{"bundleId":"..."}}` | `{"ok":true}` (`context` is optional; `null` clears it) |
 
 The CLI automatically tries the default socket for command-first `list` (`ls`),
 `path`, `stats`, and stdout-only `export` invocations. The internal `cli-read`
@@ -140,12 +141,14 @@ for measured latency, memory and reproduction.
 echo '{"op":"clipboard","paste":true}' | nc -U ~/.local/state/lexicon/expander.sock
 ```
 
-`type`, `key` and `reset` drive the expansion core for a key-capture helper
+`type`, `key`, `context` and `reset` drive the expansion core for a key-capture helper
 (one connection per keyboard). The helper sends each typed character (or a
 chunk a dictation tool injected), `key` for Backspace, Enter, Tab, Escape,
-Delete, the arrows, Home, End, PageUp and PageDown, and `reset` for a click,
-a shortcut or a focus change. An action means: press Backspace `backspaces`
-times (grapheme clusters), then type `insert`.
+Delete, the arrows, Home, End, PageUp and PageDown, `context` to attach or
+clear local caller context (`recentText` and/or `bundleId`, used as evidence
+for context-gated terms and never logged), and `reset` for a click, a shortcut
+or a focus change (optionally carrying a new `context` or `null`). An action
+means: press Backspace `backspaces` times (grapheme clusters), then type `insert`.
 
 ```json
 {"ok":true,"action":{"kind":"expand","backspaces":7,"insert":"Ashlr.AI ","replacements":[{"original":"Ashler","replacement":"Ashlr.AI","canonical":"Ashlr.AI"}]}}
