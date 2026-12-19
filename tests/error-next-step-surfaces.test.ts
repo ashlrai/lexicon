@@ -141,6 +141,78 @@ describe('local API', () => {
   });
 });
 
+// A lexicon folder the user cannot write: the lock beside the lexicon is
+// refused with Node's bare `EACCES: permission denied, open '<lock>'`. The
+// CLI read it as a sentence with the chmod step; the MCP tools and the local
+// API passed Node's text through with no step at all.
+describe('a bare Node system error', () => {
+  const lockFolderFix = (folder: string): string => `make that folder writable by you (chmod u+w ${folder})`;
+  const runsAsRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+
+  async function lockedFolder(): Promise<{ folder: string; lexicon: string }> {
+    const folder = path.join(dir, 'locked');
+    await fs.mkdir(folder);
+    const lexicon = path.join(folder, 'lexicon.yaml');
+    await fs.writeFile(lexicon, 'version: 1\nterms: []\n');
+    return { folder, lexicon };
+  }
+
+  it('errorMessageWithFix reads as the CLI sentence with the errno step', () => {
+    const lock = path.join(dir, 'gone', 'lexicon.yaml.lock');
+    const err = Object.assign(new Error(`EACCES: permission denied, open '${lock}'`), { code: 'EACCES', syscall: 'open', path: lock });
+    expect(errorMessageWithFix(err)).toBe(
+      `could not open ${lock}: permission denied (EACCES)\nNext step: ask the user to fix it: permission denied creating a file in ${path.dirname(lock)}: ` +
+        `${lockFolderFix(path.dirname(lock))}, or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor`,
+    );
+    // An error's own step still wins over the errno table.
+    expect(errorMessageWithFix(Object.assign(actionableError('custom', 'do this'), { code: 'EACCES' }))).toBe('custom\nNext step: do this');
+  });
+
+  it.skipIf(runsAsRoot)('an MCP write tool names the folder to fix', async () => {
+    const { folder, lexicon } = await lockedFolder();
+    process.env.LEXICON_PATH = lexicon;
+    await fs.chmod(folder, 0o555);
+    const server = createMcpServer({ cwd: dir });
+    const client = new Client({ name: 'test', version: '0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const result = (await client.callTool({ name: 'add_term', arguments: { canonical: 'Ashlr.AI', aliases: ['Ashler'] } })) as { isError?: boolean; content?: { text?: string }[] };
+      expect(result.isError).toBe(true);
+      const text = (result.content ?? []).map((c) => c.text ?? '').join('\n');
+      expect(text).toMatch(/^could not open .*lexicon\.yaml\.lock: permission denied \(EACCES\)\n/);
+      expect(text).toContain(`Next step: ask the user to fix it: permission denied creating a file in ${folder}`);
+      expect(text).not.toMatch(/^EACCES:/);
+    } finally {
+      await client.close();
+      await server.close();
+      await fs.chmod(folder, 0o755);
+    }
+  });
+
+  it.skipIf(runsAsRoot)('the local API sends the sentence and the step to a caller holding the token', async () => {
+    const { folder, lexicon } = await lockedFolder();
+    const server = createHttpServer({ port: 0, globalPath: lexicon, quiet: true, log: () => {} });
+    const info = await server.start();
+    try {
+      await fs.chmod(folder, 0o555);
+      const res = await fetch(`${info.url}/add`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${info.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ canonical: 'Ashlr.AI', aliases: ['Ashler'] }),
+      });
+      expect(res.status).toBe(500);
+      const body = (await res.json()) as { error: string; nextStep?: string };
+      expect(body.error).toMatch(/^internal error: could not open .*lexicon\.yaml\.lock: permission denied \(EACCES\)$/);
+      expect(body.nextStep).toContain(lockFolderFix(folder));
+    } finally {
+      await fs.chmod(folder, 0o755);
+      await server.stop();
+    }
+  });
+});
+
 describe('CLI refusal of an untrusted project write', () => {
   it('prints the trust command on stderr, not only under --json', () => {
     const err: string[] = [];

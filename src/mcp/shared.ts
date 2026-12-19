@@ -11,6 +11,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, MatcherIndex, TermSuggestion } from '../core/index.js';
 import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
+import { systemErrorHint, systemErrorMessage } from '../cli/system-error.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { sleep } from '../util/sleep.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
@@ -227,13 +228,20 @@ function errorResult(err: unknown): CallToolResult {
  * `actionableError`, a `CliRefusal`) on a second `Next step:` line. The CLI
  * prints that step as its second `lexicon:` line; tools, resources and
  * prompts used to drop it, so a model saw `unknown export format "x"` or an
- * import that does not parse without the command that fixes it.
+ * import that does not parse without the command that fixes it. A bare Node
+ * system error (`EACCES: permission denied, open '<lock>'` from a lexicon
+ * folder the user cannot write) reads as the CLI's sentence and errno step
+ * (system-error.ts): it used to reach the model as Node's raw text alone.
  */
 export function errorMessageWithFix(err: unknown): string {
   const message = errorMessage(err);
   const fixed = withLexiconFix(message);
   if (fixed !== message) return fixed;
   const step = nextStepOf(err);
+  if (step === undefined) {
+    const system = systemErrorHint(err);
+    if (system !== undefined) return `${systemErrorMessage(err) ?? message}\nNext step: ask the user to fix it: ${system}`;
+  }
   return step === undefined || message.includes(step) ? message : `${message}\nNext step: ${step}`;
 }
 
