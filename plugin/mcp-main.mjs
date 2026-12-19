@@ -10213,37 +10213,6 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path29) {
-      if (path29 === "" || path29[0] === "/") {
-        return removeDotSegments(path29);
-      }
-      const segments = path29.split("/");
-      const last = segments.length - 1;
-      const output = [];
-      let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
-        if (segment === "." || segment === "..") {
-          if (segment === "..") {
-            if (output.length !== 0 && output[output.length - 1] !== "..") {
-              output.pop();
-            } else {
-              output.push("..");
-            }
-          }
-          trailingDirectory = i === last;
-        } else {
-          output.push(segment);
-        }
-      }
-      if (trailingDirectory && output[output.length - 1] !== "..") {
-        output.push("");
-      }
-      if (output.length === 0 || output[0] === "" || output[0].includes(":")) {
-        output.unshift(".");
-      }
-      return output.join("/");
-    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -10504,7 +10473,6 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
-      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -10728,18 +10696,16 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    var MALFORMED_HOST_ERROR = "URI host is malformed.";
-    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
-    function validateScheme(scheme) {
-      const stringScheme = String(scheme);
-      if (!VALID_SCHEME.test(stringScheme)) {
+    function decodeValidScheme(scheme) {
+      const decodedScheme = unescape(String(scheme));
+      if (!VALID_SCHEME.test(decodedScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return stringScheme;
+      return decodedScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -10776,9 +10742,6 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
-        throw new Error(MALFORMED_HOST_ERROR);
-      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -10820,15 +10783,14 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
-              if (baseHasAuthority && !base.path) {
+              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
+              target.path = removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -10866,13 +10828,12 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
-      const pathNoScheme = !options.skipEscape && schemelessReference;
+      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -10881,7 +10842,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = validateScheme(component.scheme);
+        component.scheme = decodeValidScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -10897,9 +10858,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+          s = removeDotSegments(s);
         }
-        if (schemelessReference) {
+        if (pathNoScheme) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -10946,33 +10907,15 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
-        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-        return true;
-      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
-        let url;
         try {
-          url = new URL("http://" + parsed.host);
+          parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
-        if (!isHostOnlyURL(url)) {
-          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
-          return true;
-        }
-        parsed.host = url.hostname;
       }
       return false;
-    }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
-      return Boolean(
-        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
-      );
-    }
-    function isHostOnlyURL(url) {
-      return url.username === "" && url.password === "" && url.port === "" && url.pathname === "/" && url.search === "" && url.hash === "" && url.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -11028,8 +10971,9 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          if (VALID_SCHEME.test(parsed.scheme)) {
-            parsed.scheme = parsed.scheme.toLowerCase();
+          const decodedScheme = unescape(parsed.scheme);
+          if (VALID_SCHEME.test(decodedScheme)) {
+            parsed.scheme = decodedScheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -11057,7 +11001,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+              parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -11085,7 +11029,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
+          parsed.host = reescapeHostDelimiters(host, isIP);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -20849,13 +20793,42 @@ var init_serialize = __esm({
 });
 
 // src/core/collate.ts
+function compareAscii(a, b) {
+  const shared = Math.min(a.length, b.length);
+  let primary = 0;
+  let caseOrder = 0;
+  for (let i = 0; i < shared; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    const wx = x < 128 ? ASCII_WEIGHT[x] : 0;
+    const wy = y < 128 ? ASCII_WEIGHT[y] : 0;
+    if (wx === 0 || wy === 0) return void 0;
+    if (primary !== 0) continue;
+    if (wx !== wy) primary = wx < wy ? -1 : 1;
+    else if (caseOrder === 0 && x !== y) caseOrder = x > y ? -1 : 1;
+  }
+  const longer = a.length > shared ? a : b;
+  for (let i = shared; i < longer.length; i++) {
+    const x = longer.charCodeAt(i);
+    if (x >= 128 || ASCII_WEIGHT[x] === 0) return void 0;
+  }
+  if (primary !== 0) return primary;
+  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+  return caseOrder;
+}
 function compareText(a, b) {
+  const ascii = compareAscii(a, b);
+  if (ascii !== void 0) return ascii;
   collator ??= new Intl.Collator("en");
   return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
-var collator;
+var collator, ASCII_BEFORE_LETTERS, ASCII_WEIGHT;
 var init_collate = __esm({
   "src/core/collate.ts"() {
+    ASCII_BEFORE_LETTERS = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789";
+    ASCII_WEIGHT = new Uint8Array(128);
+    for (let i = 0; i < ASCII_BEFORE_LETTERS.length; i++) ASCII_WEIGHT[ASCII_BEFORE_LETTERS.charCodeAt(i)] = i + 1;
+    for (let i = 0; i < 26; i++) ASCII_WEIGHT[65 + i] = ASCII_WEIGHT[97 + i] = ASCII_BEFORE_LETTERS.length + 1 + i;
   }
 });
 
@@ -33253,7 +33226,7 @@ function mergeCandidates(candidates) {
     }
   }
   const out = [...byKey.values()];
-  out.sort((a, b) => b.count - a.count || a.canonical.localeCompare(b.canonical));
+  out.sort((a, b) => b.count - a.count || compareText(a.canonical, b.canonical));
   return out;
 }
 function addressBookDirs(deps) {
@@ -33443,6 +33416,7 @@ var init_import_sources = __esm({
     init_record();
     init_errors3();
     init_caps();
+    init_collate();
     init_harvest();
     init_store();
     init_text();
@@ -33928,20 +33902,24 @@ function claudeMdRow(term) {
   return `| ${mdCell(term.canonical)} | ${mdCell(joinAliasList(term.aliases))} | ${mdCell(noteFor(term))} |`;
 }
 function exportClaudeMdWithin(lexicon, maxChars, more) {
-  const full = exportClaudeMd(lexicon);
+  const terms = sortByCategory(lexicon.terms);
+  const rows = terms.map(claudeMdRow);
+  const full = renderClaudeMd(rows);
   if (full.length <= maxChars) return { text: full, omitted: 0 };
-  const total = lexicon.terms.length;
+  const total = terms.length;
   let used = renderClaudeMd([]).length + more(total).length + 1;
+  const rowOf = /* @__PURE__ */ new Map();
+  for (let i = 0; i < total; i++) rowOf.set(terms[i], rows[i]);
   const keep = /* @__PURE__ */ new Set();
   for (const term of sortByImportance(lexicon.terms)) {
-    const cost = claudeMdRow(term).length + 1;
+    const cost = rowOf.get(term).length + 1;
     if (used + cost > maxChars) continue;
     used += cost;
     keep.add(term);
   }
-  const rows = sortByCategory(lexicon.terms.filter((t) => keep.has(t))).map(claudeMdRow);
+  const kept = rows.filter((_, i) => keep.has(terms[i]));
   const omitted = total - keep.size;
-  const text = renderClaudeMd(rows, more(omitted));
+  const text = renderClaudeMd(kept, more(omitted));
   return { text: text.length <= maxChars ? text : cutWithin(text, maxChars), omitted };
 }
 function cutWithin(text, maxChars) {
@@ -57888,15 +57866,6 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
-    if (options?.capabilities?.tools) {
-      this.setToolRequestHandlers();
-    }
-    if (options?.capabilities?.resources) {
-      this.setResourceRequestHandlers();
-    }
-    if (options?.capabilities?.prompts) {
-      this.setPromptRequestHandlers();
-    }
   }
   /**
    * Access experimental features.

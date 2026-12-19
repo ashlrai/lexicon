@@ -51,21 +51,29 @@ export interface CappedClaudeMd {
  * `maxChars` the text is cut there.
  */
 export function exportClaudeMdWithin(lexicon: Lexicon, maxChars: number, more: (omitted: number) => string): CappedClaudeMd {
-  const full = exportClaudeMd(lexicon);
+  // Sorted and rendered once: the whole export, the cost of each row and the
+  // kept rows below all read these (three sorts and three renders of every
+  // term before, on each session start of a lexicon past the cap).
+  const terms = sortByCategory(lexicon.terms);
+  const rows = terms.map(claudeMdRow);
+  const full = renderClaudeMd(rows);
   if (full.length <= maxChars) return { text: full, omitted: 0 };
-  const total = lexicon.terms.length;
+  const total = terms.length;
   // Room for the frame and the longest `more` line it can need, plus its newline.
   let used = renderClaudeMd([]).length + more(total).length + 1;
+  const rowOf = new Map<Term, string>();
+  for (let i = 0; i < total; i++) rowOf.set(terms[i], rows[i]);
   const keep = new Set<Term>();
   for (const term of sortByImportance(lexicon.terms)) {
-    const cost = claudeMdRow(term).length + 1;
+    const cost = rowOf.get(term)!.length + 1;
     if (used + cost > maxChars) continue;
     used += cost;
     keep.add(term);
   }
-  const rows = sortByCategory(lexicon.terms.filter((t) => keep.has(t))).map(claudeMdRow);
+  // `terms` is already in the export's order, and a filter keeps it.
+  const kept = rows.filter((_, i) => keep.has(terms[i]));
   const omitted = total - keep.size;
-  const text = renderClaudeMd(rows, more(omitted));
+  const text = renderClaudeMd(kept, more(omitted));
   return { text: text.length <= maxChars ? text : cutWithin(text, maxChars), omitted };
 }
 

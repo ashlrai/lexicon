@@ -20017,7 +20017,36 @@ function diffSummary(result) {
 
 // src/core/collate.ts
 var collator;
+var ASCII_BEFORE_LETTERS = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789";
+var ASCII_WEIGHT = new Uint8Array(128);
+for (let i = 0; i < ASCII_BEFORE_LETTERS.length; i++) ASCII_WEIGHT[ASCII_BEFORE_LETTERS.charCodeAt(i)] = i + 1;
+for (let i = 0; i < 26; i++) ASCII_WEIGHT[65 + i] = ASCII_WEIGHT[97 + i] = ASCII_BEFORE_LETTERS.length + 1 + i;
+function compareAscii(a, b) {
+  const shared = Math.min(a.length, b.length);
+  let primary = 0;
+  let caseOrder = 0;
+  for (let i = 0; i < shared; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    const wx = x < 128 ? ASCII_WEIGHT[x] : 0;
+    const wy = y < 128 ? ASCII_WEIGHT[y] : 0;
+    if (wx === 0 || wy === 0) return void 0;
+    if (primary !== 0) continue;
+    if (wx !== wy) primary = wx < wy ? -1 : 1;
+    else if (caseOrder === 0 && x !== y) caseOrder = x > y ? -1 : 1;
+  }
+  const longer = a.length > shared ? a : b;
+  for (let i = shared; i < longer.length; i++) {
+    const x = longer.charCodeAt(i);
+    if (x >= 128 || ASCII_WEIGHT[x] === 0) return void 0;
+  }
+  if (primary !== 0) return primary;
+  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+  return caseOrder;
+}
 function compareText(a, b) {
+  const ascii = compareAscii(a, b);
+  if (ascii !== void 0) return ascii;
   collator ??= new Intl.Collator("en");
   return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
@@ -20060,9 +20089,6 @@ function mdCell(value) {
 
 // src/core/exporters/claudeMd.ts
 var CLAUDE_MD_HEADING = "## Voice lexicon";
-function exportClaudeMd(lexicon, _opts = {}) {
-  return renderClaudeMd(sortByCategory(lexicon.terms).map(claudeMdRow));
-}
 function renderClaudeMd(rows, more) {
   const lines = [
     CLAUDE_MD_HEADING,
@@ -20081,20 +20107,24 @@ function claudeMdRow(term) {
   return `| ${mdCell(term.canonical)} | ${mdCell(joinAliasList(term.aliases))} | ${mdCell(noteFor(term))} |`;
 }
 function exportClaudeMdWithin(lexicon, maxChars, more) {
-  const full = exportClaudeMd(lexicon);
+  const terms = sortByCategory(lexicon.terms);
+  const rows = terms.map(claudeMdRow);
+  const full = renderClaudeMd(rows);
   if (full.length <= maxChars) return { text: full, omitted: 0 };
-  const total = lexicon.terms.length;
+  const total = terms.length;
   let used = renderClaudeMd([]).length + more(total).length + 1;
+  const rowOf = /* @__PURE__ */ new Map();
+  for (let i = 0; i < total; i++) rowOf.set(terms[i], rows[i]);
   const keep = /* @__PURE__ */ new Set();
   for (const term of sortByImportance(lexicon.terms)) {
-    const cost = claudeMdRow(term).length + 1;
+    const cost = rowOf.get(term).length + 1;
     if (used + cost > maxChars) continue;
     used += cost;
     keep.add(term);
   }
-  const rows = sortByCategory(lexicon.terms.filter((t) => keep.has(t))).map(claudeMdRow);
+  const kept = rows.filter((_, i) => keep.has(terms[i]));
   const omitted = total - keep.size;
-  const text = renderClaudeMd(rows, more(omitted));
+  const text = renderClaudeMd(kept, more(omitted));
   return { text: text.length <= maxChars ? text : cutWithin(text, maxChars), omitted };
 }
 function cutWithin(text, maxChars) {

@@ -26,6 +26,7 @@ import path from 'node:path';
 import { isRecord } from '../util/record.js';
 import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
+import { compareText } from './collate.js';
 import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';
 import type { StoreOptions } from './store.js';
@@ -187,7 +188,7 @@ export function mergeCandidates(candidates: readonly HarvestCandidate[]): Harves
     }
   }
   const out = [...byKey.values()];
-  out.sort((a, b) => b.count - a.count || a.canonical.localeCompare(b.canonical));
+  out.sort((a, b) => b.count - a.count || compareText(a.canonical, b.canonical));
   return out;
 }
 
