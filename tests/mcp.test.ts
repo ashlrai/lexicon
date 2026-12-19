@@ -98,6 +98,9 @@ const cli = vi.hoisted(() => ({
 vi.mock('../src/core/index.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ...mocks,
+  // The global path alone, from the same mock, so serve.json and the other
+  // files beside the global lexicon follow a test's resolvePaths.
+  resolveGlobalPath: (opts?: unknown) => (mocks.resolvePaths as (o?: unknown) => { global: string })(opts).global,
   // harvest_repo reads the report; the candidates still come from the harvestRepo mock.
   harvestReport: async (...args: unknown[]) => ({ candidates: await (mocks.harvestRepo as (...a: unknown[]) => Promise<unknown>)(...args), truncated: false, filesScanned: 0, belowMinCount: 0, symbolsOnly: 0 }),
 }));

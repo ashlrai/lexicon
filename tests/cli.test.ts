@@ -48,6 +48,9 @@ vi.mock('../src/core/store.js', async (importOriginal) => {
     loadLexicon: coreFns.fn('loadLexicon'),
     readLexiconFile: coreFns.fn('readLexiconFile'),
     resolvePaths: coreFns.fn('resolvePaths'),
+    // The global path alone, from the same mock, so trust.json, pending and
+    // the other files beside the global lexicon follow a test's resolvePaths.
+    resolveGlobalPath: (opts?: unknown) => (coreFns.fn('resolvePaths')(opts) as { global: string }).global,
     addTerm: coreFns.fn('addTerm'),
     addTerms: coreFns.fn('addTerms'),
     removeTerm: coreFns.fn('removeTerm'),
@@ -120,6 +123,7 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
     })),
     readLexiconFile: coreFns.fn('readLexiconFile').mockImplementation(async (p: string, scope: string) => ({ path: p, scope, lexicon, exists: true })),
     resolvePaths: coreFns.fn('resolvePaths').mockImplementation(() => (state.projectPath ? { global: state.globalPath, project: state.projectPath } : { global: state.globalPath })),
+    resolveGlobalPath: (opts?: unknown) => (coreFns.fn('resolvePaths')(opts) as { global: string }).global,
     addTerm: coreFns.fn('addTerm').mockImplementation(async (term: { canonical: string; aliases: string[] }, opts?: { scope?: string; defaultAliases?: string[] }) => ({
       file: { path: opts?.scope === 'project' ? '/tmp/proj/.lexicon.yaml' : state.globalPath, scope: opts?.scope ?? 'global', lexicon, exists: true },
       term: term.aliases.length === 0 && opts?.defaultAliases ? { ...term, aliases: opts.defaultAliases } : term,
