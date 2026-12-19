@@ -101,7 +101,9 @@ export async function runLearn(words: readonly string[], opts: LearnOptions, io:
   const option = optionLikeWord(words);
   if (option !== undefined) {
     const error = `unknown option '${option}'; nothing was learned`;
-    const nextStep = 'see the usage: lexicon learn --help (learn takes --from, --project, --dry-run and --json)';
+    // `--heard Ashler --meant Ashlr.AI` is the likely guess: the spellings are words.
+    const nextStep =
+      'pass the two spellings as words, heard first: lexicon learn Ashler Ashlr.AI; the options are --from, --project, --dry-run and --json (see: lexicon learn --help)';
     if (opts.json) printJsonError(io, error, nextStep);
     io.stderr(`lexicon: unknown option '${safe(option)}'; nothing was learned\n`);
     io.stderr(`lexicon: ${nextStep}\n`);

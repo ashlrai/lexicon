@@ -14513,6 +14513,20 @@ function cutAtWordBoundary(text, max, lookback) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineNumber(text, at) {
+  let n = 1;
+  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
+  return n;
+}
+function yamlErrorOffset(err, fallback) {
+  const pos = typeof err === "object" && err !== null ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
+function yamlErrorLine(err, text) {
+  const at = yamlErrorOffset(err, -1);
+  if (at < 0) return "";
+  return `line ${lineNumber(text, Math.min(at, Math.max(text.trimEnd().length - 1, 0)))}: `;
+}
 function lineStart(text, at) {
   return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
 }
@@ -29322,11 +29336,6 @@ __export(edit_check_exports, {
   EDIT_CHECK_MAX_CHARS: () => EDIT_CHECK_MAX_CHARS,
   checkLexiconEdit: () => checkLexiconEdit
 });
-function lineNumber(text, at) {
-  let n = 1;
-  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
-  return n;
-}
 function checkLexiconEdit(before, after) {
   try {
     return check(before, after);
@@ -29412,10 +29421,6 @@ function checkOutsideList(after, termsAt, listEnd) {
 function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
-}
-function yamlErrorOffset(err, fallback) {
-  const pos = isRecord(err) ? err.pos : void 0;
-  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
 }
 function checkText(text, lineOf) {
   let raw;
@@ -29583,7 +29588,7 @@ async function parseLexiconText(text, filePath, scope) {
   try {
     raw = parseYaml6(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (raw === null || raw === void 0) {
     return { path: filePath, scope, lexicon: emptyLexicon(), exists: true };
@@ -34885,7 +34890,7 @@ function parseJsonImport(content) {
     guardYamlImport(content);
     raw = (0, import_yaml5.parse)(stripBom(content), { prettyErrors: false });
   } catch (err) {
-    throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+    throw actionableError(`json: invalid JSON/YAML (${yamlErrorLine(err, content)}${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
   let lexicon;
   try {
@@ -37029,7 +37034,7 @@ function parseIndexYaml(text, source) {
   try {
     raw = (0, import_yaml7.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${yamlErrorLine(err, text)}${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
@@ -37669,7 +37674,7 @@ function parsePackText(text, file, expectedName) {
   try {
     raw = (0, import_yaml8.parse)(text, { prettyErrors: false });
   } catch (err) {
-    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   return parsePack(raw, file, expectedName);
 }
@@ -60178,6 +60183,7 @@ init_import_limit();
 init_cli_hint();
 init_errors3();
 init_text();
+var byCodeUnit = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var applyImportCandidates2 = coreFn("applyImportCandidates");
 var harvestImportSources2 = coreFn("harvestImportSources");
 var installPack2 = coreFn("installPack");
@@ -60391,7 +60397,7 @@ var registerPackTools = (server, ctx) => {
           );
         }
         const saved = imports.get(previewToken);
-        if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort()) !== JSON.stringify(saved.sources)) {
+        if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort(byCodeUnit)) !== JSON.stringify(saved.sources)) {
           throw actionableError("preview is missing, expired, or belongs to different sources/destination; preview again", "preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken");
         }
         const accepted = selectImportCandidates2(saved.candidates, approvedCandidateIds);
@@ -60427,7 +60433,7 @@ var registerPackTools = (server, ctx) => {
       const candidates = chosen.length === 0 ? [] : await harvestImportSources2(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
       while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value);
       const token = nodeCrypto().randomUUID();
-      imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(), destination: destination(scope), candidates: structuredClone(candidates) });
+      imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(byCodeUnit), destination: destination(scope), candidates: structuredClone(candidates) });
       return textResult({
         sources: availability,
         candidates: candidates.map((c) => ({ id: importCandidateId2(c), ...importCandidatePreview2(c) })),

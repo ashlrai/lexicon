@@ -243,6 +243,20 @@ function cutAtWordBoundary(text, max, lookback) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineNumber(text, at) {
+  let n = 1;
+  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
+  return n;
+}
+function yamlErrorOffset(err, fallback) {
+  const pos = typeof err === "object" && err !== null ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
+function yamlErrorLine(err, text) {
+  const at = yamlErrorOffset(err, -1);
+  if (at < 0) return "";
+  return `line ${lineNumber(text, Math.min(at, Math.max(text.trimEnd().length - 1, 0)))}: `;
+}
 function lineStart(text, at) {
   return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
 }
@@ -14194,11 +14208,6 @@ __export(edit_check_exports, {
   EDIT_CHECK_MAX_CHARS: () => EDIT_CHECK_MAX_CHARS,
   checkLexiconEdit: () => checkLexiconEdit
 });
-function lineNumber(text, at) {
-  let n = 1;
-  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
-  return n;
-}
 function checkLexiconEdit(before, after) {
   try {
     return check(before, after);
@@ -14284,10 +14293,6 @@ function checkOutsideList(after, termsAt, listEnd) {
 function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
-}
-function yamlErrorOffset(err, fallback) {
-  const pos = isRecord(err) ? err.pos : void 0;
-  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
 }
 function checkText(text, lineOf) {
   let raw;
@@ -20990,7 +20995,7 @@ async function parseLexiconText(text, filePath, scope) {
   try {
     raw = parseYaml2(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (raw === null || raw === void 0) {
     return { path: filePath, scope, lexicon: emptyLexicon(), exists: true };

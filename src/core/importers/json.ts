@@ -9,7 +9,7 @@ import { parseLexicon } from '../schema.js';
 import type { Term } from '../types.js';
 import { INVALID_IMPORT_NEXT_STEP, isRecord } from './shared.js';
 import type { RawImport } from './shared.js';
-import { stripBom } from '../../util/text.js';
+import { stripBom, yamlErrorLine } from '../../util/text.js';
 import { actionableError, errorMessage } from '../../util/errors.js';
 
 export function looksLikeLexiconJson(value: unknown): boolean {
@@ -22,7 +22,7 @@ export function parseJsonImport(content: string): RawImport {
     guardYamlImport(content);
     raw = parseYaml(stripBom(content), { prettyErrors: false }); // see readLexiconFile
   } catch (err) {
-    throw actionableError(`json: invalid JSON/YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
+    throw actionableError(`json: invalid JSON/YAML (${yamlErrorLine(err, content)}${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
   let lexicon: ReturnType<typeof parseLexicon>;
   try {
