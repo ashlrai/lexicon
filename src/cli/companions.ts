@@ -18,6 +18,7 @@
  */
 import { nodeChildProcess } from "../util/builtins.js";
 import type { spawn } from "node:child_process";
+import { isEnoent } from "../util/errors.js";
 import { envValue } from "../util/which.js";
 
 export interface Companion {
@@ -147,7 +148,7 @@ function spawnHandshake(
 		child.on("error", (err: NodeJS.ErrnoException) => {
 			clearTimeout(timer);
 			finish(
-				err.code === "ENOENT"
+				isEnoent(err)
 					? { kind: "missing" }
 					: { kind: "ran", code: 1, stdout: "" },
 			);
