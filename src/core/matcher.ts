@@ -32,7 +32,7 @@ import {
   isNonWordToken,
   loneTokenMinSim,
 } from './matcher/tuning.js';
-import { alphaOnly, foldLower, similarity } from './matcher/text.js';
+import { alphaOnly, charMask, foldLower, maskDistanceBound, similarity } from './matcher/text.js';
 import { collapseWhitespace } from '../util/text.js';
 import { STOPLIST } from './stoplist.js';
 import { tokenize } from './matcher/tokenize.js';
@@ -451,6 +451,7 @@ function findBest(view: WindowView, index: MatcherIndex, opts: Required<Pick<Nor
       // each side keeps floating-point rounding on the side of looking, and the
       // exact check still decides.
       const m = opts.minConfidence;
+      const windowMask = charMask(view.normLower);
       const lowest = Math.floor(m * wlen) - 1;
       const highest = m > 0 ? Math.ceil(wlen / m) + 1 : Number.POSITIVE_INFINITY;
       for (let k = lowest > 0 ? firstAtLeast(bucket, lowest) : 0; k < bucket.length; k++) {
@@ -460,6 +461,8 @@ function findBest(view: WindowView, index: MatcherIndex, opts: Required<Pick<Nor
         // similarity <= 1 - |lenDiff| / max, so prune before running any edit distance.
         if (Math.abs(wlen - e.normLower.length) > (1 - opts.minConfidence) * max) continue;
         const bar = barFor(e.termIndex, view.plainWord);
+        // Case-insensitive pairs compare normLower, which the masks cover.
+        if (!e.term.caseSensitive && 1 - maskDistanceBound(windowMask, e.mask) / max < bar) continue;
         const a = e.term.caseSensitive ? view.norm : view.normLower;
         const b = e.term.caseSensitive ? e.norm : e.normLower;
         // A swap saves at most one edit over plain Levenshtein, so the

@@ -14,7 +14,7 @@ import {
   PHONETIC_MIN_KEY,
   isNonWordToken,
 } from './tuning.js';
-import { alphaOnly, collapse, foldLower } from './text.js';
+import { alphaOnly, charMask, collapse, foldLower } from './text.js';
 import { collapseWhitespace } from '../../util/text.js';
 
 export interface AliasEntry {
@@ -35,6 +35,8 @@ export interface AliasEntry {
    * one alphanumeric run from the next (see separatorOffsets).
    */
   readonly separators: ReadonlySet<number>;
+  /** charMask(normLower): the fuzzy pass's constant-time reject. */
+  readonly mask: number;
   /** True when listed by the user in term.aliases (as opposed to derived from the canonical). */
   readonly explicit: boolean;
 }
@@ -280,6 +282,7 @@ export function buildIndex(lexicon: Lexicon): MatcherIndex {
         collapsed: collapsedLower,
         tokenCount,
         separators: separatorOffsets(norm),
+        mask: charMask(normLower),
         explicit,
       };
       aliasEntries.push(entry);

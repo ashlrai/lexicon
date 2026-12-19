@@ -31,6 +31,7 @@ import { isRecord } from '../../util/record.js';
 import type { Lexicon, Term } from '../types.js';
 import type { AliasEntry, MatcherIndex, PhoneticEntry } from './build.js';
 import { EMPTY_SET, push, sortFuzzyBuckets } from './build.js';
+import { charMask } from './text.js';
 
 /** Bump whenever buildIndex (or anything it calls) could produce a different index for the same lexicon. */
 export const INDEX_FORMAT_VERSION = 1;
@@ -186,6 +187,7 @@ export function deserializeIndex(data: unknown, lexicon: Lexicon): MatcherIndex 
       collapsed: collapsedLower,
       tokenCount,
       separators,
+      mask: charMask(normLower),
       explicit: explicit === 1,
     };
     aliasEntries.push(entry);
