@@ -27,6 +27,7 @@ import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
+import { systemErrorHint, systemErrorMessage } from './system-error.js';
 
 // Help and usage-error helpers live in args.ts so --help does not load this
 // file's core import. Re-exported so existing `from './io.js'` imports stay.
@@ -40,6 +41,9 @@ export {
   printJsonError,
   type IO,
 } from './args.js';
+// The errno translation lives in system-error.ts so the MCP server and the
+// local API share it; re-exported for the `from './io.js'` callers.
+export { systemErrorHint, systemErrorMessage } from './system-error.js';
 
 // ---------------------------------------------------------------------------
 // The output sink
@@ -323,140 +327,10 @@ export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_F
   return code;
 }
 
-/** What each fs syscall was doing, for systemErrorMessage. */
-const SYSCALL_ACTIONS: Readonly<Record<string, string>> = {
-  open: 'open', read: 'read', write: 'write', mkdir: 'create folder', rmdir: 'remove folder',
-  scandir: 'list folder', opendir: 'list folder', stat: 'read', lstat: 'read', access: 'read',
-  rename: 'move', unlink: 'remove', copyfile: 'copy', chmod: 'change permissions of',
-  symlink: 'link', realpath: 'resolve', utime: 'touch',
-};
-
-/**
- * Node's bare fs error `ENOENT: no such file or directory, mkdir '/x'` as a
- * sentence that says what lexicon was doing: `could not create folder /x: no
- * such file or directory (ENOENT)`. A subprocess that could not be started
- * (`spawn xclip ENOENT`) reads the same way. The errno code stays at the end
- * for searching. Undefined for anything else (a lexicon error, an fs error
- * whose message was already rewritten, a network error), which prints as it is.
- */
-export function systemErrorMessage(err: unknown): string | undefined {
-  const code = errorCode(err);
-  if (code === undefined) return undefined;
-  if (isSpawnError(err)) {
-    if (code !== 'ENOENT' && code !== 'EACCES') return undefined;
-    const bin = (err as { path?: unknown }).path;
-    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : 'it exists but is not executable';
-    return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason} (${code})`;
-  }
-  const match = /^(E[A-Z]+): ([^,]+), ([a-z]+) '(.*?)'(?: -> '(.*)')?$/s.exec(errorMessage(err));
-  if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return undefined;
-  const [, , reason, syscall, from, to] = match;
-  return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === undefined ? '' : ` to ${to}`}: ${reason} (${code})`;
-}
-
 // The flag check lives in src/util/ so entries that must not load the core
 // (the MCP server's fatal handler) can ask it too; re-exported for the many
 // `from './io.js'` callers.
 export { debugRequested } from '../util/debug.js';
-
-/**
- * What to do about a bare Node system error (`EACCES: permission denied, open
- * '<file>'`), keyed by its errno code: why it happened and the command that
- * fixes it. Undefined for an error that carries no code in this table, so
- * the message stands alone as before.
- */
-const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
-  EACCES: 'permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
-  EPERM: 'the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
-  EROFS: 'that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable',
-  ENOSPC: 'the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written',
-  ENOENT: 'a file or directory in that path does not exist: check the spelling, create the folder first (mkdir -p <dir>), or run lexicon init if it is the lexicon itself',
-  ENOTDIR: 'part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory',
-  EISDIR: 'that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)',
-  EEXIST: 'that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it',
-  EBUSY: 'that file is in use by another program: close it (or wait for the other lexicon command to finish), then run the command again',
-  EMFILE: 'too many open files: close other programs or raise the limit (ulimit -n 4096), then run the command again',
-  ELOOP: 'that path is a symlink loop: remove the link (rm <link>) or point LEXICON_PATH at a real file',
-  ENAMETOOLONG: 'that path is too long: use a shorter path, or point LEXICON_PATH at a file with a shorter name',
-  EADDRINUSE: 'that port is already taken: stop the other process (lsof -i :<port> finds it), or pick another with --port',
-  ECONNREFUSED: 'nothing is listening there: start it first (for the local API: lexicon serve), or check the address and port',
-  ENOTFOUND: 'the host name did not resolve: check your network connection and the address, then run the command again',
-  ETIMEDOUT: 'the connection timed out: check your network connection, then run the command again',
-};
-
-const CREATE_REFUSED_HINT =
-  'permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor';
-
-function pathExists(file: string): boolean {
-  try {
-    statSync(file);
-    return true;
-  } catch (err) {
-    // Only a confirmed absence counts; EACCES on stat means it may well exist.
-    return errorCode(err) !== 'ENOENT';
-  }
-}
-
-/** True for a subprocess-start failure: `spawn xclip ENOENT` carries syscall `spawn xclip` (or `spawnSync`). */
-function isSpawnError(err: unknown): boolean {
-  const syscall = typeof err === 'object' && err !== null ? (err as { syscall?: unknown }).syscall : undefined;
-  return typeof syscall === 'string' && (syscall.startsWith('spawn ') || syscall.startsWith('spawnSync '));
-}
-
-/** The bin a spawn error names (`err.path` is the command), shell-quoted; undefined when unusable. */
-function spawnBin(err: unknown): string | undefined {
-  const bin = (err as { path?: unknown }).path;
-  if (typeof bin !== 'string' || !bin) return undefined;
-  const word = shellWord(bin.startsWith('-') ? `./${bin}` : bin);
-  return sanitizeForDisplayMax(word, Infinity) === word ? word : undefined;
-}
-
-/** The next step for a Node system error, from its errno `code`. */
-export function systemErrorHint(err: unknown): string | undefined {
-  const code = errorCode(err);
-  // A subprocess that could not start is not a missing lexicon file: `spawn
-  // xclip ENOENT` was told to `mkdir -p` the command's own name.
-  if (isSpawnError(err)) {
-    const bin = spawnBin(err) ?? 'the program';
-    if (code === 'ENOENT') return `${bin} is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again`;
-    if (code === 'EACCES') return `${bin} is on PATH but cannot be run: make it executable (chmod +x ${bin}), then run the command again`;
-    return undefined;
-  }
-  // A port the process may not bind is not a file permission problem.
-  if (code === 'EACCES' && (err as { syscall?: unknown }).syscall === 'listen') {
-    return 'that port needs elevated privileges (ports below 1024 do): pick a higher one with --port (the default is 41733)';
-  }
-  // A Unix-socket listen reports port -1 (there is no port): "lsof -i :-1"
-  // and "--port" were nonsense for `daemon --expander`, whose flag is --socket.
-  if (code === 'EADDRINUSE' && (err as { syscall?: unknown }).syscall === 'listen' && (err as { port?: unknown }).port === -1) {
-    const address = (err as { address?: unknown }).address;
-    const where =
-      typeof address === 'string' && address && sanitizeForDisplayMax(address, Infinity) === address
-        ? ` (${address}; lsof ${shellWord(address)} finds it)`
-        : '';
-    return `that socket is already in use: a running expander or another process holds it${where}; stop it, or pass another path with --socket <path>`;
-  }
-  // A mkdir that cannot even make the first missing folder (read-only or unwritable parent): `mkdir -p` would fail the same way.
-  if (code === 'ENOENT' && (err as { syscall?: unknown }).syscall === 'mkdir') {
-    return 'that folder cannot be created there: choose a path under a folder you can write to (your home directory works), then run the command again';
-  }
-  if (code === undefined || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return undefined;
-  const { path: file, port } = err as { path?: unknown; port?: unknown };
-  // Refused creating a file that is not there yet (a lock or temp file beside
-  // the lexicon): the folder is what needs fixing, so `chmod u+rw <file>`
-  // named a file that does not exist.
-  const template = (code === 'EACCES' || code === 'EPERM') && typeof file === 'string' && file && !pathExists(file)
-    ? CREATE_REFUSED_HINT
-    : SYSTEM_ERROR_HINTS[code];
-  return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
-    if (placeholder === '<port>') return typeof port === 'number' ? String(port) : placeholder;
-    if (typeof file !== 'string' || !file) return placeholder;
-    const target = placeholder === '<dir>' ? path.dirname(file) : file;
-    // Keep the placeholder if display sanitization would name a different file.
-    const word = shellWord(target.startsWith('-') ? `./${target}` : target);
-    return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
-  });
-}
 
 /** The `nextStep` of a pack name that is neither a starter pack nor a community ref. */
 export const PACK_NOT_FOUND_NEXT_STEP =

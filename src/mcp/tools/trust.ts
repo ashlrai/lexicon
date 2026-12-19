@@ -178,7 +178,12 @@ export const registerTrustTools: ToolRegistrar = (server, ctx) => {
           return textResult({ ...base, path: safePath, status, ...trustSummaryForModel(file) });
         }
 
-        if (!filePath) throw new Error(`no project .lexicon.yaml found from ${shown(ctx.cwd)}; pass a path`);
+        if (!filePath) {
+          throw new Error(
+            `no project .lexicon.yaml found from ${shown(ctx.cwd)} up to its git root, so nothing was changed. ` +
+              `Call trust_project again with path set to the repo's .lexicon.yaml; if the repo has none yet, the user can create one with ${cliCommand('init --project')} in that repo.`,
+          );
+        }
 
         if (action === 'untrust') {
           const removed = await untrustProject(filePath, { cwd: ctx.cwd });

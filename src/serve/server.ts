@@ -105,6 +105,7 @@ import { packageVersion } from '../util/package.js';
 import { plural, stripBom } from '../util/text.js';
 import { xmlEscape } from '../util/xml.js';
 import { LEXICON_PARSE_ERROR_RE } from '../cli/lexicon-edit-hint.js';
+import { systemErrorHint, systemErrorMessage } from '../cli/system-error.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -1653,8 +1654,10 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
         const authed = config !== undefined && tokenMatches(req.headers.authorization, config.token);
         let message = isProjectTrustError(err) ? projectTrustRefusal(err as Error, method) : errorMessage(err);
         if (status === 500) {
+          // A bare Node system error reads as the CLI's sentence (`could not
+          // open <lock>: permission denied (EACCES)`), with its errno step below.
           message = authed
-            ? `internal error: ${message}`
+            ? `internal error: ${systemErrorMessage(err) ?? message}`
             : brokenLexicon(err)
               ? `internal error: ${BROKEN_LEXICON_ANONYMOUS}`
               : 'internal error (the lexicon serve log has the detail)';
@@ -1669,7 +1672,7 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
         // The fix an actionable error carries (`nextStep`, as the CLI prints
         // it) goes with its message, so the extension and the menu bar app can
         // show what to do; never with an anonymous 500, whose detail is hidden.
-        const nextStep = status === 500 && !authed ? undefined : nextStepOf(err);
+        const nextStep = status === 500 && !authed ? undefined : (nextStepOf(err) ?? (status === 500 ? systemErrorHint(err) : undefined));
         send(res, json(status, nextStep === undefined ? { error: message } : { error: message, nextStep }), extra, head);
       });
   });

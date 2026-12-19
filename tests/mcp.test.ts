@@ -1073,7 +1073,10 @@ describe('lexicon MCP server', () => {
         expect(JSON.parse(textOf(result))).toMatchObject({ status: 'none' });
         const trust = await client.callTool({ name: 'trust_project', arguments: { action: 'trust' } });
         expect(trust.isError).toBe(true);
-        expect(textOf(trust)).toMatch(/pass a path/);
+        // What happened, that nothing changed, and both ways out: a path, or a new project file.
+        expect(textOf(trust)).toMatch(/no project \.lexicon\.yaml found from .* up to its git root, so nothing was changed/);
+        expect(textOf(trust)).toMatch(/with path set to the repo's \.lexicon\.yaml/);
+        expect(textOf(trust)).toMatch(/lexicon init --project/);
       } finally {
         await close();
       }
