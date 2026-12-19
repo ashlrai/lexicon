@@ -91,11 +91,19 @@ class LexiconCommand extends Command {
       const where = commandPath(this);
       const flags = this.options.filter((o) => !o.hidden && o.long).map((o) => o.long);
       const takes = [this.usage(), flags.length > 0 ? `options: ${flags.join(', ')}` : 'no options'].filter(Boolean).join('; ');
-      // `export --format wispr`, `remove --canonical Foo`: the flag names a positional argument.
+      // `export --format wispr`, `remove --canonical Foo`, `add Foo --alias foo`
+      // (remove has --alias, add takes them positionally): the flag names a
+      // positional argument, in the singular or as its name.
       const flag = /unknown option '--([^'=]+)/.exec(message)?.[1];
-      const positional = flag === undefined ? undefined : this.registeredArguments.find((a) => a.name() === flag);
-      const sample = positional && flag !== undefined ? positionalArgExample(where, flag) : undefined;
-      const asArgument = positional ? `--${flag} is an argument, not an option: ${where} <${flag}>${sample ? ` (e.g. ${sample})` : ''}; ` : '';
+      const args = this.registeredArguments;
+      const at = flag === undefined ? -1 : args.findIndex((a) => [flag, `${flag}s`, `${flag}es`].includes(a.name()));
+      const positional = at === -1 ? undefined : args[at]!;
+      const shape = args
+        .slice(0, at + 1)
+        .map((a) => `<${a.name()}${a.variadic ? '...' : ''}>`)
+        .join(' ');
+      const sample = positional ? positionalArgExample(where, positional.name()) : undefined;
+      const asArgument = positional ? `--${flag} is an argument, not an option: ${where} ${shape}${sample ? ` (e.g. ${sample})` : ''}; ` : '';
       message = `${message}\n(${asArgument}${where} takes ${takes}; see: ${where} --help)`;
       this.showHelpAfterError(false);
     } else if (options?.code === 'commander.excessArguments') {

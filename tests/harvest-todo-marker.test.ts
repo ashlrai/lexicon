@@ -59,6 +59,26 @@ describe('harvest TODO marker', () => {
     });
   });
 
+  it('harvests a literal TODO project name with only its manifest evidence', async () => {
+    const dir = await repoWith('// TODO\n');
+    await fs.writeFile(path.join(dir, 'Cargo.toml'), '[package]\nname = "TODO"\n');
+
+    const report = await harvestReport(dir, { git: false, minCount: 1, symbols: true });
+
+    expect(report).toMatchObject({
+      filesScanned: 2,
+      candidates: [{
+        canonical: 'TODO',
+        category: 'product',
+        source: 'harvest:package',
+        evidence: ['Cargo.toml#package.name'],
+        count: 1,
+      }],
+      belowMinCount: 0,
+      symbolsOnly: 0,
+    });
+  });
+
   it('harvests names on both sides of lowercase todo in a source string', async () => {
     const dir = await repoWith('const message = "QuasarWidget todo: NebulaQueue";\nclass QuasarWidget {}\n');
     const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });

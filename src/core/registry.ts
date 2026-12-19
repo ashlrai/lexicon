@@ -37,6 +37,7 @@ import type { InstallPackResult, Pack, UninstallPackResult } from './packs.js';
 import { defaultProjectPath, MAX_LEXICON_BYTES, resolvePaths, resolveScopeWritePath, withLexiconLock } from './store.js';
 import { restoreTrustEntry, trustEntryOf } from './trust.js';
 import { writeFileAtomic } from '../util/atomic.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
@@ -46,7 +47,7 @@ import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { shellWord } from '../util/shell.js';
-import { formatJson } from '../util/text.js';
+import { formatJson, yamlErrorLine } from '../util/text.js';
 import { canonicalNewPathSync } from '../util/repo-path.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
@@ -287,7 +288,7 @@ function parseIndexYaml(text: string, source: string): RegistryIndex {
     // local file must not quote that file back into the conversation.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${yamlErrorLine(err, text)}${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {
@@ -492,13 +493,8 @@ export async function readRegistryState(opts: RegistryStoreOptions = {}): Promis
       `registry state at ${file} ${why}`,
       `move it aside (mv ${shellWord(file)} ${shellWord(`${file}.bak`)}) and run the command again; packs installed from a registry then need lexicon pack add <author>/<name> --registry <index> once more`,
     );
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, 'utf8');
-  } catch (err) {
-    if (isEnoent(err)) return { packs: {} };
-    throw err;
-  }
+  const raw = await readFileIfPresent(file, 'utf8');
+  if (raw === undefined) return { packs: {} };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -709,10 +705,6 @@ function validatedPack(bytes: Buffer, entry: RegistryIndexEntry): Pack {
   return pack;
 }
 
-async function snapshot(file: string): Promise<Buffer | undefined> {
-  try { return await fs.readFile(file); } catch (err) { if (isEnoent(err)) return undefined; throw err; }
-}
-
 /** Serialize lexicon and scoped metadata together; rejected writes preserve the last good cache. */
 async function commitPack(
   pack: Pack, bytes: Buffer, entry: RegistryIndexEntry, indexSource: string,
@@ -738,7 +730,7 @@ async function commitPack(
       // are not written either, so there is nothing to snapshot or roll back.
       return await installLoadedPack(pack, entry.ref, opts);
     }
-    const before = await Promise.all(files.map(snapshot));
+    const before = await Promise.all(files.map((file) => readFileIfPresent(file)));
     const pinBefore = opts.scope === 'project' && !opts.leaveUntrusted ? await trustEntryOf(target, opts) : undefined;
     try {
       const result = await installLoadedPack(pack, entry.ref, opts);
@@ -910,15 +902,11 @@ export async function cachedPackCanonicals(ref: string, opts: RegistryStoreOptio
 }
 
 async function readCachedPack(ref: string, opts: RegistryStoreOptions, checksum: string): Promise<Pack | undefined> {
-  try {
-    const file = cachedPackPath(ref, opts);
-    const bytes = await fs.readFile(file);
-    verifyPackChecksum(bytes, checksum, ref);
-    return parsePackText(new TextDecoder('utf-8', { fatal: true }).decode(bytes), file, parseRegistryRef(ref).name);
-  } catch (err) {
-    if (isEnoent(err)) return undefined;
-    throw err;
-  }
+  const file = cachedPackPath(ref, opts);
+  const bytes = await readFileIfPresent(file);
+  if (bytes === undefined) return undefined;
+  verifyPackChecksum(bytes, checksum, ref);
+  return parsePackText(new TextDecoder('utf-8', { fatal: true }).decode(bytes), file, parseRegistryRef(ref).name);
 }
 
 /**
@@ -1006,7 +994,7 @@ export async function uninstallRegistryPack(
       // (which terms would go, which stay) is the whole plan.
       return { ...await uninstallLoadedPack(pack, parsed.ref, scoped), registryRemoved: true };
     }
-    const before = await Promise.all(files.map(snapshot));
+    const before = await Promise.all(files.map((file) => readFileIfPresent(file)));
     const pinBefore = scoped.scope === 'project' ? await trustEntryOf(target, scoped) : undefined;
     try {
       const result = await uninstallLoadedPack(pack, parsed.ref, scoped);

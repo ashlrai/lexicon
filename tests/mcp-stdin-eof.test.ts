@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,8 +46,28 @@ function startServer(home: string, keepAlive: boolean) {
     });
     exited.then(() => reject(new Error(`Server exited before startup: ${stderr}`)), reject);
   });
-  child.stdout.resume();
-  return { child, exited, ready };
+  let stdout = '';
+  const waiting = new Map<number, (message: { result?: unknown; error?: unknown }) => void>();
+  child.stdout.on('data', (chunk: Buffer) => {
+    stdout += chunk.toString();
+    let nl: number;
+    while ((nl = stdout.indexOf('\n')) !== -1) {
+      const line = stdout.slice(0, nl).trim();
+      stdout = stdout.slice(nl + 1);
+      if (!line) continue;
+      const message = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
+      if (typeof message.id === 'number') waiting.get(message.id)?.(message);
+    }
+  });
+  let nextId = 1;
+  /** Send one JSON-RPC request and resolve with its response. */
+  const request = (method: string, params: unknown): Promise<{ result?: unknown; error?: unknown }> => {
+    const id = nextId++;
+    const answer = new Promise<{ result?: unknown; error?: unknown }>((resolve) => waiting.set(id, resolve));
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    return answer;
+  };
+  return { child, exited, ready, home, request };
 }
 
 async function within<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -87,6 +107,27 @@ describe('MCP stdin lifecycle', () => {
       expect(await Promise.race([exited.then(() => 'exited'), delay(2000, 'alive')])).toBe('alive');
       child.stdin.end();
       expect(await within(exited, 5000)).toEqual({ code: 0, signal: null });
+    });
+  });
+
+  // Catches: the exit on disconnect killed the hit-count write a normalize had just started.
+  it('a host that disconnects right after normalize_transcript answers still gets its hit counted', async () => {
+    await withServer(async ({ child, ready, exited, home, request }) => {
+      const dir = join(home, '.config/lexicon');
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'lexicon.yaml'), 'version: 1\nterms:\n  - canonical: Ashlr.AI\n    aliases: [Ashler]\n');
+      await within(ready, 20_000);
+      await within(
+        request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'eof-test', version: '0' } }),
+        20_000,
+      );
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+      const answer = await within(request('tools/call', { name: 'normalize_transcript', arguments: { text: 'ask Ashler about it' } }), 20_000);
+      child.stdin.end();
+      expect(JSON.stringify(answer.result)).toContain('ask Ashlr.AI about it');
+      expect(await within(exited, 10_000)).toEqual({ code: 0, signal: null });
+      const hits = JSON.parse(await readFile(join(dir, 'hits.json'), 'utf8')) as { global: Record<string, number> };
+      expect(Object.values(hits.global)).toEqual([1]);
     });
   });
 });

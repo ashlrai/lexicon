@@ -93,7 +93,7 @@ This repo also commits a few things that are easy to mistake for generated clutt
 
 ## The committed plugin bundles
 
-`plugin/mcp-server.mjs` and `plugin/hook.mjs` are what the Claude Code plugin runs (`.claude-plugin/plugin.json`, `hooks/hooks.json`). They are esbuild bundles of `src/mcp/server.ts` and `src/hooks/plugin-entry.ts` (a small stub that enables Node's compile cache and imports `plugin/hook-main.mjs`, the bundle of `src/hooks/user-prompt-submit.ts`) with every dependency inlined, because `claude plugin install` clones the repo without `npm install` or a build. They are committed on purpose.
+`plugin/mcp-server.mjs` and `plugin/hook.mjs` are what the Claude Code plugin runs (`.claude-plugin/plugin.json`, `hooks/hooks.json`). Each is a small stub (`src/mcp/plugin-entry.ts`, `src/hooks/plugin-entry.ts`) that enables Node's compile cache and imports the real bundle beside it: `plugin/mcp-main.mjs`, the esbuild bundle of `src/mcp/server.ts`, and `plugin/hook-main.mjs`, the bundle of `src/hooks/user-prompt-submit.ts`. All four files are committed with every dependency inlined, because `claude plugin install` clones the repo without `npm install` or a build. They are committed on purpose.
 
 Run `npm run build:bundle` before committing any change that the MCP server or the hook can reach (almost everything under `src/core`, `src/mcp`, `src/hooks` and `src/cli`, since the MCP server imports the CLI handlers, or a dependency bump) and commit the regenerated files. `npm run check:bundle` rebuilds and fails on any diff under `plugin/`. The daily full CI suite on `main` runs the same check; the PR gate does not, so run it yourself. `dist/` (the tsc output for the npm package and library types) stays untracked.
 
@@ -102,7 +102,7 @@ Run `npm run build:bundle` before committing any change that the MCP server or t
 ```bash
 npm ci                  # lockfile install; runs prepare (build + build:bundle)
 npm run build           # tsc -> dist/, then esbuild bundles dist/cli/run.js (scripts/build-cli-bundle.mjs)
-npm run build:bundle    # esbuild -> plugin/mcp-server.mjs + plugin/hook.mjs + plugin/hook-main.mjs (commit these)
+npm run build:bundle    # esbuild -> plugin/mcp-server.mjs + plugin/mcp-main.mjs + plugin/hook.mjs + plugin/hook-main.mjs (commit these)
 npm run check:bundle    # rebuild and fail if plugin/ differs from the checked-in files (the daily CI suite runs the same check)
 npm run dev             # tsc --watch into dist/
 npm run typecheck       # tsc --noEmit (package, extension and site)

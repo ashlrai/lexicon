@@ -48,7 +48,7 @@ import type {
   Term,
   TermScope,
 } from './types.js';
-import { formatJson, stripBom } from '../util/text.js';
+import { formatJson, stripBom, yamlErrorLine } from '../util/text.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -284,7 +284,7 @@ async function parseLexiconText(text: string, filePath: string, scope: TermScope
     // way to get that line quoted back into a model's context.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   // An empty file is a valid, empty lexicon.
   if (raw === null || raw === undefined) {

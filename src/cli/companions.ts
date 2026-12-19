@@ -16,7 +16,9 @@
  *   from a version number.
  * Only `--ashlr-handshake --json` is ever run; nothing reads a secret.
  */
-import { spawn } from "node:child_process";
+import { nodeChildProcess } from "../util/builtins.js";
+import type { spawn } from "node:child_process";
+import { isEnoent } from "../util/errors.js";
 import { envValue } from "../util/which.js";
 
 export interface Companion {
@@ -128,7 +130,7 @@ function spawnHandshake(
 		};
 		let child: ReturnType<typeof spawn>;
 		try {
-			child = spawn(command, ["--ashlr-handshake", "--json"], {
+			child = nodeChildProcess().spawn(command, ["--ashlr-handshake", "--json"], {
 				env,
 				stdio: ["ignore", "pipe", "ignore"],
 			});
@@ -146,7 +148,7 @@ function spawnHandshake(
 		child.on("error", (err: NodeJS.ErrnoException) => {
 			clearTimeout(timer);
 			finish(
-				err.code === "ENOENT"
+				isEnoent(err)
 					? { kind: "missing" }
 					: { kind: "ran", code: 1, stdout: "" },
 			);

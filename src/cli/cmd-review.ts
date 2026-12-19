@@ -5,9 +5,9 @@
  * afterwards). Handlers take a Prompter so tests can script the answers;
  * registerReviewCommands() in program.ts only wires commander.
  */
-import { spawn } from 'node:child_process';
-import { existsSync, promises as fs, statSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
+import { nodeChildProcess } from '../util/builtins.js';
 import {
   ProjectTrustError,
   addTerm,
@@ -32,6 +32,7 @@ import { PromptClosedError, askCategory, askKey, createPrompter, isInteractive, 
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { envValue } from '../util/which.js';
 import { CliRefusal, PROJECT_TRUST_NEXT_STEP, bold, debugStack, dim, errorNextStep, line, parseCategory, plural, refuse, resolveCwd, safe, safeMessage, shownCommand, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
@@ -787,13 +788,7 @@ export function resolveEditorSpawn(
   filePath: string,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
-  isFile: (p: string) => boolean = (p) => {
-    try {
-      return statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  },
+  isFile: (p: string) => boolean = (p) => statIfPresentSync(p)?.isFile() ?? false,
 ): EditorSpawn {
   const direct: EditorSpawn = { file: command, args: [...args, filePath], windowsVerbatimArguments: false };
   if (platform !== 'win32') return direct;
@@ -806,7 +801,7 @@ export function resolveEditorSpawn(
 export const spawnEditorInherit: SpawnEditor = (command, args, filePath) =>
   new Promise<number>((resolve, reject) => {
     const run = resolveEditorSpawn(command, args, filePath);
-    const child = spawn(run.file, run.args, { stdio: 'inherit', windowsVerbatimArguments: run.windowsVerbatimArguments });
+    const child = nodeChildProcess().spawn(run.file, run.args, { stdio: 'inherit', windowsVerbatimArguments: run.windowsVerbatimArguments });
     child.once('error', reject);
     child.once('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
   });

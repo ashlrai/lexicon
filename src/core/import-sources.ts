@@ -19,13 +19,15 @@
  * All process spawning and filesystem probing goes through `ImportSourceDeps`
  * (the same seam as `SetupDeps`), so tests never touch the machine.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { nodeChildProcess } from '../util/builtins.js';
 import { isRecord } from '../util/record.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
+import { compareText } from './collate.js';
 import { HARVEST_STOPLIST, harvestAliases } from './harvest.js';
 import { addTerm } from './store.js';
 import type { StoreOptions } from './store.js';
@@ -64,22 +66,10 @@ const defaultDeps = (): Required<ImportSourceDeps> => ({
   exists: existsSync,
   readText: (p) => readFileSync(p, 'utf8'),
   readDir: (p) => readdirSync(p),
-  isDirectory: (p) => {
-    try {
-      return statSync(p).isDirectory();
-    } catch {
-      return false;
-    }
-  },
-  fileSize: (p) => {
-    try {
-      return statSync(p).size;
-    } catch {
-      return undefined;
-    }
-  },
+  isDirectory: (p) => statIfPresentSync(p)?.isDirectory() ?? false,
+  fileSize: (p) => statIfPresentSync(p)?.size,
   exec: (file, args) =>
-    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
+    nodeChildProcess().execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
 });
 
 export interface SourceAvailability {
@@ -187,7 +177,7 @@ export function mergeCandidates(candidates: readonly HarvestCandidate[]): Harves
     }
   }
   const out = [...byKey.values()];
-  out.sort((a, b) => b.count - a.count || a.canonical.localeCompare(b.canonical));
+  out.sort((a, b) => b.count - a.count || compareText(a.canonical, b.canonical));
   return out;
 }
 
@@ -282,9 +272,18 @@ function unfoldIcs(text: string): string[] {
   return out;
 }
 
+/**
+ * The CN parameter of an ATTENDEE/ORGANIZER line. RFC 5545 quotes a value
+ * holding `,` `;` or `:` (Calendar writes `CN="Doe, Jane"`), so a quoted
+ * value is read to its closing quote, not cut at the first colon, and the
+ * quotes are not part of the name. RFC 6868 caret escapes (^' ^n ^^) are
+ * decoded so a name with a double quote in it survives too.
+ */
 function icsParamCN(line: string): string | undefined {
-  const m = /;CN=([^;:]+)/i.exec(line);
-  return m ? m[1].trim() : undefined;
+  const m = /;CN=(?:"([^"]*)"|([^;:]*))/i.exec(line);
+  if (!m) return undefined;
+  const value = (m[1] ?? m[2] ?? '').replace(/\^(['n^])/g, (_, c: string) => (c === "'" ? '"' : c === 'n' ? ' ' : '^')).trim();
+  return value || undefined;
 }
 
 interface IcsEvent {

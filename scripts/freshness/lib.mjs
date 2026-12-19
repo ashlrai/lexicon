@@ -152,7 +152,7 @@ export function blockNames() {
   for (const [type, spec] of Object.entries(GENERATORS)) {
     for (const variant of Object.keys(spec.variants)) names.push(`${type}:${variant}`);
   }
-  return names.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return names.sort();
 }
 
 /**
@@ -290,7 +290,7 @@ export function markedFiles(root = repoRoot) {
       }
     })
     .map((rel) => rel.split(path.sep).join('/'))
-    .sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    .sort();
 }
 
 /**

@@ -89,6 +89,28 @@ export function osaDistance(a: string, b: string): number {
 }
 
 /**
+ * 32-bit set of the character classes (`code & 31`) a string contains. Every
+ * edit (insert, delete, substitute, adjacent swap) flips at most two bits of
+ * it, so `ceil(popcount(maskA ^ maskB) / 2)` never exceeds the OSA distance:
+ * a constant-time reject for pairs that share too few characters, ahead of
+ * any edit-distance run.
+ */
+export function charMask(s: string): number {
+  let m = 0;
+  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
+  return m;
+}
+
+/** Lower bound on the OSA distance of two strings from their charMask()s. */
+export function maskDistanceBound(a: number, b: number): number {
+  let x = a ^ b;
+  x -= (x >>> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  const pop = (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+  return (pop + 1) >>> 1;
+}
+
+/**
  * Normalized edit similarity in 0..1 (1 = identical). Transposition-aware
  * (optimal string alignment) up to OSA_MAX_LENGTH characters, plain
  * Levenshtein via fastest-levenshtein beyond that.
