@@ -37,7 +37,7 @@ import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read
 import { isRecord } from '../util/record.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
-import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
+import { dedupeCaseInsensitive, sameSpelling, spellingKey } from './spellings.js';
 import { TERM_CATEGORIES, TERM_SCOPES, TERM_SOURCES, emptyLexicon } from './types.js';
 import type {
   Lexicon,
@@ -48,7 +48,7 @@ import type {
   Term,
   TermScope,
 } from './types.js';
-import { formatJson, stripBom } from '../util/text.js';
+import { formatJson, stripBom, yamlErrorLine } from '../util/text.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -284,7 +284,7 @@ async function parseLexiconText(text: string, filePath: string, scope: TermScope
     // way to get that line quoted back into a model's context.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   // An empty file is a valid, empty lexicon.
   if (raw === null || raw === undefined) {
@@ -1754,7 +1754,7 @@ async function loadLexiconWith(global: LexiconFile, paths: { global: string; pro
 export function mergeLexicons(global: Lexicon, project?: Lexicon): Lexicon {
   const terms: Term[] = global.terms.map((t) => ({ ...t, aliases: [...t.aliases], scope: t.scope ?? 'global' }));
   if (project) {
-    // The first term holding each canonical (sameCanonical's key), so a
+    // The first term holding each canonical (spellingKey's key), so a
     // project term finds its global counterpart without a scan: a findIndex
     // per project term cost a 2000-term global and 200-term project merge
     // about 40 ms of every prompt, plus the garbage of the lowercased copies.
@@ -2146,7 +2146,7 @@ export async function removeTerm(
     const apply = async () => {
       const file = await readLexiconFileForWrite(target.path, target.scope);
       if (!file.exists) return false;
-      const remaining = file.lexicon.terms.filter((t) => !sameCanonical(t.canonical, canonical));
+      const remaining = file.lexicon.terms.filter((t) => !sameSpelling(t.canonical, canonical));
       if (remaining.length === file.lexicon.terms.length) return false;
       await assertParsedProjectWritable(file, opts);
       if (opts.dryRun) return true;
@@ -2185,7 +2185,7 @@ export interface TermHolder {
  */
 export function termHolders(loaded: Pick<LoadedLexicon, 'global' | 'project'>, canonical: string): TermHolder[] {
   const holds = (file: LexiconFile | undefined): file is LexiconFile =>
-    file?.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical)) === true;
+    file?.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical)) === true;
   return [loaded.project, loaded.global].filter(holds).map((f) => ({ scope: f.scope, path: f.path }));
 }
 
@@ -2201,7 +2201,7 @@ export function untrustedTermHolder(
   canonical: string,
 ): { path: string; trust: 'untrusted' | 'changed' } | undefined {
   const skipped = loaded.skippedProject;
-  if (!skipped || !skipped.lexicon.terms.some((t) => sameCanonical(t.canonical, canonical))) return undefined;
+  if (!skipped || !skipped.lexicon.terms.some((t) => sameSpelling(t.canonical, canonical))) return undefined;
   return { path: skipped.path, trust: loaded.projectTrust === 'changed' ? 'changed' : 'untrusted' };
 }
 
@@ -2220,7 +2220,7 @@ export function untrustedAliasHolder(
 ): { path: string; trust: 'untrusted' | 'changed' } | undefined {
   const skipped = loaded.skippedProject;
   const drop = spellingKey(alias);
-  const term = skipped?.lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  const term = skipped?.lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
   if (!skipped || !drop || !term || !term.aliases.some((a) => spellingKey(a) === drop)) return undefined;
   return { path: skipped.path, trust: loaded.projectTrust === 'changed' ? 'changed' : 'untrusted' };
 }
@@ -2257,7 +2257,7 @@ export async function removeAlias(
   const drop = alias.trim();
   if (!wanted) throw new InputError('canonical must not be empty');
   if (!drop) throw new InputError('alias must not be empty');
-  if (sameCanonical(wanted, drop)) {
+  if (sameSpelling(wanted, drop)) {
     throw Object.assign(new InputError(`"${drop}" is the canonical spelling of "${wanted}", not an alias; remove the term instead`), {
       nextStep: 'remove the whole term instead: lexicon remove <canonical>',
     });
@@ -2422,21 +2422,23 @@ export async function recordHits(
  * exit (the clipboard daemon's poll loop, the prompt hook's process).
  * `recordHits` is best-effort by contract; `onError` only sees a rejecting
  * call (a mocked or future implementation) and is how each caller logs.
+ * The returned promise settles when the write has landed: a caller that
+ * force-exits (the stdio MCP server) can track and drain it first.
  */
 export function recordHitsInBackground(
   result: Pick<NormalizeResult, 'replacements'>,
   opts: RecordHitsOptions,
   onError: (err: unknown) => void,
-): void {
+): Promise<void> {
   const canonicals = [...new Set(result.replacements.map((r) => r.canonical))];
-  if (canonicals.length === 0) return;
+  if (canonicals.length === 0) return Promise.resolve();
   // `loaded` (the load the corrections came from) spares recordHits reading
   // both lexicon files again, and it holds a project file only when trusted.
-  void recordHits(canonicals, opts).catch(onError);
+  return recordHits(canonicals, opts).catch(onError);
 }
 
 export function findTerm(lexicon: Lexicon, canonical: string): Term | undefined {
-  return lexicon.terms.find((t) => sameCanonical(t.canonical, canonical));
+  return lexicon.terms.find((t) => sameSpelling(t.canonical, canonical));
 }
 
 // ---------------------------------------------------------------------------
@@ -2479,10 +2481,6 @@ function candidatePaths(opts: StoreOptions, scope?: TermScope): { path: string; 
   if (paths.project) targets.push({ path: paths.project, scope: 'project' });
   targets.push({ path: paths.global, scope: 'global' });
   return targets;
-}
-
-function sameCanonical(a: string, b: string): boolean {
-  return spellingKey(a) === spellingKey(b);
 }
 
 /** Trim, drop empties and anything equal to the canonical, dedupe case-insensitively and under NFC (first spelling wins). */

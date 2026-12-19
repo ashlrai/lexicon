@@ -53,12 +53,13 @@ import { dryRunPlan } from './dry-run-plan.js';
  *    yourself writing a second copy of one, import it instead.
  */
 import { existsSync, promises as fs } from 'node:fs';
+import path from 'node:path';
 // Leaf modules, not '../core/index.js': commands.ts is the eager graph of
 // every term command, and the barrel's `export *` graph (exporters,
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
 // is instantiated -- for `lexicon list` that was most of the bundle's payload.
 import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
-import { commandLine } from '../core/shell.js';
+import { commandLine } from '../util/shell.js';
 import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
   addTerm,
@@ -76,7 +77,7 @@ import {
   loadMatcherIndex,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
+import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
 import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
@@ -96,7 +97,7 @@ import {
   trustRegistryProblem,
 } from '../core/trust.js';
 import { spellingKey } from '../core/spellings.js';
-import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermScope } from '../core/types.js';
+import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermCategory, TermScope } from '../core/types.js';
 import type { RemoveAliasResult } from '../core/store.js';
 import {
   bold,
@@ -114,6 +115,7 @@ import {
   parseCategory,
   parseIntOption,
   parseOffsetOption,
+  plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
   renderTable,
@@ -141,12 +143,15 @@ export type { IO } from './io.js';
 /**
  * `harvest` and `export` live in their own modules; commands.js keeps their
  * handlers as lazy wrappers because this is the import path program.ts, the
- * expander daemon and the tests already use. Static re-exports made every
- * term command compile those graphs too -- the exporters alone were half a
- * megabyte of the bundle's cold path.
+ * daemon and the tests already use. Static re-exports made every term command
+ * compile those graphs too -- the exporters alone were half a megabyte of the
+ * bundle's cold path. `doctor` and `install claude` are imported from
+ * cmd-doctor.js and cmd-install.js directly.
  */
 import type { ExportCliOptions } from './cmd-export.js';
 import type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
+export type { ExportCliOptions } from './cmd-export.js';
+export type { HarvestCliOptions } from './cmd-harvest.js';
 
 export function runHarvest(root: string | undefined, opts: HarvestCliOptions, io: IO, deps: HarvestDeps = {}): Promise<number> {
   return import('./cmd-harvest.js').then((m) => m.runHarvest(root, opts, io, deps));

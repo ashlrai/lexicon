@@ -48,7 +48,7 @@ import type { ClaudeMcpRegistration, ClaudeRegistrationFiles } from './claude-se
 
 export { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
 import { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
-import { stripSgr } from '../util/text.js';
+import { plain } from '../util/text.js';
 import { printJson } from './args.js';
 
 export interface InstallOptions extends CommonOptions {
@@ -852,7 +852,7 @@ async function runInstallJson(client: string | undefined, opts: InstallOptions, 
     written.push({ file, outcome });
     deps.onWritten?.(file, outcome);
   };
-  const plain = (s: string): string => stripSgr(s).trimEnd();
+
   const name = (client ?? 'generic').toLowerCase();
   let code: number;
   try {

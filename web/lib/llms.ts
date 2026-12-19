@@ -194,7 +194,7 @@ continuous clipboard watcher refuse it. Details: ${REPO}/blob/main/docs/CLI-JSON
 
 Name: \`lexicon\`. Transport: stdio. Binary: \`lexicon-mcp\` (on PATH after a
 global install), or \`lexicon mcp\`, or \`node <checkout>/plugin/mcp-server.mjs\`.
-The lexicon file is re-read on every call, so edits take effect immediately.
+The server checks the lexicon files on every call and re-reads them when one changed, so edits still take effect immediately without a restart while repeated calls against unchanged files stay warm.
 
 Config block for any MCP client:
 

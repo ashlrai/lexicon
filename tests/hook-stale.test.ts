@@ -5,13 +5,17 @@
  * inside the prompt (about 600 ms at 5000 terms, three times the hook's
  * budget). Real store, temp directories only.
  */
+import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PARSE_CACHE_FILE_NAME, STALE_GLOBAL_MIN_BYTES, loadLexicon, writeLexiconFile } from '../src/core/store.js';
 import type { Lexicon } from '../src/core/types.js';
 import {
+  REFRESH_CACHE_FLAG,
   REFRESH_LOCK_FILE,
   REFRESH_LOCK_STALE_MS,
   STALE_LEXICON_NOTE,
@@ -19,12 +23,15 @@ import {
   claimCacheRefresh,
   refreshHookCaches,
   runHook,
+  spawnCacheRefresh,
 } from '../src/hooks/user-prompt-submit.js';
 
 /** The hook's background hit counting, awaited before a test's directory is removed. */
 const pendingHits = vi.hoisted(() => [] as Promise<unknown>[]);
-vi.mock('../src/core/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/core/index.js')>();
+// The hook imports store.js directly (the barrel pulls zod into every
+// prompt), so the mock targets the module it names.
+vi.mock('../src/core/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/core/store.js')>();
   return {
     ...actual,
     recordHits: (...args: Parameters<typeof actual.recordHits>) => {
@@ -54,6 +61,23 @@ function bigLexicon(): Lexicon {
   const terms = [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }];
   for (let i = 0; i < 1500; i += 1) terms.push({ canonical: `Filler${i}word`, aliases: [`fillerx${i}y`, `fillerz${i}q`] });
   return { version: 1, terms };
+}
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const HOOK_ENTRY = path.join(ROOT, 'src', 'hooks', 'user-prompt-submit.ts');
+
+/** Resolves once the refresh lock is gone, as it is when a refresh process has finished. */
+async function lockReleased(timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      await fs.stat(lockPath());
+    } catch {
+      return;
+    }
+    if (Date.now() > deadline) throw new Error(`the refresh lock was still held after ${timeoutMs} ms`);
+    await delay(25);
+  }
 }
 
 const lockPath = (): string => path.join(path.dirname(globalPath), REFRESH_LOCK_FILE);
@@ -232,6 +256,51 @@ describe('a changed large global lexicon is served stale while a background refr
     const fresh = await loadLexicon({ cwd });
     expect(fresh.globalStale).toBeUndefined();
     expect(fresh.merged.terms.some((t) => t.canonical === 'Qwertyon')).toBe(true);
+  });
+
+  // The tests above stand in for the refresh with a stub; these run the process a prompt really starts.
+  it('the detached refresh a prompt starts does not hold the prompt, and the next prompt sees the edit', async () => {
+    await appendTerm('  - canonical: Qwertyon\n    aliases: [kwertyon]\n');
+    // The loader flags a source run carries (the built hook is plain JS and has none).
+    const execArgv = process.execArgv;
+    process.execArgv = ['--import', 'tsx'];
+    const started: Promise<void>[] = [];
+    const startRefresh = vi.fn((dir: string) => {
+      const p = spawnCacheRefresh(dir);
+      started.push(p);
+      return p;
+    });
+    try {
+      const ctx = context(await runHook(payload('ask Ashler about kwertyon'), { startRefresh }));
+      expect(ctx).toContain('"Ashler" -> "Ashlr.AI"');
+      expect(ctx).toContain(STALE_LEXICON_NOTE);
+      expect(startRefresh).toHaveBeenCalledTimes(1);
+      await Promise.all(started);
+    } finally {
+      process.execArgv = execArgv;
+    }
+    await lockReleased();
+    const after = context(await runHook(payload('ask Ashler about kwertyon'), { startRefresh }));
+    expect(after).toContain('"kwertyon" -> "Qwertyon"');
+    expect(after).not.toContain(STALE_LEXICON_NOTE);
+    expect(startRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('the refresh process prints nothing and exits 0 even when the edit broke the file, and releases the lock', async () => {
+    await appendTerm('  - canonical: ""\n');
+    const startRefresh = vi.fn(async () => undefined);
+    expect(context(await runHook(payload('ask Ashler'), { startRefresh }))).toContain('looks broken');
+    await expect(fs.stat(lockPath())).resolves.toBeDefined();
+    const run = spawnSync(process.execPath, ['--import', 'tsx', HOOK_ENTRY, REFRESH_CACHE_FLAG, cwd], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    // stdout is the hook's protocol channel; this process has no reader at all.
+    expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: '' });
+    await expect(fs.stat(lockPath())).rejects.toThrow();
+    expect(context(await runHook(payload('ask Ashler'), { startRefresh }))).toContain('Lexicon is installed but is correcting nothing');
+    expect(startRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('claimCacheRefresh: claimed, then running, then unavailable once the lock is old', async () => {

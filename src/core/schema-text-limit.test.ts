@@ -147,7 +147,7 @@ describe('the text limit (LIMITS.text)', () => {
       /terms\[0\]\.createdAt: must be at most 64 characters/,
     );
     expect(() => parseLexicon({ settings: { phonetic: 'x'.repeat(201) } })).toThrow(
-      /settings\.phonetic: Invalid input: expected boolean, received string/,
+      /settings\.phonetic: is a string: it must be true or false, without quotes/,
     );
   });
 });

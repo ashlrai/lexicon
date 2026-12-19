@@ -9,9 +9,10 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'no
 import * as z from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ImportFormat, LoadOptions, LoadedLexicon, TermSuggestion } from '../core/index.js';
+import type { ImportFormat, LoadOptions, LoadedLexicon, MatcherIndex, TermSuggestion } from '../core/index.js';
 import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
+import { sleep } from '../util/sleep.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
@@ -74,11 +75,16 @@ export interface ToolContext {
    */
   readonly roots: readonly string[];
   /**
-   * The merged lexicon for `cwd`, re-read from disk. `parseSkipped: false`
-   * (LoadOptions) for a caller that names a skipped project file by path only:
-   * an untrusted or changed file is then never parsed.
+   * The merged lexicon for `cwd`, checked against disk on every call and
+   * re-read whenever a file it came from changed (createServer's stamp), so
+   * edits show up without a restart; the same instance is returned while
+   * nothing moved. `parseSkipped: false` (LoadOptions) for a caller that
+   * names a skipped project file by path only: an untrusted or changed file
+   * is then never parsed. `hydrateHits: false` skips the `hits.json` read:
+   * for matching and other count-blind work, and so a `recordHits` write on
+   * the same call does not stale the entry the next call would reuse.
    */
-  load(opts?: Pick<LoadOptions, 'parseSkipped'>): Promise<LoadedLexicon>;
+  load(opts?: Pick<LoadOptions, 'parseSkipped' | 'hydrateHits'>): Promise<LoadedLexicon>;
   /** normalize_transcript's matching budget in ms (MCP_NORMALIZE_BUDGET_MS unless overridden). */
   readonly normalizeBudgetMs: number;
   /** Characters of `text` normalize_transcript matches (MCP_NORMALIZE_MAX_CHARS unless overridden). */
@@ -145,6 +151,35 @@ void _allKindsCovered;
 /** stderr-only logger. stdout belongs to the MCP transport. */
 export function log(...args: unknown[]): void {
   console.error(`[${SERVER_NAME}]`, ...args);
+}
+
+/**
+ * Background writes a force-exit would kill mid-flight (`recordHits` after a
+ * counted normalize). The prompt hook keeps the same writes alive by staying
+ * in its event loop; the stdio server calls process.exit on disconnect, so
+ * shutdown drains this set first.
+ */
+const pendingWrites = new Set<Promise<unknown>>();
+
+/** Track `p` so `drainPendingWrites` waits for it before process exit. */
+export function trackPendingWrite(p: Promise<unknown> | undefined): void {
+  if (p === undefined) return;
+  pendingWrites.add(p);
+  // Both arms, not `finally`: the promise `finally` returns rejects with p's
+  // reason, and nobody would own that rejection (exit 1 under Node's default).
+  const forget = (): void => void pendingWrites.delete(p);
+  p.then(forget, forget);
+}
+
+/**
+ * Wait for every tracked write to settle, bounded by `maxMs` so a wedged
+ * file lock cannot stall shutdown. Nothing new is tracked after server.close
+ * resolves (a write is kicked before its tool's response completes), so a
+ * single snapshot suffices.
+ */
+export async function drainPendingWrites(maxMs = 5_000): Promise<void> {
+  if (pendingWrites.size === 0) return;
+  await Promise.race([Promise.allSettled([...pendingWrites]), sleep(maxMs)]);
 }
 
 interface PackageInfo {
@@ -330,6 +365,31 @@ export async function guarded(fn: () => Promise<CallToolResult> | CallToolResult
   } catch (err) {
     return errorResult(err);
   }
+}
+
+const matcherIndexByLoad = new WeakMap<LoadedLexicon, Promise<MatcherIndex>>();
+
+/**
+ * `loadMatcherIndex` once per `LoadedLexicon` this process holds. The server
+ * is resident, so without it every `normalize_transcript` re-read and
+ * re-deserialized `index-cache.json` (about 10 ms at 2000 terms); the index
+ * is a function of the merged lexicon alone, so the same `loaded` always
+ * yields the same one. `ctx.load` returns the same instance while the files
+ * are unchanged, a fresh load gets its own index, and a rejected one is not
+ * kept (the next call tries again, as `loadMatcherIndex` itself would).
+ */
+export function matcherIndex(loaded: LoadedLexicon): Promise<MatcherIndex> {
+  let cached = matcherIndexByLoad.get(loaded);
+  if (cached === undefined) {
+    cached = core()
+      .loadMatcherIndex(loaded)
+      .catch((err: unknown) => {
+        matcherIndexByLoad.delete(loaded);
+        throw err;
+      });
+    matcherIndexByLoad.set(loaded, cached);
+  }
+  return cached;
 }
 
 /**

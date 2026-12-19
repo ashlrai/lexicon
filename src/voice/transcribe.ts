@@ -29,8 +29,8 @@ export function cleanTranscript(text: string): string {
     previous = text;
     // Removing one annotation can reveal another, so continue to a fixed point.
     text = text
-      .replace(/\s*\[[^\]]*\](?=[.,;:!?])/g, '')
-      .replace(/\[[^\]]*\]/g, ' ')
+      // Treat consecutive bracketed tags as a group so punctuation stays attached.
+      .replace(/\s*\[[^\]]*\](?:\s*\[[^\]]*\])*([.,;:!?])?/g, (_tags, punctuation: string | undefined) => punctuation ?? ' ')
       .replace(/\(([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\)/g, (m, inner: string) => (isNoiseTag(inner) ? ' ' : m))
       .replace(/\*([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\*/g, ' ')
       .replace(/\s+/g, ' ')

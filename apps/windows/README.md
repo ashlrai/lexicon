@@ -10,7 +10,7 @@ From `apps/windows`:
 
 ```bash
 dotnet build  -c Release          # whole solution, warnings as errors
-dotnet test   -c Release          # 227 portable tests, no Windows needed
+dotnet test   -c Release          # 229 portable tests, no Windows needed
 ./build/publish.sh                # tests, then one self-contained LexiconBar.exe + artifacts/LexiconBar-win-x64.zip
 ```
 
