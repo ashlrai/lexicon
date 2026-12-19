@@ -45,6 +45,8 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - A hand-edited lexicon file that fails the schema now says what YAML read and how to write it, on every surface that shows the error (`lexicon list`, `doctor`, the MCP tools, the local API). `terms[0].aliases: Invalid input: expected array, received string` is now `terms[0].aliases: is a string, not a list: write aliases: [first, second]`. The same goes for a missing or empty canonical, an unquoted number or `true` where text belongs, terms written as a mapping or a bare word, a quoted flag or `minConfidence`, an out-of-range `minConfidence` or hit count, and an unknown category or scope. The offending value is never quoted back.
 - Import candidates with the same count (`lexicon import git`, `github`, `contacts` and the other sources) are listed in the fixed text order every other list uses. The tie was broken with a bare `localeCompare`, so under a Swedish locale `Äpple` came after `Zeta`.
 - Voice transcript cleaning removes consecutive bracketed sound tags before punctuation without leaving an extra space or losing spoken words.
+- `lexicon import --guided` (and MCP `import_vocabulary`) reads quoted calendar attendee names as the name itself. A Calendar entry like `CN="Doe, Jane"` was proposed as `"Doe, Jane"` with its quotes, a name holding a colon was cut off at it, and an empty `CN=""` became a person named `""`.
+- `lexicon harvest` no longer proposes a Go module, Rust crate or Python project literally named `app`, `cli` or `server` as a product, as it already refused for `package.json`.
 
 ### Internal
 

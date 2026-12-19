@@ -183,7 +183,7 @@ END:VEVENT
 END:VCALENDAR
 `;
 
-function calendarDeps(): Required<ImportSourceDeps> {
+function calendarDeps(ics = ICS): Required<ImportSourceDeps> {
   const calDir = path.join('/fake/home', 'Library', 'Calendars');
   const icsPath = path.join(calDir, 'ABC.calendar', 'Events', '1.ics');
   return deps({
@@ -195,9 +195,9 @@ function calendarDeps(): Required<ImportSourceDeps> {
       return [];
     },
     isDirectory: (p) => p === path.join(calDir, 'ABC.calendar') || p === path.join(calDir, 'ABC.calendar', 'Events'),
-    fileSize: (p) => (p === icsPath ? ICS.length : undefined),
+    fileSize: (p) => (p === icsPath ? ics.length : undefined),
     readText: (p) => {
-      if (p === icsPath) return ICS;
+      if (p === icsPath) return ics;
       throw new Error(`unexpected read ${p}`);
     },
   });
@@ -223,6 +223,31 @@ describe('calendar source', () => {
     expect(mason?.category).toBe('person');
     // Bot-named attendees are not people.
     expect(candidates.some((c) => c.canonical === 'Standup Bot')).toBe(false);
+  });
+
+  // RFC 5545 quotes a parameter value holding a comma, semicolon or colon,
+  // and Calendar writes names that way; the quotes are not part of the name.
+  it('reads quoted, folded and caret-escaped attendee names as the name itself', async () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'SUMMARY:Board sync',
+      'ATTENDEE;ROLE=REQ-PARTICIPANT;CN="Doe, Jane":mailto:jane@example.com',
+      'ATTENDEE;CN="Dr. Ngozi Okafor: Advisor";PARTSTAT=ACCEPTED:mailto:ngozi@example.com',
+      "ATTENDEE;CN=\"Rosalind ^'Roz^' Achterberg\":mailto:roz@example.com",
+      'ORGANIZER;CN=Bj\u00f6rn Lindqv',
+      ' ist:mailto:bjorn@example.com',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    const names = (await source.harvest(calendarDeps(ics))).filter((c) => c.category === 'person').map((c) => c.canonical);
+    expect(names.sort()).toEqual(['Bj\u00f6rn Lindqvist', 'Doe, Jane', 'Dr. Ngozi Okafor: Advisor', 'Rosalind "Roz" Achterberg']);
+  });
+
+  it('skips an attendee whose CN is empty instead of proposing a blank name', async () => {
+    const ics = 'BEGIN:VEVENT\nATTENDEE;CN="":mailto:a@example.com\nATTENDEE;CN=:mailto:b@example.com\nEND:VEVENT\n';
+    expect(await source.harvest(calendarDeps(ics))).toEqual([]);
   });
 
   it('proposes recurring title nouns but not one-off generic words', async () => {

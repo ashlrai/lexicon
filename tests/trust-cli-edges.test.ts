@@ -9,7 +9,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTrust, runUntrust } from '../src/cli/cmd-trust.js';
 import { TRUST_ALL_ENV, getTrustPath, listTrusted, trustProject } from '../src/core/trust.js';
-import { makeIO } from './helpers.js';
+import { PromptClosedError } from '../src/cli/prompt.js';
+import type { Prompter } from '../src/cli/prompt.js';
+import { makeIO, scripted } from './helpers.js';
 
 let tmp: string;
 let repo: string;
@@ -115,5 +117,84 @@ describe('lexicon untrust', () => {
     expect(await runUntrust(projectPath, { dryRun: true }, io)).toBe(0);
     expect(io.out).toContain('would untrust');
     expect(await listTrusted({ globalPath: globalPath() })).toHaveLength(1);
+  });
+});
+
+// The path a person at a terminal takes: preview, one question, and only a
+// yes pins the bytes that were shown. Under --json the preview and the
+// question go to stderr so stdout stays one document.
+describe('lexicon trust at a terminal', () => {
+  const tty = (prompter: Prompter) => ({ isInteractive: () => true, createPrompter: () => prompter });
+  const trusted = async () => (await listTrusted({ globalPath: globalPath() })).map((e) => e.path);
+
+  it('previews the file, asks once with no as the default, and pins on yes', async () => {
+    const p = scripted(['y']);
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(p))).toBe(0);
+    expect(p.asked).toHaveLength(1);
+    expect(p.asked[0]).toContain(projectPath);
+    expect(p.defaults).toEqual([false]);
+    expect(io.out.indexOf('Ashlr.AI')).toBeLessThan(io.out.indexOf(`trusted ${projectPath}`));
+    expect(await trusted()).toEqual([projectPath]);
+  });
+
+  it.each([
+    ['an explicit no', 'n'],
+    ['Enter (the default)', ''],
+  ])('pins nothing and exits 0 on %s', async (_label, answer) => {
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(scripted([answer])))).toBe(0);
+    expect(io.out).toContain('declined; nothing was trusted.');
+    expect(await trusted()).toEqual([]);
+  });
+
+  it('treats closed input (EOF, ctrl-D) as a no', async () => {
+    const closed: Prompter = { ...scripted([]), confirm: async () => { throw new PromptClosedError(); } };
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(closed))).toBe(0);
+    expect(io.out).toContain('declined; nothing was trusted.');
+    expect(await trusted()).toEqual([]);
+  });
+
+  it('keeps stdout one JSON document: preview on stderr, a declined result on stdout', async () => {
+    const io = makeIO();
+    expect(await runTrust(projectPath, { json: true }, io, tty(scripted(['n'])))).toBe(0);
+    expect(io.err).toContain('Ashlr.AI');
+    expect(JSON.parse(io.out)).toMatchObject({ ok: true, action: 'trust', result: 'declined', status: 'untrusted' });
+    expect(await trusted()).toEqual([]);
+  });
+
+  it('refuses a file edited while the question was open, even after a yes', async () => {
+    const p = scripted(['y']);
+    const editing: Prompter = {
+      ...p,
+      confirm: async (q, def) => {
+        await fs.appendFile(projectPath, '  - canonical: Sneaky\n    aliases: [the]\n');
+        return p.confirm(q, def);
+      },
+    };
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(editing))).toBe(1);
+    expect(io.err).toContain('changed while waiting for confirmation; nothing was trusted');
+    expect(await trusted()).toEqual([]);
+  });
+
+  it('does not ask again for a file whose bytes are already pinned', async () => {
+    await trustProject(projectPath, { globalPath: globalPath() });
+    const p = scripted([]);
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(p))).toBe(0);
+    expect(p.asked).toEqual([]);
+    expect(io.out).toContain(`already trusted: ${projectPath}`);
+  });
+
+  it('asks again once a trusted file has changed, and says it updated the pin', async () => {
+    await trustProject(projectPath, { globalPath: globalPath() });
+    await fs.appendFile(projectPath, '  - canonical: Lexicon\n    aliases: [lexican]\n');
+    const p = scripted(['y']);
+    const io = makeIO();
+    expect(await runTrust(projectPath, {}, io, tty(p))).toBe(0);
+    expect(p.asked).toHaveLength(1);
+    expect(io.out).toContain(`updated ${projectPath}`);
   });
 });
