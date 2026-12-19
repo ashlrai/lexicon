@@ -1164,6 +1164,20 @@ describe('hardening (lexicon content reaches model context)', () => {
     expect(() => parseLexicon(input)).toThrow(`terms[0].canonical: ${message}`);
   });
 
+  it.each(['DBFF', 'DC00'])('reports trailing U+%s after a valid YAML surrogate pair', (hex) => {
+    const input = parseYaml(`terms:\n  - canonical: "Name \\uD842\\uDFB7\\u${hex}"\n`);
+    const result = LexiconSchema.safeParse(input);
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('Expected the trailing unpaired surrogate to be rejected');
+    expect(result.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      {
+        path: ['terms', 0, 'canonical'],
+        message: `must not contain U+${hex} (U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "Name \u{20BB7}\\u${hex}"`,
+      },
+    ]);
+  });
+
   it.each([
     ['D800', '\uD800'],
     ['DBFF', '\uDBFF'],
