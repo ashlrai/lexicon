@@ -15066,6 +15066,18 @@ function osaDistance(a, b) {
   }
   return prev[m];
 }
+function charMask(s) {
+  let m = 0;
+  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
+  return m;
+}
+function maskDistanceBound(a, b) {
+  let x = a ^ b;
+  x -= x >>> 1 & 1431655765;
+  x = (x & 858993459) + (x >>> 2 & 858993459);
+  const pop = (x + (x >>> 4) & 252645135) * 16843009 >>> 24;
+  return pop + 1 >>> 1;
+}
 function similarity(a, b) {
   const max = Math.max(a.length, b.length);
   if (max === 0) return 1;
@@ -18895,6 +18907,7 @@ function buildIndex(lexicon) {
         collapsed: collapsedLower,
         tokenCount,
         separators: separatorOffsets(norm2),
+        mask: charMask(normLower),
         explicit
       };
       aliasEntries.push(entry);
@@ -19865,6 +19878,7 @@ function findBest(view, index, opts, scope) {
     if (bucket) {
       const wlen = view.normLower.length;
       const m = opts.minConfidence;
+      const windowMask = charMask(view.normLower);
       const lowest = Math.floor(m * wlen) - 1;
       const highest = m > 0 ? Math.ceil(wlen / m) + 1 : Number.POSITIVE_INFINITY;
       for (let k = lowest > 0 ? firstAtLeast(bucket, lowest) : 0; k < bucket.length; k++) {
@@ -19873,6 +19887,7 @@ function findBest(view, index, opts, scope) {
         const max = Math.max(wlen, e.normLower.length);
         if (Math.abs(wlen - e.normLower.length) > (1 - opts.minConfidence) * max) continue;
         const bar = barFor(e.termIndex, view.plainWord);
+        if (!e.term.caseSensitive && 1 - maskDistanceBound(windowMask, e.mask) / max < bar) continue;
         const a = e.term.caseSensitive ? view.norm : view.normLower;
         const b = e.term.caseSensitive ? e.norm : e.normLower;
         if (1 - Math.ceil((0, import_fastest_levenshtein2.distance)(a, b) / 2) / max < bar) continue;
@@ -20245,6 +20260,7 @@ function deserializeIndex(data, lexicon) {
       collapsed: collapsedLower,
       tokenCount,
       separators,
+      mask: charMask(normLower),
       explicit: explicit === 1
     };
     aliasEntries.push(entry);
