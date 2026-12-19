@@ -25,6 +25,7 @@ src/
     hash.ts                 synchronous sha256 helper for checksums, digests and ids
     builtins.ts             node:crypto and node:child_process loaded on first use, off the hook's and MCP server's startup
     compile-cache.ts        enableCompileCache(): Node's on-disk compile cache beside the global lexicon, for the hook entry and the CLI
+    flag-output.ts          entryFlagOutput(): the --version / --help answers the lean MCP and hook entry stubs print before loading a bundle
     repo-path.ts            joinGitPath(): turn forward-slash git paths into platform paths
     sleep.ts                sleep(ms) timer helper
     text.ts                 browser-safe string helpers (stripBom)
