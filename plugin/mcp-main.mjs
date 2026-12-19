@@ -59149,7 +59149,7 @@ var registerTermTools = (server, ctx) => {
       });
       const untrusted = writeOpts.leaveUntrusted === true && saved.file.scope === "project";
       const shown = untrusted && !saved.created ? term : saved.term;
-      const conflicts = spellingConflicts2((await load2({ parseSkipped: false, hydrateHits: false })).merged, shown.aliases, shown.canonical);
+      const conflicts = spellingConflicts2((await load2({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
       const note = conflictNote2(conflicts, "mcp");
       const unchanged = saved.unchanged === true && !untrusted;
       return textResult({
@@ -59406,7 +59406,7 @@ var registerTermTools = (server, ctx) => {
           `heard must be at most ${MAX_CORRECTION_LENGTH} characters: pass only the garbled word or name, not the sentence around it`
         );
       }
-      const loaded = await load2({ parseSkipped: false, hydrateHits: false });
+      const loaded = await load2({ parseSkipped: false });
       const suggestions = suggestCanonicalFor2(heard, loaded.merged).map((s) => ({
         canonical: s.term.canonical,
         confidence: Number(s.confidence.toFixed(3)),

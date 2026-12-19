@@ -332,7 +332,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
         // An alias another term already holds may keep being corrected to that
         // term; say so, as learn_correction does, instead of reporting success.
         // Merged terms only, so a skipped project file is never parsed for it.
-        const conflicts = spellingConflicts((await load({ parseSkipped: false, hydrateHits: false })).merged, shown.aliases, shown.canonical);
+        const conflicts = spellingConflicts((await load({ parseSkipped: false })).merged, shown.aliases, shown.canonical);
         const note = conflictNote(conflicts, 'mcp');
         // Not for an untrusted file: whether its copy already had these aliases is its content.
         const unchanged = saved.unchanged === true && !untrusted;
@@ -752,7 +752,7 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
           );
         }
         // Path only for a skipped project file (skippedProjectFields), so it is never parsed.
-        const loaded = await load({ parseSkipped: false, hydrateHits: false });
+        const loaded = await load({ parseSkipped: false });
         const suggestions = suggestCanonicalFor(heard, loaded.merged).map((s) => ({
           canonical: s.term.canonical,
           confidence: Number(s.confidence.toFixed(3)),
