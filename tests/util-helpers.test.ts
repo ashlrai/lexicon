@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
-import { mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errorCode, isEnoent } from '../src/util/errors.js';
@@ -213,7 +213,15 @@ describe('readFileIfPresent', () => {
     try {
       await expect(readFileIfPresent(dir, 'utf8')).rejects.toMatchObject({ code: 'EISDIR' });
       await writeFile(join(dir, 'file'), 'x');
-      await expect(readFileIfPresent(join(dir, 'file', 'child'))).rejects.toMatchObject({ code: 'ENOTDIR' });
+      const underFile = join(dir, 'file', 'child');
+      if (process.platform === 'win32') {
+        // Windows itself reports a path under a file as missing (Node raises
+        // ENOENT, not ENOTDIR), so there it is the one case passed through as absent.
+        await expect(readFile(underFile)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(await readFileIfPresent(underFile)).toBeUndefined();
+      } else {
+        await expect(readFileIfPresent(underFile)).rejects.toMatchObject({ code: 'ENOTDIR' });
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

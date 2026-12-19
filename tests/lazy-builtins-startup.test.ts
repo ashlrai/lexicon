@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 import { banner, builtinsViaRequire, lazyCommanderChildProcess } from '../scripts/bundle-shared.mjs';
@@ -127,7 +127,8 @@ describe('builtins the CLI command handlers leave unloaded', () => {
       probe,
       [
         'const before = new Set(process.moduleLoadList);',
-        `await import(${JSON.stringify(outfile)});`,
+        // A file URL, not a path: on Windows the ESM loader reads `C:\\...` as a URL with scheme `c:`.
+        `await import(${JSON.stringify(pathToFileURL(outfile).href)});`,
         "const loaded = process.moduleLoadList.filter((m) => !before.has(m) && m.startsWith('NativeModule ')).map((m) => m.slice(13));",
         'console.log(JSON.stringify(loaded));',
       ].join('\n'),

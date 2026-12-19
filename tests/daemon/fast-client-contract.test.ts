@@ -26,7 +26,11 @@ afterEach(async () => {
 /** A server that records requests and answers each with `response`. */
 async function peer(response: string): Promise<{ path: string; requests: string[] }> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lxf-contract-'));
-  const socketPath = path.join(dir, 'peer.sock');
+  // Windows has no Unix sockets in the file system: there the expander listens
+  // on a named pipe (see defaultExpanderSocketPath), so the peer does too, under
+  // a name as private to this test as the temporary folder is elsewhere.
+  const socketPath =
+    process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(dir)}-peer` : path.join(dir, 'peer.sock');
   const requests: string[] = [];
   const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
@@ -40,7 +44,13 @@ async function peer(response: string): Promise<{ path: string; requests: string[
       socket.write(response);
     });
   });
-  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(socketPath, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
   cleanups.push(async () => {
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
