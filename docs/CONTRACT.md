@@ -18,7 +18,7 @@ Every file under `src/` (tests aside) is listed once below. Each layer imports f
 
 ```text
 src/util/          errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint,
-                   entry, repo-path, sleep, xml, builtins, compile-cache, hash   <- nothing (the bottom layer)
+                   entry, repo-path, sleep, xml, builtins, compile-cache, hash, fs   <- nothing (the bottom layer)
 src/core/          types, caps, schema, store, edit-check, trust, parsed-hash, spellings,
                    matcher (facade over matcher/{build,text,tokenize,tuning,enumeration} + stoplist; matcher/serialize is store's),
                    normalize, collate, conflict-note, notes, suggest, learn, pending, stats, suggestTerms, harvest, packs, registry, demo,
@@ -98,7 +98,7 @@ see [bench/README.md](../bench/README.md); measured results, if needed, live in
 fixture, not recognition quality or real-world performance across speakers and languages.
 
 
-## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint, entry, repo-path, sleep, xml, builtins, compile-cache, hash)
+## src/util/ (errors, record, text, json, jsonc, which, atomic, package, xdg, shell, bounded-read, cli-hint, entry, repo-path, sleep, xml, builtins, compile-cache, hash, fs)
 
 The bottom layer: no imports from `src/core`, `src/cli` or anything else in the tree. Every other layer imports these directly by path rather than through `core/index.js`, which is the one documented exception to the sibling rule. These exist because seven waves of agents each wrote their own copy; if you find yourself writing an eightieth `String(err)` or `PATH.split(':')`, it belongs here.
 
@@ -165,6 +165,9 @@ Executable lookup without spawning `which` / `where`.
 Reads of files someone else may have put there (a project `.lexicon.yaml` comes from whatever repository was cloned, and git stores symlinks), without letting the file decide how much is read or whether the read finishes.
 - `readBoundedRegularFile(filePath, maxBytes): Promise<{ bytes: Buffer; mode: number }>`: follows symlinks, rejects with ENOENT when nothing is there and with a `BoundedReadError` (`path`, `reason: 'not-regular' | 'too-large'`, `size?`) for a device, FIFO or directory, or a file over `maxBytes`. The open is non-blocking where the platform has the flag, the descriptor is checked again, and at most `maxBytes + 1` bytes are read whatever the file claims. `isBoundedReadError(err)` tests by name.
 - `readRegularFileTail(filePath, maxBytes): Promise<string | undefined>`: the last `maxBytes` as text, from the first whole line inside them; `undefined` when nothing is there, an `EINVAL` error for anything but a regular file. The voice history writer and `lexicon suggest` share it, with one bound.
+
+### src/util/fs.ts
+- `readFileIfPresent(file): Promise<Buffer | undefined>` and `readFileIfPresent(file, 'utf8'): Promise<string | undefined>`: the file's bytes or text, `undefined` only when nothing is at `file` (ENOENT). Every other failure (EACCES, EISDIR, ENOTDIR) is thrown as Node raised it, so a file that is there but unreadable is never taken for a missing one. The pack installer, the registry state and cache, and serve.json share it.
 
 ### src/util/cli-hint.ts
 - `cliCommand(args): string`: a `lexicon` command as an agent should name it, followed by its `npx @ashlr/lexicon` form, because a user who installed only the Claude Code plugin has no `lexicon` on PATH.

@@ -26,6 +26,7 @@ import type { StoreOptions } from './store.js';
 import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
 import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
 import { plural, yamlErrorLine } from '../util/text.js';
 
@@ -293,15 +294,6 @@ async function writePacksSetting(file: LexiconFile, packs: string[], opts: Store
   }
 }
 
-async function readTextIfAny(file: string): Promise<string | undefined> {
-  try {
-    return await fs.readFile(file, 'utf8');
-  } catch (err) {
-    if (isEnoent(err)) return undefined;
-    throw err;
-  }
-}
-
 /**
  * Install an already-loaded pack. `recordAs` is the name recorded in the
  * file's `settings.packs`: the plain pack name for the vendored packs, the
@@ -347,7 +339,7 @@ export async function installLoadedPack(
     if (incoming.length === 0) throw actionableError(`pack "${pack.name}" has no terms`, 'nothing to install: pick another pack (lexicon pack list), or add terms to this one first');
     // The bytes before and after say whether the install changed anything:
     // `merged` counts every term the file already had, gained alias or not.
-    const before = await readTextIfAny(targetPath);
+    const before = await readFileIfPresent(targetPath, 'utf8');
     const current = await readLexiconFile(targetPath, scope);
     const packs = [...new Set([...(current.lexicon.settings?.packs ?? []), recordAs])];
     // Validate the pack record before adding terms, for previews and real
@@ -365,7 +357,7 @@ export async function installLoadedPack(
       return { pack: info(pack), added, merged, path: file.path, scope, alreadyInstalled };
     }
     await writePacksSetting(file, packs, storeOpts, leaveUntrusted);
-    const alreadyInstalled = before !== undefined && before === (await readTextIfAny(file.path));
+    const alreadyInstalled = before !== undefined && before === (await readFileIfPresent(file.path, 'utf8'));
     return { pack: info(pack), added, merged, path: file.path, scope, alreadyInstalled };
   };
   return opts.dryRun ? apply() : withLexiconLock(targetPath, apply);

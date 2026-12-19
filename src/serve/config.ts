@@ -17,10 +17,10 @@ import { redactSecrets } from '../core/redact.js';
 import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { isRecord } from '../util/record.js';
-import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage } from '../util/errors.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { posixShellWord } from '../util/shell.js';
-import { stripBom } from '../util/text.js';
-import { formatJson } from '../util/text.js';
+import { formatJson, stripBom } from '../util/text.js';
 
 /** serve.json holds the API token, so it is owner-only. */
 const SERVE_FILE_MODE = 0o600;
@@ -197,12 +197,7 @@ export async function writeServeConfig(config: ServeConfig, opts: StoreOptions =
 export async function recordServePort(port: number, fallback: ServeConfig, opts: StoreOptions = {}): Promise<ServeConfig> {
   return withServeConfigLock(async () => {
     const file = getServePath(opts);
-    let text: string | undefined;
-    try {
-      text = await fs.readFile(file, 'utf8');
-    } catch (err) {
-      if (!isEnoent(err)) throw err;
-    }
+    const text = await readFileIfPresent(file, 'utf8');
     let raw: unknown;
     if (text !== undefined && stripBom(text).trim() !== '') {
       try {
@@ -288,12 +283,7 @@ export async function ensureServeConfig(opts: StoreOptions = {}, hooks: EnsureSe
   return withServeConfigLock(async () => {
     const file = getServePath(opts);
     let raw: unknown;
-    let text: string | undefined;
-    try {
-      text = await fs.readFile(file, 'utf8');
-    } catch (err) {
-      if (!isEnoent(err)) throw err;
-    }
+    const text = await readFileIfPresent(file, 'utf8');
     if (text !== undefined && stripBom(text).trim() !== '') {
       // A file that does not parse was rewritten with a fresh token, which
       // dropped a hand-added allowedOrigins and left every paired client
@@ -382,9 +372,7 @@ export type HealthProbe =
  * reported as lexicon serve by `lexicon serve --status` and MCP `serve_status`.
  */
 export function isLexiconHealth(body: unknown): body is { ok: true; version: string; terms: number } {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
-  const b = body as { ok?: unknown; version?: unknown; terms?: unknown };
-  return b.ok === true && typeof b.version === 'string' && b.version.length > 0 && Number.isInteger(b.terms) && (b.terms as number) >= 0;
+  return isRecord(body) && body.ok === true && typeof body.version === 'string' && body.version.length > 0 && Number.isInteger(body.terms) && (body.terms as number) >= 0;
 }
 
 /** The next step for each way /health can fail, shared by `lexicon serve --status --json` and MCP `serve_status`. */
