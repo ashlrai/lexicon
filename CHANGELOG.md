@@ -51,6 +51,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Internal
 
+- `tests/daemon/expander-process.test.ts` runs the resident expander as a real `lexicon daemon --expander` process (POSIX) against a real lexicon file (#220): SIGTERM and SIGINT exit 143 and 130 and remove the socket, a second start on a live socket is refused and leaves the first serving, the stale socket a SIGKILL leaves behind is replaced on restart, edits are picked up live while a broken edit keeps the previous lexicon and is reported once, a lexicon that will not load exits before listening, clients that hang up mid-request do not stop it, and a CLI fast read through it matches the direct CLI.
 - Refresh the landing-page implementation and supporting docs (`docs/LANDING.md`, `docs/PLATFORMS.md`, `docs/WINDOWS-APP.md`, `docs/PACKS.md`, `docs/AGENT-NATIVE.md`, `apps/windows/README.md`) to match the current site build, Windows tray-app verification status, and pack guidance.
 
 ## 0.5.18 (2026-12-18)
