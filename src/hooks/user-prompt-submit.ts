@@ -40,7 +40,7 @@ import { exportClaudeMdWithin } from '../core/exporters/claudeMd.js';
 import { parseCorrection } from '../core/learn.js';
 import { neutralizeForModel, neutralizeMarkup, pathForModel, sanitizeForDisplayMax } from '../core/sanitize.js';
 import { queueCorrections } from '../core/pending.js';
-import { INDEX_CACHE_FILE_NAME, loadLexicon, loadMatcherIndex, recordHitsInBackground, resolvePaths } from '../core/store.js';
+import { INDEX_CACHE_FILE_NAME, loadLexicon, loadMatcherIndex, recordHitsInBackground, resolveGlobalPath } from '../core/store.js';
 import type { Correction, CorrectionLexicon } from '../core/learn.js';
 import type { LoadedLexicon, NormalizeResult, Replacement } from '../core/types.js';
 import { HOOK_USAGE, entryFlagOutput } from '../util/flag-output.js';
@@ -127,7 +127,7 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
  * the correction pass (see its `cacheText`). Undefined when there is no file.
  */
 function readIndexCacheEntry(cwd: string): Promise<string | undefined> {
-  return fs.readFile(join(dirname(resolvePaths({ cwd }).global), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
+  return fs.readFile(join(dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
 }
 
 /**
@@ -146,7 +146,7 @@ export async function refreshHookCaches(cwd: string): Promise<void> {
   } catch {
     // a file that does not parse is recorded by loadLexicon; anything else is retried by a later prompt
   } finally {
-    await releaseCacheRefresh(globalPath ?? resolvePaths({ cwd }).global);
+    await releaseCacheRefresh(globalPath ?? resolveGlobalPath({ cwd }));
   }
 }
 

@@ -58,6 +58,7 @@ import {
   normalizeWithIndex,
   packAlreadyInstalledNote,
   recordHits,
+  resolveGlobalPath,
   resolvePaths,
   isProjectTrustError,
   sanitizeForDisplay,
@@ -1096,7 +1097,7 @@ export function createServer(opts: ServeServerOptions = {}): LexiconHttpServer {
 
   /** The scope of each file `uninstallPack` rewrote: the global file by path, any other one a project file. */
   function scopedFiles(cwd: string, files: readonly string[]): { scope: TermScope; path: string }[] {
-    const global = canonicalFile(resolvePaths({ cwd, ...storeOpts }).global);
+    const global = canonicalFile(resolveGlobalPath({ cwd, ...storeOpts }));
     return files.map((f) => ({ scope: canonicalFile(f) === global ? 'global' : 'project', path: f }));
   }
 

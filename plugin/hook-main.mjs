@@ -20794,7 +20794,7 @@ init_text();
 var TRUST_FILE_NAME = "trust.json";
 var TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
 function getTrustPath(opts = {}) {
-  return import_node_path3.default.join(import_node_path3.default.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
+  return import_node_path3.default.join(import_node_path3.default.dirname(resolveGlobalPath(opts)), TRUST_FILE_NAME);
 }
 async function hashFile(filePath) {
   try {
@@ -20848,15 +20848,14 @@ async function readTrustRegistry(opts = {}) {
   return (await loadTrustRegistry(opts)).registry;
 }
 async function isInsideGlobalConfig(filePath, opts) {
-  const [globalPath, target] = await Promise.all([canonicalPath(resolvePaths(opts).global), canonicalPath(filePath)]);
+  const [globalPath, target] = await Promise.all([canonicalPath(resolveGlobalPath(opts)), canonicalPath(filePath)]);
   return { inside: target === globalPath || import_node_path3.default.dirname(target) === import_node_path3.default.dirname(globalPath), target };
 }
 async function isTrusted(projectFile, opts = {}) {
   if (trustAllEnabled()) return "trusted";
   if (!projectFile.exists) return "trusted";
-  const { inside, target: key } = await isInsideGlobalConfig(projectFile.path, opts);
+  const [{ inside, target: key }, registry2] = await Promise.all([isInsideGlobalConfig(projectFile.path, opts), readTrustRegistry(opts)]);
   if (inside) return "trusted";
-  const registry2 = await readTrustRegistry(opts);
   const entry = registry2.trusted[key];
   if (!entry) return "untrusted";
   const sha = await recalledParsedHash(projectFile) ?? await hashFile(key);
@@ -20865,10 +20864,8 @@ async function isTrusted(projectFile, opts = {}) {
 }
 async function untrustedByPath(filePath, opts = {}) {
   if (trustAllEnabled()) return false;
-  const { inside, target: key } = await isInsideGlobalConfig(filePath, opts);
-  if (inside) return false;
-  const registry2 = await readTrustRegistry(opts);
-  return !registry2.trusted[key];
+  const [{ inside, target: key }, registry2] = await Promise.all([isInsideGlobalConfig(filePath, opts), readTrustRegistry(opts)]);
+  return !inside && registry2.trusted[key] === void 0;
 }
 
 // src/core/store.ts
@@ -20941,11 +20938,13 @@ function findProjectFile(start) {
     dir = parent;
   }
 }
-function resolvePaths(opts = {}) {
-  const cwd = opts.cwd ?? process.cwd();
+function resolveGlobalPath(opts = {}) {
   const env = opts.env ?? process.env;
-  const global = opts.globalPath || globalLexiconPath(env, opts.home ?? import_node_os3.default.homedir());
-  const project = findProjectFile(cwd);
+  return opts.globalPath || globalLexiconPath(env, opts.home ?? import_node_os3.default.homedir());
+}
+function resolvePaths(opts = {}) {
+  const project = findProjectFile(opts.cwd ?? process.cwd());
+  const global = resolveGlobalPath(opts);
   return project ? { global, project } : { global };
 }
 var yamlModule = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
@@ -21226,6 +21225,10 @@ async function projectFileExists(filePath) {
     return !isEnoent(err);
   }
 }
+async function untrustedGate(filePath, opts) {
+  const [untrusted, exists] = await Promise.all([untrustedByPath(filePath, opts), projectFileExists(filePath)]);
+  return untrusted && exists;
+}
 async function projectFileOf(filePath, read) {
   if (read === void 0) return { file: { path: filePath, scope: "project", lexicon: emptyLexicon(), exists: false } };
   if (read.cached) {
@@ -21333,7 +21336,7 @@ function withLexiconLock(filePath, fn, opts) {
 }
 var HITS_FILE_NAME = "hits.json";
 function getHitsPath(opts = {}) {
-  return import_node_path5.default.join(import_node_path5.default.dirname(resolvePaths(opts).global), HITS_FILE_NAME);
+  return import_node_path5.default.join(import_node_path5.default.dirname(resolveGlobalPath(opts)), HITS_FILE_NAME);
 }
 function emptyHitsRegistry() {
   return { version: 1, projects: {} };
@@ -21401,11 +21404,11 @@ function validCounts(counts) {
   }
   return entry;
 }
-async function hydrateHits(merged, project, opts, hitsRead) {
+async function hydrateHits(merged, project, opts, started) {
   if (opts.hydrateHits === false) return;
   let registry2;
   try {
-    registry2 = await (hitsRead ?? readHitsRegistry(opts));
+    registry2 = await (started ?? readHitsRegistry(opts));
   } catch {
     return;
   }
@@ -21422,47 +21425,47 @@ async function hydrateHits(merged, project, opts, hitsRead) {
 }
 async function loadLexicon(opts = {}) {
   const paths = resolvePaths(opts);
-  const hitsRead = opts.hydrateHits === false ? void 0 : readHitsRegistry(opts).catch(() => void 0);
+  const project = paths.project;
+  const gate = project !== void 0 && opts.parseSkipped === false && !opts.includeUntrusted ? untrustedGate(project, opts) : void 0;
+  const hits = opts.hydrateHits === false ? void 0 : readHitsRegistry(opts).catch(() => void 0);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...opts.staleGlobal && !opts.dryRun ? { stale: true } : {},
     ...opts.dryRun ? { writeBack: false } : {}
   });
   const global = read.file;
   if (read.stale) {
-    return { ...await loadLexiconWith(global, paths, opts, hitsRead), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
+    return { ...await loadLexiconWith(global, paths, opts, gate, hits), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
   }
-  return loadLexiconWith(global, paths, opts, hitsRead);
+  return loadLexiconWith(global, paths, opts, gate, hits);
 }
-async function loadLexiconWith(global, paths, opts, hitsRead) {
-  if (!paths.project) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
+async function loadLexiconWith(global, paths, opts, gate, hits) {
+  const projectPath = paths.project;
+  if (!projectPath) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
   const gateFirst = opts.parseSkipped === false && !opts.includeUntrusted;
   let project;
   let fresh;
   let projectTrust;
   let read;
-  if (gateFirst) {
-    const [untrusted, exists] = await Promise.all([untrustedByPath(paths.project, opts), projectFileExists(paths.project)]);
-    if (untrusted && exists) {
-      const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
-      return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
-    }
+  if (gateFirst && await (gate ?? untrustedGate(projectPath, opts))) {
+    const probe = { path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true };
+    return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
   }
   try {
-    read = await readProjectBytes(paths.project, paths.global);
+    read = await readProjectBytes(projectPath, paths.global);
     if (gateFirst && read !== void 0) {
-      const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
+      const probe = { path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true };
       rememberProjectBytes(probe, read);
       projectTrust = await isTrusted(probe, opts);
       if (projectTrust !== "trusted") {
         return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: probe };
       }
-      ({ file: project, fresh } = await projectFileOf(paths.project, read));
+      ({ file: project, fresh } = await projectFileOf(projectPath, read));
       shareParsedHash(probe, project);
     } else {
-      ({ file: project, fresh } = await projectFileOf(paths.project, read));
+      ({ file: project, fresh } = await projectFileOf(projectPath, read));
     }
   } catch (err) {
-    const placeholder = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
+    const placeholder = { path: projectPath, scope: "project", lexicon: emptyLexicon(), exists: true };
     const trust = projectTrust ?? await isTrusted(placeholder, opts);
     if (trust === "trusted" || opts.includeUntrusted) throw err;
     return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: trust, skippedProject: placeholder };
@@ -21470,16 +21473,16 @@ async function loadLexiconWith(global, paths, opts, hitsRead) {
   projectTrust ??= await isTrusted(project, opts);
   if (!opts.dryRun && projectTrust === "trusted" && fresh) await writeProjectParseCache(project, fresh.text, paths.global, read?.mainId);
   else if (!opts.dryRun && projectTrust === "trusted" && read?.fromSpill) {
-    await promoteCacheEntry(import_node_path5.default.join(import_node_path5.default.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), import_node_path5.default.resolve(paths.project), read.mainId);
+    await promoteCacheEntry(import_node_path5.default.join(import_node_path5.default.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), import_node_path5.default.resolve(projectPath), read.mainId);
   }
   if (projectTrust === "trusted" || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);
-    await hydrateHits(merged, project, opts, hitsRead);
+    await hydrateHits(merged, project, opts, hits);
     return { merged, global, project, projectTrust };
   }
   return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: project };
   async function hydrated(merged) {
-    await hydrateHits(merged, void 0, opts, hitsRead);
+    await hydrateHits(merged, void 0, opts, hits);
     return merged;
   }
 }
@@ -21775,7 +21778,7 @@ function pendingPathFor(globalLexiconPath2) {
   return import_node_path6.default.join(import_node_path6.default.dirname(globalLexiconPath2), PENDING_FILE_NAME);
 }
 function pendingPath(opts = {}) {
-  return pendingPathFor(resolvePaths(opts).global);
+  return pendingPathFor(resolveGlobalPath(opts));
 }
 function norm(s) {
   return collapseWhitespace(s);
@@ -21990,7 +21993,7 @@ async function releaseCacheRefresh(globalPath) {
   await import_node_fs9.promises.unlink((0, import_node_path9.join)((0, import_node_path9.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
 }
 function readIndexCacheEntry(cwd) {
-  return import_node_fs9.promises.readFile((0, import_node_path9.join)((0, import_node_path9.dirname)(resolvePaths({ cwd }).global), INDEX_CACHE_FILE_NAME), "utf8").catch(() => void 0);
+  return import_node_fs9.promises.readFile((0, import_node_path9.join)((0, import_node_path9.dirname)(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), "utf8").catch(() => void 0);
 }
 async function refreshHookCaches(cwd) {
   let globalPath;
@@ -22001,7 +22004,7 @@ async function refreshHookCaches(cwd) {
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded, { cacheText: indexCacheText });
   } catch {
   } finally {
-    await releaseCacheRefresh(globalPath ?? resolvePaths({ cwd }).global);
+    await releaseCacheRefresh(globalPath ?? resolveGlobalPath({ cwd }));
   }
 }
 async function spawnCacheRefresh(cwd) {

@@ -31,7 +31,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { commandLine, diffSummary, loadLexicon, recordHits, resolvePaths, sanitizeForDisplay, sanitizeForDisplayMax } from '../core/index.js';
+import { commandLine, diffSummary, loadLexicon, recordHits, resolveGlobalPath, sanitizeForDisplay, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon } from '../core/index.js';
 import { debugRequested } from '../cli/io.js';
 import { PASTE_APPLESCRIPT, emptyLexiconHint } from '../daemon/clipboard.js';
@@ -92,7 +92,7 @@ export const EXIT_NOTHING_HEARD = 3;
 export interface VoiceOptions {
   /** Directory for project-lexicon discovery. Default process.cwd(). */
   cwd?: string;
-  /** Explicit global lexicon path (tests); default resolvePaths(). */
+  /** Explicit global lexicon path (tests); default resolveGlobalPath(). */
   globalPath?: string;
   /** Stop recording after this many seconds instead of waiting for Enter. */
   seconds?: number;
@@ -218,7 +218,7 @@ interface Resolved {
 
 function resolve(opts: VoiceOptions, io: VoiceIO, deps: VoiceDeps): Resolved {
   const cwd = path.resolve(opts.cwd ?? process.cwd());
-  const globalPath = opts.globalPath ?? resolvePaths({ cwd }).global;
+  const globalPath = opts.globalPath ?? resolveGlobalPath({ cwd });
   return {
     platform: deps.platform ?? process.platform,
     env: deps.env ?? process.env,
@@ -351,7 +351,7 @@ function installSteps(platform: NodeJS.Platform, which: { ffmpeg: boolean; whisp
  * parsed (`parseSkipped: false`).
  */
 async function loadForVoice(r: Resolved, opts: VoiceOptions): Promise<LoadedLexicon> {
-  return loadLexicon({ cwd: r.cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), parseSkipped: false });
+  return loadLexicon({ cwd: r.cwd, ...(opts.globalPath ? { globalPath: opts.globalPath } : {}), parseSkipped: false, hydrateHits: false });
 }
 
 /** Wrap the voice exec as the daemon's ClipboardExec (non-zero exit rejects). */
