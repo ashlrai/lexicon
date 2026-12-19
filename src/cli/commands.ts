@@ -68,6 +68,7 @@ import {
   loadLexicon,
   removeAlias,
   removeTerm,
+  resolveGlobalPath,
   resolvePaths,
   termHolders,
   untrustedAliasHolder,
@@ -75,6 +76,7 @@ import {
   withLexiconLock,
   writeLexiconFile,
   loadMatcherIndex,
+  INDEX_CACHE_FILE_NAME,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
 import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
@@ -891,9 +893,17 @@ export async function runNormalize(
   }
 
   try {
+    const cwd = resolveCwd(opts);
+    // The index cache read starts with the lexicon load rather than after it
+    // (see loadMatcherIndex's cacheText); --include-untrusted builds the index
+    // in memory, so nothing is read for it.
+    const indexCacheText =
+      opts.includeUntrusted === true
+        ? undefined
+        : fs.readFile(path.join(path.dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
     // A skipped project file is named by path only, so it is never parsed;
     // --include-untrusted merges it, and parseSkipped is ignored then.
-    const loaded = await loadLexicon({ cwd: resolveCwd(opts), includeUntrusted: opts.includeUntrusted === true, parseSkipped: false, hydrateHits: false });
+    const loaded = await loadLexicon({ cwd, includeUntrusted: opts.includeUntrusted === true, parseSkipped: false, hydrateHits: false });
     warnSkippedProject(loaded, io);
     // `npx @ashlr/lexicon normalize "ping ashler"` with nothing set up is the
     // cheapest demo of the product, and with an empty lexicon it would print
@@ -927,7 +937,7 @@ export async function runNormalize(
     const index =
       useExample || opts.includeUntrusted === true
         ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
-        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true });
+        : await loadMatcherIndex(loaded, { write: opts.dryRun !== true, cacheText: indexCacheText });
     const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the

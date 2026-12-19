@@ -1,5 +1,4 @@
 /** Lightweight CLI transport. No core or commander imports on the cold path. */
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { xdgStateHome } from '../util/xdg.js';
@@ -49,6 +48,10 @@ export async function tryFastRead(
 ): Promise<FastReadResult | undefined> {
   if (!isFastRead(argv)) return undefined;
   try {
+    // node:net (and the streams stack it pulls in) loads only on the daemon
+    // probe: the bundler keeps this dynamic import lazy, so commands that
+    // cannot fast-read never pay for it.
+    const { default: net } = await import('node:net');
     const target = socketPath ?? defaultExpanderSocketPath();
     const request = JSON.stringify({ op: 'cli-read', argv, context: cliReadContext() }) + '\n';
     if (request.length > 80_000) return undefined;

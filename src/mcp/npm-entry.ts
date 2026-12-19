@@ -13,19 +13,24 @@
  */
 import { enableCompileCache } from '../util/compile-cache.js';
 import { errorMessage } from '../util/errors.js';
+import { MCP_USAGE, entryFlagOutput } from '../util/flag-output.js';
+
+// A version or help flag is answered from this stub alone (the answer is the
+// same one server.ts's cliFlagOutput gives): the 2 MB server bundle is not
+// loaded to print a line.
+const flagOutput = entryFlagOutput(process.argv.slice(2), import.meta.url, MCP_USAGE);
+if (flagOutput !== undefined) {
+  process.stdout.write(`${flagOutput}\n`);
+  process.exit(0);
+}
 
 // Beside an existing lexicon directory only, like the CLI: starting the server
 // on a machine with no lexicon yet must not create the user's config directory.
 enableCompileCache({ onlyBesideExistingLexiconDir: true });
 
 try {
-  const { cliFlagOutput, main } = await import('./server.js');
-  const flagOutput = cliFlagOutput(process.argv.slice(2));
-  if (flagOutput !== undefined) {
-    process.stdout.write(`${flagOutput}\n`);
-  } else {
-    await main();
-  }
+  const { main } = await import('./server.js');
+  await main();
 } catch (err) {
   process.stderr.write(`lexicon-mcp: ${errorMessage(err)}\n  reinstall with \`npm install -g @ashlr/lexicon\`\n`);
   process.exit(1);

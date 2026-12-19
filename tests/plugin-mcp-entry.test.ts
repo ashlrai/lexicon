@@ -3,11 +3,11 @@
  * src/mcp/plugin-entry.ts). Claude Code spawns it once per session and it
  * loads `mcp-main.mjs` from beside itself, so these tests run the committed
  * stub the way the plugin does: copied into a scratch directory next to a stub
- * `mcp-main.mjs`, under a scratch HOME. Pinned here: the real bundle answers
- * `--version` through the stub, a missing or mismatched bundle says how to fix
- * it on stderr and exits 1 with nothing on stdout (the protocol channel), and
- * Node's compile cache goes beside the user's own lexicon only when that
- * directory already exists.
+ * `mcp-main.mjs`, under a scratch HOME. Pinned here: the stub itself answers
+ * `--version`/`--help` (no bundle load), a missing or mismatched bundle says
+ * how to fix it on stderr and exits 1 with nothing on stdout (the protocol
+ * channel), and Node's compile cache goes beside the user's own lexicon only
+ * when that directory already exists.
  */
 import { spawnSync } from 'node:child_process';
 import nodeModule from 'node:module';
@@ -34,7 +34,10 @@ interface Run {
 }
 
 /** Run the stub beside `main` (an mcp-main.mjs source, a path to copy, or undefined for none). */
-async function runEntry(main: { source: string } | { copy: string } | undefined, opts: { lexiconDirExists?: boolean } = {}): Promise<Run> {
+async function runEntry(
+  main: { source: string } | { copy: string } | undefined,
+  opts: { lexiconDirExists?: boolean; argv?: string[] } = {},
+): Promise<Run> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-mcp-entry-'));
   dirs.push(root);
   const pluginDir = path.join(root, 'plugin');
@@ -46,7 +49,7 @@ async function runEntry(main: { source: string } | { copy: string } | undefined,
   if (main && 'copy' in main) await fs.copyFile(main.copy, path.join(pluginDir, 'mcp-main.mjs'));
   await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: '@ashlr/lexicon', version: '9.9.9' }));
   const { NODE_DISABLE_COMPILE_CACHE: _drop, NODE_COMPILE_CACHE: _drop2, ...base } = process.env;
-  const result = spawnSync(process.execPath, [path.join(pluginDir, 'mcp-server.mjs'), '--version'], {
+  const result = spawnSync(process.execPath, [path.join(pluginDir, 'mcp-server.mjs'), ...(opts.argv ?? ['--version'])], {
     cwd: root,
     input: '',
     encoding: 'utf8',
@@ -63,14 +66,24 @@ describe('plugin/mcp-server.mjs (the plugin MCP entry)', () => {
     expect(run.stdout).toBe('9.9.9\n');
   });
 
-  it('passes the command-line arguments to the bundle', async () => {
-    const run = await runEntry({ source: 'export async function run(argv) { process.stdout.write(JSON.stringify(argv) + "\\n"); }\n' });
+  it('answers --help itself: the bundle is not needed for a flag', async () => {
+    const run = await runEntry(undefined, { argv: ['--help'] });
     expect(run.status).toBe(0);
-    expect(run.stdout).toBe('["--version"]\n');
+    expect(run.stdout).toMatch(/^Usage: lexicon-mcp /);
+    expect(run.stderr).toBe('');
+  });
+
+  it('passes the command-line arguments to the bundle', async () => {
+    const run = await runEntry(
+      { source: 'export async function run(argv) { process.stdout.write(JSON.stringify(argv) + "\\n"); }\n' },
+      { argv: ['mcp-test-arg'] },
+    );
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe('["mcp-test-arg"]\n');
   });
 
   it('a missing bundle exits 1 with the fix on stderr and nothing on stdout', async () => {
-    const run = await runEntry(undefined);
+    const run = await runEntry(undefined, { argv: ['mcp-test-arg'] });
     expect(run.status).toBe(1);
     expect(run.stdout).toBe('');
     expect(run.stderr).toMatch(/^lexicon-mcp: .*mcp-main\.mjs/);
@@ -78,7 +91,7 @@ describe('plugin/mcp-server.mjs (the plugin MCP entry)', () => {
   });
 
   it('a bundle from another version without run() is a mismatch with the same fix', async () => {
-    const run = await runEntry({ source: 'export const unrelated = 1;\n' });
+    const run = await runEntry({ source: 'export const unrelated = 1;\n' }, { argv: ['mcp-test-arg'] });
     expect(run.status).toBe(1);
     expect(run.stdout).toBe('');
     expect(run.stderr).toContain('has no run export');
@@ -86,7 +99,7 @@ describe('plugin/mcp-server.mjs (the plugin MCP entry)', () => {
   });
 
   it('a bundle that does not parse exits 1 with the fix', async () => {
-    const run = await runEntry({ source: 'export const run = ;\n' });
+    const run = await runEntry({ source: 'export const run = ;\n' }, { argv: ['mcp-test-arg'] });
     expect(run.status).toBe(1);
     expect(run.stdout).toBe('');
     expect(run.stderr).toMatch(NEXT_STEP);
@@ -95,9 +108,9 @@ describe('plugin/mcp-server.mjs (the plugin MCP entry)', () => {
   it.runIf(typeof (nodeModule as { enableCompileCache?: unknown }).enableCompileCache === 'function')(
     'compiles into the cache beside an existing lexicon directory, and creates no directory on a fresh machine',
     async () => {
-      const existing = await runEntry({ copy: MAIN }, { lexiconDirExists: true });
+      const existing = await runEntry({ copy: MAIN }, { lexiconDirExists: true, argv: ['mcp-test-arg'] });
       expect(existsSync(path.join(existing.lexiconDir, 'node-compile-cache'))).toBe(true);
-      const fresh = await runEntry({ copy: MAIN });
+      const fresh = await runEntry({ copy: MAIN }, { argv: ['mcp-test-arg'] });
       expect(existsSync(fresh.lexiconDir)).toBe(false);
     },
   );

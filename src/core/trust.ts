@@ -232,10 +232,9 @@ export async function writeTrustRegistry(registry: TrustRegistry, opts: StoreOpt
  * immediate directory counts: with `LEXICON_PATH=~/lexicon.yaml` a recursive
  * rule would silently trust every repository under the home directory.
  */
-async function isInsideGlobalConfig(canonicalFile: string, opts: StoreOptions): Promise<boolean> {
-  const globalPath = await canonicalPath(resolveGlobalPath(opts));
-  if (canonicalFile === globalPath) return true;
-  return path.dirname(canonicalFile) === path.dirname(globalPath);
+async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<{ inside: boolean; target: string }> {
+  const [globalPath, target] = await Promise.all([canonicalPath(resolveGlobalPath(opts)), canonicalPath(filePath)]);
+  return { inside: target === globalPath || path.dirname(target) === path.dirname(globalPath), target };
 }
 
 /**
@@ -249,10 +248,9 @@ async function isInsideGlobalConfig(canonicalFile: string, opts: StoreOptions): 
 export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {}): Promise<TrustStatus> {
   if (trustAllEnabled()) return 'trusted';
   if (!projectFile.exists) return 'trusted';
-  const key = await canonicalPath(projectFile.path);
-  // The config-dir check realpaths only the global file, and the registry
-  // read needs neither result, so the two run together rather than in turns.
-  const [inside, registry] = await Promise.all([isInsideGlobalConfig(key, opts), readTrustRegistry(opts)]);
+  // The config-dir check and the registry read need nothing from each
+  // other, so they run together rather than in turns.
+  const [{ inside, target: key }, registry] = await Promise.all([isInsideGlobalConfig(projectFile.path, opts), readTrustRegistry(opts)]);
   if (inside) return 'trusted';
   const entry = registry.trusted[key];
   if (!entry) return 'untrusted';
@@ -274,8 +272,7 @@ export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {
  */
 export async function untrustedByPath(filePath: string, opts: StoreOptions = {}): Promise<boolean> {
   if (trustAllEnabled()) return false;
-  const key = await canonicalPath(filePath);
-  const [inside, registry] = await Promise.all([isInsideGlobalConfig(key, opts), readTrustRegistry(opts)]);
+  const [{ inside, target: key }, registry] = await Promise.all([isInsideGlobalConfig(filePath, opts), readTrustRegistry(opts)]);
   return !inside && registry.trusted[key] === undefined;
 }
 
