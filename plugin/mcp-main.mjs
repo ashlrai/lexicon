@@ -20923,7 +20923,10 @@ function nodeCrypto() {
 function nodeChildProcess() {
   return childProcessModule ??= load("node:child_process");
 }
-var import_node_module, load, cryptoModule, childProcessModule;
+function nodeReadline() {
+  return readlineModule ??= load("node:readline");
+}
+var import_node_module, load, cryptoModule, childProcessModule, readlineModule;
 var init_builtins = __esm({
   "src/util/builtins.ts"() {
     import_node_module = __toESM(require_node_module());
@@ -33216,13 +33219,6 @@ var init_harvest = __esm({
   }
 });
 
-// builtin-cjs:node:child_process
-var require_node_child_process = __commonJS({
-  "builtin-cjs:node:child_process"(exports, module) {
-    module.exports = __require("node:child_process");
-  }
-});
-
 // src/core/import-sources.ts
 function resolveImportSourceDeps(deps = {}) {
   const d = defaultDeps();
@@ -33472,13 +33468,13 @@ async function applyImportCandidates(candidates, opts = {}) {
   }
   return { added, merged, skipped: 0, ...path29 !== void 0 ? { path: path29 } : {} };
 }
-var import_node_child_process, import_node_fs10, import_node_os4, import_node_path9, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
+var import_node_fs10, import_node_os4, import_node_path9, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
 var init_import_sources = __esm({
   "src/core/import-sources.ts"() {
-    import_node_child_process = __toESM(require_node_child_process());
     import_node_fs10 = __toESM(require_node_fs());
     import_node_os4 = __toESM(require_node_os());
     import_node_path9 = __toESM(require_node_path());
+    init_builtins();
     init_record();
     init_errors3();
     init_caps();
@@ -33507,7 +33503,7 @@ var init_import_sources = __esm({
           return void 0;
         }
       },
-      exec: (file, args) => (0, import_node_child_process.execFileSync)(file, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
+      exec: (file, args) => nodeChildProcess().execFileSync(file, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "ignore"] })
     });
     CONTACTS_QUERY = "SELECT ZFIRSTNAME, ZLASTNAME, ZORGANIZATION FROM ZABCDCONTACT WHERE ZFIRSTNAME IS NOT NULL OR ZLASTNAME IS NOT NULL OR ZORGANIZATION IS NOT NULL;";
     contactsSource = {
@@ -38718,7 +38714,7 @@ function spawnHandshake(command, timeoutMs, env) {
     };
     let child;
     try {
-      child = (0, import_node_child_process2.spawn)(command, ["--ashlr-handshake", "--json"], {
+      child = nodeChildProcess().spawn(command, ["--ashlr-handshake", "--json"], {
         env,
         stdio: ["ignore", "pipe", "ignore"]
       });
@@ -38826,10 +38822,10 @@ function companionCheckMessage(r) {
   const detail = r.state === "ready" ? `${r.version ?? "?"} ready${caps}` : r.state === "degraded" ? `${r.version ?? "?"} health: ${r.health ?? "unknown"}${caps}` : r.state === "outdated" ? "installed, too old for --ashlr-handshake" : r.state === "unknown" ? "installed, handshake unreadable or timed out" : "not installed";
   return `companion ${r.name} (optional, report-only): ${detail}${r.fix ? `; ${r.fix}` : ""}`;
 }
-var import_node_child_process2, DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
+var DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_COMMANDS, doctorFixStep, COMPANION_ENV_NAMES, makeCompanionRunner, defaultCompanionRunner;
 var init_companions = __esm({
   "src/cli/companions.ts"() {
-    import_node_child_process2 = __toESM(require_node_child_process());
+    init_builtins();
     init_which();
     DOCTOR_COMPANIONS = [
       { name: "locus", command: "locus", repo: "ashlrai/locus" },
@@ -38879,7 +38875,7 @@ function defaultClipboardExec(cmd, args, stdin, opts = {}) {
   const isWrite = stdin !== void 0;
   const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === "number" ? { timeoutMs: opts, env: void 0 } : opts;
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process3.spawn)(cmd, [...args], {
+    const child = nodeChildProcess().spawn(cmd, [...args], {
       stdio: [isWrite ? "pipe" : "ignore", isWrite ? "ignore" : "pipe", "pipe"],
       windowsHide: true,
       ...env ? { env } : {}
@@ -39058,10 +39054,10 @@ async function detectClipboardBackend(platform = process.platform, env = process
       );
   }
 }
-var import_node_child_process3, CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
+var CLIPBOARD_BACKEND_NAMES, ExecError, MAX_CLIPBOARD_READ_BYTES, ClipboardTooLargeError, CLIPBOARD_EXEC_TIMEOUT_MS, POWERSHELL_EXEC_TIMEOUT_MS, ClipboardTimeoutError, MAX_CLIPBOARD_WRITE_STDERR_BYTES, WRITE_STDERR_GRACE_MS, NO_CLIPBOARD_NEXT_STEP, LINUX_INSTALL_HINT;
 var init_clipboard_backends = __esm({
   "src/daemon/clipboard-backends.ts"() {
-    import_node_child_process3 = __toESM(require_node_child_process());
+    init_builtins();
     init_which();
     init_errors3();
     init_text();
@@ -39295,10 +39291,9 @@ function installHint(platform, missing = { ffmpeg: true, whisper: true }) {
   if (missing.whisper && !missing.ffmpeg) return INSTALL_HINTS_BY_TOOL[key].whisper;
   return INSTALL_HINTS[key];
 }
-var import_node_child_process4, import_node_fs18, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
+var import_node_fs18, MAX_OUTPUT, WHISPER_BIN_NAMES, INSTALL_HINTS, INSTALL_HINTS_BY_TOOL;
 var init_process = __esm({
   "src/voice/process.ts"() {
-    import_node_child_process4 = __toESM(require_node_child_process());
     import_node_fs18 = __toESM(require_node_fs());
     MAX_OUTPUT = 16 * 1024 * 1024;
     WHISPER_BIN_NAMES = ["whisper-cli", "whisper-cpp"];
@@ -39576,6 +39571,13 @@ var require_argument = __commonJS({
 var require_node_events = __commonJS({
   "builtin-cjs:node:events"(exports, module) {
     module.exports = __require("node:events");
+  }
+});
+
+// builtin-cjs:node:child_process
+var require_node_child_process = __commonJS({
+  "builtin-cjs:node:child_process"(exports, module) {
+    module.exports = __require("node:child_process");
   }
 });
 
@@ -43370,14 +43372,14 @@ function launchCommandLine(launch, platform = process.platform) {
 }
 function defaultExec(file, args, opts = {}) {
   try {
-    return (0, import_node_child_process5.execFileSync)(file, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
+    return nodeChildProcess().execFileSync(file, [...args], { encoding: "utf8", timeout: 15e3, stdio: ["ignore", "pipe", "pipe"], ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {} });
   } catch (err) {
     throw execFailure(err);
   }
 }
 function defaultExecAsync(file, args) {
   return new Promise((resolve5, reject) => {
-    const child = (0, import_node_child_process5.execFile)(file, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
+    const child = nodeChildProcess().execFile(file, [...args], { encoding: "utf8", timeout: 15e3 }, (err, stdout, stderr) => {
       if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
       else resolve5(stdout);
     });
@@ -43390,11 +43392,11 @@ function execFailure(err) {
   if (!detail) return err;
   return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
 }
-var import_node_fs21, import_node_child_process5, import_node_path20, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
+var import_node_fs21, import_node_path20, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
   "src/cli/claude-settings.ts"() {
     import_node_fs21 = __toESM(require_node_fs());
-    import_node_child_process5 = __toESM(require_node_child_process());
+    init_builtins();
     init_xdg();
     import_node_path20 = __toESM(require_node_path());
     import_node_url3 = __toESM(require_node_url());
@@ -45566,10 +45568,10 @@ async function detectClients(deps = {}, cwd = process.cwd()) {
   }
   return out;
 }
-var import_node_child_process6, import_node_fs25, import_node_path25, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
+var import_node_fs25, import_node_path25, defaultSetupExec, APP_BUNDLES, CLI_NAMES;
 var init_detect = __esm({
   "src/cli/setup/detect.ts"() {
-    import_node_child_process6 = __toESM(require_node_child_process());
+    init_builtins();
     import_node_fs25 = __toESM(require_node_fs());
     init_xdg();
     import_node_path25 = __toESM(require_node_path());
@@ -45582,7 +45584,7 @@ var init_detect = __esm({
     init_text();
     defaultSetupExec = (file, args) => {
       const runnable = findRunnableSync(file) ?? file;
-      return (0, import_node_child_process6.execFileSync)(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return nodeChildProcess().execFileSync(runnable, args, { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
     };
     APP_BUNDLES = {
       "claude-desktop": "Claude.app",
@@ -45598,13 +45600,6 @@ var init_detect = __esm({
       cursor: "cursor",
       windsurf: "windsurf"
     };
-  }
-});
-
-// builtin-cjs:node:readline
-var require_node_readline = __commonJS({
-  "builtin-cjs:node:readline"(exports, module) {
-    module.exports = __require("node:readline");
   }
 });
 
@@ -45663,7 +45658,7 @@ function createPrompter(io = {}) {
   const waiters = [];
   const ensure = () => {
     if (!rl) {
-      rl = (0, import_node_readline.createInterface)({ input, output, terminal: outputIsTTY(output) });
+      rl = nodeReadline().createInterface({ input, output, terminal: outputIsTTY(output) });
       rl.on("line", (text) => {
         const waiter = waiters.shift();
         if (waiter) waiter.resolve(text);
@@ -45764,10 +45759,10 @@ function createPrompter(io = {}) {
     }
   };
 }
-var import_node_readline, PromptClosedError;
+var PromptClosedError;
 var init_prompt = __esm({
   "src/cli/prompt.ts"() {
-    import_node_readline = __toESM(require_node_readline());
+    init_builtins();
     init_types();
     init_io();
     PromptClosedError = class extends Error {
@@ -47621,10 +47616,10 @@ async function runServe(opts, io, deps = {}) {
     return fail(io, err, json);
   }
 }
-var import_node_child_process7, import_node_fs28, import_node_os5, import_node_path28, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
+var import_node_fs28, import_node_os5, import_node_path28, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
 var init_cmd_serve = __esm({
   "src/cli/cmd-serve.ts"() {
-    import_node_child_process7 = __toESM(require_node_child_process());
+    init_builtins();
     import_node_fs28 = __toESM(require_node_fs());
     import_node_os5 = __toESM(require_node_os());
     init_xdg();
@@ -47652,7 +47647,7 @@ var init_cmd_serve = __esm({
       let stderr = "";
       let child;
       try {
-        child = (0, import_node_child_process7.spawn)(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+        child = nodeChildProcess().spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       } catch (err) {
         resolve5({ code: null, stdout: "", stderr: errorMessage(err) });
         return;

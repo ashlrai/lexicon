@@ -4,7 +4,7 @@
  * commands that walk the user through candidates or terms take a `Prompter`
  * so tests can script the answers instead of driving a pty.
  */
-import { createInterface } from 'node:readline';
+import { nodeReadline } from '../util/builtins.js';
 import type { Interface } from 'node:readline';
 import { TERM_CATEGORIES } from '../core/types.js';
 import type { TermCategory } from '../core/types.js';
@@ -143,7 +143,7 @@ export function createPrompter(io: PrompterIO = {}): Prompter {
 
   const ensure = (): Interface => {
     if (!rl) {
-      rl = createInterface({ input, output, terminal: outputIsTTY(output) });
+      rl = nodeReadline().createInterface({ input, output, terminal: outputIsTTY(output) });
       rl.on('line', (text) => {
         const waiter = waiters.shift();
         if (waiter) waiter.resolve(text);

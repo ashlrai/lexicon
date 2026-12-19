@@ -19,11 +19,13 @@ import nodeModule from 'node:module';
 
 type Crypto = typeof import('node:crypto');
 type ChildProcess = typeof import('node:child_process');
+type Readline = typeof import('node:readline');
 
 const load = nodeModule.createRequire(import.meta.url);
 
 let cryptoModule: Crypto | undefined;
 let childProcessModule: ChildProcess | undefined;
+let readlineModule: Readline | undefined;
 
 /** `node:crypto`, loaded on the first call. */
 export function nodeCrypto(): Crypto {
@@ -33,4 +35,9 @@ export function nodeCrypto(): Crypto {
 /** `node:child_process`, loaded on the first call. */
 export function nodeChildProcess(): ChildProcess {
   return (childProcessModule ??= load('node:child_process') as ChildProcess);
+}
+
+/** `node:readline`, loaded on the first call (only interactive prompts need it). */
+export function nodeReadline(): Readline {
+  return (readlineModule ??= load('node:readline') as Readline);
 }

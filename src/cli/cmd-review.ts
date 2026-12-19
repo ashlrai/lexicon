@@ -5,9 +5,9 @@
  * afterwards). Handlers take a Prompter so tests can script the answers;
  * registerReviewCommands() in program.ts only wires commander.
  */
-import { spawn } from 'node:child_process';
 import { existsSync, promises as fs, statSync } from 'node:fs';
 import path from 'node:path';
+import { nodeChildProcess } from '../util/builtins.js';
 import {
   ProjectTrustError,
   addTerm,
@@ -806,7 +806,7 @@ export function resolveEditorSpawn(
 export const spawnEditorInherit: SpawnEditor = (command, args, filePath) =>
   new Promise<number>((resolve, reject) => {
     const run = resolveEditorSpawn(command, args, filePath);
-    const child = spawn(run.file, run.args, { stdio: 'inherit', windowsVerbatimArguments: run.windowsVerbatimArguments });
+    const child = nodeChildProcess().spawn(run.file, run.args, { stdio: 'inherit', windowsVerbatimArguments: run.windowsVerbatimArguments });
     child.once('error', reject);
     child.once('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
   });

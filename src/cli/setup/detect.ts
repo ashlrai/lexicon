@@ -5,7 +5,7 @@
  * flags. Nothing here writes, and nothing spawns a process except through the
  * injected `SetupExec`, so a test can describe a machine instead of having one.
  */
-import { execFileSync } from 'node:child_process';
+import { nodeChildProcess } from '../../util/builtins.js';
 import { existsSync, promises as fs } from 'node:fs';
 import { homeDir } from '../../util/xdg.js';
 import path from 'node:path';
@@ -171,7 +171,7 @@ export async function readPackageIdentity(cwd: string): Promise<{ name?: string;
 export const defaultSetupExec: SetupExec = (file, args) => {
   // On Windows, `git` can resolve to git.cmd, which CreateProcess will not start.
   const runnable = findRunnableSync(file) ?? file;
-  return execFileSync(runnable, args, { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  return nodeChildProcess().execFileSync(runnable, args, { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 };
 
 export function tryExec(exec: SetupExec, file: string, args: readonly string[]): string | undefined {
