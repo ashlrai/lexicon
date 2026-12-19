@@ -285,10 +285,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path29) {
-  if (!path29)
+function getElementAtPath(obj, path30) {
+  if (!path30)
     return obj;
-  return path29.reduce((acc, key) => acc?.[key], obj);
+  return path30.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -547,11 +547,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path29, issues) {
+function prefixIssues(path30, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path29);
+    iss.path.unshift(path30);
     return iss;
   });
 }
@@ -1080,16 +1080,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path29 = []) => {
+  const processError = (error3, path30 = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path29, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path30, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path29, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path29, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
       } else {
-        const fullpath = [...path29, ...issue2.path];
+        const fullpath = [...path30, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -10131,8 +10131,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path29) {
-      let input = path29;
+    function removeDotSegments(path30) {
+      let input = path30;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -10206,11 +10206,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path29) {
-      if (path29 === "" || path29[0] === "/") {
-        return removeDotSegments(path29);
+    function removeDotSegmentsRelative(path30) {
+      if (path30 === "" || path30[0] === "/") {
+        return removeDotSegments(path30);
       }
-      const segments = path29.split("/");
+      const segments = path30.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -10573,8 +10573,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path29 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path29 && path29 !== "/" ? path29 : void 0;
+        const path30 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path30 && path30 !== "/" ? path30 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -14738,18 +14738,18 @@ function schemas() {
   built = { category, scope, source, term, settings, lexicon: buildLexicon(term, settings) };
   return built;
 }
-function formatPath(path29) {
-  if (path29.length === 0) return "(root)";
+function formatPath(path30) {
+  if (path30.length === 0) return "(root)";
   let out = "";
-  for (const seg of path29) {
+  for (const seg of path30) {
     if (typeof seg === "number") out += `[${seg}]`;
     else out += out.length === 0 ? String(seg) : `.${String(seg)}`;
   }
   return out;
 }
-function valueAt(raw, path29) {
+function valueAt(raw, path30) {
   let at = raw;
-  for (const seg of path29) {
+  for (const seg of path30) {
     if (at === null || typeof at !== "object") return void 0;
     at = at[seg];
   }
@@ -21827,16 +21827,14 @@ async function writeTrustRegistry(registry2, opts = {}) {
   await withTrustLock(() => writeFileAtomic(getTrustPath(opts), formatJson(registry2)), opts);
 }
 async function isInsideGlobalConfig(filePath, opts) {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
-  if (target === globalPath) return true;
-  return import_node_path4.default.dirname(target) === import_node_path4.default.dirname(globalPath);
+  const [globalPath, target] = await Promise.all([canonicalPath(resolvePaths(opts).global), canonicalPath(filePath)]);
+  return { inside: target === globalPath || import_node_path4.default.dirname(target) === import_node_path4.default.dirname(globalPath), target };
 }
 async function isTrusted(projectFile, opts = {}) {
   if (trustAllEnabled()) return "trusted";
   if (!projectFile.exists) return "trusted";
-  if (await isInsideGlobalConfig(projectFile.path, opts)) return "trusted";
-  const key = await canonicalPath(projectFile.path);
+  const { inside, target: key } = await isInsideGlobalConfig(projectFile.path, opts);
+  if (inside) return "trusted";
   const registry2 = await readTrustRegistry(opts);
   const entry = registry2.trusted[key];
   if (!entry) return "untrusted";
@@ -21846,9 +21844,10 @@ async function isTrusted(projectFile, opts = {}) {
 }
 async function untrustedByPath(filePath, opts = {}) {
   if (trustAllEnabled()) return false;
-  if (await isInsideGlobalConfig(filePath, opts)) return false;
+  const { inside, target: key } = await isInsideGlobalConfig(filePath, opts);
+  if (inside) return false;
   const registry2 = await readTrustRegistry(opts);
-  return !registry2.trusted[await canonicalPath(filePath)];
+  return !registry2.trusted[key];
 }
 function parsedContentHash(file) {
   return recalledParsedHash(file);
@@ -22136,17 +22135,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node2, visitor, path29) {
-      const ctrl = callVisitor(key, node2, visitor, path29);
+    function visit_(key, node2, visitor, path30) {
+      const ctrl = callVisitor(key, node2, visitor, path30);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path29, ctrl);
-        return visit_(key, ctrl, visitor, path29);
+        replaceNode(key, path30, ctrl);
+        return visit_(key, ctrl, visitor, path30);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path29 = Object.freeze(path29.concat(node2));
+          path30 = Object.freeze(path30.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci = visit_(i, node2.items[i], visitor, path29);
+            const ci = visit_(i, node2.items[i], visitor, path30);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -22157,13 +22156,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path29 = Object.freeze(path29.concat(node2));
-          const ck = visit_("key", node2.key, visitor, path29);
+          path30 = Object.freeze(path30.concat(node2));
+          const ck = visit_("key", node2.key, visitor, path30);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = visit_("value", node2.value, visitor, path29);
+          const cv = visit_("value", node2.value, visitor, path30);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -22184,17 +22183,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node2, visitor, path29) {
-      const ctrl = await callVisitor(key, node2, visitor, path29);
+    async function visitAsync_(key, node2, visitor, path30) {
+      const ctrl = await callVisitor(key, node2, visitor, path30);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path29, ctrl);
-        return visitAsync_(key, ctrl, visitor, path29);
+        replaceNode(key, path30, ctrl);
+        return visitAsync_(key, ctrl, visitor, path30);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path29 = Object.freeze(path29.concat(node2));
+          path30 = Object.freeze(path30.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci = await visitAsync_(i, node2.items[i], visitor, path29);
+            const ci = await visitAsync_(i, node2.items[i], visitor, path30);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -22205,13 +22204,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path29 = Object.freeze(path29.concat(node2));
-          const ck = await visitAsync_("key", node2.key, visitor, path29);
+          path30 = Object.freeze(path30.concat(node2));
+          const ck = await visitAsync_("key", node2.key, visitor, path30);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = await visitAsync_("value", node2.value, visitor, path29);
+          const cv = await visitAsync_("value", node2.value, visitor, path30);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -22238,23 +22237,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node2, visitor, path29) {
+    function callVisitor(key, node2, visitor, path30) {
       if (typeof visitor === "function")
-        return visitor(key, node2, path29);
+        return visitor(key, node2, path30);
       if (identity.isMap(node2))
-        return visitor.Map?.(key, node2, path29);
+        return visitor.Map?.(key, node2, path30);
       if (identity.isSeq(node2))
-        return visitor.Seq?.(key, node2, path29);
+        return visitor.Seq?.(key, node2, path30);
       if (identity.isPair(node2))
-        return visitor.Pair?.(key, node2, path29);
+        return visitor.Pair?.(key, node2, path30);
       if (identity.isScalar(node2))
-        return visitor.Scalar?.(key, node2, path29);
+        return visitor.Scalar?.(key, node2, path30);
       if (identity.isAlias(node2))
-        return visitor.Alias?.(key, node2, path29);
+        return visitor.Alias?.(key, node2, path30);
       return void 0;
     }
-    function replaceNode(key, path29, node2) {
-      const parent = path29[path29.length - 1];
+    function replaceNode(key, path30, node2) {
+      const parent = path30[path30.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node2;
       } else if (identity.isPair(parent)) {
@@ -22866,10 +22865,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path29, value) {
+    function collectionFromPath(schema, path30, value) {
       let v = value;
-      for (let i = path29.length - 1; i >= 0; --i) {
-        const k = path29[i];
+      for (let i = path30.length - 1; i >= 0; --i) {
+        const k = path30[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -22888,7 +22887,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path29) => path29 == null || typeof path29 === "object" && !!path29[Symbol.iterator]().next().done;
+    var isEmptyPath = (path30) => path30 == null || typeof path30 === "object" && !!path30[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -22918,11 +22917,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path29, value) {
-        if (isEmptyPath(path29))
+      addIn(path30, value) {
+        if (isEmptyPath(path30))
           this.add(value);
         else {
-          const [key, ...rest] = path29;
+          const [key, ...rest] = path30;
           const node2 = this.get(key, true);
           if (identity.isCollection(node2))
             node2.addIn(rest, value);
@@ -22936,8 +22935,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path29) {
-        const [key, ...rest] = path29;
+      deleteIn(path30) {
+        const [key, ...rest] = path30;
         if (rest.length === 0)
           return this.delete(key);
         const node2 = this.get(key, true);
@@ -22951,8 +22950,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path29, keepScalar) {
-        const [key, ...rest] = path29;
+      getIn(path30, keepScalar) {
+        const [key, ...rest] = path30;
         const node2 = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node2) ? node2.value : node2;
@@ -22970,8 +22969,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path29) {
-        const [key, ...rest] = path29;
+      hasIn(path30) {
+        const [key, ...rest] = path30;
         if (rest.length === 0)
           return this.has(key);
         const node2 = this.get(key, true);
@@ -22981,8 +22980,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path29, value) {
-        const [key, ...rest] = path29;
+      setIn(path30, value) {
+        const [key, ...rest] = path30;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -25497,9 +25496,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path29, value) {
+      addIn(path30, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path29, value);
+          this.contents.addIn(path30, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -25574,14 +25573,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path29) {
-        if (Collection.isEmptyPath(path29)) {
+      deleteIn(path30) {
+        if (Collection.isEmptyPath(path30)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path29) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path30) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -25596,10 +25595,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path29, keepScalar) {
-        if (Collection.isEmptyPath(path29))
+      getIn(path30, keepScalar) {
+        if (Collection.isEmptyPath(path30))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path29, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path30, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -25610,10 +25609,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path29) {
-        if (Collection.isEmptyPath(path29))
+      hasIn(path30) {
+        if (Collection.isEmptyPath(path30))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path29) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path30) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -25630,13 +25629,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path29, value) {
-        if (Collection.isEmptyPath(path29)) {
+      setIn(path30, value) {
+        if (Collection.isEmptyPath(path30)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path29), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path30), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path29, value);
+          this.contents.setIn(path30, value);
         }
       }
       /**
@@ -27597,9 +27596,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path29) => {
+    visit.itemAtPath = (cst, path30) => {
       let item = cst;
-      for (const [field, index] of path29) {
+      for (const [field, index] of path30) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -27608,23 +27607,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path29) => {
-      const parent = visit.itemAtPath(cst, path29.slice(0, -1));
-      const field = path29[path29.length - 1][0];
+    visit.parentCollection = (cst, path30) => {
+      const parent = visit.itemAtPath(cst, path30.slice(0, -1));
+      const field = path30[path30.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path29, item, visitor) {
-      let ctrl = visitor(item, path29);
+    function _visit(path30, item, visitor) {
+      let ctrl = visitor(item, path30);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path29.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path30.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -27635,10 +27634,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path29);
+            ctrl = ctrl(item, path30);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path29) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path30) : ctrl;
     }
     exports.visit = visit;
   }
@@ -29711,15 +29710,18 @@ async function readGlobalLexiconCached(filePath, opts = {}) {
   return (await readGlobalLexiconMaybeStale(filePath, opts)).file;
 }
 async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
+  const dir = import_node_path6.default.dirname(filePath);
+  const cacheRead = import_node_fs7.promises.readFile(import_node_path6.default.join(dir, PARSE_CACHE_FILE_NAME), "utf8").catch(() => void 0);
+  const failureRead = import_node_fs7.promises.readFile(import_node_path6.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8").catch(() => void 0);
   const read = await readLexiconText(filePath);
   if (read === void 0) return { file: { path: filePath, scope: "global", lexicon: emptyLexicon(), exists: false } };
   if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, "global") };
-  const cachePath = import_node_path6.default.join(import_node_path6.default.dirname(filePath), PARSE_CACHE_FILE_NAME);
   const key = import_node_path6.default.resolve(filePath);
   let previous;
   let previousText = "";
   try {
-    const cached2 = JSON.parse(await import_node_fs7.promises.readFile(cachePath, "utf8"));
+    const raw = await cacheRead;
+    const cached2 = raw === void 0 ? void 0 : JSON.parse(raw);
     if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
       if (isCachedLexicon(lexicon)) {
@@ -29733,7 +29735,7 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     }
   } catch {
   }
-  const failure2 = await readParseFailure(import_node_path6.default.dirname(filePath), key, read.text);
+  const failure2 = parseFailureEntry(await failureRead, key, read.text);
   if (failure2 !== void 0) throw new Error(`${failure2.kind === "yaml" ? "Failed to parse lexicon YAML" : "Invalid lexicon"} at ${filePath}: ${failure2.reason}`);
   if (previous !== void 0) {
     const staleProblem = (await Promise.resolve().then(() => (init_edit_check(), edit_check_exports))).checkLexiconEdit(previousText, read.text);
@@ -29752,10 +29754,10 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   }
   return { file };
 }
-async function readParseFailure(dir, key, text) {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return void 0;
+function parseFailureEntry(raw, key, text) {
+  if (raw === void 0 || text.length < PARSE_CACHE_MIN_BYTES) return void 0;
   try {
-    const cached2 = JSON.parse(await import_node_fs7.promises.readFile(import_node_path6.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8"));
+    const cached2 = JSON.parse(raw);
     if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
       return { kind: cached2.kind, reason: cached2.reason };
     }
@@ -29825,16 +29827,18 @@ async function promoteCacheEntry(mainPath, id, mainId) {
   await import_node_fs7.promises.rename(cacheSpillPath(mainPath, id), mainPath).catch(() => void 0);
 }
 async function readProjectBytes(filePath, globalPath) {
+  const mainPath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+  const mainRead = import_node_fs7.promises.readFile(mainPath, "utf8").catch(() => void 0);
   const read = await readLexiconText(filePath);
   if (read === void 0) return void 0;
   const out = { text: read.text, bytes: read.bytes };
   const key = import_node_path6.default.resolve(filePath);
-  const mainPath = import_node_path6.default.join(import_node_path6.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
-  const main2 = await readProjectCacheEntry(mainPath, key, read.bytes, read.text);
+  const main2 = parseProjectCacheEntry(await mainRead, key, read.bytes, read.text);
   out.mainId = main2.id;
   if (main2.hit) out.cached = main2.hit;
   else if (main2.id !== key) {
-    const spill = await readProjectCacheEntry(cacheSpillPath(mainPath, key), key, read.bytes, read.text);
+    const spillRaw = await import_node_fs7.promises.readFile(cacheSpillPath(mainPath, key), "utf8").catch(() => void 0);
+    const spill = parseProjectCacheEntry(spillRaw, key, read.bytes, read.text);
     if (spill.hit) {
       out.cached = spill.hit;
       out.fromSpill = true;
@@ -29842,9 +29846,9 @@ async function readProjectBytes(filePath, globalPath) {
   }
   return out;
 }
-async function readProjectCacheEntry(cachePath, key, bytes, text) {
+function parseProjectCacheEntry(raw, key, bytes, text) {
   try {
-    const cached2 = JSON.parse(await import_node_fs7.promises.readFile(cachePath, "utf8"));
+    const cached2 = raw === void 0 ? void 0 : JSON.parse(raw);
     if (!isRecord(cached2) || cached2.version !== PROJECT_PARSE_CACHE_VERSION || typeof cached2.path !== "string") return {};
     const id = cached2.path;
     if (cached2.path === key && cached2.text === text && typeof cached2.sha256 === "string" && /^[0-9a-f]{64}$/.test(cached2.sha256) && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(`${cached2.sha256}${cached2.lexicon}`) && Buffer.from(cached2.text, "utf8").equals(bytes)) {
@@ -29913,7 +29917,8 @@ async function loadMatcherIndex(loaded, opts = {}) {
   const head = indexCacheHead(key, project);
   let mainId;
   try {
-    const text = await import_node_fs7.promises.readFile(cachePath, "utf8");
+    let text = await opts.cacheText?.catch(() => void 0);
+    text ??= await import_node_fs7.promises.readFile(cachePath, "utf8");
     const mainProject = indexHeadProject(text);
     mainId = mainProject === null ? "" : mainProject;
     const index2 = indexFromEntry(text, head, key, lexicon);
@@ -30296,14 +30301,15 @@ async function dropGlobalHits(canonical, opts) {
   } catch {
   }
 }
-async function hydrateHits(merged, project, opts) {
+async function hydrateHits(merged, project, opts, hitsRead) {
   if (opts.hydrateHits === false) return;
   let registry2;
   try {
-    registry2 = await readHitsRegistry(opts);
+    registry2 = await (hitsRead ?? readHitsRegistry(opts));
   } catch {
     return;
   }
+  if (registry2 === void 0) return;
   const projectCounts = project ? registry2.projects[await canonicalPath(project.path)] ?? {} : {};
   const globalCounts = registry2.global ?? {};
   if (Object.keys(projectCounts).length === 0 && Object.keys(globalCounts).length === 0) return;
@@ -30316,26 +30322,30 @@ async function hydrateHits(merged, project, opts) {
 }
 async function loadLexicon(opts = {}) {
   const paths = resolvePaths(opts);
+  const hitsRead = opts.hydrateHits === false ? void 0 : readHitsRegistry(opts).catch(() => void 0);
   const read = await readGlobalLexiconMaybeStale(paths.global, {
     ...opts.staleGlobal && !opts.dryRun ? { stale: true } : {},
     ...opts.dryRun ? { writeBack: false } : {}
   });
   const global = read.file;
   if (read.stale) {
-    return { ...await loadLexiconWith(global, paths, opts), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
+    return { ...await loadLexiconWith(global, paths, opts, hitsRead), globalStale: true, ...read.staleProblem !== void 0 ? { globalStaleProblem: read.staleProblem } : {} };
   }
-  return loadLexiconWith(global, paths, opts);
+  return loadLexiconWith(global, paths, opts, hitsRead);
 }
-async function loadLexiconWith(global, paths, opts) {
+async function loadLexiconWith(global, paths, opts, hitsRead) {
   if (!paths.project) return { merged: await hydrated(mergeLexicons(global.lexicon)), global };
   const gateFirst = opts.parseSkipped === false && !opts.includeUntrusted;
   let project;
   let fresh;
   let projectTrust;
   let read;
-  if (gateFirst && await untrustedByPath(paths.project, opts) && await projectFileExists(paths.project)) {
-    const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
-    return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
+  if (gateFirst) {
+    const [untrusted, exists] = await Promise.all([untrustedByPath(paths.project, opts), projectFileExists(paths.project)]);
+    if (untrusted && exists) {
+      const probe = { path: paths.project, scope: "project", lexicon: emptyLexicon(), exists: true };
+      return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust: "untrusted", skippedProject: probe };
+    }
   }
   try {
     read = await readProjectBytes(paths.project, paths.global);
@@ -30364,12 +30374,12 @@ async function loadLexiconWith(global, paths, opts) {
   }
   if (projectTrust === "trusted" || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);
-    await hydrateHits(merged, project, opts);
+    await hydrateHits(merged, project, opts, hitsRead);
     return { merged, global, project, projectTrust };
   }
   return { merged: await hydrated(mergeLexicons(global.lexicon)), global, projectTrust, skippedProject: project };
   async function hydrated(merged) {
-    await hydrateHits(merged, void 0, opts);
+    await hydrateHits(merged, void 0, opts, hitsRead);
     return merged;
   }
 }
@@ -33477,7 +33487,7 @@ async function applyImportCandidates(candidates, opts = {}) {
   const scope = opts.scope ?? "global";
   let added = 0;
   let merged = 0;
-  let path29;
+  let path30;
   for (const c of candidates) {
     const term = {
       canonical: c.canonical,
@@ -33486,11 +33496,11 @@ async function applyImportCandidates(candidates, opts = {}) {
       source: c.source
     };
     const result = await addTerm(term, { ...opts, scope });
-    path29 ??= result.file.path;
+    path30 ??= result.file.path;
     if (result.created) added += 1;
     else merged += 1;
   }
-  return { added, merged, skipped: 0, ...path29 !== void 0 ? { path: path29 } : {} };
+  return { added, merged, skipped: 0, ...path30 !== void 0 ? { path: path30 } : {} };
 }
 var import_node_fs11, import_node_os4, import_node_path9, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
 var init_import_sources = __esm({
@@ -40563,7 +40573,7 @@ var require_command = __commonJS({
   "node_modules/commander/lib/command.js"(exports) {
     var EventEmitter = require_node_events().EventEmitter;
     var childProcess = require_node_child_process();
-    var path29 = require_node_path();
+    var path30 = require_node_path();
     var fs25 = require_node_fs();
     var process3 = require_node_process();
     var { Argument: Argument2, humanReadableArgName } = require_argument();
@@ -41576,9 +41586,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
-          const localBin = path29.resolve(baseDir, baseName);
+          const localBin = path30.resolve(baseDir, baseName);
           if (fs25.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path29.extname(baseName))) return void 0;
+          if (sourceExt.includes(path30.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
             (ext) => fs25.existsSync(`${localBin}${ext}`)
           );
@@ -41596,17 +41606,17 @@ Expecting one of '${allowedValues.join("', '")}'`);
           } catch {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path29.resolve(
-            path29.dirname(resolvedScriptPath),
+          executableDir = path30.resolve(
+            path30.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile(executableDir, executableFile);
           if (!localFile && !subcommand._executableFile && this._scriptPath) {
-            const legacyName = path29.basename(
+            const legacyName = path30.basename(
               this._scriptPath,
-              path29.extname(this._scriptPath)
+              path30.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile(
@@ -41617,7 +41627,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path29.extname(executableFile));
+        launchWithNode = sourceExt.includes(path30.extname(executableFile));
         let proc;
         if (process3.platform !== "win32") {
           if (launchWithNode) {
@@ -42532,7 +42542,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path29.basename(filename, path29.extname(filename));
+        this._name = path30.basename(filename, path30.extname(filename));
         return this;
       }
       /**
@@ -42546,9 +42556,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path30) {
-        if (path30 === void 0) return this._executableDir;
-        this._executableDir = path30;
+      executableDir(path31) {
+        if (path31 === void 0) return this._executableDir;
+        this._executableDir = path31;
         return this;
       }
       /**
@@ -47691,11 +47701,12 @@ async function createLexiconFile(target, scope) {
     return true;
   });
 }
-var import_node_fs30, EXAMPLE_TERM_COMMENT;
+var import_node_fs30, import_node_path29, EXAMPLE_TERM_COMMENT;
 var init_commands = __esm({
   "src/cli/commands.ts"() {
     init_dry_run_plan();
     import_node_fs30 = __toESM(require_node_fs());
+    import_node_path29 = __toESM(require_node_path());
     init_types();
     init_store();
     init_trust();
@@ -48015,7 +48026,7 @@ async function stepHarvest(ctx) {
   }
   if (ctx.plan) {
     ctx.plan.wouldHarvest = candidates.map((c) => c.canonical);
-    const file2 = safePath(import_node_path29.default.join(tildify(root, ctx.home), ".lexicon.yaml"));
+    const file2 = safePath(import_node_path30.default.join(tildify(root, ctx.home), ".lexicon.yaml"));
     const found = `${plural(candidates.length, "name")} in ${safePath(tildify(root, ctx.home))}: ${safe(ctx.plan.wouldHarvest.join(", "))}`;
     if (ctx.opts.harvest === true) {
       ctx.say(`   would add to ${file2}: ${found}`);
@@ -48031,7 +48042,7 @@ async function stepHarvest(ctx) {
     ctx.say(`   found ${plural(candidates.length, "name")} in ${safePath(tildify(root, ctx.home))}:`);
     const rows = candidates.map((c) => [c.canonical, c.category, String(c.count), c.suggestedAliases.slice(0, 3).join(", ")]);
     ctx.say(renderTable(rows, ["canonical", "category", "count", "suggested aliases"]).replace(/\n$/, ""));
-    if (!await ctx.prompter.confirm(`   add them to the project lexicon (${safePath(import_node_path29.default.join(tildify(root, ctx.home), ".lexicon.yaml"))})?`, false)) {
+    if (!await ctx.prompter.confirm(`   add them to the project lexicon (${safePath(import_node_path30.default.join(tildify(root, ctx.home), ".lexicon.yaml"))})?`, false)) {
       ctx.say(dim("   skipped; add them later with: lexicon harvest --add, or one by one with: lexicon harvest --interactive"));
       return;
     }
@@ -48143,7 +48154,7 @@ async function stepClients(ctx) {
 function serveDepsFor(ctx) {
   const serveDeps = { platform: ctx.platform, env: ctx.env };
   if (ctx.homeOverridden) serveDeps.home = ctx.home;
-  if (ctx.deps.cliDir) serveDeps.cliPath = import_node_path29.default.join(ctx.deps.cliDir, "index.js");
+  if (ctx.deps.cliDir) serveDeps.cliPath = import_node_path30.default.join(ctx.deps.cliDir, "index.js");
   return serveDeps;
 }
 async function stepServe(ctx) {
@@ -48220,7 +48231,7 @@ async function readIfThere(file) {
 }
 async function freeExportPath(dir, format, ext, text) {
   for (let n = 2; n < 100; n += 1) {
-    const candidate = import_node_path29.default.join(dir, `lexicon-${format}-${n}.${ext}`);
+    const candidate = import_node_path30.default.join(dir, `lexicon-${format}-${n}.${ext}`);
     const current = await readIfThere(candidate);
     if (current === void 0 || text !== void 0 && current === text) return candidate;
   }
@@ -48248,10 +48259,10 @@ async function stepExport(ctx) {
     return;
   }
   const format = app;
-  const desktop = import_node_path29.default.join(ctx.home, "Desktop");
-  const dir = ctx.opts.exportDir ?? (ctx.exists(desktop) ? desktop : import_node_path29.default.dirname(ctx.summary.lexiconPath));
+  const desktop = import_node_path30.default.join(ctx.home, "Desktop");
+  const dir = ctx.opts.exportDir ?? (ctx.exists(desktop) ? desktop : import_node_path30.default.dirname(ctx.summary.lexiconPath));
   const ext = EXPORT_FORMAT_INFO[format].ext;
-  const file = import_node_path29.default.join(dir, `lexicon-${format}.${ext}`);
+  const file = import_node_path30.default.join(dir, `lexicon-${format}.${ext}`);
   const existing = await readIfThere(file);
   if (ctx.plan) {
     const alt = existing !== void 0 ? await freeExportPath(dir, format, ext, void 0) : void 0;
@@ -48315,11 +48326,11 @@ async function stepDemo(ctx) {
   if (ctx.plan) ctx.plan.demo = record2;
   else ctx.summary.demo = record2;
 }
-var import_node_fs31, import_node_path29, APP_LABELS;
+var import_node_fs31, import_node_path30, APP_LABELS;
 var init_steps = __esm({
   "src/cli/setup/steps.ts"() {
     import_node_fs31 = __toESM(require_node_fs());
-    import_node_path29 = __toESM(require_node_path());
+    import_node_path30 = __toESM(require_node_path());
     init_core3();
     init_errors3();
     init_atomic();
@@ -48382,7 +48393,7 @@ function printPlan(ctx, p) {
 }
 function setupApplyCommand(opts) {
   const words = ["lexicon"];
-  if (opts.cwd !== void 0 && import_node_path30.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
+  if (opts.cwd !== void 0 && import_node_path31.default.resolve(opts.cwd) !== process.cwd()) words.push("--cwd", opts.cwd);
   words.push("setup");
   if (opts.yes) words.push("--yes");
   if (opts.clients !== void 0) words.push("--clients", opts.clients);
@@ -48457,7 +48468,7 @@ function printWritten(ctx) {
 }
 async function runSetup(opts, io, deps = {}) {
   const cwd = resolveCwd(opts);
-  const home = opts.home ? import_node_path30.default.resolve(opts.home) : deps.home ?? homeDir();
+  const home = opts.home ? import_node_path31.default.resolve(opts.home) : deps.home ?? homeDir();
   if (opts.clients !== void 0) parseClientList(opts.clients);
   for (const [flag, value] of [["--company", opts.company], ["--person", opts.person]]) {
     const problem = value === void 0 ? void 0 : setupNameProblem(value);
@@ -48590,11 +48601,11 @@ async function runSetupCli(program2, io, opts) {
   }
   if (code !== 0) process.exitCode = code;
 }
-var import_node_path30, import_node_fs32;
+var import_node_path31, import_node_fs32;
 var init_cmd_setup = __esm({
   "src/cli/cmd-setup.ts"() {
     init_xdg();
-    import_node_path30 = __toESM(require_node_path());
+    import_node_path31 = __toESM(require_node_path());
     import_node_fs32 = __toESM(require_node_fs());
     init_core3();
     init_io();
@@ -48939,7 +48950,7 @@ function importIsDirectory(resolved) {
 }
 async function readInputBytes(file, cwd) {
   if (file === "-") return { bytes: await readStdinBytes({ maxBytes: MAX_IMPORT_BYTES, tooLarge: () => tooLarge("stdin") }) };
-  const resolved = import_node_path32.default.resolve(cwd, file);
+  const resolved = import_node_path33.default.resolve(cwd, file);
   try {
     const stat = await import_node_fs34.promises.stat(resolved);
     if (stat.isDirectory()) throw importIsDirectory(resolved);
@@ -48980,7 +48991,7 @@ async function runImport(file, opts, io, readInput = defaultReadInput) {
   if (bytes > MAX_IMPORT_BYTES) throw tooLarge(file === "-" ? "stdin" : file, bytes);
   const result = importLexicon(content, format, {
     ...source ? { source } : {},
-    ...file !== "-" ? { filename: import_node_path32.default.basename(file) } : {}
+    ...file !== "-" ? { filename: import_node_path33.default.basename(file) } : {}
   });
   if (category) {
     for (const term of result.terms) term.category ??= category;
@@ -49107,12 +49118,12 @@ async function runImportCli(program2, io, file, formatArg, opts) {
   const code = await runImport(file, merged, io);
   if (code !== 0) process.exitCode = code;
 }
-var import_node_fs34, import_node_path32, SOURCES2, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
+var import_node_fs34, import_node_path33, SOURCES2, GUIDED_ONLY_FLAGS, FILE_ONLY_FLAGS;
 var init_cmd_import = __esm({
   "src/cli/cmd-import.ts"() {
     import_node_fs34 = __toESM(require_node_fs());
     init_import_limit();
-    import_node_path32 = __toESM(require_node_path());
+    import_node_path33 = __toESM(require_node_path());
     init_core3();
     init_core3();
     init_io();
@@ -49137,7 +49148,7 @@ var init_cmd_import = __esm({
 });
 
 // src/mcp/server.ts
-var import_node_path34 = __toESM(require_node_path(), 1);
+var import_node_path35 = __toESM(require_node_path(), 1);
 var import_node_url5 = __toESM(require_node_url(), 1);
 init_zod();
 
@@ -49515,8 +49526,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path29, errorMaps, issueData } = params;
-  const fullPath = [...path29, ...issueData.path || []];
+  const { data, path: path30, errorMaps, issueData } = params;
+  const fullPath = [...path30, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -49631,11 +49642,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path29, key) {
+  constructor(parent, value, path30, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path29;
+    this._path = path30;
     this._key = key;
   }
   get path() {
@@ -53198,11 +53209,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path29) {
-  if (path29.length === 0) {
+function getDotPath(path30) {
+  if (path30.length === 0) {
     return "object root";
   }
-  return path29.reduce((acc, seg, index) => {
+  return path30.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -58896,18 +58907,18 @@ function isWithin(child, parent) {
   const rel = (0, import_node_path14.relative)(parent, child);
   return rel === "" || !(0, import_node_path14.isAbsolute)(rel) && rel !== ".." && !rel.startsWith(`..${import_node_path14.sep}`);
 }
-function containedPath(ctx, path29, cliArgs, env = process.env) {
-  const requested = (0, import_node_path14.resolve)(ctx.cwd, path29);
+function containedPath(ctx, path30, cliArgs, env = process.env) {
+  const requested = (0, import_node_path14.resolve)(ctx.cwd, path30);
   let real;
   try {
     real = (0, import_node_fs15.realpathSync)(requested);
   } catch {
-    throw new Error(`${JSON.stringify(path29)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
+    throw new Error(`${JSON.stringify(path30)} does not exist (resolved from ${ctx.cwd}); nothing was read. Check the path (an absolute one is safest) and call again.`);
   }
   const roots = readableRoots(ctx, env);
   if (roots.some((root) => isWithin(real, root))) return real;
   throw new Error(
-    `${JSON.stringify(path29)} is outside the directories this server may read (${roots.join(", ")}), so nothing was read. The user can run ${cliCommand(cliArgs(real))} on it themselves, open it as a workspace root in their client, or list it in ${HARVEST_ROOTS_ENV} in the MCP server's environment.`
+    `${JSON.stringify(path30)} is outside the directories this server may read (${roots.join(", ")}), so nothing was read. The user can run ${cliCommand(cliArgs(real))} on it themselves, open it as a workspace root in their client, or list it in ${HARVEST_ROOTS_ENV} in the MCP server's environment.`
   );
 }
 function writableProjectFile(ctx, file, env = process.env) {
@@ -58921,10 +58932,10 @@ async function mcpWriteOpts(ctx) {
   const { projectWriteTrusted: projectWriteTrusted2 } = await loadCore();
   return await projectWriteTrusted2({ cwd: ctx.cwd }) ? {} : { leaveUntrusted: true };
 }
-function untrustedWriteFields(path29, what, plural3 = false) {
+function untrustedWriteFields(path30, what, plural3 = false) {
   return {
     trusted: false,
-    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path29}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
+    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path30}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
   };
 }
 async function guarded(fn) {
@@ -59502,8 +59513,8 @@ var registerHarvestTools = (server, ctx) => {
         add: boolean2().optional().describe("When true, add every candidate to the project lexicon. A file that is not trusted yet is left untrusted for the user to review.")
       }
     },
-    async ({ path: path29, limit, minCount, add }) => guarded(async () => {
-      const root = path29 ? containedPath(ctx, path29, (dir) => `harvest ${posixShellWord(dir)}`) : ctx.cwd;
+    async ({ path: path30, limit, minCount, add }) => guarded(async () => {
+      const root = path30 ? containedPath(ctx, path30, (dir) => `harvest ${posixShellWord(dir)}`) : ctx.cwd;
       if (add) {
         const target = resolvePaths2({ cwd: root }).project ?? defaultProjectPath2(root);
         if (!writableProjectFile(ctx, target)) {
@@ -59787,11 +59798,11 @@ var neutralizeMarkup2 = coreFn("neutralizeMarkup");
 var parsedContentHash2 = coreFn("parsedContentHash");
 var trustSummaryForModel2 = coreFn("trustSummaryForModel");
 var trustRegistryProblem2 = coreFn("trustRegistryProblem");
-function explicitLexiconPath(ctx, path29) {
+function explicitLexiconPath(ctx, path30) {
   const hint = (target) => `trust ${posixShellWord(target)}`;
-  const requested = (0, import_node_path16.resolve)(ctx.cwd, path29);
+  const requested = (0, import_node_path16.resolve)(ctx.cwd, path30);
   if (!(0, import_node_fs16.existsSync)(requested)) {
-    if (!(0, import_node_fs16.existsSync)((0, import_node_path16.dirname)(requested))) return containedPath(ctx, path29, hint);
+    if (!(0, import_node_fs16.existsSync)((0, import_node_path16.dirname)(requested))) return containedPath(ctx, path30, hint);
     return (0, import_node_path16.join)(containedPath(ctx, (0, import_node_path16.dirname)(requested), hint), (0, import_node_path16.basename)(requested));
   }
   const real = containedPath(ctx, requested, hint);
@@ -59799,8 +59810,8 @@ function explicitLexiconPath(ctx, path29) {
   const inside = (0, import_node_path16.join)(real, PROJECT_FILE_NAME);
   return (0, import_node_fs16.existsSync)(inside) ? containedPath(ctx, inside, hint) : inside;
 }
-function untrustTarget(cwd, path29) {
-  const resolved = (0, import_node_path16.resolve)(cwd, path29);
+function untrustTarget(cwd, path30) {
+  const resolved = (0, import_node_path16.resolve)(cwd, path30);
   if (statIfPresentSync(resolved)?.isDirectory()) return (0, import_node_path16.join)(resolved, PROJECT_FILE_NAME);
   return resolved;
 }
@@ -59836,8 +59847,8 @@ var registerTrustTools = (server, ctx) => {
         )
       }
     },
-    async ({ action, path: path29 }) => guarded(async () => {
-      const filePath = path29 ? action === "untrust" ? untrustTarget(ctx.cwd, path29) : explicitLexiconPath(ctx, path29) : resolvePaths3({ cwd: ctx.cwd }).project;
+    async ({ action, path: path30 }) => guarded(async () => {
+      const filePath = path30 ? action === "untrust" ? untrustTarget(ctx.cwd, path30) : explicitLexiconPath(ctx, path30) : resolvePaths3({ cwd: ctx.cwd }).project;
       const registry2 = getTrustPath2({ cwd: ctx.cwd });
       const shown = (text) => neutralizeMarkup2(sanitizeForDisplay2(text));
       const safePath2 = filePath === void 0 ? void 0 : shown(filePath);
@@ -59947,7 +59958,7 @@ init_caps();
 init_record();
 init_errors3();
 init_cli_hint();
-var import_node_path31 = __toESM(require_node_path());
+var import_node_path32 = __toESM(require_node_path());
 init_defaults();
 async function serveTarget() {
   const { readServeConfig: readServeConfig2, getServePath: getServePath2, unusableServeConfigReason: unusableServeConfigReason2, serveUrl: serveUrl2 } = await Promise.resolve().then(() => (init_config(), config_exports));
@@ -60187,7 +60198,7 @@ var registerSetupTools = (server, ctx) => {
         });
       }
       const cliDir = cliDirForInstall();
-      const blocked = await serveInstallBlocker2(cliDir !== void 0 ? { cliPath: (0, import_node_path31.join)(cliDir, "index.js") } : {});
+      const blocked = await serveInstallBlocker2(cliDir !== void 0 ? { cliPath: (0, import_node_path32.join)(cliDir, "index.js") } : {});
       return textResult({
         up: false,
         url,
@@ -60488,13 +60499,13 @@ var registerPackTools = (server, ctx) => {
         dryRun: boolean2().optional().describe("Report what would be added without writing.")
       }
     },
-    async ({ path: path29, content, format, scope, dryRun }) => guarded(async () => {
-      if (path29 === void 0 && content === void 0) {
+    async ({ path: path30, content, format, scope, dryRun }) => guarded(async () => {
+      if (path30 === void 0 && content === void 0) {
         throw new Error(
           "pass path or content: path is a dictionary file in this workspace, content the dictionary text itself (format defaults to auto); nothing was imported"
         );
       }
-      const file = content === void 0 && path29 !== void 0 ? containedPath(ctx, path29, (f) => `import ${posixShellWord(f)}`) : path29 ?? "-";
+      const file = content === void 0 && path30 !== void 0 ? containedPath(ctx, path30, (f) => `import ${posixShellWord(f)}`) : path30 ?? "-";
       const io = captureIO();
       const writeOpts = scope === "project" ? await mcpWriteOpts(ctx) : {};
       const { runImport: runImport2 } = await Promise.resolve().then(() => (init_cmd_import(), cmd_import_exports));
@@ -60585,13 +60596,13 @@ init_cli_hint();
 
 // src/util/entry.ts
 var import_node_fs35 = __toESM(require_node_fs());
-var import_node_path33 = __toESM(require_node_path());
+var import_node_path34 = __toESM(require_node_path());
 var import_node_url4 = __toESM(require_node_url());
 function isMainModule(moduleUrl) {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return (0, import_node_fs35.realpathSync)((0, import_node_path33.resolve)(entry)) === (0, import_node_fs35.realpathSync)((0, import_node_url4.fileURLToPath)(moduleUrl));
+    return (0, import_node_fs35.realpathSync)((0, import_node_path34.resolve)(entry)) === (0, import_node_fs35.realpathSync)((0, import_node_url4.fileURLToPath)(moduleUrl));
   } catch {
     return false;
   }
@@ -60599,6 +60610,17 @@ function isMainModule(moduleUrl) {
 
 // src/mcp/server.ts
 init_fs();
+
+// src/util/flag-output.ts
+init_package();
+var MCP_USAGE = "Usage: lexicon-mcp [--version] [--help]  (stdio MCP server for the personal lexicon; run it from an MCP client)";
+function entryFlagOutput(argv, moduleUrl, usage) {
+  if (argv.includes("--version") || argv.includes("-v")) return packageVersion(moduleUrl);
+  if (argv.includes("--help") || argv.includes("-h")) return usage;
+  return void 0;
+}
+
+// src/mcp/server.ts
 init_text();
 init_text();
 function isRawInputShape(shape) {
@@ -60712,9 +60734,9 @@ function createServer2(opts = {}) {
     if (rootsPending) await rootsPending;
     const { loadLexicon: loadLexicon3, resolvePaths: resolvePaths5, TRUST_FILE_NAME: TRUST_FILE_NAME2, HITS_FILE_NAME: HITS_FILE_NAME2 } = await loadCore();
     const paths = resolvePaths5({ cwd });
-    const dir = (0, import_node_path34.dirname)(paths.global);
-    const files = [paths.global, paths.project ?? "", (0, import_node_path34.join)(dir, TRUST_FILE_NAME2)];
-    if (loadOpts.hydrateHits !== false) files.push((0, import_node_path34.join)(dir, HITS_FILE_NAME2));
+    const dir = (0, import_node_path35.dirname)(paths.global);
+    const files = [paths.global, paths.project ?? "", (0, import_node_path35.join)(dir, TRUST_FILE_NAME2)];
+    if (loadOpts.hydrateHits !== false) files.push((0, import_node_path35.join)(dir, HITS_FILE_NAME2));
     const stamp = `${paths.project ?? ""}|${filesStampSync(files)}`;
     const optsKey = `${loadOpts.parseSkipped ?? ""}|${loadOpts.hydrateHits ?? ""}`;
     const hit = loadCache.get(optsKey);
@@ -60905,11 +60927,7 @@ async function main() {
   log("server started (stdio)");
 }
 function cliFlagOutput(argv) {
-  if (argv.includes("--version") || argv.includes("-v")) return readPackageVersion();
-  if (argv.includes("--help") || argv.includes("-h")) {
-    return "Usage: lexicon-mcp [--version] [--help]  (stdio MCP server for the personal lexicon; run it from an MCP client)";
-  }
-  return void 0;
+  return entryFlagOutput(argv, import.meta.url, MCP_USAGE);
 }
 async function run(argv) {
   const flagOutput = cliFlagOutput(argv);
