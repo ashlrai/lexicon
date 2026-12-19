@@ -30749,7 +30749,7 @@ var init_store = __esm({
     yamlModule = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     schemaModule = () => Promise.resolve().then(() => (init_schema(), schema_exports));
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
-    PARSE_CACHE_MIN_BYTES = 8 * 1024;
+    PARSE_CACHE_MIN_BYTES = 32;
     PARSE_CACHE_VERSION = 5;
     TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
     TERM_SCOPE_SET = new Set(TERM_SCOPES);

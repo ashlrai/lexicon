@@ -35,6 +35,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ### Changed
 
+- The prompt hook now keeps a parse cache for a small global lexicon too (the floor went from 8 KB to 32 bytes). Below 8 KB it re-parsed the YAML and rebuilt the schema on every prompt: for a two-term lexicon the hook's in-process time dropped from about 30 ms to about 10 ms, and a `parse-cache.json` now appears beside every global lexicon.
 - The MCP server now keeps warm lexicon loads and matcher indexes while the underlying files are unchanged, still notices edits immediately, and records `normalize_transcript` hit counts off the response path while draining those writes on shutdown. Repeated calls no longer re-read and re-parse an unchanged lexicon, and a client that disconnects right after a successful normalize no longer drops those hit counters.
 - The Claude Code prompt hook now imports only the modules on its warm path instead of the whole core barrel, keeping packs, registry and schema code out of the hook bundle and off every prompt that never touches them.
 
