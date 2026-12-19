@@ -1,5 +1,6 @@
 import { compareText } from './collate.js';
 import { sha256Hex } from '../util/hash.js';
+import { InputError } from '../util/errors.js';
 import type { HarvestCandidate } from './types.js';
 
 /** The complete candidate data shown to a user before import. */
@@ -33,7 +34,7 @@ export function selectImportCandidates(candidates: readonly HarvestCandidate[], 
   const seen = new Set<string>();
   for (const id of approvedIds) {
     const candidate = byId.get(id);
-    if (!candidate) throw new Error('approved candidate is absent from the preview; preview again before importing');
+    if (!candidate) throw new InputError('approved candidate is absent from the preview; preview again before importing');
     if (seen.has(id)) continue;
     seen.add(id);
     selected.push(candidate);

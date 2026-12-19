@@ -839,7 +839,10 @@ export function buildNormalizeOptions(opts: NormalizeCliOptions): NormalizeOptio
     // (an unset shell variable) accepted every fuzzy and phonetic match.
     const n = typeof opts.minConfidence === 'number' ? opts.minConfidence : opts.minConfidence.trim() === '' ? Number.NaN : Number(opts.minConfidence);
     if (!Number.isFinite(n) || n < 0 || n > 1) {
-      throw new Error('--min-confidence must be a number between 0 and 1');
+      throw new CliRefusal(
+        '--min-confidence must be a number between 0 and 1',
+        'pass a value from 0 to 1, e.g. --min-confidence 0.8 (see: lexicon normalize --help)',
+      );
     }
     out.minConfidence = n;
   }

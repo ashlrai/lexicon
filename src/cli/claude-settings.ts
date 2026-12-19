@@ -499,7 +499,12 @@ function execFailure(err: unknown): unknown {
   const detail = text((err as { stderr?: unknown }).stderr) || text((err as { stdout?: unknown }).stdout);
   if (!detail) return err;
   // First lines only: a failing CLI can be chatty, and this ends up on one terminal line.
-  return new Error(`${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`);
+  // The failing program is an external tool, not lexicon, so the step names
+  // rerunning it instead of the bug report the plain Error would inherit.
+  return actionableError(
+    `${errorMessage(err)}: ${detail.split('\n').slice(0, 3).join(' ')}`,
+    'run the failed command yourself to see the whole error, fix what it reports, then run the lexicon command again',
+  );
 }
 
 /**

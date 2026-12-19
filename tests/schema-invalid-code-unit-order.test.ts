@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnencodableChar, LexiconSchema, UNENCODABLE_NOTE, parseLexicon } from '../src/core/schema.js';
+import { findUnencodableChar, LexiconSchema, TermSchema, UNENCODABLE_NOTE, parseLexicon } from '../src/core/schema.js';
 
 const invalid = [
   ['U+FFFE', '\uFFFE'],
@@ -9,6 +9,32 @@ const invalid = [
 ] as const;
 
 describe('multiple unencodable code units', () => {
+  it('reports an unpaired high surrogate as U+D800 in a standalone term canonical', () => {
+    const canonical = '\uD800';
+    const reason = `must not contain U+D800 (${UNENCODABLE_NOTE})`;
+
+    expect(findUnencodableChar(canonical)).toBe('U+D800');
+
+    const termResult = TermSchema.safeParse({ canonical });
+    expect(termResult.success).toBe(false);
+    if (termResult.success) throw new Error('Expected the canonical to be rejected');
+    expect(termResult.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['canonical'], message: `${reason} in term "\\uD800"` },
+    ]);
+
+    const lexiconInput = { terms: [{ canonical }] };
+    const lexiconResult = LexiconSchema.safeParse(lexiconInput);
+    expect(lexiconResult.success).toBe(false);
+    if (lexiconResult.success) throw new Error('Expected the lexicon to be rejected');
+    expect(lexiconResult.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['terms', 0, 'canonical'], message: `${reason} in term "\\uD800"` },
+    ]);
+
+    expect(() => parseLexicon(lexiconInput)).toThrow(
+      `Invalid lexicon:\n  - terms[0].canonical: ${reason} in term "\\uD800"`,
+    );
+  });
+
   it('reports the first invalid unit in input order across term and settings fields', () => {
     for (const [firstName, first] of invalid) {
       for (const [secondName, second] of invalid) {
