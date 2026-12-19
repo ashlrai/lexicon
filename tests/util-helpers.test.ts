@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'node:url';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { errorCode, isEnoent } from '../src/util/errors.js';
+import { readFileIfPresent } from '../src/util/fs.js';
 import { collapseWhitespace, cutAtWordBoundary, escapeRegExp, formatJson, lineEnd, lineStart, plural, stripBom, stripSgr } from '../src/util/text.js';
 import { printJson } from '../src/cli/args.js';
 import { isMainModule } from '../src/util/entry.js';
@@ -172,5 +176,46 @@ describe('cutAtWordBoundary', () => {
     expect(cutAtWordBoundary('abcdefghijkl', 6, 4)).toBe(6);
     expect(cutAtWordBoundary('ab😀cd', 3, 0)).toBe(2);
     expect(cutAtWordBoundary('hello', 0, 10)).toBe(0);
+  });
+});
+
+describe('readFileIfPresent', () => {
+  it('returns bytes by default and text with utf8', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      const file = join(dir, 'a.txt');
+      await writeFile(file, 'héllo');
+      const bytes = await readFileIfPresent(file);
+      expect(Buffer.isBuffer(bytes)).toBe(true);
+      expect(bytes?.toString('utf8')).toBe('héllo');
+      expect(await readFileIfPresent(file, 'utf8')).toBe('héllo');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is undefined only for a missing file, and an empty file is not missing', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      expect(await readFileIfPresent(join(dir, 'nope'))).toBeUndefined();
+      expect(await readFileIfPresent(join(dir, 'nope'), 'utf8')).toBeUndefined();
+      await writeFile(join(dir, 'empty'), '');
+      expect(await readFileIfPresent(join(dir, 'empty'), 'utf8')).toBe('');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Catches: a catch-all here would read a serve.json that is a directory, or a
+  // path under a file, as "not there yet" and let the caller write over it.
+  it('throws every failure other than ENOENT as Node raised it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lexicon-fs-'));
+    try {
+      await expect(readFileIfPresent(dir, 'utf8')).rejects.toMatchObject({ code: 'EISDIR' });
+      await writeFile(join(dir, 'file'), 'x');
+      await expect(readFileIfPresent(join(dir, 'file', 'child'))).rejects.toMatchObject({ code: 'ENOTDIR' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

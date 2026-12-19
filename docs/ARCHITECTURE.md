@@ -19,6 +19,7 @@ src/
     shell.ts                quoting for printed commands (POSIX shell, or PowerShell on Windows)
     jsonc.ts                JSON-with-comments configs: parse, and edit only the keys this tool owns
     bounded-read.ts         read a file someone else put there with a size and time bound
+    fs.ts                   readFileIfPresent(): a file's bytes or text, undefined only when it is missing
     record.ts               object-shape predicates
     entry.ts                isMainModule(): entry-point guard for directly run modules
     hash.ts                 synchronous sha256 helper for checksums, digests and ids

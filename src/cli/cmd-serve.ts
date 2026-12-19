@@ -911,40 +911,20 @@ function schtasksNotFound(result: ExecResult): boolean {
  * Delete a login-service file for --uninstall. A missing file is the "was not
  * installed" case (true, exit 0); any other failure (permissions, a directory
  * in its place) is reported on stderr and returns false, so the command does
- * not say the service is gone while its file is still there.
+ * not say the service is gone while its file is still there. `quietIfMissing`
+ * is for the serve.env an install wrote beside the Windows Scheduled Task,
+ * which uninstall used to leave behind: missing is fine there and says nothing.
  */
-async function removeServiceFile(file: string, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
+async function removeServiceFile(file: string, io: IO, onFailure?: (f: ServiceFailure) => void, quietIfMissing = false): Promise<boolean> {
   try {
     await fs.unlink(file);
     line(io, `removed ${safe(file)}`);
     return true;
   } catch (err) {
     if (isEnoent(err)) {
-      line(io, `${safe(file)} was not installed`);
+      if (!quietIfMissing) line(io, `${safe(file)} was not installed`);
       return true;
     }
-    const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
-    const hint = errorNextStep(err);
-    onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
-    io.stderr(`lexicon: ${error}\n`);
-    if (hint) io.stderr(`lexicon: ${safeMessage(hint)}\n`);
-    return false;
-  }
-}
-
-/**
- * Remove the serve.env an install wrote for the Scheduled Task; uninstall
- * left it behind. Missing is fine and says nothing. False (reported) when it
- * is there and cannot be removed.
- */
-async function removeServeEnv(opts: ServeOptions, io: IO, onFailure?: (f: ServiceFailure) => void): Promise<boolean> {
-  const file = serveEnvPath(opts);
-  try {
-    await fs.unlink(file);
-    line(io, `removed ${safe(file)}`);
-    return true;
-  } catch (err) {
-    if (isEnoent(err)) return true;
     const error = `could not remove ${safe(file)}: ${safeLines(errorMessage(err))}`;
     const hint = errorNextStep(err);
     onFailure?.({ error, ...(hint ? { nextStep: hint } : {}) });
@@ -993,7 +973,7 @@ async function serveUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, 
     const deleted = await runAndReport(exec, io, 'schtasks', ['/Delete', '/TN', taskName, '/F']);
     if (deleted.code === 0) {
       line(io, `removed Scheduled Task ${safe(taskName)}`);
-      return (await removeServeEnv(opts, io, onFailure)) && !endFailed ? 0 : 1;
+      return (await removeServiceFile(serveEnvPath(opts), io, onFailure, true)) && !endFailed ? 0 : 1;
     }
     // schtasks exits non-zero when the task is not there, which is the same
     // "was not installed" case the other two platforms report rather than
@@ -1004,7 +984,7 @@ async function serveUninstall(opts: ServeOptions, io: IO, deps: ServeDeps = {}, 
     // the fallback.
     if (!(await schtasksTaskState(exec, taskName)).exists || schtasksNotFound(deleted)) {
       line(io, `Scheduled Task ${safe(taskName)} was not installed`);
-      return (await removeServeEnv(opts, io, onFailure)) ? 0 : 1;
+      return (await removeServiceFile(serveEnvPath(opts), io, onFailure, true)) ? 0 : 1;
     }
     const why = (deleted.stderr || deleted.stdout).trim() || `exit ${deleted.code ?? 'error'}`;
     io.stderr(`lexicon: could not remove the Scheduled Task "${safe(taskName)}": ${safeLines(why)}\n`);
