@@ -40,10 +40,10 @@ import { exportClaudeMdWithin } from '../core/exporters/claudeMd.js';
 import { parseCorrection } from '../core/learn.js';
 import { neutralizeForModel, neutralizeMarkup, pathForModel, sanitizeForDisplayMax } from '../core/sanitize.js';
 import { queueCorrections } from '../core/pending.js';
-import { loadLexicon, loadMatcherIndex, recordHitsInBackground, resolvePaths } from '../core/store.js';
+import { INDEX_CACHE_FILE_NAME, loadLexicon, loadMatcherIndex, recordHitsInBackground, resolveGlobalPath } from '../core/store.js';
 import type { Correction, CorrectionLexicon } from '../core/learn.js';
 import type { LoadedLexicon, NormalizeResult, Replacement } from '../core/types.js';
-import { packageVersion } from '../util/package.js';
+import { HOOK_USAGE, entryFlagOutput } from '../util/flag-output.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
 import { errorCode, errorMessage } from '../util/errors.js';
@@ -122,6 +122,15 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
 }
 
 /**
+ * The index-cache read beside `cwd`'s global lexicon, started so
+ * `loadMatcherIndex` can wait on it rather than start it after the load and
+ * the correction pass (see its `cacheText`). Undefined when there is no file.
+ */
+function readIndexCacheEntry(cwd: string): Promise<string | undefined> {
+  return fs.readFile(join(dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
+}
+
+/**
  * What the `--refresh-cache` process runs: loads the lexicon for `cwd` the
  * way the prompt does (which rewrites the parse cache, or records the parse
  * failure), builds and writes the index cache, then releases the refresh
@@ -130,13 +139,14 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
 export async function refreshHookCaches(cwd: string): Promise<void> {
   let globalPath: string | undefined;
   try {
+    const indexCacheText = readIndexCacheEntry(cwd);
     const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
-    if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded);
+    if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded, { cacheText: indexCacheText });
   } catch {
     // a file that does not parse is recorded by loadLexicon; anything else is retried by a later prompt
   } finally {
-    await releaseCacheRefresh(globalPath ?? resolvePaths({ cwd }).global);
+    await releaseCacheRefresh(globalPath ?? resolveGlobalPath({ cwd }));
   }
 }
 
@@ -1146,6 +1156,9 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   if (typeof prompt !== 'string' || prompt.trim() === '') return '';
 
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
+  // The index-cache read starts with the lexicon load rather than after the
+  // correction pass (see loadMatcherIndex's cacheText).
+  const indexCacheText = readIndexCacheEntry(cwd);
   // Default loadLexicon merges the project file only when trusted; an
   // untrusted one shows up as skippedProject and is mentioned by path only.
   // A global file changed since it was cached may be served stale (loadForHook).
@@ -1177,7 +1190,7 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   // changed since a previous prompt built it (see loadMatcherIndex). The
   // match budget starts after it and, in the real hook (`elapsedMs`), is
   // what the process has left of HOOK_TOTAL_BUDGET_MS (see hookMatchBudget).
-  const index = loaded.merged.terms.length > 0 ? await loadMatcherIndex(loaded) : undefined;
+  const index = loaded.merged.terms.length > 0 ? await loadMatcherIndex(loaded, { cacheText: indexCacheText }) : undefined;
   const budget = opts.matchBudgetMs ?? (opts.elapsedMs ? hookMatchBudget(opts.elapsedMs(), head.length) : HOOK_MATCH_BUDGET_MS);
   // process.hrtime rather than performance.now: the `performance` global
   // loads node:perf_hooks on first touch, a few ms of a cold hook.
@@ -1405,11 +1418,7 @@ export function writeStdout(text: string, sink: StdoutSink = processSink): void 
  * be left waiting on a stdin that never ends. Same flags as `lexicon-mcp`.
  */
 export function hookFlagOutput(argv: readonly string[]): string | undefined {
-  if (argv.includes('--version') || argv.includes('-v')) return packageVersion(import.meta.url);
-  if (argv.includes('--help') || argv.includes('-h')) {
-    return 'Usage: hook.mjs [--version] [--help]  (Claude Code UserPromptSubmit and SessionStart hook for the personal lexicon; reads the hook JSON on stdin)';
-  }
-  return undefined;
+  return entryFlagOutput(argv, import.meta.url, HOOK_USAGE);
 }
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {

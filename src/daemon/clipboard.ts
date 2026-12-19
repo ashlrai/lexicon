@@ -275,7 +275,8 @@ export async function runClipboardDaemon(opts: ClipboardDaemonOptions = {}): Pro
       try {
         // parseSkipped: false: only the merged terms are used, so an untrusted
         // or changed project file is never parsed, on this or any reload.
-        lexicon = await loadLexicon({ cwd, parseSkipped: false });
+        // hydrateHits: false: matching and recordHits never read a count.
+        lexicon = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
         lexiconLoadedAt = now;
         lexiconStamp = stamp;
       } catch (e) {
@@ -518,7 +519,7 @@ export async function runClipboardOnce(opts: ClipboardOnceOptions = {}): Promise
     if (!quiet) out(`no changes (${why})\n`);
   } else {
     // Only the merged terms are used: an untrusted project file is never parsed.
-    const loaded = opts.lexicon ? await opts.lexicon() : await loadLexicon({ cwd, parseSkipped: false });
+    const loaded = opts.lexicon ? await opts.lexicon() : await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     const normalized = normalize(text, loaded.merged);
     result.changed = normalized.changed;
     result.corrections = normalized.replacements.length;

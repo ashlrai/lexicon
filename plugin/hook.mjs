@@ -65,6 +65,13 @@ var require_node_os = __commonJS({
   }
 });
 
+// builtin-cjs:node:url
+var require_node_url = __commonJS({
+  "builtin-cjs:node:url"(exports, module) {
+    module.exports = __require("node:url");
+  }
+});
+
 // src/util/compile-cache.ts
 var import_node_fs = __toESM(require_node_fs());
 var import_node_module = __toESM(require_node_module());
@@ -123,7 +130,58 @@ function enableCompileCache(opts = {}) {
   }
 }
 
+// src/util/package.ts
+var import_node_fs2 = __toESM(require_node_fs());
+var import_node_path3 = __toESM(require_node_path());
+var import_node_url = __toESM(require_node_url());
+
+// src/util/record.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// src/util/package.ts
+var PACKAGE_NAME = "@ashlr/lexicon";
+var UNKNOWN_VERSION = "0.0.0";
+function packageVersion(moduleUrl) {
+  return locatePackage(moduleUrl)?.version ?? UNKNOWN_VERSION;
+}
+var located = /* @__PURE__ */ new Map();
+function locatePackage(from) {
+  if (!located.has(from)) located.set(from, locatePackageUncached(from));
+  return located.get(from);
+}
+function locatePackageUncached(from) {
+  let dir = from.startsWith("file:") ? import_node_path3.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path3.default.resolve(from);
+  for (; ; ) {
+    try {
+      const pkg = JSON.parse((0, import_node_fs2.readFileSync)(import_node_path3.default.join(dir, "package.json"), "utf8"));
+      if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
+        return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
+      }
+    } catch {
+    }
+    const parent = import_node_path3.default.dirname(dir);
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+}
+
+// src/util/flag-output.ts
+var HOOK_USAGE = "Usage: hook.mjs [--version] [--help]  (Claude Code UserPromptSubmit and SessionStart hook for the personal lexicon; reads the hook JSON on stdin)";
+function entryFlagOutput(argv, moduleUrl, usage) {
+  if (argv.includes("--version") || argv.includes("-v")) return packageVersion(moduleUrl);
+  if (argv.includes("--help") || argv.includes("-h")) return usage;
+  return void 0;
+}
+
 // src/hooks/plugin-entry.ts
+var flagOutput = entryFlagOutput(process.argv.slice(2), import.meta.url, HOOK_USAGE);
+if (flagOutput !== void 0) {
+  process.stdout.write(`${flagOutput}
+`);
+  process.exit(0);
+}
 enableCompileCache();
 var target = new URL("./hook-main.mjs", import.meta.url).href;
 var BUNDLE_NEXT_STEP = "update the plugin with `claude plugin update lexicon@ashlrai` (restart Claude Code after), or for an npm install run `npm install -g @ashlr/lexicon` then `lexicon install claude --apply`";

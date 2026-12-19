@@ -18,7 +18,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { compareText } from './collate.js';
-import { MAX_LEXICON_BYTES, resolvePaths } from './store.js';
+import { MAX_LEXICON_BYTES, resolveGlobalPath } from './store.js';
 import type { StoreOptions } from './store.js';
 import type { LexiconFile } from './types.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
@@ -64,7 +64,7 @@ export const TRUST_ALL_ENV = 'LEXICON_TRUST_ALL';
 
 /** `<dirname(global lexicon)>/trust.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getTrustPath(opts: StoreOptions = {}): string {
-  return path.join(path.dirname(resolvePaths(opts).global), TRUST_FILE_NAME);
+  return path.join(path.dirname(resolveGlobalPath(opts)), TRUST_FILE_NAME);
 }
 
 /**
@@ -232,11 +232,9 @@ export async function writeTrustRegistry(registry: TrustRegistry, opts: StoreOpt
  * immediate directory counts: with `LEXICON_PATH=~/lexicon.yaml` a recursive
  * rule would silently trust every repository under the home directory.
  */
-async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<boolean> {
-  const globalPath = await canonicalPath(resolvePaths(opts).global);
-  const target = await canonicalPath(filePath);
-  if (target === globalPath) return true;
-  return path.dirname(target) === path.dirname(globalPath);
+async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promise<{ inside: boolean; target: string }> {
+  const [globalPath, target] = await Promise.all([canonicalPath(resolveGlobalPath(opts)), canonicalPath(filePath)]);
+  return { inside: target === globalPath || path.dirname(target) === path.dirname(globalPath), target };
 }
 
 /**
@@ -250,9 +248,10 @@ async function isInsideGlobalConfig(filePath: string, opts: StoreOptions): Promi
 export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {}): Promise<TrustStatus> {
   if (trustAllEnabled()) return 'trusted';
   if (!projectFile.exists) return 'trusted';
-  if (await isInsideGlobalConfig(projectFile.path, opts)) return 'trusted';
-  const key = await canonicalPath(projectFile.path);
-  const registry = await readTrustRegistry(opts);
+  // The config-dir check and the registry read need nothing from each
+  // other, so they run together rather than in turns.
+  const [{ inside, target: key }, registry] = await Promise.all([isInsideGlobalConfig(projectFile.path, opts), readTrustRegistry(opts)]);
+  if (inside) return 'trusted';
   const entry = registry.trusted[key];
   if (!entry) return 'untrusted';
   // The bytes that were parsed, when this object came from readLexiconFile:
@@ -273,9 +272,8 @@ export async function isTrusted(projectFile: LexiconFile, opts: StoreOptions = {
  */
 export async function untrustedByPath(filePath: string, opts: StoreOptions = {}): Promise<boolean> {
   if (trustAllEnabled()) return false;
-  if (await isInsideGlobalConfig(filePath, opts)) return false;
-  const registry = await readTrustRegistry(opts);
-  return !registry.trusted[await canonicalPath(filePath)];
+  const [{ inside, target: key }, registry] = await Promise.all([isInsideGlobalConfig(filePath, opts), readTrustRegistry(opts)]);
+  return !inside && registry.trusted[key] === undefined;
 }
 
 /**

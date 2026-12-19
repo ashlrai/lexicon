@@ -10,6 +10,16 @@
  */
 import { enableCompileCache } from '../util/compile-cache.js';
 import { errorMessage } from '../util/errors.js';
+import { HOOK_USAGE, entryFlagOutput } from '../util/flag-output.js';
+
+// A version or help flag is answered from this stub alone (the same text
+// main()'s hookFlagOutput gives): the hook bundle is not loaded to print a
+// line. Same flags the npm `lexicon-mcp` bin answers.
+const flagOutput = entryFlagOutput(process.argv.slice(2), import.meta.url, HOOK_USAGE);
+if (flagOutput !== undefined) {
+  process.stdout.write(`${flagOutput}\n`);
+  process.exit(0);
+}
 
 enableCompileCache();
 // A computed specifier, so esbuild leaves the import alone instead of inlining

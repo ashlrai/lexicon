@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { resolvePaths } from '../core/index.js';
+import { resolveGlobalPath } from '../core/index.js';
 import { redactSecrets } from '../core/redact.js';
 import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
@@ -57,7 +57,7 @@ const TOKEN_RE = /^[0-9a-fA-F]{32,128}$/;
 
 /** `<dirname(global lexicon)>/serve.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getServePath(opts: StoreOptions = {}): string {
-  return path.join(path.dirname(resolvePaths(opts).global), SERVE_FILE_NAME);
+  return path.join(path.dirname(resolveGlobalPath(opts)), SERVE_FILE_NAME);
 }
 
 function parseServeConfig(raw: unknown): ServeConfig | undefined {

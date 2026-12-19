@@ -23,7 +23,7 @@ import {
   loadPack,
   projectWriteTrusted,
   readLexiconFile,
-  resolvePaths,
+  resolveGlobalPath,
   suggestAliases,
 } from '../../core/index.js';
 import type {
@@ -88,7 +88,7 @@ function sameName(a: string, b: string): boolean {
 
 /** Canonicals already in the global lexicon (case-insensitive), so a seed never duplicates one. */
 async function globalCanonicals(ctx: Ctx): Promise<string[]> {
-  const global = resolvePaths({ cwd: ctx.cwd }).global;
+  const global = resolveGlobalPath({ cwd: ctx.cwd });
   if (!ctx.exists(global)) return [];
   try {
     return (await readLexiconFile(global, 'global')).lexicon.terms.map((t) => t.canonical);
@@ -175,7 +175,7 @@ async function askChecked(
 /** Step a: the global lexicon and the person/company seed. */
 export async function stepLexicon(ctx: Ctx): Promise<void> {
   stepHeading(ctx, 1, 'Global lexicon');
-  const global = resolvePaths({ cwd: ctx.cwd }).global;
+  const global = resolveGlobalPath({ cwd: ctx.cwd });
   ctx.summary.lexiconPath = global;
   if (ctx.plan) ctx.plan.lexiconPath = global;
   const existed = ctx.exists(global);

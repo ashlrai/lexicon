@@ -33,7 +33,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { buildIndex, loadLexicon, normalizeWithIndex, sanitizeForDisplayMax } from '../core/index.js';
+import { loadLexicon, loadMatcherIndex, normalizeWithIndex, sanitizeForDisplayMax } from '../core/index.js';
 import type { LoadedLexicon, MatcherIndex } from '../core/index.js';
 import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, daemonSinks, lexiconFilesStamp, onStopRequest, runClipboardOnce } from './clipboard.js';
 import type { ClipboardCommonOptions, ClipboardDaemonStop, ClipboardOnceResult } from './clipboard.js';
@@ -149,7 +149,10 @@ function lexiconCache(cwd: string, load: (cwd: string) => Promise<LoadedLexicon>
     if (current && next === stamp && now - loadedAt < LEXICON_RELOAD_MS) return;
     try {
       const loaded = await load(cwd);
-      current = { loaded, index: buildIndex(loaded.merged), generation: (current?.generation ?? 0) + 1 };
+      // The shared index-cache.json entry, as the hook and `lexicon serve`
+      // read it: a reload reads the entry the last build left instead of
+      // rebuilding the matcher in memory.
+      current = { loaded, index: await loadMatcherIndex(loaded), generation: (current?.generation ?? 0) + 1 };
     } catch (e) {
       // Keep serving the previous lexicon while the file is broken.
       if (!current) throw e;
@@ -338,7 +341,7 @@ export async function runExpanderServer(opts: ExpanderServerOptions = {}): Promi
   const { out, err } = daemonSinks(opts);
   const platform = opts.platform ?? process.platform;
   const socketPath = opts.socketPath ?? defaultExpanderSocketPath(opts.env ?? process.env, platform);
-  const load = opts.load ?? ((dir: string) => loadLexicon({ cwd: dir, parseSkipped: false }));
+  const load = opts.load ?? ((dir: string) => loadLexicon({ cwd: dir, parseSkipped: false, hydrateHits: false }));
   const lexicon = lexiconCache(cwd, load, (s) => {
     if (!quiet) err(s);
   });
