@@ -29,6 +29,7 @@ import { suggestAliases } from './suggest.js';
 import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from './types.js';
 import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { findRunnableSync } from '../util/which.js';
 import { actionableError } from '../util/errors.js';
 import { nodeChildProcess } from '../util/builtins.js';
@@ -297,7 +298,7 @@ export async function harvestRepo(root: string, opts: HarvestOptions = {}): Prom
  */
 export async function harvestReport(root: string, opts: HarvestOptions = {}): Promise<HarvestReport> {
   const absRoot = path.resolve(root);
-  const stat = safeStat(absRoot);
+  const stat = statIfPresentSync(absRoot);
   if (!stat || !stat.isDirectory()) {
     throw actionableError(`not a directory: ${absRoot}`, 'pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path');
   }
@@ -550,13 +551,6 @@ function readText(file: string): string | undefined {
   }
 }
 
-function safeStat(p: string): fs.Stats | undefined {
-  try {
-    return fs.statSync(p);
-  } catch {
-    return undefined;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Manifests

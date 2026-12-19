@@ -19,11 +19,12 @@
  * All process spawning and filesystem probing goes through `ImportSourceDeps`
  * (the same seam as `SetupDeps`), so tests never touch the machine.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { nodeChildProcess } from '../util/builtins.js';
 import { isRecord } from '../util/record.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
 import { compareText } from './collate.js';
@@ -65,20 +66,8 @@ const defaultDeps = (): Required<ImportSourceDeps> => ({
   exists: existsSync,
   readText: (p) => readFileSync(p, 'utf8'),
   readDir: (p) => readdirSync(p),
-  isDirectory: (p) => {
-    try {
-      return statSync(p).isDirectory();
-    } catch {
-      return false;
-    }
-  },
-  fileSize: (p) => {
-    try {
-      return statSync(p).size;
-    } catch {
-      return undefined;
-    }
-  },
+  isDirectory: (p) => statIfPresentSync(p)?.isDirectory() ?? false,
+  fileSize: (p) => statIfPresentSync(p)?.size,
   exec: (file, args) =>
     nodeChildProcess().execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
 });

@@ -16,7 +16,6 @@
  *  - Tool handlers never throw; failures come back as `{ isError: true }` results so
  *    the calling agent sees a readable message instead of a protocol error.
  */
-import { statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as z from 'zod';
@@ -33,6 +32,7 @@ import { toolAnnotations } from './annotations.js';
 import { MCP_NORMALIZE_BUDGET_MS, MCP_NORMALIZE_MAX_CHARS } from './tools/terms.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';
+import { filesStampSync, statIfPresentSync } from '../util/fs.js';
 import { plural } from '../util/text.js';
 import { formatJson } from '../util/text.js';
 
@@ -108,7 +108,7 @@ export function dirsFromRoots(roots: ReadonlyArray<{ uri: string }>): string[] {
     if (typeof root?.uri !== 'string' || !root.uri.startsWith('file:')) continue;
     try {
       const dir = fileURLToPath(root.uri);
-      if (statSync(dir).isDirectory()) dirs.push(dir);
+      if (statIfPresentSync(dir)?.isDirectory()) dirs.push(dir);
     } catch {
       // not a usable local path; try the next root
     }
@@ -290,17 +290,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     // size+mtime+inode catches a write whether it replaced or rewrote the
     // file ('-' when it is missing), the stamp lexiconFilesStamp gives the
     // daemons; the project path itself is in it so a roots change misses.
-    const stamp = `${paths.project ?? ''}|${files
-      .map((file) => {
-        if (file === '') return '-';
-        try {
-          const st = statSync(file, { throwIfNoEntry: false });
-          return st ? `${st.size}:${st.mtimeMs}:${st.ino}` : '-';
-        } catch {
-          return '-';
-        }
-      })
-      .join('|')}`;
+    const stamp = `${paths.project ?? ''}|${filesStampSync(files)}`;
     const optsKey = `${loadOpts.parseSkipped ?? ''}|${loadOpts.hydrateHits ?? ''}`;
     const hit = loadCache.get(optsKey);
     if (hit && hit.stamp === stamp) return hit.loaded;
