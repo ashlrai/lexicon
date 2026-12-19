@@ -52,6 +52,15 @@ export interface RejectedAlias {
   rejectedAt: string;
 }
 
+/**
+ * yaml loads on demand: it is off the prompt hook's warm path. The `default`
+ * fallback is load-bearing, as in store.ts's loader: yaml is CommonJS, and in
+ * the esbuild CLI bundle its dynamic import resolves to a chunk that exports
+ * only `default`, so `parse` read straight off the namespace is undefined.
+ */
+const yamlModule = (): Promise<typeof import('yaml')> =>
+  import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
+
 export class PendingFileError extends Error {
   readonly nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
 }
@@ -135,9 +144,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
   }
   let doc: unknown;
   try {
-    // Dynamic import: yaml is off the prompt hook's warm path (see store.ts's
-    // yamlModule for the same trade).
-    doc = (await import('yaml')).parse(text);
+    doc = (await yamlModule()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -168,7 +175,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
 async function writePending(file: string, entries: PendingAlias[], rejected: RejectedAlias[]): Promise<void> {
   const doc: Record<string, unknown> = { version: 1, pending: entries };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await import('yaml')).stringify(doc), { mode: 0o600 });
+  await writeFileAtomic(file, HEADER + (await yamlModule()).stringify(doc), { mode: 0o600 });
 }
 
 export interface QueueOptions extends StoreOptions {

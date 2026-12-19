@@ -82,7 +82,7 @@ Applying creates the term in the global file (`--project` for the project
 
 A rewrite in the history whose original is a single everyday word
 (`lacks` -> `Locus`) made by a phonetic or fuzzy guess, not by an alias you
-listed. Confidence 0.70 when the current matcher would still do it, 0.50 to
+listed. Confidence 0.70 when the current matcher would still do it, 0.55 to
 0.65 when only an older version did. Applying adds the word to that term's
 `never` list, which blocks every inexact pass for that pair from then on.
 
