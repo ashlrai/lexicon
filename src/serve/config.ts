@@ -17,7 +17,7 @@ import { redactSecrets } from '../core/redact.js';
 import type { StoreOptions } from '../core/index.js';
 import { withFileLock, writeFileAtomic } from '../util/atomic.js';
 import { isRecord } from '../util/record.js';
-import { actionableError, errorCode, errorMessage } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { readFileIfPresent } from '../util/fs.js';
 import { posixShellWord } from '../util/shell.js';
 import { formatJson, stripBom } from '../util/text.js';
@@ -101,12 +101,11 @@ function readErrorResult(file: string, err: unknown): ServeConfigRead {
   // Only a missing file is one lexicon serve creates: a serve.json that is
   // a directory or unreadable (EISDIR, EACCES) was reported as missing too,
   // and lexicon serve then failed on it instead of creating anything.
-  const code = errorCode(err);
-  if (code === 'ENOENT') return { status: 'missing', path: file, reason: MISSING_REASON };
+  if (isEnoent(err)) return { status: 'missing', path: file, reason: MISSING_REASON };
   return {
     status: 'unusable',
     path: file,
-    reason: `could not be read (${typeof code === 'string' ? code : errorMessage(err)}); make it a readable file, or remove it so lexicon serve makes a new token`,
+    reason: `could not be read (${errorCode(err) ?? errorMessage(err)}); make it a readable file, or remove it so lexicon serve makes a new token`,
   };
 }
 
