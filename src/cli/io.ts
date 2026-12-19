@@ -14,7 +14,7 @@ import path from 'node:path';
 // path, and the barrel's `export *` graph (exporters, importers, packs,
 // registry, ...) is evaluated wherever the barrel is.
 import { sanitizeForDisplay, sanitizeForDisplayMax } from '../core/sanitize.js';
-import { commandLine, shellWord } from '../core/shell.js';
+import { commandLine, shellWord } from '../util/shell.js';
 import { isProjectTrustError } from '../core/store.js';
 import { skippedProjectNote } from '../core/notes.js';
 import { TERM_CATEGORIES } from '../core/types.js';

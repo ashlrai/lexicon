@@ -35484,13 +35484,6 @@ var init_importers = __esm({
   }
 });
 
-// src/core/shell.ts
-var init_shell2 = __esm({
-  "src/core/shell.ts"() {
-    init_shell();
-  }
-});
-
 // src/core/conflict-note.ts
 function conflictRemoveCommand(c, show = (s) => s, platform = hostPlatform()) {
   return commandLine(["lexicon", "remove", show(c.canonical), "--alias", show(c.spelling), `--${c.scope}`], platform);
@@ -35526,7 +35519,7 @@ function reversedCorrectionNote(heard, meant, canonical, scope, audience = "cli"
 }
 var init_conflict_note = __esm({
   "src/core/conflict-note.ts"() {
-    init_shell2();
+    init_shell();
     init_text();
   }
 });
@@ -38329,7 +38322,7 @@ var init_core3 = __esm({
     init_packs();
     init_registry();
     init_demo();
-    init_shell2();
+    init_shell();
     init_info();
   }
 });
@@ -38658,7 +38651,7 @@ function spawnHandshake(command, timeoutMs, env) {
     child.on("error", (err) => {
       clearTimeout(timer);
       finish(
-        err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }
+        isEnoent(err) ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }
       );
     });
     child.on("close", (code) => {
@@ -38752,6 +38745,7 @@ var DOCTOR_COMPANIONS, COMPANION_TIMEOUT_MS, DOCTOR_FIX_CAPABILITY, DOCTOR_FIX_C
 var init_companions = __esm({
   "src/cli/companions.ts"() {
     init_builtins();
+    init_errors3();
     init_which();
     DOCTOR_COMPANIONS = [
       { name: "locus", command: "locus", repo: "ashlrai/locus" },
@@ -43039,7 +43033,7 @@ var init_io = __esm({
     import_node_fs21 = __toESM(require_node_fs());
     import_node_path19 = __toESM(require_node_path());
     init_sanitize();
-    init_shell2();
+    init_shell();
     init_store();
     init_types();
     init_errors3();

@@ -59,7 +59,7 @@ import path from 'node:path';
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
 // is instantiated -- for `lexicon list` that was most of the bundle's payload.
 import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
-import { commandLine } from '../core/shell.js';
+import { commandLine } from '../util/shell.js';
 import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
   addTerm,
