@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliRefusal, line, type IO } from './args.js';
@@ -39,7 +39,7 @@ export function selectTests(paths: string[], root: string) {
 }
 
 export function changedFiles(cwd: string): { root: string; files: string[] } {
-  const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args: string[]) => nodeChildProcess().execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const split = (output: string) => output.split('\0').filter(Boolean);
   const nameThem = 'name the changed files yourself: lexicon test-select <file...>';
   try {

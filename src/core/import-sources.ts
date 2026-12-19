@@ -19,10 +19,10 @@
  * All process spawning and filesystem probing goes through `ImportSourceDeps`
  * (the same seam as `SetupDeps`), so tests never touch the machine.
  */
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { nodeChildProcess } from '../util/builtins.js';
 import { isRecord } from '../util/record.js';
 import { actionableError } from '../util/errors.js';
 import { IMPLEMENTED_IMPORT_SOURCES } from './caps.js';
@@ -80,7 +80,7 @@ const defaultDeps = (): Required<ImportSourceDeps> => ({
     }
   },
   exec: (file, args) =>
-    execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
+    nodeChildProcess().execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }),
 });
 
 export interface SourceAvailability {

@@ -5,7 +5,8 @@
  * user unit on Linux, a Task Scheduler logon task on Windows).
  * Handlers are exported for tests; registerServeCommands() in program.ts only wires commander.
  */
-import { spawn } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
+import type { spawn } from 'node:child_process';
 import { existsSync, fstatSync, ftruncateSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import { homeDir } from '../util/xdg.js';
@@ -159,7 +160,7 @@ export const defaultServeExec: ServeExec = (cmd, args) =>
     let stderr = '';
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = nodeChildProcess().spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (err) {
       resolve({ code: null, stdout: '', stderr: errorMessage(err) });
       return;
