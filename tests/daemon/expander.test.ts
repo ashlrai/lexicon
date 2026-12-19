@@ -165,4 +165,76 @@ describe('Expander', () => {
     expect(isExpanderNamedKey('Backspace')).toBe(true);
     expect(isExpanderNamedKey('a')).toBe(false);
   });
+
+  describe('context-gated expansion', () => {
+    const ecosystemLexicon: Lexicon = {
+      version: 1,
+      terms: [
+        { canonical: 'Ashlr.AI', aliases: ['Ashler'] },
+        { canonical: 'Phantom', aliases: ['fantom'] },
+        { canonical: 'Locus', aliases: ['Lucas'], context: ['phantom', 'ashlr', 'com.apple.Terminal'] },
+        { canonical: 'Weyv', aliases: ['wave'], context: ['ashlr', 'phantom', 'locus', 'com.example'] },
+      ],
+    };
+
+    it('leaves context-gated terms alone without matching buffer or caller context', () => {
+      const f = new Field(new Expander(ecosystemLexicon, { context: { bundleId: 'com.apple.MobileSMS' } }));
+      f.type('ask Lucas to wave ');
+      expect(f.value).toBe('ask Lucas to wave ');
+      expect(f.actions).toHaveLength(0);
+    });
+
+    it('expands context-gated terms from bundleId and preserves context across Enter', () => {
+      const e = new Expander(ecosystemLexicon, { context: { bundleId: 'com.apple.Terminal' } });
+      const f = new Field(e).type('check Lucas ');
+      expect(f.value).toBe('check Locus ');
+      expect(f.actions[0]).toMatchObject({ kind: 'expand', backspaces: 6, insert: 'Locus ' });
+      // Enter forgets the buffer, not the focused app's bundleId.
+      e.key('Enter');
+      f.value = '';
+      f.type('ping Lucas ');
+      expect(f.value).toBe('ping Locus ');
+      // Switching to another app stops the gated expansion.
+      e.setContext({ bundleId: 'com.apple.MobileSMS' });
+      f.type('and Lucas ');
+      expect(f.value).toBe('ping Locus and Lucas ');
+    });
+
+    it('expands from recentText even after the rolling buffer trims past maxBuffer', () => {
+      const e = new Expander(ecosystemLexicon, { maxBuffer: 32, context: { recentText: 'Working on Phantom' } });
+      const f = new Field(e).type('word '.repeat(20));
+      expect(e.buffer.length).toBeLessThanOrEqual(32);
+      f.type('check Lucas and wave ');
+      expect(f.value.endsWith('check Locus and Weyv ')).toBe(true);
+    });
+
+    it('does not join tokens across recentText and bundleId boundaries', () => {
+      const e = new Expander(ecosystemLexicon, { context: { recentText: 'com', bundleId: 'example' } });
+      const f = new Field(e).type('wave ');
+      expect(f.value).toBe('wave ');
+      expect(f.actions).toHaveLength(0);
+    });
+
+    it('supports Backspace undo after a context-gated expansion without re-expanding', () => {
+      const e = new Expander(ecosystemLexicon, { context: { bundleId: 'com.apple.Terminal' } });
+      const f = new Field(e).type('Lucas ');
+      expect(f.value).toBe('Locus ');
+      f.backspace();
+      expect(f.value).toBe('Lucas');
+      expect(f.actions[1]).toMatchObject({ kind: 'undo', insert: 'Lucas' });
+      f.type(' is a colleague ');
+      expect(f.value).toBe('Lucas is a colleague ');
+    });
+
+    it('returns a defensive copy of context and clears initial normalize.context via setContext(undefined)', () => {
+      const e = new Expander(ecosystemLexicon, { normalize: { context: { recentText: 'Phantom', bundleId: '' } } });
+      expect(e.context).toEqual({ recentText: 'Phantom' });
+      const snapshot = e.context!;
+      snapshot.recentText = 'mutated';
+      expect(e.context).toEqual({ recentText: 'Phantom' });
+      e.setContext(undefined);
+      expect(e.context).toBeUndefined();
+      expect(new Field(e).type('Lucas ').value).toBe('Lucas ');
+    });
+  });
 });

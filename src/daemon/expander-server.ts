@@ -16,10 +16,11 @@
  * `{ id, ok: true, ... }` or `{ id, ok: false, error }`.
  *
  *   {"op":"ping"}                        -> { version, terms }
- *   {"op":"normalize","text":"..."}      -> { output, changed, replacements }
+ *   {"op":"normalize","text":"...","context":{...}} -> { output, changed, replacements }
  *   {"op":"type","text":"a"}             -> { action: ExpansionAction | null }
  *   {"op":"key","key":"Backspace"}       -> { action: ExpansionAction | null }
- *   {"op":"reset"}                       -> {}
+ *   {"op":"context","context":{...}|null}-> {}
+ *   {"op":"reset","context":{...}|null}  -> {}
  *   {"op":"clipboard","paste":true}      -> { changed, written, corrections, pasted }
  *
  * `type`/`key`/`reset` drive the expansion core (./expander.ts); each
@@ -37,7 +38,7 @@ import type { LoadedLexicon, MatcherIndex } from '../core/index.js';
 import { LEXICON_RELOAD_MS, MAX_CLIPBOARD_CHARS, daemonSinks, lexiconFilesStamp, onStopRequest, runClipboardOnce } from './clipboard.js';
 import type { ClipboardCommonOptions, ClipboardDaemonStop, ClipboardOnceResult } from './clipboard.js';
 import { Expander, isExpanderNamedKey } from './expander.js';
-import type { ExpanderOptions, ExpansionAction } from './expander.js';
+import type { ExpanderContext, ExpanderOptions, ExpansionAction } from './expander.js';
 import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-client.js';
 import { packageVersion } from '../util/package.js';
 import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
@@ -60,6 +61,10 @@ export interface ExpanderServerOptions extends ClipboardCommonOptions {
 export const MAX_EXPANDER_REQUEST_CHARS = 4 * MAX_CLIPBOARD_CHARS;
 /** Longest `type` chunk: a dictation tool may inject a sentence, not a document. */
 export const MAX_EXPANDER_TYPE_CHARS = 4096;
+/** Longest `context.recentText` string accepted over the socket. */
+export const MAX_EXPANDER_CONTEXT_TEXT_CHARS = MAX_CLIPBOARD_CHARS;
+/** Longest `context.bundleId` string accepted over the socket. */
+export const MAX_EXPANDER_BUNDLE_ID_CHARS = 255;
 /** Most bytes a Unix socket path may have (macOS and the BSDs: 104 with the NUL). */
 const MAX_UNIX_SOCKET_PATH_BYTES = 103;
 
@@ -167,6 +172,35 @@ function lexiconCache(cwd: string, load: (cwd: string) => Promise<LoadedLexicon>
 
 type Json = Record<string, unknown>;
 
+/** Validate an optional caller context object without echoing its values in errors. */
+function parseExpanderContext(raw: unknown, allowNull: boolean): ExpanderContext | undefined {
+  if (raw === null && allowNull) return undefined;
+  if (!isRecord(raw)) {
+    throw new Error(allowNull ? 'context must be an object or null' : 'context must be an object');
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== 'recentText' && key !== 'bundleId') {
+      throw new Error('context only accepts "recentText" and "bundleId"');
+    }
+  }
+  const out: ExpanderContext = {};
+  if (raw.recentText !== undefined) {
+    if (typeof raw.recentText !== 'string') throw new Error('context.recentText must be a string');
+    if (raw.recentText.length > MAX_EXPANDER_CONTEXT_TEXT_CHARS) {
+      throw new Error(`context.recentText is longer than ${MAX_EXPANDER_CONTEXT_TEXT_CHARS} characters`);
+    }
+    if (raw.recentText !== '') out.recentText = raw.recentText;
+  }
+  if (raw.bundleId !== undefined) {
+    if (typeof raw.bundleId !== 'string') throw new Error('context.bundleId must be a string');
+    if (raw.bundleId.length > MAX_EXPANDER_BUNDLE_ID_CHARS) {
+      throw new Error(`context.bundleId is longer than ${MAX_EXPANDER_BUNDLE_ID_CHARS} characters`);
+    }
+    if (raw.bundleId !== '') out.bundleId = raw.bundleId;
+  }
+  return out.recentText !== undefined || out.bundleId !== undefined ? out : undefined;
+}
+
 /** What one connection needs from the server. */
 interface ConnectionContext {
   lexicon: LexiconCache;
@@ -179,14 +213,24 @@ interface ConnectionContext {
 export function createExpanderSession(ctx: ConnectionContext): (req: unknown) => Promise<Json> {
   let expander: Expander | undefined;
   let generation = 0;
+  let sessionContext: ExpanderContext | undefined;
+  let hasSessionContext = false;
+
+  const setSessionContext = (next: ExpanderContext | undefined): void => {
+    sessionContext = next;
+    hasSessionContext = true;
+    expander?.setContext(next);
+  };
 
   const withExpander = async (refresh: boolean): Promise<Expander> => {
     // A keystroke with no whitespace cannot expand, so it skips the stat of
     // the lexicon files; the next word boundary picks up any edit.
     if (expander && !refresh) return expander;
     const lex = await ctx.lexicon.get();
-    if (!expander) expander = new Expander(lex.index, ctx.expanderOptions);
-    else if (lex.generation !== generation) expander.setIndex(lex.index);
+    if (!expander) {
+      const opts = hasSessionContext ? { ...ctx.expanderOptions, context: sessionContext } : ctx.expanderOptions;
+      expander = new Expander(lex.index, opts);
+    } else if (lex.generation !== generation) expander.setIndex(lex.index);
     generation = lex.generation;
     return expander;
   };
@@ -234,8 +278,9 @@ export function createExpanderSession(ctx: ConnectionContext): (req: unknown) =>
       case 'normalize': {
         if (typeof req.text !== 'string') throw new Error('normalize expects "text" (a string)');
         if (req.text.length > MAX_CLIPBOARD_CHARS) throw new Error(`text is longer than ${MAX_CLIPBOARD_CHARS} characters`);
+        const context = req.context === undefined ? undefined : parseExpanderContext(req.context, false);
         const lex = await ctx.lexicon.get();
-        const result = normalizeWithIndex(req.text, lex.index);
+        const result = normalizeWithIndex(req.text, lex.index, context ? { context } : undefined);
         return {
           output: result.output,
           changed: result.changed,
@@ -261,15 +306,24 @@ export function createExpanderSession(ctx: ConnectionContext): (req: unknown) =>
         const e = await withExpander(false);
         return actionJson(e.key(req.key));
       }
-      case 'reset':
+      case 'context': {
+        if (!('context' in req)) throw new Error('context expects "context" (an object or null)');
+        setSessionContext(parseExpanderContext(req.context, true));
+        return {};
+      }
+      case 'reset': {
+        if ('context' in req && req.context !== undefined) {
+          setSessionContext(parseExpanderContext(req.context, true));
+        }
         expander?.reset();
         return {};
+      }
       case 'clipboard': {
         if (req.paste !== undefined && typeof req.paste !== 'boolean') throw new Error('clipboard "paste" must be true or false');
         return { ...(await ctx.clipboard(req.paste === true)) };
       }
       default:
-        throw new Error(`unknown op; expected ping, normalize, type, key, reset, clipboard or cli-read`);
+        throw new Error(`unknown op; expected ping, normalize, type, key, context, reset, clipboard or cli-read`);
     }
   };
 }

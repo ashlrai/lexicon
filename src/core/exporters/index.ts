@@ -7,7 +7,7 @@ import { EXPORT_ALIAS_ROW_FORMATS, EXPORT_FORMAT_ALIASES, EXPORT_MAX_LIMIT } fro
 import { EXPORT_FORMATS } from '../types.js';
 /** Declared in core/types.ts (next to the ExportFormat union it derives); re-exported here, where callers look for it. */
 export { EXPORT_FORMATS } from '../types.js';
-import type { ExportFormat, ExportOptions, Lexicon, Term } from '../types.js';
+import type { ExportFormat, ExportOptions, Lexicon } from '../types.js';
 import { exportAssemblyai } from './assemblyai.js';
 import { exportSpeechmatics } from './speechmatics.js';
 import { exportAzure } from './azure.js';

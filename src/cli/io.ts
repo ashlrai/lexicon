@@ -21,6 +21,7 @@ import { TERM_CATEGORIES } from '../core/types.js';
 import type { LearnConflict } from '../core/conflict-note.js';
 import type { LoadedLexicon, TermCategory } from '../core/types.js';
 import type { StoreOptions, TermHolder } from '../core/store.js';
+import { debugRequested } from '../util/debug.js';
 import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
 import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
@@ -36,7 +37,6 @@ export {
   line,
   parseIntOption,
   parseOffsetOption,
-  positiveIntOption,
   printJson,
   printJsonError,
   type IO,
@@ -327,11 +327,10 @@ export function fail(io: IO, err: unknown, json?: boolean, code: number = EXIT_F
   return code;
 }
 
-/** True under the global `--debug` flag or `LEXICON_DEBUG=1`. */
-export function debugRequested(argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): boolean {
-  const end = argv.indexOf('--', 2);
-  return env.LEXICON_DEBUG === '1' || argv.slice(2, end === -1 ? undefined : end).includes('--debug');
-}
+// The flag check lives in src/util/ so entries that must not load the core
+// (the MCP server's fatal handler) can ask it too; re-exported for the many
+// `from './io.js'` callers.
+export { debugRequested } from '../util/debug.js';
 
 /** The `nextStep` of a pack name that is neither a starter pack nor a community ref. */
 export const PACK_NOT_FOUND_NEXT_STEP =

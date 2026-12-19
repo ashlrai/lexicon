@@ -944,9 +944,11 @@ describe('detectClipboardBackend', () => {
 
   // Catches: an unsupported platform was named with no way forward.
   it('an unsupported platform names --backend and lexicon normalize', async () => {
-    await expect(detectClipboardBackend('android', {}, which('xclip'))).rejects.toThrow(
-      'clipboard daemon does not support platform "android"; pass --backend <pbcopy|wl|xclip|xsel|powershell> if one of those tools works here, or pipe the text through lexicon normalize instead',
-    );
+    await expect(detectClipboardBackend('android', {}, which('xclip'))).rejects.toMatchObject({
+      message: 'clipboard daemon does not support platform "android"',
+      nextStep:
+        'pass --backend <pbcopy|wl|xclip|xsel|powershell> if one of those tools works here, or pipe the text through lexicon normalize instead',
+    });
   });
 
   it('win32 -> powershell (pwsh fallback)', async () => {

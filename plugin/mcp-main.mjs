@@ -30268,14 +30268,14 @@ function assertReadsBack(text, filePath, deps) {
   try {
     raw = parseYaml6(text, { prettyErrors: false });
   } catch (err) {
-    throw new InputError(
+    throw new Error(
       `Refusing to write lexicon at ${filePath}: the YAML it produced does not parse back: ${errorMessage(err)}`
     );
   }
   try {
     return parseLexicon2(raw ?? emptyLexicon());
   } catch (err) {
-    throw new InputError(`Refusing to write lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Refusing to write lexicon at ${filePath}: ${errorMessage(err)}`);
   }
 }
 function withLexiconLock(filePath, fn, opts) {
@@ -30913,7 +30913,7 @@ var init_store = __esm({
     yamlModule = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     schemaModule = () => Promise.resolve().then(() => (init_schema(), schema_exports));
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
-    PARSE_CACHE_MIN_BYTES = 8 * 1024;
+    PARSE_CACHE_MIN_BYTES = 32;
     PARSE_CACHE_VERSION = 5;
     TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
     TERM_SCOPE_SET = new Set(TERM_SCOPES);
@@ -33858,7 +33858,7 @@ function selectImportCandidates(candidates, approvedIds) {
   const seen = /* @__PURE__ */ new Set();
   for (const id of approvedIds) {
     const candidate = byId.get(id);
-    if (!candidate) throw new Error("approved candidate is absent from the preview; preview again before importing");
+    if (!candidate) throw new InputError("approved candidate is absent from the preview; preview again before importing");
     if (seen.has(id)) continue;
     seen.add(id);
     selected.push(candidate);
@@ -33869,6 +33869,7 @@ var init_import_preview = __esm({
   "src/core/import-preview.ts"() {
     init_collate();
     init_hash();
+    init_errors3();
   }
 });
 
@@ -37512,7 +37513,10 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
         }
         if (opts.scope === "project" && !opts.leaveUntrusted) await restoreTrustEntry(target, pinBefore, opts);
       } catch (rollback) {
-        throw new AggregateError([err, rollback], "registry install failed and rollback was incomplete");
+        throw actionableError(
+          `registry install failed and rollback was incomplete: ${errorMessage(err)} (rollback: ${errorMessage(rollback)})`,
+          `check ${files.join(", ")} (some may be left half-written); lexicon doctor reports lexicon problems, then run the command again`
+        );
       }
       throw err;
     }
@@ -37675,7 +37679,10 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
         }
         if (scoped.scope === "project") await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
-        throw new AggregateError([err, rollback], "registry removal failed and rollback was incomplete");
+        throw actionableError(
+          `registry removal failed and rollback was incomplete: ${errorMessage(err)} (rollback: ${errorMessage(rollback)})`,
+          `check ${files.join(", ")} (some may be left half-written); lexicon doctor reports lexicon problems, then run the command again`
+        );
       }
       throw err;
     }
@@ -38507,6 +38514,16 @@ var init_core3 = __esm({
   }
 });
 
+// src/util/debug.ts
+function debugRequested(argv = process.argv, env = process.env) {
+  const end = argv.indexOf("--", 2);
+  return env.LEXICON_DEBUG === "1" || argv.slice(2, end === -1 ? void 0 : end).includes("--debug");
+}
+var init_debug = __esm({
+  "src/util/debug.ts"() {
+  }
+});
+
 // src/serve/defaults.ts
 var DEFAULT_PORT, DEFAULT_HOST;
 var init_defaults = __esm({
@@ -39148,8 +39165,9 @@ async function detectClipboardBackend(platform = process.platform, env = process
       throw actionableError(`no clipboard tool found (${session}); ${LINUX_INSTALL_HINT}`, NO_CLIPBOARD_NEXT_STEP);
     }
     default:
-      throw new Error(
-        `clipboard daemon does not support platform "${platform}"; pass --backend <${CLIPBOARD_BACKEND_NAMES.join("|")}> if one of those tools works here, or pipe the text through lexicon normalize instead`
+      throw actionableError(
+        `clipboard daemon does not support platform "${platform}"`,
+        `pass --backend <${CLIPBOARD_BACKEND_NAMES.join("|")}> if one of those tools works here, or pipe the text through lexicon normalize instead`
       );
   }
 }
@@ -43095,10 +43113,6 @@ function fail(io, err, json, code = EXIT_FAILURE) {
   debugStack(io, err);
   return code;
 }
-function debugRequested(argv = process.argv, env = process.env) {
-  const end = argv.indexOf("--", 2);
-  return env.LEXICON_DEBUG === "1" || argv.slice(2, end === -1 ? void 0 : end).includes("--debug");
-}
 function ownNextStep(err) {
   if (err instanceof Error && err.name === "PackNotFoundError") return PACK_NOT_FOUND_NEXT_STEP;
   return nextStepOf(err);
@@ -43144,6 +43158,7 @@ var init_io = __esm({
     init_shell();
     init_store();
     init_types();
+    init_debug();
     init_errors3();
     init_args();
     init_exit_codes();
@@ -43381,7 +43396,10 @@ function execFailure(err) {
   const text = (stream) => typeof stream === "string" ? stream.trim() : "";
   const detail = text(err.stderr) || text(err.stdout);
   if (!detail) return err;
-  return new Error(`${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`);
+  return actionableError(
+    `${errorMessage(err)}: ${detail.split("\n").slice(0, 3).join(" ")}`,
+    "run the failed command yourself to see the whole error, fix what it reports, then run the lexicon command again"
+  );
 }
 var import_node_fs22, import_node_path21, import_node_url3, HOOK_EVENTS, LEXICON_HOOK_COMMAND, INSTALLED_HOOK_SCRIPT, SETTINGS_HOOKS_NEXT_STEP, NPX_CACHE_SEGMENT, PLUGIN_CACHE_SEGMENT;
 var init_claude_settings = __esm({
@@ -58980,6 +58998,7 @@ function skippedProjectFields(loaded, consequence) {
 
 // src/mcp/server.ts
 init_errors3();
+init_debug();
 init_record();
 
 // src/mcp/tools/terms.ts
@@ -60939,9 +60958,14 @@ async function run(argv) {
   }
   await main();
 }
+function fatalReport(err, argv = process.argv, env = process.env) {
+  const first = `fatal: ${errorMessage(err)}`;
+  if (debugRequested(argv, env) && err instanceof Error && err.stack) return [first, err.stack];
+  return [first, "run lexicon doctor to check the install; rerun with LEXICON_DEBUG=1 to print the stack"];
+}
 if (isMainModule(import.meta.url)) {
   run(process.argv.slice(2)).catch((err) => {
-    log("fatal:", errorMessage(err));
+    for (const line2 of fatalReport(err)) log(line2);
     process.exit(1);
   });
 }
@@ -60952,6 +60976,7 @@ export {
   cliFlagOutput,
   createServer2 as createServer,
   dirsFromRoots,
+  fatalReport,
   main,
   run,
   strictInput,

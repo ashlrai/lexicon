@@ -21009,7 +21009,7 @@ async function parseLexiconText(text, filePath, scope) {
   return { path: filePath, scope, lexicon, exists: true };
 }
 var PARSE_CACHE_FILE_NAME = "parse-cache.json";
-var PARSE_CACHE_MIN_BYTES = 8 * 1024;
+var PARSE_CACHE_MIN_BYTES = 32;
 var PARSE_CACHE_VERSION = 5;
 function cacheChecksum(text) {
   let h = 2166136261;

@@ -131,6 +131,8 @@ describe('read-only CLI commands and an untrusted project lexicon', () => {
     for (const json of [true, false]) {
       vi.mocked(core.loadLexicon).mockClear();
       schemaParses.canonicals.length = 0;
+      // The first load caches the global parse; drop it so the second still parses.
+      await fs.rm(path.join(path.dirname(globalPath), 'parse-cache.json'), { force: true });
       const io = makeIO();
       expect(await runSuggest({ cwd: repo, globalPath, json }, io), io.err).toBe(0);
       expect(core.loadLexicon).toHaveBeenCalledTimes(1);

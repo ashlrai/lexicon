@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 import { banner, builtinsViaRequire, lazyAjvProvider } from '../scripts/bundle-shared.mjs';
@@ -60,5 +60,38 @@ describe('lazyAjvProvider', () => {
     expect(out.ok).toEqual({ valid: true, data: 'a' });
     expect(out.bad.valid).toBe(false);
     expect(out.bad.errorMessage).toMatch(/must be string/);
+  });
+
+  it('keeps parent and local schema references distinct in the committed MCP bundle', () => {
+    // fast-uri 3.1.9 preserves leading parent segments when resolving relative
+    // schema IDs. An older bundled copy collapses both IDs to item.json.
+    const bundle = pathToFileURL(path.join(ROOT, 'plugin', 'mcp-main.mjs')).href;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { createServer } from ${JSON.stringify(bundle)};
+      const server = createServer();
+      try {
+        const check = server.server._jsonSchemaValidator.getValidator({
+          $id: 'root.json',
+          $defs: {
+            parent: { $id: '../item.json', type: 'string' },
+            local: { $id: 'item.json', type: 'number' },
+          },
+          type: 'object',
+          properties: {
+            parent: { $ref: '../item.json' },
+            local: { $ref: 'item.json' },
+          },
+          required: ['parent', 'local'],
+        });
+        console.log(JSON.stringify([
+          check({ parent: 'value', local: 1 }).valid,
+          check({ parent: 1, local: 'value' }).valid,
+        ]));
+      } finally {
+        await server.close();
+      }
+    `], { encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual([true, false]);
   });
 });

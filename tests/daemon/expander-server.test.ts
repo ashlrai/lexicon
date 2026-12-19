@@ -7,7 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedLexicon, Lexicon } from '../../src/core/types.js';
 import { runDaemonCommand } from '../../src/daemon/clipboard.js';
 import { nextStepOf } from '../../src/util/errors.js';
-import { createExpanderSession, prepareSocketPath, runExpanderServer } from '../../src/daemon/expander-server.js';
+import {
+  MAX_EXPANDER_BUNDLE_ID_CHARS,
+  MAX_EXPANDER_CONTEXT_TEXT_CHARS,
+  createExpanderSession,
+  prepareSocketPath,
+  runExpanderServer,
+} from '../../src/daemon/expander-server.js';
 import { defaultExpanderSocketPath } from '../../src/daemon/fast-client.js';
 import type { ExpanderServerOptions } from '../../src/daemon/expander-server.js';
 
@@ -295,6 +301,95 @@ describe.skipIf(!posix)('resident expander over a Unix socket', () => {
 
   it('fails before listening when the lexicon will not load', async () => {
     await expect(start({ load: async () => Promise.reject(new Error('broken yaml')) })).rejects.toThrow('broken yaml');
+  });
+
+  it('supports context-gated normalize, context op, and reset with context per connection', async () => {
+    const gatedLexicon: Lexicon = {
+      version: 1,
+      terms: [
+        { canonical: 'Ashlr.AI', aliases: ['Ashler'] },
+        { canonical: 'Phantom', aliases: ['fantom'] },
+        { canonical: 'Locus', aliases: ['Lucas'], context: ['phantom', 'ashlr', 'com.apple.Terminal'] },
+        { canonical: 'Weyv', aliases: ['wave'], context: ['ashlr', 'phantom', 'locus'] },
+      ],
+    };
+    const r = await start({ load: async () => loaded(gatedLexicon) });
+    const a = await connect(r.socketPath);
+    const b = await connect(r.socketPath);
+
+    // normalize without context leaves gated terms untouched; with context rewrites them.
+    expect(await a.ask({ id: 'n1', op: 'normalize', text: 'ask Lucas to wave' })).toMatchObject({
+      id: 'n1',
+      ok: true,
+      output: 'ask Lucas to wave',
+      changed: false,
+    });
+    expect(
+      await a.ask({
+        id: 'n2',
+        op: 'normalize',
+        text: 'ask Lucas to wave',
+        context: { recentText: 'Deploying Phantom with Ashlr.AI' },
+      }),
+    ).toMatchObject({
+      id: 'n2',
+      ok: true,
+      output: 'ask Locus to Weyv',
+      changed: true,
+    });
+
+    // Connection A sets bundleId context; connection B stays ungated.
+    expect(await a.ask({ id: 'c1', op: 'context', context: { bundleId: 'com.apple.Terminal' } })).toEqual({ id: 'c1', ok: true });
+    expect((await a.ask({ op: 'type', text: 'Lucas ' })).action).toMatchObject({ kind: 'expand', backspaces: 6, insert: 'Locus ' });
+    expect((await b.ask({ op: 'type', text: 'Lucas ' })).action).toBeNull();
+
+    // Bare reset clears the buffer but keeps the connection's context.
+    expect(await a.ask({ op: 'reset' })).toEqual({ ok: true });
+    expect((await a.ask({ op: 'type', text: 'Lucas ' })).action).toMatchObject({ kind: 'expand', insert: 'Locus ' });
+
+    // Focus change: reset with context: null clears both buffer and context.
+    expect(await a.ask({ op: 'reset', context: null })).toEqual({ ok: true });
+    expect((await a.ask({ op: 'type', text: 'Lucas ' })).action).toBeNull();
+
+    // Focus change to another context atomically via reset.
+    expect(await a.ask({ op: 'reset', context: { recentText: 'Working on Phantom' } })).toEqual({ ok: true });
+    expect((await a.ask({ op: 'type', text: 'wave ' })).action).toMatchObject({ kind: 'expand', insert: 'Weyv ' });
+
+    a.close();
+    b.close();
+    await r.stop();
+  });
+
+  it('rejects malformed context and never logs context values', async () => {
+    const r = await start();
+    const c = await connect(r.socketPath);
+    const secret = 'private-field-context-token';
+
+    expect(await c.ask({ op: 'context' })).toMatchObject({ ok: false, error: expect.stringContaining('context') });
+    expect(await c.ask({ op: 'context', context: 'com.apple.Terminal' })).toMatchObject({ ok: false });
+    expect(await c.ask({ op: 'context', context: { unknown: secret } })).toMatchObject({
+      ok: false,
+      error: 'context only accepts "recentText" and "bundleId"',
+    });
+    expect(await c.ask({ op: 'context', context: { recentText: 123 } })).toMatchObject({ ok: false });
+    expect(await c.ask({ op: 'context', context: { bundleId: 123 } })).toMatchObject({ ok: false });
+    expect(await c.ask({ op: 'context', context: { recentText: 'x'.repeat(MAX_EXPANDER_CONTEXT_TEXT_CHARS + 1) } })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('longer than'),
+    });
+    expect(await c.ask({ op: 'context', context: { bundleId: 'b'.repeat(MAX_EXPANDER_BUNDLE_ID_CHARS + 1) } })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('longer than'),
+    });
+    expect(await c.ask({ op: 'normalize', text: 'hi', context: null })).toMatchObject({ ok: false });
+    expect(await c.ask({ op: 'context', context: { recentText: secret, bundleId: 'com.example.secret' } })).toEqual({ ok: true });
+    expect(await c.ask({ op: 'ping' })).toMatchObject({ ok: true });
+
+    c.close();
+    await r.stop();
+    const streams = `${r.out.join('')}\n${r.err.join('')}`;
+    expect(streams).not.toContain(secret);
+    expect(streams).not.toContain('com.example.secret');
   });
 });
 
