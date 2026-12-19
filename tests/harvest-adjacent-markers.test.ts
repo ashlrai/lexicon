@@ -57,6 +57,36 @@ it.each([
       evidence: ['markers.ts'],
       suggestedAliases: [],
     })));
+    for (const { canonical } of candidates) expect(canonical).not.toContain('\r');
+  } finally {
+    await fs.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+it('reads a supported marker from a CRLF temp file without carrying the carriage return into the adjacent name', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-crlf-marker-'));
+  const dir = path.join(temp, 'repo');
+  try {
+    await fs.mkdir(dir);
+    await fs.writeFile(path.join(dir, 'marker.ts'), [
+      'const before = 1;',
+      '// NOTE: PulsarGate',
+      'class PulsarGate {}',
+      'const after = 2;',
+    ].join('\r\n') + '\r\n');
+
+    const candidates = await harvestRepo(dir, { git: false, minCount: 1, symbols: true });
+    expect(candidates).toEqual([
+      {
+        canonical: 'PulsarGate',
+        category: 'identifier',
+        source: 'harvest:repo',
+        count: 2,
+        evidence: ['marker.ts'],
+        suggestedAliases: [],
+      },
+    ]);
+    expect(candidates[0]?.canonical).not.toContain('\r');
   } finally {
     await fs.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
