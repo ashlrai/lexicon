@@ -27,8 +27,22 @@
 import { promises as fs, readSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { INDEX_CACHE_FILE_NAME, codeSpanRanges, collectRanges, diffSummary, exportClaudeMdWithin, loadLexicon, loadMatcherIndex, neutralizeForModel, neutralizeMarkup, normalizeWithIndex, parseCorrection, pathForModel, phoneticKey, queueCorrections, recordHitsInBackground, resolvePaths, sanitizeForDisplayMax, similarity } from '../core/index.js';
-import type { Correction, CorrectionLexicon, LoadedLexicon, NormalizeResult, Replacement } from '../core/index.js';
+// Not '../core/index.js': the barrel's `export *` re-exports pull packs,
+// registry, harvest and the lexicon schema into the bundle, and their module
+// init (zod included) ran on every prompt though the warm path never uses
+// them. The plugin treats src/ modules as side-effect-free, so naming the
+// modules directly leaves all of that out of the hook bundle (the same reason
+// src/mcp/shared.ts keeps the core behind a lazy loadCore()).
+import { codeSpanRanges, collectRanges } from '../core/matcher/tokenize.js';
+import { phoneticKey, similarity } from '../core/matcher/text.js';
+import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
+import { exportClaudeMdWithin } from '../core/exporters/claudeMd.js';
+import { parseCorrection } from '../core/learn.js';
+import { neutralizeForModel, neutralizeMarkup, pathForModel, sanitizeForDisplayMax } from '../core/sanitize.js';
+import { queueCorrections } from '../core/pending.js';
+import { INDEX_CACHE_FILE_NAME, loadLexicon, loadMatcherIndex, recordHitsInBackground, resolvePaths } from '../core/store.js';
+import type { Correction, CorrectionLexicon } from '../core/learn.js';
+import type { LoadedLexicon, NormalizeResult, Replacement } from '../core/types.js';
 import { HOOK_USAGE, entryFlagOutput } from '../util/flag-output.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { isMainModule } from '../util/entry.js';

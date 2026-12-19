@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalPath, canonicalPathDeep, canonicalPathSync } from '../src/util/repo-path.js';
+import { canonicalPath, canonicalPathDeep, canonicalNewPathSync, canonicalPathSync } from '../src/util/repo-path.js';
 
 describe('canonicalPath', () => {
   const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canon-')));
@@ -43,6 +43,42 @@ describe('canonicalPathSync', () => {
     for (const p of [link, missing, dangling]) {
       expect(canonicalPathSync(p)).toBe(await canonicalPath(p));
     }
+  });
+});
+
+describe('canonicalNewPathSync', () => {
+  const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'lexicon-canonn-')));
+
+  it('matches canonicalPathSync when the file exists', () => {
+    const real = path.join(dir, 'real.yaml');
+    writeFileSync(real, 'x');
+    const link = path.join(dir, 'link.yaml');
+    symlinkSync(real, link);
+    expect(canonicalNewPathSync(real)).toBe(canonicalPathSync(real));
+    expect(canonicalNewPathSync(link)).toBe(canonicalPathSync(link));
+  });
+
+  it('realpaths the parent of a missing file and keeps its name', () => {
+    const realDir = path.join(dir, 'realdir');
+    mkdirSync(realDir);
+    const linkDir = path.join(dir, 'linkdir');
+    symlinkSync(realDir, linkDir);
+    expect(canonicalNewPathSync(path.join(linkDir, 'missing.yaml'))).toBe(path.join(realDir, 'missing.yaml'));
+  });
+
+  it('keeps the spelling of a missing parent, unlike canonicalPathDeep', async () => {
+    const realDir = path.join(dir, 'realdir2');
+    mkdirSync(realDir);
+    const linkDir = path.join(dir, 'linkdir2');
+    symlinkSync(realDir, linkDir);
+    const target = path.join(linkDir, 'newdir', 'missing.yaml');
+    expect(canonicalNewPathSync(target)).toBe(path.join(linkDir, 'newdir', 'missing.yaml'));
+    expect(await canonicalPathDeep(target)).toBe(path.join(realDir, 'newdir', 'missing.yaml'));
+  });
+
+  it('returns the resolved path when file and parent are both missing', () => {
+    const missing = path.join(dir, 'a', '..', 'deep', 'missing.yaml');
+    expect(canonicalNewPathSync(missing)).toBe(path.join(dir, 'deep', 'missing.yaml'));
   });
 });
 

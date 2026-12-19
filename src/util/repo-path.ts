@@ -49,6 +49,23 @@ export function canonicalPathSync(filePath: string): string {
 }
 
 /**
+ * `canonicalPathSync` for a file that may not exist yet: its own realpath when
+ * it does, else the canonicalized parent directory with the file name
+ * reattached, else the plain resolved path. One level only: a parent that is
+ * missing too keeps its spelling (`canonicalPathDeep` walks further up). The
+ * registry scope hash and the MCP write gate key a not-yet-written file on
+ * this, so a path under a symlinked directory gets the identity the file will
+ * have once it is written.
+ */
+export function canonicalNewPathSync(filePath: string): string {
+  try {
+    return realpathSync.native(path.resolve(filePath));
+  } catch {
+    return path.join(canonicalPathSync(path.dirname(filePath)), path.basename(filePath));
+  }
+}
+
+/**
  * `canonicalPath` for a path whose tail may not exist yet: realpath the
  * nearest ancestor that does, then reattach the missing suffix unchanged. A
  * lock or a comparison that must identify a not-yet-written file under a

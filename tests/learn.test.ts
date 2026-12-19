@@ -698,6 +698,10 @@ describe('lexicon learn (CLI)', () => {
       });
       expect(io.err).toContain(`lexicon: unknown option '${words[0]}'`);
     }
+    // `--heard X --meant Y` is the likely guess: the next step shows the words form.
+    const guessed = captureIO();
+    expect(await runLearn(['--heard', 'Ashler', '--meant', 'Ashlr.AI'], { cwd: '/fake/repo' }, guessed)).toBe(1);
+    expect(guessed.err).toContain('lexicon: pass the two spellings as words, heard first: lexicon learn Ashler Ashlr.AI;');
     // An option-like word next to --from is refused too, not ignored.
     expect(await runLearn(['--yes'], { from: "it's Ashlr.AI not Ashlur", cwd: '/fake/repo' }, captureIO())).toBe(1);
     expect(store.addTerm).not.toHaveBeenCalled();

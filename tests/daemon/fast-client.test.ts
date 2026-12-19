@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -139,6 +139,66 @@ it.each(['missing', 'closed', 'stall', 'malformed', 'old', 'shape', 'partial', '
 
 it('treats synchronous transport failures as misses', async () => {
   expect(await tryFastRead(['list'], '\0')).toBeUndefined();
+});
+
+// A versioned request must come from a same-version process: the resident
+// transport answers the legacy payloads only, so index.ts keeps --json=vN off
+// the socket entirely. The recording peer proves the request was never sent,
+// not merely declined and retried.
+it('never sends a --json=v1 read to the resident transport', async () => {
+  const socketPath = defaultExpanderSocketPath();
+  if (process.platform !== 'win32') await fs.mkdir(path.dirname(socketPath), { recursive: true });
+  const requests: string[] = [];
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => undefined);
+    socket.on('data', (data) => {
+      requests.push(String(data));
+      socket.write('{"ok":true,"stdout":"served by daemon\\n","stderr":"","code":0}\n');
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  cleanup.push(async () => { for (const socket of sockets) socket.destroy(); await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+  const versioned = await cli('index', ['list', '--json=v1']);
+  expect(requests).toHaveLength(0);
+  expect(JSON.parse(versioned.stdout)).toMatchObject({ schemaVersion: 1, ok: true });
+  expect(versioned.stdout).not.toContain('served by daemon');
+
+  // Sanity: the same peer does answer a legacy --json read.
+  expect(await cli('index', ['list', '--json'])).toEqual({ stdout: 'served by daemon\n', stderr: '', code: 0 });
+  expect(requests).toHaveLength(1);
+});
+
+// When the fast path answered, index.ts's own stdout error handler is the only
+// one installed (run.ts is never imported). A reader that closes mid-write
+// still exits 0 rather than crashing on EPIPE.
+it('exits 0 when a reader closes mid fast-read answer', async () => {
+  const socketPath = defaultExpanderSocketPath();
+  if (process.platform !== 'win32') await fs.mkdir(path.dirname(socketPath), { recursive: true });
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => undefined);
+    socket.on('data', () => socket.write(`{"ok":true,"stdout":${JSON.stringify('x'.repeat(256 * 1024))},"stderr":"","code":0}\n`));
+  });
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  cleanup.push(async () => { for (const socket of sockets) socket.destroy(); await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+  const child = spawn(process.execPath, [path.join(bundleDir, 'index.mjs'), 'list'], {
+    env: process.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+  child.stdout.once('data', () => child.stdout.destroy());
+  const code = await new Promise<number | null>((resolve) => {
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve(null); }, 20_000);
+    child.on('close', (c) => { clearTimeout(timer); resolve(c); });
+  });
+  expect(code).toBe(0);
+  expect(stderr).not.toContain('EPIPE');
 });
 
 it('routes debug requests directly instead of using the resident transport', async () => {

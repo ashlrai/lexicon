@@ -4,7 +4,7 @@
  * node: imports) so the browser extension reuses the exact wording
  * (extension/src/core.ts); learn.ts re-exports everything here.
  */
-import { commandLine, hostPlatform } from './shell.js';
+import { commandLine, hostPlatform } from '../util/shell.js';
 import type { TermScope } from './types.js';
 import { collapseWhitespace } from '../util/text.js';
 
@@ -89,7 +89,7 @@ function said(s: string): string {
 }
 
 /** Equal ignoring case and Unicode composition, as learnCorrection compares spellings. */
-function sameSpelling(a: string, b: string): boolean {
+function sameSaid(a: string, b: string): boolean {
   return said(a).toLowerCase().normalize('NFC') === said(b).toLowerCase().normalize('NFC');
 }
 
@@ -105,10 +105,10 @@ function sameSpelling(a: string, b: string): boolean {
  */
 export function learnUnchangedNote(heard: string, canonical: string, ctx: LearnUnchangedContext = {}): string {
   const h = said(heard);
-  if (ctx.meant !== undefined && sameSpelling(h, canonical) && !sameSpelling(ctx.meant, canonical)) {
+  if (ctx.meant !== undefined && sameSaid(h, canonical) && !sameSaid(ctx.meant, canonical)) {
     return reversedCorrectionNote(h, ctx.meant, canonical, ctx.scope ?? 'global', ctx.audience ?? 'cli', ctx.platform);
   }
-  return sameSpelling(h, canonical)
+  return sameSaid(h, canonical)
     ? `Nothing was added: ${JSON.stringify(canonical)} is already the canonical spelling; ${JSON.stringify(h)} is corrected to it.`
     : `Nothing was added: ${JSON.stringify(h)} was already an alias of ${JSON.stringify(canonical)}.`;
 }

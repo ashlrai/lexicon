@@ -15,6 +15,10 @@ describe('cleanTranscript', () => {
 
   it('returns an empty string for empty input after cleaning a transcript', () => {
     expect(cleanTranscript('')).toBe('');
+    expect(cleanTranscript('First [MUSIC] transcript')).toBe('First transcript');
+    expect(cleanTranscript('')).toBe('');
+    expect(cleanTranscript('Second *laughs* transcript')).toBe('Second transcript');
+    expect(cleanTranscript('')).toBe('');
   });
 
   it('removes a bracketed tag between ordinary words while the words remain', () => {

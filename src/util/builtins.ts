@@ -37,7 +37,7 @@ export function nodeChildProcess(): ChildProcess {
   return (childProcessModule ??= load('node:child_process') as ChildProcess);
 }
 
-/** `node:readline`, loaded on the first call. */
+/** `node:readline`, loaded on the first call (only interactive prompts need it). */
 export function nodeReadline(): Readline {
   return (readlineModule ??= load('node:readline') as Readline);
 }

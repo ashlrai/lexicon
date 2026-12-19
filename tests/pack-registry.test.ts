@@ -926,3 +926,22 @@ describe('pack update messages', () => {
     expect(readFileSync(globalPath, 'utf8')).not.toContain('metoprolal');
   });
 });
+
+describe('pack search and validate edge contracts', () => {
+  it('search with no match says so and still exits 0', async () => {
+    const io = makeIO();
+    expect(await runPackSearch('zzz-no-such-pack', baseOpts(), io)).toBe(0);
+    expect(io.out).toContain('no community packs match "zzz-no-such-pack"');
+    expect(io.out).not.toContain('cardiology');
+  });
+
+  it('validate of a missing file refuses with the path and a next step, under --json too', async () => {
+    const missing = path.join(dir, 'absent.yaml');
+    const io = makeIO();
+    expect(await runPackValidate(missing, {}, io)).toBe(1);
+    expect(io.err).toContain(`file not found: ${missing}`);
+    const json = makeIO();
+    expect(await runPackValidate(missing, { json: true }, json)).toBe(1);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: false, error: expect.stringContaining('file not found') });
+  });
+});

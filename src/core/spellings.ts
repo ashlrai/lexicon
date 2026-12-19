@@ -15,6 +15,11 @@ export function spellingKey(spelling: string): string {
   return spelling.trim().toLowerCase().normalize('NFC');
 }
 
+/** True when `a` and `b` are the same spelling under `spellingKey`. */
+export function sameSpelling(a: string, b: string): boolean {
+  return spellingKey(a) === spellingKey(b);
+}
+
 /** Trim, drop empties, dedupe under `spellingKey` (first spelling wins). */
 export function dedupeCaseInsensitive(values: readonly string[]): string[] {
   const seen = new Set<string>();

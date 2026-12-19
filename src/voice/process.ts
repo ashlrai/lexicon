@@ -3,7 +3,8 @@
  * a binary or a pid goes through these injectable functions so tests never
  * spawn ffmpeg or whisper-cli.
  */
-import { spawn } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
+import type { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { locateTool } from '../util/which.js';
 import type { LocateOptions } from '../util/which.js';
@@ -63,7 +64,7 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
 
 export function defaultExec(cmd: string, args: readonly string[], opts: ExecOptions = {}): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [...args], {
+    const child = nodeChildProcess().spawn(cmd, [...args], {
       stdio: [opts.stdin !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -130,7 +131,7 @@ export function defaultSpawn(cmd: string, args: readonly string[], opts: SpawnOp
   }
   let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(cmd, [...args], {
+    child = nodeChildProcess().spawn(cmd, [...args], {
       detached: opts.detached,
       stdio: ['ignore', 'ignore', opts.detached ? stderrFd : 'pipe'],
       windowsHide: true,

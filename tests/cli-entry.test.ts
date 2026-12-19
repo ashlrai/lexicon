@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bundleChildEntry } from './helpers.js';
+import { buildProgram } from '../src/cli/program.js';
+import { bundleChildEntry, makeIO } from './helpers.js';
 
 let dir: string;
 let cli: string;
@@ -84,6 +85,49 @@ describe('usage errors under --json get a stdout document as well as stderr', ()
       error: expect.stringContaining('not "frobnicate"'),
       nextStep: 'see the usage: lexicon --help',
     });
+  });
+});
+
+// Catches: `hook` and `mcp` own stdout themselves, so run.ts refuses the
+// versioned transport in preAction rather than wrapping a JSON-RPC stream in a
+// second envelope. The refusal is a CliRefusal (not a CommanderError), so the
+// document comes from the generic catch, not the usage-error branch.
+describe('commands with their own stdout protocol refuse --json=v1', () => {
+  it.each(['hook', 'mcp'])('%s says so on both channels and exits 1', (command) => {
+    const r = run([command, '--json=v1']);
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.stdout)).toEqual({
+      schemaVersion: 1,
+      ok: false,
+      data: {
+        ok: false,
+        error: `${command} uses its own stdout protocol`,
+        nextStep: `run lexicon ${command} without --json=v1`,
+      },
+    });
+    expect(r.stderr).toContain(`${command} uses its own stdout protocol`);
+    expect(r.stderr).toContain(`run lexicon ${command} without --json=v1`);
+  });
+});
+
+describe('the versioned transport on the program itself', () => {
+  it('`lexicon --json=v1` answers the command list instead of human help', () => {
+    const r = run(['--json=v1']);
+    expect(r.status).toBe(0);
+    const doc = JSON.parse(r.stdout);
+    expect(doc).toMatchObject({ schemaVersion: 1, ok: true, data: { ok: true } });
+    // The advertised list is the program's own commands, in order.
+    expect(doc.data.commands).toEqual(buildProgram(makeIO()).commands.map((c) => c.name()));
+  });
+
+  it('`lexicon -v --json=v1` reads -v as --version inside the envelope', () => {
+    // The rewrite fires for the lone -v only; with any other argument it stays
+    // an unknown option, as `list -v` shows (tests/cli-first-run.test.ts).
+    const r = spawnSync(process.execPath, [cli, '-v', '--json=v1'], { cwd: dir, env, encoding: 'utf8', timeout: 20_000 });
+    expect(r.status).toBe(0);
+    const doc = JSON.parse(r.stdout);
+    expect(doc).toMatchObject({ schemaVersion: 1, ok: true });
+    expect(doc.data.output).toMatch(/^\d+\.\d+\.\d+\n$/);
   });
 });
 

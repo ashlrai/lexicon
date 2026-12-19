@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { constants, closeSync, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const PACKAGE = '@ashlr/lexicon';
 const REPOSITORY = 'ashlrai/lexicon';
@@ -195,6 +195,6 @@ async function main() {
   else if (command === 'registry') await acceptRegistry(root, version);
   else throw new Error('unknown release contract command');
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (invokedDirectly(import.meta.url)) {
   main().catch(() => { console.error('Release contract failed; no credentials or response bodies are logged.'); process.exitCode = 1; });
 }

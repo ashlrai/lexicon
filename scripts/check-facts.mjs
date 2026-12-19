@@ -18,6 +18,7 @@
  *   setup steps                       stepHeading() calls in src/cli/setup/steps.ts
  *   serve endpoints                   the route() dispatch in src/serve/server.ts
  *   Swift tests                       `func test*` / `@Test` under apps/macos/LexiconBar/Tests
+ *   C# tests                          `[Fact]` methods + `[InlineData]` rows under apps/windows/tests
  *   TypeScript tests                  `vitest run --reporter=json`
  *
  * Four of these are not just counts, because a count alone let the docs drift
@@ -49,7 +50,7 @@
  * in markdown, `// check-facts:ignore` elsewhere).
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -336,26 +337,36 @@ async function groundTruth() {
     'serve endpoints': routes,
   };
 
-  if (!skipTests) facts['swift tests'] = swiftTestCount();
+  if (!skipTests) {
+    facts['swift tests'] = swiftTestCount();
+    facts['csharp tests'] = csharpTestCount();
+  }
   return { facts, detail, structure: { steps, routes, setupArgs, version: packageVersion() } };
+}
+
+/** Count matches of `re` (a /gm pattern) across every file under `dir` whose path matches `fileRe`; undefined when `dir` is absent. */
+function countInFiles(dir, fileRe, re) {
+  if (!existsSync(dir)) return undefined;
+  const files = [];
+  walkFiles(dir, '.', files, fileRe, /^$/);
+  let n = 0;
+  for (const rel of files) n += (readFileSync(path.join(dir, rel), 'utf8').match(re) ?? []).length;
+  return n;
 }
 
 /** XCTest `func testFoo()` plus swift-testing `@Test`, counted statically. */
 function swiftTestCount() {
-  const dir = path.join(root, 'apps/macos/LexiconBar/Tests');
-  if (!existsSync(dir)) return undefined;
-  let n = 0;
-  const walk = (d) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, entry.name);
-      if (entry.isDirectory()) walk(p);
-      else if (entry.name.endsWith('.swift')) {
-        n += (readFileSync(p, 'utf8').match(/^\s*(?:@Test\b|func test[A-Za-z0-9_]*\s*\()/gm) ?? []).length;
-      }
-    }
-  };
-  walk(dir);
-  return n;
+  return countInFiles(path.join(root, 'apps/macos/LexiconBar/Tests'), /\.swift$/, /^\s*(?:@Test\b|func test[A-Za-z0-9_]*\s*\()/gm);
+}
+
+/**
+ * The case count `dotnet test` reports for the Windows tray suite: one per
+ * `[Fact]` method plus one per `[InlineData]` row on a `[Theory]`, counted
+ * statically. `InlineData` is the only data source today; a `[MemberData]`
+ * case would be missed.
+ */
+function csharpTestCount() {
+  return countInFiles(path.join(root, 'apps/windows/tests'), /\.cs$/, /^\s*\[(?:Fact|InlineData)\b/gm);
 }
 
 /**
@@ -534,6 +545,21 @@ const CLAIMS = [
     ],
     needLine: /LexiconBar|\bSwift\b|XCTest/i,
   },
+  {
+    fact: 'csharp tests',
+    // The Windows tray suite is written as "N unit tests", "N portable tests",
+    // "N headless C# tests" or "the N tests", always in a C#/dotnet/Windows
+    // context. A bare "the N tests" elsewhere about another suite stays
+    // unread: the Swift and vitest counts have their own claims and phrasings.
+    patterns: [
+      new RegExp(`\\b${NUM}\\s+unit\\s+tests\\b`, 'i'),
+      new RegExp(`\\b${NUM}\\s+(?:(?:headless|portable)\\s+)*C#\\s+tests\\b`, 'i'),
+      new RegExp(`\\b${NUM}\\s+portable\\s+tests\\b`, 'i'),
+      new RegExp(`\\bthe\\s+${NUM}\\s+tests\\b`, 'i'),
+    ],
+    needLine: /C#|dotnet|xunit|LexiconBar|UI Automation|UIA|\bWindows\b|\bmacOS\b|\bLinux\b/i,
+    skipLine: /\bSwift\b|XCTest|vitest|TypeScript|jsdom/i,
+  },
 ];
 
 /** Files whose prose we hold to the code. Generated and vendored trees are out. */
@@ -544,7 +570,7 @@ function scanTargets() {
     'CLAUDE.md', 'AGENTS.md', 'INTEGRATION.md', 'llms-install.md', 'llms.txt', 'llms-full.txt',
     'DESIGN-PACK-MARKETPLACE.md', 'DESIGN-VOCABULARY-IMPORT.md', 'package.json', '.claude-plugin',
     'docs', 'web/app', 'web/components', 'web/lib', 'site', 'extension/src', 'extension/public',
-    'examples', 'skills', 'commands', 'bench', 'apps/macos',
+    'examples', 'skills', 'commands', 'bench', 'apps/macos', 'apps/windows',
   ];
   const ok = /\.(md|mdx|html|txt|ts|tsx|js|mjs|json|yaml|yml)$/i;
   const skipDir = /^(node_modules|dist|\.next|\.build|\.git|assets)$/;

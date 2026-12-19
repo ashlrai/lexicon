@@ -25,22 +25,33 @@ describe('harvest HACK marker', () => {
   it('keeps the relative source location of a name in a standalone HACK comment', async () => {
     const dir = await repoWith('// ordinary comment\n');
     await fs.mkdir(path.join(dir, 'src', 'nested'), { recursive: true });
-    await fs.writeFile(
-      path.join(dir, 'src', 'nested', 'marker.ts'),
-      '// HACK retry NebulaRelay after disconnect\n',
-    );
+    const relativeFile = path.join('src', 'nested', 'marker.ts');
+    const file = path.join(dir, relativeFile);
+    const lines = [
+      'const retry = true;',
+      '// HACK: retry NebulaRelay after disconnect',
+      'const ready = false;',
+    ];
+    await fs.writeFile(file, lines.join('\n') + '\n');
 
-    const report = await harvestReport(dir, { git: false, minCount: 1, symbols: true });
+    const options = { git: false, minCount: 1, symbols: true };
+    const report = await harvestReport(dir, options);
     // HACK is a standalone marker, not a candidate. Evidence must point to
     // the nested source file, not the unrelated file with the same basename.
     expect(report.candidates).toEqual([
-      expect.objectContaining({
+      {
         canonical: 'NebulaRelay', category: 'identifier', source: 'harvest:repo',
-        count: 1, evidence: [path.join('src', 'nested', 'marker.ts')],
-      }),
+        count: 1, evidence: [relativeFile], suggestedAliases: [],
+      },
     ]);
     expect(report.filesScanned).toBe(2);
     expect(report.truncated).toBe(false);
+
+    // Evidence is file-level. Changing only the second line proves the
+    // candidate came from the text following the marker on that line.
+    lines[1] = '// HACK: retry after disconnect';
+    await fs.writeFile(file, lines.join('\n') + '\n');
+    expect(await harvestRepo(dir, options)).toEqual([]);
   });
 
   it('counts a name found only in HACK comment text as source evidence', async () => {
