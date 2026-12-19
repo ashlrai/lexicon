@@ -33,7 +33,7 @@ export function scan(root, { allow = {}, dirs = ['.'], selfNames = ['check-crypt
       if (/(^|\/)(__tests__|tests?)\//.test(rel) || /\.test\.[a-z]+$/.test(rel)) continue;
       const kinds = new Set();
       for (const [kind, re] of PATTERNS) if (re.test(readFileSync(p, 'utf8'))) kinds.add(kind);
-      if (kinds.size) hits.push({ file: rel, kinds: [...kinds].sort(compareText), allowed: rel in allow, reason: allow[rel] });
+      if (kinds.size) hits.push({ file: rel, kinds: [...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), allowed: rel in allow, reason: allow[rel] });
     }
   };
   for (const d of dirs) walk(resolve(root, d));

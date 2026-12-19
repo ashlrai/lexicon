@@ -15,6 +15,7 @@ import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
 import { actionableError, errorCode, errorMessage, nextStepOf } from '../util/errors.js';
 import { renameReplacing, uniqueSuffix } from '../util/atomic.js';
+import { statIfPresentSync } from '../util/fs.js';
 
 export const DEFAULT_MODEL = 'base.en';
 export const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
@@ -157,14 +158,9 @@ export function isModelPath(value: string): boolean {
  * dictation ("failed to load model") until it was found and deleted.
  */
 export function inspectModelFile(p: string): string | undefined | 'missing' {
-  let size: number;
-  try {
-    const st = statSync(p);
-    if (!st.isFile()) return 'missing';
-    size = st.size;
-  } catch {
-    return 'missing';
-  }
+  const st = statIfPresentSync(p);
+  if (!st?.isFile()) return 'missing';
+  const size = st.size;
   if (size === 0) return 'the file is empty';
   const head = Buffer.alloc(GGML_MAGIC.length);
   let read = 0;
@@ -268,12 +264,8 @@ const MODEL_CHANGED_PREFIX = 'it changed since Lexicon downloaded it';
 export function checkModelHashRecord(modelPath: string): string | undefined {
   const record = readModelHashRecord(modelPath);
   if (!record) return undefined;
-  let st;
-  try {
-    st = statSync(modelPath);
-  } catch {
-    return undefined;
-  }
+  const st = statIfPresentSync(modelPath);
+  if (!st) return undefined;
   if (st.size === record.size && st.mtimeMs === record.mtimeMs) return undefined;
   const fix = `delete it to download it again, or delete ${modelHashPath(modelPath)} to keep using it as it is`;
   if (st.size !== record.size) return `${MODEL_CHANGED_PREFIX} (${st.size} bytes now, ${record.size} then); ${fix}`;

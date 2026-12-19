@@ -12,6 +12,7 @@ import {
   isExportFormat,
   selectExportTerms,
 } from '../src/core/exporters/index.js';
+import * as sharedExporters from '../src/core/exporters/shared.js';
 import type { ExportFormat, Lexicon } from '../src/core/types.js';
 
 const lexicon: Lexicon = {
@@ -532,6 +533,55 @@ describe('exportClaudeMdWithin', () => {
     expect(text).toContain(`\n... ${omitted} more\n\nIf a word`);
     // Kept rows are in the export's own order: Used sorts after the T rows.
     expect(rows.at(-1)).toContain('| Used |');
+  });
+
+  // The capped export sorts and renders each term once. This holds it to the
+  // definition, written out with the uncapped exporter: rows in importance
+  // order until one does not fit (skipped, later ones still tried), then the
+  // kept rows in the export's own order.
+  it('matches the definition built from the uncapped export, for any cap', () => {
+    const { sortByImportance } = sharedExporters;
+    const rowOf = (term: Lexicon['terms'][number]): string => exportLexicon({ version: 1, terms: [term] }, 'claude-md').split('\n')[6]!;
+    const frame = exportLexicon({ version: 1, terms: [] }, 'claude-md');
+    const defined = (l: Lexicon, maxChars: number): { text: string; omitted: number } => {
+      const full = exportLexicon(l, 'claude-md');
+      if (full.length <= maxChars) return { text: full, omitted: 0 };
+      let used = frame.length + more(l.terms.length).length + 1;
+      const keep = new Set<Lexicon['terms'][number]>();
+      for (const term of sortByImportance(l.terms)) {
+        const cost = rowOf(term).length + 1;
+        if (used + cost > maxChars) continue;
+        used += cost;
+        keep.add(term);
+      }
+      const omitted = l.terms.length - keep.size;
+      const kept = exportLexicon({ version: 1, terms: l.terms.filter((t) => keep.has(t)) }, 'claude-md');
+      return { text: kept.replace('\n\nIf a word', `\n${more(omitted)}\n\nIf a word`), omitted };
+    };
+    let seed = 7;
+    const rand = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      // The high bits: an LCG's low bits repeat every few draws.
+      return Math.floor((seed / 0x80000000) * n);
+    };
+    const categories = ['brand', 'person', 'product', 'acronym', undefined] as const;
+    const names = ['Zeta', 'alpha', 'Alpha', 'Äpple', 'Ashlr.AI', 'ashlr-md', 'Claude Code', 'k8s', 'Next.js', 'a|b'];
+    const big: Lexicon = {
+      version: 1,
+      terms: Array.from({ length: 120 }, (_, i) => ({
+        // Repeated canonicals and hit counts, so ties fall through to the input order.
+        canonical: `${names[rand(names.length)]}${rand(3) === 0 ? '' : ` ${rand(40)}`}`,
+        aliases: Array.from({ length: rand(5) }, (_, k) => `alias ${i} ${k}`),
+        ...(categories[rand(categories.length)] ? { category: categories[rand(categories.length)] ?? 'brand' } : {}),
+        ...(rand(3) === 0 ? { hits: rand(4) } : {}),
+      })),
+    };
+    const fullLength = exportLexicon(big, 'claude-md').length;
+    for (const max of [frame.length + more(120).length + 1, frame.length + 60, 400, 1000, 2500, 4000, fullLength - 1, fullLength]) {
+      const got = exportClaudeMdWithin(big, max, more);
+      expect(got, `maxChars ${max}`).toEqual(defined(big, max));
+      expect(got.text.length).toBeLessThanOrEqual(max);
+    }
   });
 });
 

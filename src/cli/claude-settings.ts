@@ -9,7 +9,7 @@
  * cannot drift apart about what "installed" means.
  */
 import { existsSync } from 'node:fs';
-import { execFile, execFileSync } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
 import { homeDir, usableHome } from '../util/xdg.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -477,7 +477,7 @@ export function launchCommandLine(launch: StdioLaunch, platform: NodeJS.Platform
  */
 export function defaultExec(file: string, args: readonly string[], opts: { cwd?: string } = {}): string {
   try {
-    return execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}) });
+    return nodeChildProcess().execFileSync(file, [...args], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}) });
   } catch (err) {
     throw execFailure(err);
   }
@@ -486,7 +486,7 @@ export function defaultExec(file: string, args: readonly string[], opts: { cwd?:
 /** `defaultExec` without blocking the event loop, so a slow probe can overlap other work. Same timeout and error text. */
 export function defaultExecAsync(file: string, args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, [...args], { encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
+    const child = nodeChildProcess().execFile(file, [...args], { encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
       if (err) reject(execFailure(Object.assign(err, { stdout, stderr })));
       else resolve(stdout);
     });

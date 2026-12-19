@@ -9,7 +9,9 @@ import {
   removeHooksFromSettings,
   removeServerFromJson,
   removeServerFromToml,
+  isInstalledServerEntry,
   runUninstall,
+  uninstallCommand,
 } from '../src/cli/cmd-uninstall.js';
 import { registerUninstallCommands } from '../src/cli/program.js';
 import type { UninstallDeps, UninstallOptions } from '../src/cli/cmd-uninstall.js';
@@ -437,5 +439,49 @@ describe('a hook path holding an escaped quote is recognised as ours', () => {
     const again = mergeHookIntoSettings(first, moved, 5, ['UserPromptSubmit']).settings;
     expect(again.hooks?.UserPromptSubmit?.flatMap((g) => g.hooks.map((h) => h.command))).toEqual([moved]);
     expect(removeHooksFromSettings(first, ['UserPromptSubmit'])).toEqual({ settings: {}, removed: 1 });
+  });
+});
+
+describe('uninstall helper contracts', () => {
+  // Catches: a hand-written entry with a non-string arg, or a command that is not the lexicon launcher, being treated as ours and deleted.
+  it('isInstalledServerEntry only accepts the launch lines `lexicon install` writes', () => {
+    expect(isInstalledServerEntry({ command: 'npx', args: ['-y', '@ashlr/lexicon', 'mcp'] })).toBe(true);
+    expect(isInstalledServerEntry({ command: 'npx', args: ['-y', '@ashlr/lexicon', 42] })).toBe(false);
+    expect(isInstalledServerEntry({ command: 'npx', args: 'mcp' })).toBe(false);
+    expect(isInstalledServerEntry({ command: 'python', args: ['server.js'] })).toBe(false);
+    expect(isInstalledServerEntry('npx')).toBe(false);
+    expect(isInstalledServerEntry(null)).toBe(false);
+  });
+
+  it('removeHooksFromSettings keeps foreign hooks, groups and unrelated shapes while dropping ours', () => {
+    const ours = { type: 'command', command: 'npx -y @ashlr/lexicon hook' };
+    const theirs = { type: 'command', command: 'my-own-hook.sh' };
+    const settings = {
+      theme: 'dark',
+      hooks: {
+        UserPromptSubmit: ['not-a-group', { matcher: 'x' }, { hooks: [ours, theirs] }, { hooks: [ours] }],
+        Stop: [{ hooks: [theirs] }],
+      },
+    };
+    const before = structuredClone(settings);
+    const { settings: next, removed } = removeHooksFromSettings(settings, ['UserPromptSubmit']);
+    expect(removed).toBe(2);
+    expect(next).toEqual({
+      theme: 'dark',
+      hooks: { UserPromptSubmit: ['not-a-group', { matcher: 'x' }, { hooks: [theirs] }], Stop: [{ hooks: [theirs] }] },
+    });
+    expect(settings).toEqual(before);
+    // Nothing of ours: the very same object comes back, not a copy.
+    expect(removeHooksFromSettings(before, ['Stop']).settings).toBe(before);
+    for (const odd of [null, 'str', [], { hooks: 'x' }, { hooks: { UserPromptSubmit: 'x' } }]) expect(removeHooksFromSettings(odd).removed).toBe(0);
+  });
+
+  // Catches: the undo line printed after --dry-run dropping the flags that pointed at the right files.
+  it('uninstallCommand repeats the flags that aim the command, and omits --cwd for the current directory', () => {
+    expect(uninstallCommand('claude', {})).toBe('lexicon uninstall claude');
+    expect(uninstallCommand('claude', { cwd: process.cwd() })).toBe('lexicon uninstall claude');
+    expect(uninstallCommand('cursor', { cwd: '/tmp/some-project', project: true, home: '/tmp/h' })).toBe('lexicon --cwd /tmp/some-project uninstall cursor --project --home /tmp/h');
+    // --scope wins over --project.
+    expect(uninstallCommand('claude', { scope: 'user', project: true })).toBe('lexicon uninstall claude --scope user');
   });
 });

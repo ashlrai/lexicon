@@ -52,6 +52,15 @@ describe('cleanTranscript ordinary text', () => {
   });
 
   it.each([
+    '  Send the report, Zoë.  ',
+    '\t\nSend the report, Zoë.',
+    'Send the report, Zoë.\r\n\t',
+    '\u00a0\u2003Send the report, Zoë.\u2028\u2029',
+  ])('trims surrounding whitespace from ordinary speech: %j', (input) => {
+    expect(cleanTranscript(input)).toBe('Send the report, Zoë.');
+  });
+
+  it.each([
     '  Please   review\nthe \tcafé   menu.  ',
     'First we ship.\nThen we tell the team.\tAfter that, we rest.',
     '\tOne  two three ',

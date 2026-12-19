@@ -59,7 +59,7 @@ import path from 'node:path';
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
 // is instantiated -- for `lexicon list` that was most of the bundle's payload.
 import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
-import { commandLine } from '../core/shell.js';
+import { commandLine } from '../util/shell.js';
 import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
   addTerm,
@@ -141,45 +141,17 @@ import type { CommonOptions, IO } from './io.js';
 export { renderTable } from './io.js';
 export type { IO } from './io.js';
 /**
- * `doctor`, `install claude`, `harvest` and `export` live in their own
- * modules; commands.js keeps their handlers as lazy wrappers because this is
- * the import path index.ts, the MCP server, the daemon and the tests already
- * use. Static re-exports made every term command compile those graphs too --
- * the exporters alone were half a megabyte of the bundle's cold path. The
- * Claude-settings helpers they share are imported from claude-settings.js
- * directly; only the async handlers keep a commands.js name.
+ * `harvest` and `export` live in their own modules; commands.js keeps their
+ * handlers as lazy wrappers because this is the import path program.ts, the
+ * daemon and the tests already use. Static re-exports made every term command
+ * compile those graphs too -- the exporters alone were half a megabyte of the
+ * bundle's cold path. `doctor` and `install claude` are imported from
+ * cmd-doctor.js and cmd-install.js directly.
  */
-import type {
-  DoctorCheck,
-  DoctorCliOptions,
-  DoctorDeps,
-  DoctorReport,
-  DoctorReportOptions,
-  LoginServiceProbe,
-} from './cmd-doctor.js';
-import type { InstallClaudeDeps, InstallClaudeOptions } from './cmd-install.js';
 import type { ExportCliOptions } from './cmd-export.js';
 import type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
-export type { DoctorCliOptions, DoctorDeps, DoctorReport } from './cmd-doctor.js';
-export type { InstallOutcome } from './cmd-install.js';
-export type { ExportCliOptions, ExportFormatJson } from './cmd-export.js';
-export type { HarvestCliOptions, HarvestDeps } from './cmd-harvest.js';
-
-export function runDoctor(opts: DoctorCliOptions, io: IO, deps: DoctorDeps = {}): Promise<number> {
-  return import('./cmd-doctor.js').then((m) => m.runDoctor(opts, io, deps));
-}
-
-export function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDeps = {}): Promise<DoctorReport> {
-  return import('./cmd-doctor.js').then((m) => m.runDoctorReport(opts, deps));
-}
-
-export function checkLoginService(probe: LoginServiceProbe): Promise<DoctorCheck> {
-  return import('./cmd-doctor.js').then((m) => m.checkLoginService(probe));
-}
-
-export function runInstallClaude(opts: InstallClaudeOptions, io: IO, deps: InstallClaudeDeps = {}): Promise<number> {
-  return import('./cmd-install.js').then((m) => m.runInstallClaude(opts, io, deps));
-}
+export type { ExportCliOptions } from './cmd-export.js';
+export type { HarvestCliOptions } from './cmd-harvest.js';
 
 export function runHarvest(root: string | undefined, opts: HarvestCliOptions, io: IO, deps: HarvestDeps = {}): Promise<number> {
   return import('./cmd-harvest.js').then((m) => m.runHarvest(root, opts, io, deps));

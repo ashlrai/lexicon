@@ -29,6 +29,7 @@ import { suggestAliases } from './suggest.js';
 import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from './types.js';
 import { isRecord } from '../util/record.js';
 import { joinGitPath } from '../util/repo-path.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { findRunnableSync } from '../util/which.js';
 import { actionableError } from '../util/errors.js';
 import { nodeChildProcess } from '../util/builtins.js';
@@ -297,7 +298,7 @@ export async function harvestRepo(root: string, opts: HarvestOptions = {}): Prom
  */
 export async function harvestReport(root: string, opts: HarvestOptions = {}): Promise<HarvestReport> {
   const absRoot = path.resolve(root);
-  const stat = safeStat(absRoot);
+  const stat = statIfPresentSync(absRoot);
   if (!stat || !stat.isDirectory()) {
     throw actionableError(`not a directory: ${absRoot}`, 'pass an existing folder to scan (lexicon harvest . scans the current one), or check the spelling of the path');
   }
@@ -550,13 +551,6 @@ function readText(file: string): string | undefined {
   }
 }
 
-function safeStat(p: string): fs.Stats | undefined {
-  try {
-    return fs.statSync(p);
-  } catch {
-    return undefined;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Manifests
@@ -618,6 +612,18 @@ function harvestDependencyName(dep: string, evidence: string, bump: Bump): void 
   }
 }
 
+/**
+ * The project's own name from a manifest (package.json, pyproject.toml,
+ * Cargo.toml, go.mod) as an always-included product, unless it is a generic
+ * word: a project literally named "server", "app" or "cli" is not a proper
+ * noun, and seeding the lexicon with it would make its suggested aliases
+ * misfire on ordinary prose. Any other name is kept as written, even a
+ * marker-shaped one (a crate really named TODO is the user's own name).
+ */
+function bumpProjectName(name: string, evidence: string, bump: Bump): void {
+  if (!GENERIC_DEP_WORDS.has(name.toLowerCase())) bump(name, 'product', 'harvest:package', evidence, 1, true);
+}
+
 function harvestPackageJson(file: string, rel: string, bump: Bump): void {
   const text = readText(file);
   if (text === undefined) return;
@@ -631,16 +637,11 @@ function harvestPackageJson(file: string, rel: string, bump: Bump): void {
   if (typeof pkg.name === 'string' && pkg.name.trim()) {
     const m = /^@([^/]+)\/(.+)$/.exec(pkg.name);
     const bare = m ? m[2] : pkg.name;
-    // A project literally named "server", "app" or "cli" is not a proper noun; do not
-    // seed the lexicon with it (its suggested aliases would misfire on ordinary prose).
-    // Nor is a scaffold's unfilled placeholder: package names are lowercase by
-    // convention, so one with no lowercase letter at all is "__PROJECT_NAME__".
-    const generic =
-      bare.length < 4 ||
-      !/[a-z]/.test(bare) ||
-      GENERIC_DEP_WORDS.has(bare.toLowerCase()) ||
-      HARVEST_STOPLIST.has(capitalize(bare));
-    if (!generic) bump(bare, 'product', 'harvest:package', `${rel}#name`, 1, true);
+    // npm names are lowercase by convention, so one with no lowercase letter
+    // at all is a scaffold's unfilled placeholder ("__PROJECT_NAME__"); a
+    // short or stoplisted name is not a proper noun either.
+    const placeholder = bare.length < 4 || !/[a-z]/.test(bare) || HARVEST_STOPLIST.has(capitalize(bare));
+    if (!placeholder) bumpProjectName(bare, `${rel}#name`, bump);
     if (m && m[1].length >= 4 && !GENERIC_DEP_WORDS.has(m[1].toLowerCase())) {
       bump(m[1], 'brand', 'harvest:package', `${rel}#name (@${m[1]}/${bare})`, 1, true);
     }
@@ -658,7 +659,7 @@ function harvestPyproject(file: string, rel: string, bump: Bump): void {
   const sections = tomlSections(text);
   const project = sections.get('project') ?? sections.get('tool.poetry') ?? '';
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(project);
-  if (name) bump(name[1], 'product', 'harvest:package', `${rel}#project.name`, 1, true);
+  if (name) bumpProjectName(name[1], `${rel}#project.name`, bump);
   const depsList = /^[ \t]*dependencies[ \t]*=[ \t]*\[/m.exec(project);
   if (depsList) {
     // Consume complete strings and comments. The first unquoted ] ends the list.
@@ -684,7 +685,7 @@ function harvestCargo(file: string, rel: string, bump: Bump): void {
   const sections = tomlSections(text);
   const pkg = sections.get('package') ?? '';
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(pkg);
-  if (name) bump(name[1], 'product', 'harvest:package', `${rel}#package.name`, 1, true);
+  if (name) bumpProjectName(name[1], `${rel}#package.name`, bump);
   for (const key of ['dependencies', 'dev-dependencies', 'build-dependencies']) {
     const block = sections.get(key);
     if (!block) continue;
@@ -702,7 +703,7 @@ function harvestGoMod(file: string, rel: string, bump: Bump): void {
     const last = mod[1].split('/').pop() ?? mod[1];
     // Strip a major-version suffix like "/v2".
     const name = /^v\d+$/.test(last) ? (mod[1].split('/').slice(-2, -1)[0] ?? last) : last;
-    bump(name, 'product', 'harvest:package', `${rel}#module`, 1, true);
+    bumpProjectName(name, `${rel}#module`, bump);
   }
   const requireBlocks = [...text.matchAll(/require\s*\(([\s\S]*?)\)/g)].map((m) => m[1]);
   const singles = [...text.matchAll(/^require\s+(\S+)\s+\S+/gm)].map((m) => m[1]);

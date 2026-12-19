@@ -4,7 +4,7 @@
  * node: imports) so the browser extension reuses the exact wording
  * (extension/src/core.ts); learn.ts re-exports everything here.
  */
-import { commandLine, hostPlatform } from './shell.js';
+import { commandLine, hostPlatform } from '../util/shell.js';
 import type { TermScope } from './types.js';
 import { collapseWhitespace } from '../util/text.js';
 

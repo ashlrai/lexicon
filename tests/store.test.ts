@@ -1529,6 +1529,19 @@ describe('global parse cache', () => {
       { version: 1, terms: [{ canonical: 'G', aliases: [42] }] },
       { version: 1, terms: [{ canonical: 'G', aliases: ['x'], category: 'bogus' }] },
       { version: 1, terms: [{ canonical: 'G', aliases: ['x'] }], settings: { minConfidence: 'high' } },
+      ...[
+        { phonetic: 5 },
+        { scope: 'galaxy' },
+        { source: 'telepathy' },
+        { notes: 5 },
+        { createdAt: 5 },
+        { caseSensitive: 'yes' },
+        { hits: -1 },
+        { hits: 1.5 },
+        { never: [1] },
+        { context: 'x' },
+      ].map((extra) => ({ version: 1, terms: [{ canonical: 'G', aliases: ['x'], ...extra }] })),
+      ...[{ phonetic: 'no' }, { fuzzy: 1 }, { skipCode: 'y' }, { protectedWords: [1] }, { packs: 'a' }, { minConfidence: 2 }].map((settings) => ({ version: 1, terms: [{ canonical: 'G', aliases: ['x'] }], settings })),
     ];
     for (const bad of badCached) {
       await doctor(() => bad);

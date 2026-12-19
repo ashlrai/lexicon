@@ -351,6 +351,15 @@ describe('hardening (lexicon content reaches model context)', () => {
     }]);
   });
 
+  it('displays an invalid code unit in a short JSON term as a literal Unicode escape', () => {
+    const input: unknown = JSON.parse('{"terms":[{"canonical":"a\\udf12b"}]}');
+
+    expect(() => parseLexicon(input)).toThrow(new Error(
+      'Invalid lexicon:\n  - terms[0].canonical: must not contain U+DF12 ' +
+      '(U+FFFE, U+FFFF and unpaired surrogates fit no file format) in term "a\\uDF12b"',
+    ));
+  });
+
   it('reports a lone low surrogate as U+DC00 in a term name without throwing', () => {
     const result = LexiconSchema.safeParse({ terms: [{ canonical: '\uDC00' }] });
 

@@ -243,6 +243,20 @@ function cutAtWordBoundary(text, max, lookback) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
+function lineNumber(text, at) {
+  let n = 1;
+  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
+  return n;
+}
+function yamlErrorOffset(err, fallback) {
+  const pos = typeof err === "object" && err !== null ? err.pos : void 0;
+  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
+}
+function yamlErrorLine(err, text) {
+  const at = yamlErrorOffset(err, -1);
+  if (at < 0) return "";
+  return `line ${lineNumber(text, Math.min(at, Math.max(text.trimEnd().length - 1, 0)))}: `;
+}
 function lineStart(text, at) {
   return text.lastIndexOf("\n", Math.max(at - 1, 0)) + 1;
 }
@@ -14194,11 +14208,6 @@ __export(edit_check_exports, {
   EDIT_CHECK_MAX_CHARS: () => EDIT_CHECK_MAX_CHARS,
   checkLexiconEdit: () => checkLexiconEdit
 });
-function lineNumber(text, at) {
-  let n = 1;
-  for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) n += 1;
-  return n;
-}
 function checkLexiconEdit(before, after) {
   try {
     return check(before, after);
@@ -14284,10 +14293,6 @@ function checkOutsideList(after, termsAt, listEnd) {
 function checkWhole(after) {
   if (after.length > EDIT_CHECK_MAX_CHARS || hasAnchors(after) || hasSecondDocument(after)) return void 0;
   return checkText(after, (offset) => lineNumber(after, offset));
-}
-function yamlErrorOffset(err, fallback) {
-  const pos = isRecord(err) ? err.pos : void 0;
-  return Array.isArray(pos) && typeof pos[0] === "number" ? pos[0] : fallback;
 }
 function checkText(text, lineOf) {
   let raw;
@@ -20017,7 +20022,36 @@ function diffSummary(result) {
 
 // src/core/collate.ts
 var collator;
+var ASCII_BEFORE_LETTERS = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789";
+var ASCII_WEIGHT = new Uint8Array(128);
+for (let i = 0; i < ASCII_BEFORE_LETTERS.length; i++) ASCII_WEIGHT[ASCII_BEFORE_LETTERS.charCodeAt(i)] = i + 1;
+for (let i = 0; i < 26; i++) ASCII_WEIGHT[65 + i] = ASCII_WEIGHT[97 + i] = ASCII_BEFORE_LETTERS.length + 1 + i;
+function compareAscii(a, b) {
+  const shared = Math.min(a.length, b.length);
+  let primary = 0;
+  let caseOrder = 0;
+  for (let i = 0; i < shared; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    const wx = x < 128 ? ASCII_WEIGHT[x] : 0;
+    const wy = y < 128 ? ASCII_WEIGHT[y] : 0;
+    if (wx === 0 || wy === 0) return void 0;
+    if (primary !== 0) continue;
+    if (wx !== wy) primary = wx < wy ? -1 : 1;
+    else if (caseOrder === 0 && x !== y) caseOrder = x > y ? -1 : 1;
+  }
+  const longer = a.length > shared ? a : b;
+  for (let i = shared; i < longer.length; i++) {
+    const x = longer.charCodeAt(i);
+    if (x >= 128 || ASCII_WEIGHT[x] === 0) return void 0;
+  }
+  if (primary !== 0) return primary;
+  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+  return caseOrder;
+}
 function compareText(a, b) {
+  const ascii = compareAscii(a, b);
+  if (ascii !== void 0) return ascii;
   collator ??= new Intl.Collator("en");
   return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
@@ -20060,9 +20094,6 @@ function mdCell(value) {
 
 // src/core/exporters/claudeMd.ts
 var CLAUDE_MD_HEADING = "## Voice lexicon";
-function exportClaudeMd(lexicon, _opts = {}) {
-  return renderClaudeMd(sortByCategory(lexicon.terms).map(claudeMdRow));
-}
 function renderClaudeMd(rows, more) {
   const lines = [
     CLAUDE_MD_HEADING,
@@ -20081,20 +20112,24 @@ function claudeMdRow(term) {
   return `| ${mdCell(term.canonical)} | ${mdCell(joinAliasList(term.aliases))} | ${mdCell(noteFor(term))} |`;
 }
 function exportClaudeMdWithin(lexicon, maxChars, more) {
-  const full = exportClaudeMd(lexicon);
+  const terms = sortByCategory(lexicon.terms);
+  const rows = terms.map(claudeMdRow);
+  const full = renderClaudeMd(rows);
   if (full.length <= maxChars) return { text: full, omitted: 0 };
-  const total = lexicon.terms.length;
+  const total = terms.length;
   let used = renderClaudeMd([]).length + more(total).length + 1;
+  const rowOf = /* @__PURE__ */ new Map();
+  for (let i = 0; i < total; i++) rowOf.set(terms[i], rows[i]);
   const keep = /* @__PURE__ */ new Set();
   for (const term of sortByImportance(lexicon.terms)) {
-    const cost = claudeMdRow(term).length + 1;
+    const cost = rowOf.get(term).length + 1;
     if (used + cost > maxChars) continue;
     used += cost;
     keep.add(term);
   }
-  const rows = sortByCategory(lexicon.terms.filter((t) => keep.has(t))).map(claudeMdRow);
+  const kept = rows.filter((_, i) => keep.has(terms[i]));
   const omitted = total - keep.size;
-  const text = renderClaudeMd(rows, more(omitted));
+  const text = renderClaudeMd(kept, more(omitted));
   return { text: text.length <= maxChars ? text : cutWithin(text, maxChars), omitted };
 }
 function cutWithin(text, maxChars) {
@@ -20960,7 +20995,7 @@ async function parseLexiconText(text, filePath, scope) {
   try {
     raw = parseYaml2(text, { prettyErrors: false });
   } catch (err) {
-    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Failed to parse lexicon YAML at ${filePath}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (raw === null || raw === void 0) {
     return { path: filePath, scope, lexicon: emptyLexicon(), exists: true };
@@ -21721,6 +21756,7 @@ init_text();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
+var yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var PendingFileError = class extends Error {
   nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
 };
@@ -21772,7 +21808,7 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await Promise.resolve().then(() => __toESM(require_dist()))).parse(text);
+    doc = (await yamlModule2()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -21802,7 +21838,7 @@ async function readPendingFile(file) {
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await Promise.resolve().then(() => __toESM(require_dist()))).stringify(doc), { mode: 384 });
+  await writeFileAtomic(file, HEADER + (await yamlModule2()).stringify(doc), { mode: 384 });
 }
 async function queueCorrections(corrections, opts = {}) {
   const file = pendingPath(opts);

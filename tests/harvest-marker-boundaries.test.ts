@@ -5,6 +5,28 @@ import { describe, expect, it } from 'vitest';
 import { harvestRepo } from '../src/core/harvest.js';
 
 describe('harvest marker boundaries', () => {
+  it.each([
+    { ending: 'LF', newline: '\n' },
+    { ending: 'CRLF', newline: '\r\n' },
+  ])('scans the last marker line without a trailing newline ($ending)', async ({ newline }) => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-last-line-'));
+    try {
+      const repo = path.join(tmp, 'repo');
+      await fs.mkdir(repo);
+      await fs.writeFile(path.join(repo, 'uppercase.ts'), ['const x = 1;', '', '// TODO: QuasarWidget'].join(newline));
+      await fs.writeFile(path.join(repo, 'mixed.ts'), ['const x = 1;', '', '// FixMe'].join(newline));
+
+      // Each candidate occurs exclusively on line 3. Harvest evidence records
+      // the relative file path, and the count must include the final line.
+      expect(await harvestRepo(repo, { git: false, symbols: true, minCount: 1 })).toEqual([
+        { canonical: 'FixMe', category: 'identifier', source: 'harvest:repo', count: 1, evidence: ['mixed.ts'], suggestedAliases: [] },
+        { canonical: 'QuasarWidget', category: 'identifier', source: 'harvest:repo', count: 1, evidence: ['uppercase.ts'], suggestedAliases: [] },
+      ]);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   it.each(['TODO', 'FIXME', 'NOTE', 'HACK', 'XXX'])(
     'excludes standalone %s at either input edge while scanning adjacent identifiers',
     async (marker) => {
