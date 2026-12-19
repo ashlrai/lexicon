@@ -17,7 +17,7 @@ import {
 } from '../../core/caps.js';
 import { EXPORT_FORMATS, TERM_CATEGORIES, TERM_SCOPES } from '../../core/types.js';
 import type { NormalizeIncomplete, NormalizeResult, Term, TermScope } from '../../core/index.js';
-import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, matcherIndex, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, untrustedWriteFields } from '../shared.js';
+import { NOT_BLANK_RE, coreFn, filePathsInUse, guarded, log, matcherIndex, mcpWriteOpts, nonBlank, skippedProjectFields, textResult, trackPendingWrite, untrustedWriteFields } from '../shared.js';
 import type { ToolRegistrar } from '../shared.js';
 import { errorMessage, isInputError } from '../../util/errors.js';
 import { cliCommand } from '../../util/cli-hint.js';
@@ -219,8 +219,12 @@ export const registerTermTools: ToolRegistrar = (server, ctx) => {
           // bookkeeping (best effort, never throwing) and the file lock and
           // atomic write used to sit on the response path, ~7 ms a call.
           // `loaded` spares the write re-reading (and re-parsing) both files.
-          recordHitsInBackground(result, { cwd: ctx.cwd, loaded }, (err: unknown) =>
-            log('recordHits failed:', errorMessage(err)),
+          // Tracked so shutdown can drain it: a client that closes stdin right
+          // after this response used to take the write down mid-flight.
+          trackPendingWrite(
+            recordHitsInBackground(result, { cwd: ctx.cwd, loaded }, (err: unknown) =>
+              log('recordHits failed:', errorMessage(err)),
+            ),
           );
         }
         const reasons: NormalizeIncomplete['reasons'] = [...(tail ? (['length'] as const) : []), ...(timedOut ? (['time'] as const) : [])];

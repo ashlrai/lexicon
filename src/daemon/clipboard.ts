@@ -11,7 +11,6 @@
  * The platform tools live in ./clipboard-backends.ts. Read/write stay
  * injectable so the loop can be tested without touching a real clipboard.
  */
-import { statSync } from 'node:fs';
 import { FIRST_TERM_STEP, TRUST_STEP, diffSummary, getTrustPath, loadLexicon, noTermsYet, normalize, recordHitsInBackground, resolvePaths } from '../core/index.js';
 import type { LoadedLexicon, NormalizeResult } from '../core/index.js';
 import {
@@ -28,6 +27,7 @@ import { jsonError } from '../cli/args.js';
 import { safeMessage as shown } from '../cli/io.js';
 import { actionableError, errorMessage } from '../util/errors.js';
 import { commandLine } from '../util/shell.js';
+import { filesStampSync } from '../util/fs.js';
 import { plural } from '../util/text.js';
 
 /** Options shared by the loop and once modes. */
@@ -95,16 +95,7 @@ export function lexiconFilesStamp(cwd: string): string {
   const files = [paths.global, paths.project ?? '', getTrustPath({ cwd })];
   // Synchronous: three stats of small local files cost microseconds, and the
   // poll then never waits on the I/O queue between reading and correcting.
-  const stamps = files.map((file) => {
-    if (file === '') return '-';
-    try {
-      const st = statSync(file, { throwIfNoEntry: false });
-      return st ? `${st.size}:${st.mtimeMs}:${st.ino}` : '-';
-    } catch {
-      return '-';
-    }
-  });
-  return `${paths.project ?? ''}|${stamps.join('|')}`;
+  return `${paths.project ?? ''}|${filesStampSync(files)}`;
 }
 
 function timestamp(): string {

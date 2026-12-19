@@ -81,7 +81,7 @@ describe('a lexicon file that fails the schema', () => {
     const globalPath = path.join(tmp, 'lexicon.yaml');
     await fs.writeFile(globalPath, 'terms:\n  - canonical: 5\n');
     const err = await caught(() => loadLexicon({ cwd: tmp, globalPath }));
-    expect(err.message).toBe(`Invalid lexicon at ${globalPath}: terms[0].canonical: Invalid input: expected string, received number`);
+    expect(err.message).toBe(`Invalid lexicon at ${globalPath}: terms[0].canonical: is a number, not text: put the word in quotes, e.g. "2024" or "true"`);
   });
 
   it('lists several problems under one heading', async () => {
@@ -89,7 +89,7 @@ describe('a lexicon file that fails the schema', () => {
     await fs.writeFile(globalPath, 'terms:\n  - canonical: 5\n  - canonical: ""\n');
     const err = await caught(() => loadLexicon({ cwd: tmp, globalPath }));
     expect(err.message).toBe(
-      `Invalid lexicon at ${globalPath}: these fields are wrong:\n  - terms[0].canonical: Invalid input: expected string, received number\n  - terms[1].canonical: must not be empty`,
+      `Invalid lexicon at ${globalPath}: these fields are wrong:\n  - terms[0].canonical: is a number, not text: put the word in quotes, e.g. "2024" or "true"\n  - terms[1].canonical: must not be empty`,
     );
     expect(err.message).not.toContain('Invalid lexicon:');
   });

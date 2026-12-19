@@ -7,7 +7,7 @@
  * process; process spawning goes through an injectable `exec` so tests never
  * touch a real clipboard.
  */
-import { spawn } from 'node:child_process';
+import { nodeChildProcess } from '../util/builtins.js';
 import { findOnPath } from '../util/which.js';
 import { actionableError, isEnoent } from '../util/errors.js';
 import { stripBom } from '../util/text.js';
@@ -167,7 +167,7 @@ export function defaultClipboardExec(
   const isWrite = stdin !== undefined;
   const { timeoutMs = CLIPBOARD_EXEC_TIMEOUT_MS, env } = typeof opts === 'number' ? { timeoutMs: opts, env: undefined } : opts;
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [...args], {
+    const child = nodeChildProcess().spawn(cmd, [...args], {
       stdio: [isWrite ? 'pipe' : 'ignore', isWrite ? 'ignore' : 'pipe', 'pipe'],
       windowsHide: true,
       ...(env ? { env } : {}),

@@ -203,6 +203,7 @@ export function subcommandVerbHint(command: string, verb: string): string | unde
 const ARG_EXAMPLES: Readonly<Record<string, string>> = {
   format: 'wispr',
   canonical: '"Ashlr.AI"',
+  aliases: '"Ashlr.AI" Ashler Ashlar',
   file: './terms.csv',
   client: 'cursor',
   name: 'developer',

@@ -145,3 +145,31 @@ describe('go.mod', () => {
     expect(got.has('v2')).toBe(false);
   });
 });
+
+// package.json has always refused a project literally named "server" or
+// "app": it is not a proper noun, and as an always-included product its
+// aliases would misfire on ordinary prose. Every manifest follows that rule.
+describe('generic project names', () => {
+  it.each([
+    ['package.json', '{ "name": "server" }'],
+    ['pyproject.toml', '[project]\nname = "server"\n'],
+    ['Cargo.toml', '[package]\nname = "cli"\n'],
+    ['go.mod', 'module github.com/acme/app\n'],
+    ['go.mod', 'module github.com/acme/api/v3\n'],
+  ])('%s does not propose the generic project name in %j', async (file, text) => {
+    const got = await harvest({ [file]: text });
+    expect([...got.values()].filter((c) => c.evidence.some((e) => e.startsWith(`${file}#`)))).toEqual([]);
+  });
+
+  it('still proposes a real project name from every manifest', async () => {
+    const got = await harvest({
+      'package.json': '{ "name": "@acme/heronwatch" }',
+      'pyproject.toml': '[project]\nname = "quillwright"\n',
+      'Cargo.toml': '[package]\nname = "ferrocart"\n',
+      'go.mod': 'module github.com/acme/lanternfish\n',
+    });
+    for (const name of ['heronwatch', 'quillwright', 'ferrocart', 'lanternfish']) {
+      expect(got.get(name)).toMatchObject({ category: 'product', source: 'harvest:package' });
+    }
+  });
+});

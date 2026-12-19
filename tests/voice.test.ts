@@ -2006,6 +2006,14 @@ describe('cleanTranscript', () => {
     expect(cleanTranscript(transcript)).toBe(transcript);
   });
 
+  it.each([
+    'Music and applause filled the room. Everyone laughs, then waits in silence.',
+    'Please pause the recording until the background noise and static fade.',
+    'Café guests enjoyed the music, and the pianist played a well-known melody.',
+  ])('preserves ordinary unmarked prose verbatim: %s', (transcript) => {
+    expect(cleanTranscript(transcript)).toBe(transcript);
+  });
+
   it('preserves ordinary unbracketed words while collapsing whitespace', () => {
     expect(cleanTranscript('  Please play music, then\nwait in silence.  '))
       .toBe('Please play music, then wait in silence.');

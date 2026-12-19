@@ -10,7 +10,7 @@
 import { MAX_CORRECTION_LENGTH } from './caps.js';
 import { STOPLIST, phoneticKey, similarity } from './matcher.js';
 import { addTerm, loadLexicon } from './store.js';
-import { dedupeCaseInsensitive, spellingKey } from './spellings.js';
+import { dedupeCaseInsensitive, sameSpelling } from './spellings.js';
 import { InputError } from '../util/errors.js';
 import { compareText } from './collate.js';
 import type { StoreOptions } from './store.js';
@@ -345,9 +345,9 @@ function namesSoundAlike(heard: string, meant: string, lexicon: CorrectionLexico
   if (kh === '' || km === '') return false;
   if (kh === km && !STOPLIST.has(fold(m))) return true;
   if (!lexicon) return false;
-  const owner = lexicon.terms.find((t) => sameText(t.canonical, meant) || t.aliases.some((a) => sameText(a, meant)));
+  const owner = lexicon.terms.find((t) => sameSpelling(t.canonical, meant) || t.aliases.some((a) => sameSpelling(a, meant)));
   if (!owner) return false;
-  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameText(t.canonical, heard) || t.aliases.some((a) => sameText(a, heard))));
+  const heardElsewhere = lexicon.terms.some((t) => t !== owner && (sameSpelling(t.canonical, heard) || t.aliases.some((a) => sameSpelling(a, heard))));
   if (heardElsewhere) return false;
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
@@ -432,16 +432,11 @@ export function parseCorrection(text: string, opts: ParseCorrectionOptions = {})
 // learnCorrection
 // ---------------------------------------------------------------------------
 
-/** Trimmed, lowercased and in NFC, as store.ts compares spellings ("Caf\u00e9" and NFD "Cafe\u0301" are one). */
-function sameText(a: string, b: string): boolean {
-  return spellingKey(a) === spellingKey(b);
-}
-
 /** The term `meant` refers to: canonical match first, then a term that lists `meant` as an alias. */
 function termFor(lexicon: Lexicon, meant: string): Term | undefined {
   return (
-    lexicon.terms.find((t) => sameText(t.canonical, meant)) ??
-    lexicon.terms.find((t) => t.aliases.some((a) => sameText(a, meant)))
+    lexicon.terms.find((t) => sameSpelling(t.canonical, meant)) ??
+    lexicon.terms.find((t) => t.aliases.some((a) => sameSpelling(a, meant)))
   );
 }
 
@@ -494,7 +489,7 @@ export async function learnCorrection(
   const { scope, leaveUntrusted, ...storeOpts } = opts;
   const loaded = await loadLexicon(storeOpts);
   const writeOpts: StoreOptions & { leaveUntrusted?: boolean } = { ...storeOpts, ...(leaveUntrusted ? { leaveUntrusted } : {}) };
-  if (sameText(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
+  if (sameSpelling(heard, meant)) return learnCaseOnly(heard, meant, loaded, writeOpts, scope);
   const existing = termFor(loaded.merged, meant);
 
   const conflict = conflictFor(loaded.merged, heard, existing?.canonical ?? meant);
@@ -506,7 +501,7 @@ export async function learnCorrection(
     // the correction asks for the reverse of what the lexicon does. Adding
     // the canonical as its own alias changes nothing, and the answer said
     // "already the canonical spelling" as if the correction were in place.
-    if (sameText(existing.canonical, heard) && !sameText(existing.canonical, meant)) {
+    if (sameSpelling(existing.canonical, heard) && !sameSpelling(existing.canonical, meant)) {
       const holder = (existing.scope === 'project' ? loaded.project : loaded.global) ?? loaded.global;
       return { term: existing, created: false, file: holder, aliasAdded: false, reversed: true, ...withConflict };
     }
@@ -517,8 +512,8 @@ export async function learnCorrection(
     // timestamp moved), and with a scope the term does not live in it wrote
     // a hollow copy there (created, with no alias) while reporting nothing added.
     const targetFile = targetScope === 'project' ? loaded.project : loaded.global;
-    const inTarget = scope === undefined ? existing : targetFile?.lexicon.terms.find((t) => sameText(t.canonical, existing.canonical));
-    const known = (t: Term | undefined): boolean => t !== undefined && (sameText(t.canonical, heard) || t.aliases.some((a) => sameText(a, heard)));
+    const inTarget = scope === undefined ? existing : targetFile?.lexicon.terms.find((t) => sameSpelling(t.canonical, existing.canonical));
+    const known = (t: Term | undefined): boolean => t !== undefined && (sameSpelling(t.canonical, heard) || t.aliases.some((a) => sameSpelling(a, heard)));
     if (known(inTarget) && targetFile) {
       return { term: existing, created: false, file: targetFile, aliasAdded: false, ...withConflict };
     }
@@ -529,7 +524,7 @@ export async function learnCorrection(
     return { term: saved.term, created: saved.created, file: saved.file, aliasAdded: true, ...withConflict };
   }
 
-  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameText(a, meant));
+  const aliases = dedupeCaseInsensitive([heard, ...suggestAliases(meant)]).filter((a) => !sameSpelling(a, meant));
   const saved = await addTerm(
     { canonical: meant, aliases, source: 'learned' },
     { ...writeOpts, scope: scope ?? 'global' },
@@ -558,10 +553,10 @@ export function spellingConflicts(lexicon: Lexicon, spellings: readonly string[]
  */
 function conflictFor(lexicon: Lexicon, heard: string, target: string): LearnConflict | undefined {
   for (const t of lexicon.terms) {
-    if (sameText(t.canonical, target)) continue;
+    if (sameSpelling(t.canonical, target)) continue;
     const scope: TermScope = t.scope ?? 'global';
-    if (sameText(t.canonical, heard)) return { canonical: t.canonical, scope, as: 'canonical', spelling: t.canonical };
-    const alias = t.aliases.find((a) => sameText(a, heard));
+    if (sameSpelling(t.canonical, heard)) return { canonical: t.canonical, scope, as: 'canonical', spelling: t.canonical };
+    const alias = t.aliases.find((a) => sameSpelling(a, heard));
     if (alias !== undefined) return { canonical: t.canonical, scope, as: 'alias', spelling: alias };
   }
   return undefined;
@@ -598,7 +593,7 @@ async function learnCaseOnly(
   storeOpts: StoreOptions & { leaveUntrusted?: boolean },
   scope: TermScope | undefined,
 ): Promise<LearnResult> {
-  const byCanonical = loaded.merged.terms.find((t) => sameText(t.canonical, meant));
+  const byCanonical = loaded.merged.terms.find((t) => sameSpelling(t.canonical, meant));
   // The same checks as any other correction: another term (or the skipped
   // project file) that also claims `heard` keeps rewriting it to that term.
   const target = byCanonical?.canonical ?? meant;
@@ -606,7 +601,7 @@ async function learnCaseOnly(
   const untrusted = untrustedClaim(loaded, heard, target);
   const withConflict = { ...(conflict ? { conflict } : {}), ...(untrusted ? { untrustedProject: untrusted } : {}) };
   if (!byCanonical) {
-    const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameText(a, meant)));
+    const viaAlias = loaded.merged.terms.find((t) => t.aliases.some((a) => sameSpelling(a, meant)));
     if (viaAlias) {
       throw Object.assign(
         new InputError(
@@ -617,7 +612,7 @@ async function learnCaseOnly(
       );
     }
     const saved = await addTerm(
-      { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameText(a, meant)), source: 'learned' },
+      { canonical: meant, aliases: suggestAliases(meant).filter((a) => !sameSpelling(a, meant)), source: 'learned' },
       { ...storeOpts, scope: scope ?? 'global' },
     );
     return { term: saved.term, created: saved.created, file: saved.file, aliasAdded: true, ...withConflict };
@@ -632,10 +627,10 @@ async function learnCaseOnly(
   }
   // Recase from the term as it is on disk, not the merged view: that one
   // carries the other file's aliases and this user's hit count.
-  const onDisk = file?.lexicon.terms.find((t) => sameText(t.canonical, byCanonical.canonical));
+  const onDisk = file?.lexicon.terms.find((t) => sameSpelling(t.canonical, byCanonical.canonical));
   const base: Term = onDisk ?? byCanonical;
   const saved = await addTerm(
-    { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameText(a, meant)) },
+    { ...base, canonical: meant, aliases: base.aliases.filter((a) => !sameSpelling(a, meant)) },
     { ...storeOpts, scope: termScope, merge: false },
   );
   return { term: saved.term, created: false, file: saved.file, aliasAdded: true, ...withConflict };

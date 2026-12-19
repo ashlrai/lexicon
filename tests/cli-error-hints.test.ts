@@ -292,6 +292,9 @@ describe('CLI recovery commands', () => {
     { args: ['install', '--client', 'cursor'], expected: '--client is an argument, not an option: lexicon install <client> (e.g. lexicon install cursor)' },
     { args: ['import', '--file', 'terms.csv'], expected: '--file is an argument, not an option: lexicon import <file> (e.g. lexicon import ./terms.csv)' },
     { args: ['add', '--canonical', 'Foo'], expected: '--canonical is an argument, not an option: lexicon add <canonical> (e.g. lexicon add "Ashlr.AI")' },
+    // remove has --alias, add does not: the singular names the variadic argument.
+    { args: ['add', 'Foo', '--alias', 'foo'], expected: '--alias is an argument, not an option: lexicon add <canonical> <aliases...> (e.g. lexicon add "Ashlr.AI" Ashler Ashlar)' },
+    { args: ['pending', 'accept', '--id', '3'], expected: '--id is an argument, not an option: lexicon pending accept <ids...>;' },
   ])('$args: positional argument passed as a flag shows a matching example, never wispr', ({ args, expected }) => {
     const result = run(args);
     expect(result.status).toBe(1);

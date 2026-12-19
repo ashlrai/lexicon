@@ -48,8 +48,6 @@ import type {
   SyncReply,
 } from './shared.js';
 
-export { isLexiconHealth };
-
 /** The minimal `Response` surface the background reads from `deps.fetch`. */
 export interface FetchResponse {
   readonly ok: boolean;

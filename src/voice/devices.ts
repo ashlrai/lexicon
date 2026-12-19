@@ -3,7 +3,7 @@
  * recorder's default device. Pure parsers over the tools' output so they can
  * be tested from fixture strings.
  */
-import { actionableError } from '../util/errors.js';
+import { actionableError, errorMessage } from '../util/errors.js';
 import type { VoiceExec } from './process.js';
 
 export interface AudioDevice {
@@ -159,7 +159,7 @@ export async function listAudioDevices(opts: ListDevicesOptions): Promise<AudioD
         return parseArecordList(alsa.stdout);
       } catch (e) {
         if (opts.failWhenLookupsFail && pulse.code !== 0) {
-          const reason = e instanceof Error ? e.message : String(e);
+          const reason = errorMessage(e);
           throw actionableError(
             `\`${ffmpeg} -sources pulse\` exited ${pulse.code} and \`arecord -l\` failed (${reason})`,
             'check that the audio server is running (PulseAudio or PipeWire), or pass the device by name: lexicon voice --device <name>',

@@ -14,7 +14,7 @@ import path from 'node:path';
 // path, and the barrel's `export *` graph (exporters, importers, packs,
 // registry, ...) is evaluated wherever the barrel is.
 import { sanitizeForDisplay, sanitizeForDisplayMax } from '../core/sanitize.js';
-import { commandLine, shellWord } from '../core/shell.js';
+import { commandLine, shellWord } from '../util/shell.js';
 import { isProjectTrustError } from '../core/store.js';
 import { skippedProjectNote } from '../core/notes.js';
 import { TERM_CATEGORIES } from '../core/types.js';
@@ -23,6 +23,7 @@ import type { LoadedLexicon, TermCategory } from '../core/types.js';
 import type { StoreOptions, TermHolder } from '../core/store.js';
 import { debugRequested } from '../util/debug.js';
 import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
+import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
 import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
@@ -38,7 +39,6 @@ export {
   positiveIntOption,
   printJson,
   printJsonError,
-  wholeNumber,
   type IO,
 } from './args.js';
 
@@ -531,11 +531,8 @@ export function parseCategoryLoose(value: string): TermCategory | undefined {
  */
 export function cwdOptionProblem(cwd: string | undefined): CliRefusal | undefined {
   if (cwd === undefined) return undefined;
-  try {
-    if (statSync(cwd).isDirectory()) return undefined;
-  } catch {
-    // missing or unreadable: refused below
-  }
+  // Missing or unreadable is refused below.
+  if (statIfPresentSync(cwd)?.isDirectory()) return undefined;
   return new CliRefusal(
     `--cwd "${safePath(cwd)}" is not an accessible directory`,
     'pass an existing directory you can access. Check the current directory with: lexicon --cwd . path',

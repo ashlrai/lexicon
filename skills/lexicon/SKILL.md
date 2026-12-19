@@ -62,8 +62,8 @@ user simply retyping a name you wrote. X is what they meant, Y what was heard.
 The `UserPromptSubmit` hook catches only the forms that name both spellings
 ("it's X not Y", "I said X not Y", "I meant X not Y", "not Y, X", "Y should
 be X", "replace Y with X", "Y -> X" or `=>`/`→`, and quoted `"X" not "Y"`)
-and adds a line telling you to call `learn_correction`. It only flags; it
-never writes. Its "Y" is a regex capture, so if it carries trailing words
+and adds a line telling you to call `learn_correction`. It only flags: the
+correction is queued for `lexicon pending` review and no term changes. Its "Y" is a regex capture, so if it carries trailing words
 ("versel please fix it"), pass only the name as `heard`. Forms that name only
 the right spelling ("that should be X", "spelled Zoë", a bare "I meant X")
 and a retyped name get no hook line: those are yours to catch.

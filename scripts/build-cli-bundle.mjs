@@ -28,7 +28,7 @@ import { build } from 'esbuild';
 import { readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { banner, builtinsViaRequire, lazyAjvProvider, sideEffectFreeSrc } from './bundle-shared.mjs';
+import { banner, builtinsViaRequire, lazyAjvProvider, lazyCommanderChildProcess, sideEffectFreeSrc } from './bundle-shared.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outfile = resolve(root, 'dist/cli/run.js');
@@ -53,7 +53,7 @@ await build({
   // No builtins-via-require here: with code splitting its CJS facade leaves
   // `(await import('node:crypto')).createHash` undefined, and a CLI run has no
   // hook-sized startup budget to win back.
-  plugins: [sideEffectFreeSrc],
+  plugins: [sideEffectFreeSrc, lazyCommanderChildProcess],
 });
 const chunks = readdirSync(resolve(root, 'dist/cli/chunks')).length;
 process.stdout.write(`dist/cli/run.js  ${(statSync(outfile).size / 1024).toFixed(0)} KB + ${chunks} chunks\n`);

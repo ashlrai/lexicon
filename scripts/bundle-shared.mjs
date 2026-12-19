@@ -2,6 +2,7 @@
  * esbuild settings shared by the plugin bundles (scripts/build-bundle.mjs) and
  * the CLI bundle (scripts/build-cli-bundle.mjs).
  */
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,5 +104,28 @@ export class AjvJsonSchemaValidator {
 }
 `,
     }));
+  },
+};
+
+/**
+ * commander requires `node:child_process` at the top of lib/command.js, but
+ * only uses it to spawn git-style executable subcommands, which Lexicon never
+ * declares. The require loads `child_process` plus `net`, `dgram` and the
+ * stream stack on every CLI run. Defer it to the first spawn. The match is
+ * exact and throws when it stops matching, so a commander upgrade that moves
+ * the line fails the build instead of silently losing the saving.
+ */
+const COMMANDER_REQUIRE = "const childProcess = require('node:child_process');";
+export const lazyCommanderChildProcess = {
+  name: 'lazy-commander-child-process',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]commander[\\/]lib[\\/]command\.js$/ }, (args) => {
+      const code = readFileSync(args.path, 'utf8');
+      if (!code.includes(COMMANDER_REQUIRE)) throw new Error('commander no longer requires node:child_process the expected way; update lazyCommanderChildProcess');
+      return {
+        contents: code.replace(COMMANDER_REQUIRE, "const childProcess = { spawn: (...a) => require('node:child_process').spawn(...a) };"),
+        loader: 'js',
+      };
+    });
   },
 };

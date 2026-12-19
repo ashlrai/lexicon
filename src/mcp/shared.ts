@@ -12,6 +12,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, MatcherIndex, TermSuggestion } from '../core/index.js';
 import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
+import { sleep } from '../util/sleep.js';
 import { findPackageRoot, packageVersion } from '../util/package.js';
 import { cliCommand } from '../util/cli-hint.js';
 import { posixShellWord as shellWord } from '../util/shell.js';
@@ -150,6 +151,35 @@ void _allKindsCovered;
 /** stderr-only logger. stdout belongs to the MCP transport. */
 export function log(...args: unknown[]): void {
   console.error(`[${SERVER_NAME}]`, ...args);
+}
+
+/**
+ * Background writes a force-exit would kill mid-flight (`recordHits` after a
+ * counted normalize). The prompt hook keeps the same writes alive by staying
+ * in its event loop; the stdio server calls process.exit on disconnect, so
+ * shutdown drains this set first.
+ */
+const pendingWrites = new Set<Promise<unknown>>();
+
+/** Track `p` so `drainPendingWrites` waits for it before process exit. */
+export function trackPendingWrite(p: Promise<unknown> | undefined): void {
+  if (p === undefined) return;
+  pendingWrites.add(p);
+  // Both arms, not `finally`: the promise `finally` returns rejects with p's
+  // reason, and nobody would own that rejection (exit 1 under Node's default).
+  const forget = (): void => void pendingWrites.delete(p);
+  p.then(forget, forget);
+}
+
+/**
+ * Wait for every tracked write to settle, bounded by `maxMs` so a wedged
+ * file lock cannot stall shutdown. Nothing new is tracked after server.close
+ * resolves (a write is kicked before its tool's response completes), so a
+ * single snapshot suffices.
+ */
+export async function drainPendingWrites(maxMs = 5_000): Promise<void> {
+  if (pendingWrites.size === 0) return;
+  await Promise.race([Promise.allSettled([...pendingWrites]), sleep(maxMs)]);
 }
 
 interface PackageInfo {
