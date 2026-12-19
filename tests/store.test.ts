@@ -1425,6 +1425,51 @@ describe('global parse failure cache', () => {
     }
   });
 
+  // Catches: a cached failure returned without touching the entry, so the
+  // failed text stayed readable at the lexicon's old, wider mode.
+  it.skipIf(process.platform === 'win32')('narrows the entry to the lexicon\'s current mode when it answers', async () => {
+    await fs.writeFile(globalPath, `${PAD}version: 1\nterms:\n  - canonical: Broken\n    aliases: []\n`);
+    await fs.chmod(globalPath, 0o644);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
+    expect((await fs.stat(failurePath())).mode & 0o777).toBe(0o644);
+    await fs.chmod(globalPath, 0o600);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
+    expect(parses).toBe(1);
+    expect((await fs.stat(failurePath())).mode & 0o777).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32')('is not reused when another account owns it or can write it', async () => {
+    await fs.writeFile(globalPath, `${PAD}version: 1\nterms:\n  - canonical: Broken\n    aliases: []\n`);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
+    const entry = JSON.parse(await fs.readFile(failurePath(), 'utf8')) as Record<string, unknown>;
+    await fs.writeFile(failurePath(), JSON.stringify({ ...entry, reason: 'doctored reason' }));
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('doctored reason');
+    expect(parses).toBe(1);
+
+    await fs.chmod(failurePath(), 0o666);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
+    expect(parses).toBe(2);
+    expect((await fs.stat(failurePath())).mode & 0o022).toBe(0);
+
+    await fs.writeFile(failurePath(), JSON.stringify({ ...entry, reason: 'doctored reason' }));
+    const getuid = vi.spyOn(process, 'getuid').mockReturnValue((process.getuid?.() ?? 0) + 1);
+    try {
+      await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Broken is refused');
+      expect(parses).toBe(3);
+    } finally {
+      getuid.mockRestore();
+    }
+  });
+
+  it('measures the floor in UTF-8 bytes', async () => {
+    const text = 'terms: [東京都庁東京都庁東京\n';
+    expect(text.length).toBeLessThan(PARSE_CACHE_MIN_BYTES);
+    expect(Buffer.byteLength(text)).toBeGreaterThanOrEqual(PARSE_CACHE_MIN_BYTES);
+    await fs.writeFile(globalPath, text);
+    await expect(loadLexicon({ cwd: tmp, globalPath })).rejects.toThrow('Failed to parse lexicon YAML');
+    expect(JSON.parse(await fs.readFile(failurePath(), 'utf8')).text).toBe(text);
+  });
+
   it('leaves a file too short to hold a term uncached', async () => {
     await fs.writeFile(globalPath, 'terms: [x\n');
     expect(Buffer.byteLength('terms: [x\n')).toBeLessThan(PARSE_CACHE_MIN_BYTES);
@@ -1623,6 +1668,75 @@ describe('global parse cache', () => {
     const after = (await readLexiconFile(globalPath, 'global')).lexicon;
     expect(findTerm(after, 'Hand')?.aliases).toEqual(['hnd']);
     expect(findTerm(after, 'Third')).toBeDefined();
+  });
+
+  // Catches: a hit returned without touching the entry, so a lexicon chmod'd
+  // from 0644 to 0600 after it was cached left its names readable by every
+  // local account in the cache beside it until the text next changed.
+  it.skipIf(process.platform === 'win32')('narrows the entry to the lexicon\'s current mode on a hit', async () => {
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    await fs.writeFile(globalPath, 'version: 1\nterms:\n  - canonical: Small\n    aliases: []\n');
+    await fs.chmod(globalPath, 0o644);
+    await loadLexicon({ cwd: tmp, globalPath });
+    expect((await fs.stat(cachePath())).mode & 0o777).toBe(0o644);
+    await fs.chmod(globalPath, 0o600);
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'Small')).toBeDefined();
+    expect((await fs.stat(cachePath())).mode & 0o777).toBe(0o600);
+    // Never widened: a cache tighter than the lexicon stays as it is.
+    await fs.chmod(cachePath(), 0o400);
+    await fs.chmod(globalPath, 0o644);
+    await loadLexicon({ cwd: tmp, globalPath });
+    expect((await fs.stat(cachePath())).mode & 0o777).toBe(0o400);
+  });
+
+  // Catches: an entry was reused whoever wrote it, so another local account
+  // that could create or write parse-cache.json in a shared global lexicon
+  // directory could supply terms that are not in the lexicon.
+  it.skipIf(process.platform === 'win32')('is not reused when another account can write it, and is replaced', async () => {
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    await fs.writeFile(globalPath, `${PAD}version: 1\nterms:\n  - canonical: G\n    aliases: [gee]\n`);
+    await fs.chmod(globalPath, 0o664);
+    await loadLexicon({ cwd: tmp, globalPath });
+    // Written without the lexicon's group write bit, so it is reused.
+    expect((await fs.stat(cachePath())).mode & 0o777).toBe(0o644);
+    await doctor((lex) => ({ ...lex, terms: [{ ...lex.terms[0], aliases: ['from-cache'] }] }));
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['from-cache']);
+    for (const mode of [0o664, 0o646]) {
+      await doctor((lex) => ({ ...lex, terms: [{ ...lex.terms[0], aliases: ['from-cache'] }] }));
+      await fs.chmod(cachePath(), mode);
+      expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
+      // Parsed for real and rewritten: the entry is the YAML's, and private to its owner again.
+      expect((JSON.parse((await readEntry()).lexicon) as Lexicon).terms[0].aliases).toEqual(['gee']);
+      expect((await fs.stat(cachePath())).mode & 0o022).toBe(0);
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('is not reused when another account owns it', async () => {
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    await fs.writeFile(globalPath, `${PAD}version: 1\nterms:\n  - canonical: G\n    aliases: [gee]\n`);
+    await loadLexicon({ cwd: tmp, globalPath });
+    await doctor((lex) => ({ ...lex, terms: [{ ...lex.terms[0], aliases: ['from-cache'] }] }));
+    expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['from-cache']);
+    // The file's owner is this process's user; seen from another uid it is someone else's.
+    const uid = process.getuid?.() ?? 0;
+    const getuid = vi.spyOn(process, 'getuid').mockReturnValue(uid + 1);
+    try {
+      expect(findTerm((await loadLexicon({ cwd: tmp, globalPath })).merged, 'G')?.aliases).toEqual(['gee']);
+    } finally {
+      getuid.mockRestore();
+    }
+  });
+
+  // Catches: the floor counted UTF-16 code units, not the UTF-8 bytes it is
+  // documented in, so a short lexicon of non-ASCII names was never cached.
+  it('measures the floor in UTF-8 bytes', async () => {
+    await fs.mkdir(path.dirname(globalPath), { recursive: true });
+    const text = '# 東京都庁東京都庁\nterms: []\n';
+    expect(text.length).toBeLessThan(PARSE_CACHE_MIN_BYTES);
+    expect(Buffer.byteLength(text)).toBeGreaterThanOrEqual(PARSE_CACHE_MIN_BYTES);
+    await fs.writeFile(globalPath, text);
+    await loadLexicon({ cwd: tmp, globalPath });
+    expect((await readEntry()).text).toBe(text);
   });
 
   it('is not written for a project file', async () => {

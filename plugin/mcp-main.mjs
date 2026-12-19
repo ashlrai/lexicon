@@ -29785,6 +29785,35 @@ async function parseLexiconText(text, filePath, scope) {
   }
   return { path: filePath, scope, lexicon, exists: true };
 }
+function cacheableText(text) {
+  return text.length >= PARSE_CACHE_MIN_BYTES || Buffer.byteLength(text, "utf8") >= PARSE_CACHE_MIN_BYTES;
+}
+async function readCacheSidecar(p) {
+  let handle;
+  try {
+    handle = await import_node_fs8.promises.open(p, "r");
+    const st = await handle.stat();
+    if (!st.isFile()) return void 0;
+    return { text: await handle.readFile("utf8"), mode: st.mode & 511, uid: st.uid };
+  } catch {
+    return void 0;
+  } finally {
+    await handle?.close().catch(() => void 0);
+  }
+}
+function ownCacheSidecar(sidecar) {
+  if (process.platform === "win32" || typeof process.getuid !== "function") return true;
+  return sidecar.uid === process.getuid() && (sidecar.mode & FOREIGN_WRITE_BITS) === 0;
+}
+function cacheWriteMode(lexiconMode) {
+  return lexiconMode & 511 & ~FOREIGN_WRITE_BITS;
+}
+async function narrowCacheMode(p, sidecar, lexiconMode) {
+  if (process.platform === "win32") return;
+  const narrowed = sidecar.mode & lexiconMode & 511;
+  if (narrowed === sidecar.mode) return;
+  await import_node_fs8.promises.chmod(p, narrowed).catch(() => void 0);
+}
 function cacheChecksum(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) {
@@ -29837,22 +29866,28 @@ async function readGlobalLexiconCached(filePath, opts = {}) {
 }
 async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   const dir = import_node_path7.default.dirname(filePath);
-  const cacheRead = import_node_fs8.promises.readFile(import_node_path7.default.join(dir, PARSE_CACHE_FILE_NAME), "utf8").catch(() => void 0);
-  const failureRead = import_node_fs8.promises.readFile(import_node_path7.default.join(dir, PARSE_FAILURE_FILE_NAME), "utf8").catch(() => void 0);
+  const cachePath = import_node_path7.default.join(dir, PARSE_CACHE_FILE_NAME);
+  const failurePath = import_node_path7.default.join(dir, PARSE_FAILURE_FILE_NAME);
+  const cacheRead = readCacheSidecar(cachePath);
+  const failureRead = readCacheSidecar(failurePath);
   const read = await readLexiconText(filePath);
   if (read === void 0) return { file: { path: filePath, scope: "global", lexicon: emptyLexicon(), exists: false } };
-  if (read.text.length < PARSE_CACHE_MIN_BYTES) return { file: await parseLexiconText(read.text, filePath, "global") };
+  if (!cacheableText(read.text)) return { file: await parseLexiconText(read.text, filePath, "global") };
   const key = import_node_path7.default.resolve(filePath);
   let previous;
   let previousText = "";
   try {
-    const raw = await cacheRead;
-    const cached2 = raw === void 0 ? void 0 : JSON.parse(raw);
-    if (isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
+    const sidecar = await cacheRead;
+    const own2 = sidecar !== void 0 && ownCacheSidecar(sidecar) ? sidecar : void 0;
+    const cached2 = own2 === void 0 ? void 0 : JSON.parse(own2.text);
+    if (own2 !== void 0 && isRecord(cached2) && cached2.version === PARSE_CACHE_VERSION && cached2.path === key && typeof cached2.text === "string" && typeof cached2.lexicon === "string" && cached2.sum === cacheChecksum(cached2.lexicon)) {
       const lexicon = JSON.parse(cached2.lexicon);
       if (isCachedLexicon(lexicon)) {
         const file2 = { path: filePath, scope: "global", lexicon, exists: true };
-        if (cached2.text === read.text) return { file: file2 };
+        if (cached2.text === read.text) {
+          await narrowCacheMode(cachePath, own2, read.mode);
+          return { file: file2 };
+        }
         if (opts.stale && read.text.length >= STALE_GLOBAL_MIN_BYTES) {
           previous = file2.lexicon;
           previousText = cached2.text;
@@ -29861,7 +29896,10 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
     }
   } catch {
   }
-  const failure2 = parseFailureEntry(await failureRead, key, read.text);
+  const failureSidecar = await failureRead;
+  const ownFailure = failureSidecar !== void 0 && ownCacheSidecar(failureSidecar) ? failureSidecar : void 0;
+  const failure2 = ownFailure === void 0 ? void 0 : parseFailureEntry(ownFailure.text, key, read.text);
+  if (ownFailure !== void 0 && failure2 !== void 0) await narrowCacheMode(failurePath, ownFailure, read.mode);
   if (failure2 !== void 0) throw new Error(`${failure2.kind === "yaml" ? "Failed to parse lexicon YAML" : "Invalid lexicon"} at ${filePath}: ${failure2.reason}`);
   if (previous !== void 0) {
     const staleProblem = (await Promise.resolve().then(() => (init_edit_check(), edit_check_exports))).checkLexiconEdit(previousText, read.text);
@@ -29876,12 +29914,12 @@ async function readGlobalLexiconMaybeStale(filePath, opts = {}) {
   }
   if (opts.writeBack !== false) {
     await writeParseCache(filePath, read.text, file.lexicon, read.mode);
-    await import_node_fs8.promises.unlink(import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_FAILURE_FILE_NAME)).catch(() => void 0);
+    await import_node_fs8.promises.unlink(failurePath).catch(() => void 0);
   }
   return { file };
 }
 function parseFailureEntry(raw, key, text) {
-  if (raw === void 0 || text.length < PARSE_CACHE_MIN_BYTES) return void 0;
+  if (raw === void 0 || !cacheableText(text)) return void 0;
   try {
     const cached2 = JSON.parse(raw);
     if (isRecord(cached2) && cached2.version === PARSE_FAILURE_VERSION && cached2.path === key && cached2.text === text && (cached2.kind === "yaml" || cached2.kind === "schema") && typeof cached2.reason === "string") {
@@ -29892,7 +29930,7 @@ function parseFailureEntry(raw, key, text) {
   return void 0;
 }
 async function writeParseFailure(filePath, text, err, mode) {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return;
+  if (!cacheableText(text)) return;
   const message = errorMessage(err);
   const yaml = `Failed to parse lexicon YAML at ${filePath}: `;
   const schema = `Invalid lexicon at ${filePath}: `;
@@ -29902,19 +29940,19 @@ async function writeParseFailure(filePath, text, err, mode) {
     await writeFileAtomic(
       import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_FAILURE_FILE_NAME),
       JSON.stringify({ version: PARSE_FAILURE_VERSION, path: import_node_path7.default.resolve(filePath), text, ...failure2 }),
-      { mode }
+      { mode: cacheWriteMode(mode) }
     );
   } catch {
   }
 }
 async function writeParseCache(filePath, text, lexicon, mode) {
-  if (text.length < PARSE_CACHE_MIN_BYTES) return;
+  if (!cacheableText(text)) return;
   try {
     const lexiconJson = JSON.stringify(lexicon);
     await writeFileAtomic(
       import_node_path7.default.join(import_node_path7.default.dirname(filePath), PARSE_CACHE_FILE_NAME),
       JSON.stringify({ version: PARSE_CACHE_VERSION, path: import_node_path7.default.resolve(filePath), text, sum: cacheChecksum(lexiconJson), lexicon: lexiconJson }),
-      { mode }
+      { mode: cacheWriteMode(mode) }
     );
   } catch {
   }
@@ -30891,7 +30929,7 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-var import_node_fs8, import_node_os3, import_node_path7, MAX_LEXICON_BYTES, HEADER_COMMENT, yamlModule, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
+var import_node_fs8, import_node_os3, import_node_path7, MAX_LEXICON_BYTES, HEADER_COMMENT, yamlModule, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, FOREIGN_WRITE_BITS, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs8 = __toESM(require_node_fs());
@@ -30928,6 +30966,7 @@ var init_store = __esm({
     schemaModule = () => Promise.resolve().then(() => (init_schema(), schema_exports));
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
     PARSE_CACHE_MIN_BYTES = 32;
+    FOREIGN_WRITE_BITS = 18;
     PARSE_CACHE_VERSION = 5;
     TERM_CATEGORY_SET = new Set(TERM_CATEGORIES);
     TERM_SCOPE_SET = new Set(TERM_SCOPES);
