@@ -46,7 +46,7 @@ import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { shellWord } from '../util/shell.js';
-import { formatJson } from '../util/text.js';
+import { formatJson, yamlErrorLine } from '../util/text.js';
 import { canonicalNewPathSync } from '../util/repo-path.js';
 
 /** `author/name`, with an optional `@version` pin for installs. */
@@ -287,7 +287,7 @@ function parseIndexYaml(text: string, source: string): RegistryIndex {
     // local file must not quote that file back into the conversation.
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
+    throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${yamlErrorLine(err, text)}${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
   const parsed = RegistryIndexSchema.safeParse(raw);
   if (!parsed.success) {

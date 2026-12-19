@@ -49,6 +49,32 @@ export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
+/** 1-based line number of offset `at`. */
+export function lineNumber(text: string, at: number): number {
+  let n = 1;
+  for (let i = text.indexOf('\n'); i !== -1 && i < at; i = text.indexOf('\n', i + 1)) n += 1;
+  return n;
+}
+
+/** Character offset carried by a `yaml` parse error's `pos` tuple, or `fallback`. */
+export function yamlErrorOffset(err: unknown, fallback: number): number {
+  const pos = typeof err === 'object' && err !== null ? (err as { pos?: unknown }).pos : undefined;
+  return Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : fallback;
+}
+
+/**
+ * `line N: ` for a `yaml` parse error thrown on `text`, or '' when it carries
+ * no position. Parsing with `prettyErrors: false` keeps the source line out of
+ * the message (it may be untrusted), and with it the line number a hand editor
+ * needs. An error found at the end of the file (an unclosed `[` or quote)
+ * names the last line with content, where the fix goes, not the blank one after.
+ */
+export function yamlErrorLine(err: unknown, text: string): string {
+  const at = yamlErrorOffset(err, -1);
+  if (at < 0) return '';
+  return `line ${lineNumber(text, Math.min(at, Math.max(text.trimEnd().length - 1, 0)))}: `;
+}
+
 /** Offset of the first character of the line holding `at`. */
 export function lineStart(text: string, at: number): number {
   return text.lastIndexOf('\n', Math.max(at - 1, 0)) + 1;

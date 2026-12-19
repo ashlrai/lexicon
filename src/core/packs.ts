@@ -27,7 +27,7 @@ import { isTrusted, parsedContentHash, refreshTrust } from './trust.js';
 import type { Lexicon, LexiconFile, LexiconSettings, LoadedLexicon, Term, TermScope } from './types.js';
 import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { PACKAGE_NAME, findPackageRoot } from '../util/package.js';
-import { plural } from '../util/text.js';
+import { plural, yamlErrorLine } from '../util/text.js';
 
 export { findPackageRoot };
 
@@ -226,7 +226,7 @@ export function parsePackText(text: string, file: string, expectedName?: string)
   try {
     raw = parseYaml(text, { prettyErrors: false }); // see readLexiconFile: never quote the source line back
   } catch (err) {
-    throw invalidPack(`Invalid pack at ${file}: ${errorMessage(err)}`);
+    throw invalidPack(`Invalid pack at ${file}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   return parsePack(raw, file, expectedName);
 }

@@ -17,6 +17,9 @@ import { cliCommand } from '../../util/cli-hint.js';
 import { actionableError } from '../../util/errors.js';
 import { plural } from '../../util/text.js';
 
+/** Code-unit order (the default sort order), spelled out for Sonar S2871. */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 const applyImportCandidates = coreFn('applyImportCandidates');
 const harvestImportSources = coreFn('harvestImportSources');
 const installPack = coreFn('installPack');
@@ -294,7 +297,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
           }
           const saved = imports.get(previewToken);
           if (!saved || saved.destination !== destination(scope) ||
-              JSON.stringify([...new Set(sources)].sort()) !== JSON.stringify(saved.sources)) {
+              JSON.stringify([...new Set(sources)].sort(byCodeUnit)) !== JSON.stringify(saved.sources)) {
             throw actionableError('preview is missing, expired, or belongs to different sources/destination; preview again', 'preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken');
           }
           const accepted = selectImportCandidates(saved.candidates, approvedCandidateIds);
@@ -321,7 +324,7 @@ export const registerPackTools: ToolRegistrar = (server, ctx) => {
         const candidates = chosen.length === 0 ? [] : await harvestImportSources(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
         while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value!);
         const token = nodeCrypto().randomUUID();
-        imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(), destination: destination(scope), candidates: structuredClone(candidates) });
+        imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(byCodeUnit), destination: destination(scope), candidates: structuredClone(candidates) });
         return textResult({ sources: availability,
           candidates: candidates.map((c) => ({ id: importCandidateId(c), ...importCandidatePreview(c) })),
           previewToken: token, previewDigest: importPreviewDigest(wanted, candidates, destination(scope)), applied: false,
