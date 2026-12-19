@@ -283,9 +283,18 @@ function unfoldIcs(text: string): string[] {
   return out;
 }
 
+/**
+ * The CN parameter of an ATTENDEE/ORGANIZER line. RFC 5545 quotes a value
+ * holding `,` `;` or `:` (Calendar writes `CN="Doe, Jane"`), so a quoted
+ * value is read to its closing quote, not cut at the first colon, and the
+ * quotes are not part of the name. RFC 6868 caret escapes (^' ^n ^^) are
+ * decoded so a name with a double quote in it survives too.
+ */
 function icsParamCN(line: string): string | undefined {
-  const m = /;CN=([^;:]+)/i.exec(line);
-  return m ? m[1].trim() : undefined;
+  const m = /;CN=(?:"([^"]*)"|([^;:]*))/i.exec(line);
+  if (!m) return undefined;
+  const value = (m[1] ?? m[2] ?? '').replace(/\^(['n^])/g, (_, c: string) => (c === "'" ? '"' : c === 'n' ? ' ' : '^')).trim();
+  return value || undefined;
 }
 
 interface IcsEvent {
