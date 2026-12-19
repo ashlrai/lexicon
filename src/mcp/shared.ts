@@ -165,7 +165,10 @@ const pendingWrites = new Set<Promise<unknown>>();
 export function trackPendingWrite(p: Promise<unknown> | undefined): void {
   if (p === undefined) return;
   pendingWrites.add(p);
-  void p.finally(() => pendingWrites.delete(p));
+  // Both arms, not `finally`: the promise `finally` returns rejects with p's
+  // reason, and nobody would own that rejection (exit 1 under Node's default).
+  const forget = (): void => void pendingWrites.delete(p);
+  p.then(forget, forget);
 }
 
 /**
