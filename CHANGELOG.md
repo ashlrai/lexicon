@@ -51,6 +51,7 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - `lexicon import --guided` (and MCP `import_vocabulary`) reads quoted calendar attendee names as the name itself. A Calendar entry like `CN="Doe, Jane"` was proposed as `"Doe, Jane"` with its quotes, a name holding a colon was cut off at it, and an empty `CN=""` became a person named `""`.
 - A file system error now reads the same, with the same fix, in the MCP tools and the local API as it does in the CLI. Calling `add_term` with a lexicon folder you cannot write used to return Node's raw `EACCES: permission denied, open '<lock>'` with no step. It now returns `could not open <lock>: permission denied (EACCES)` and the `chmod u+w <folder>` step. A failed bind reads the same way: `lexicon serve --port 1` now starts with `could not listen on 127.0.0.1:1: permission denied (EACCES)`, not `listen EACCES: ...`. MCP `trust_project` with no project file now offers `lexicon init --project` as well as `path`.
 - `lexicon harvest` no longer proposes a Go module, Rust crate or Python project literally named `app`, `cli` or `server` as a product, as it already refused for `package.json`.
+- `loadLexicon` with `parseSkipped: false` no longer lets a trust-gate failure surface as an unhandled rejection while the global lexicon is still being read (or when that read throws first). The gate still rejects the load exactly as before; Node simply no longer reports it as unhandled in between.
 
 ### Internal
 
