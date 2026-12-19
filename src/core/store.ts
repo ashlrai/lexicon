@@ -324,15 +324,17 @@ async function parseLexiconText(text: string, filePath: string, scope: TermScope
  * `loadLexicon`'s read of the global file uses it, and so do the reads the
  * writers here make of the global file before they edit it (see
  * readLexiconFileForWrite), only once that file reaches
- * PARSE_CACHE_MIN_BYTES: a project file is someone else's,
- * usually small, and is hashed by the trust check anyway; a small global file
- * parses in a few milliseconds, and skipping it keeps a cache file from
- * appearing beside every hand-written lexicon a test or a script points at.
+ * PARSE_CACHE_MIN_BYTES: a project file is someone else's and is cached
+ * separately (PROJECT_PARSE_CACHE_FILE_NAME). A small global file is cached
+ * too. It used to be left out (8 KB floor) on the theory that it parses in a
+ * few milliseconds, but a fresh hook process pays for loading the YAML parser,
+ * building the schema and validating on top of the parse: about 20 ms of a
+ * 30 ms prompt for a two-term lexicon, against about 10 ms from the cache.
  */
 export const PARSE_CACHE_FILE_NAME = 'parse-cache.json';
 
-/** Smallest global lexicon (bytes of YAML) worth caching; one starter pack is past it. */
-export const PARSE_CACHE_MIN_BYTES = 8 * 1024;
+/** Smallest global lexicon (bytes of YAML) worth caching: shorter cannot hold a term. */
+export const PARSE_CACHE_MIN_BYTES = 32;
 
 /**
  * Entry format. 1 was keyed by a sha256 of the text, 2 held the lexicon as an
