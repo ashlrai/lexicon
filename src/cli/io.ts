@@ -36,7 +36,6 @@ export {
   line,
   parseIntOption,
   parseOffsetOption,
-  positiveIntOption,
   printJson,
   printJsonError,
   type IO,
