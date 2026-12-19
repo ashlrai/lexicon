@@ -1302,14 +1302,16 @@ function assertReadsBack(
   try {
     raw = parseYaml(text, { prettyErrors: false });
   } catch (err) {
-    throw new InputError(
+    // Not an InputError: lexicon wrote this YAML itself, so a round-trip
+    // failure is a serializer bug, and the bug-report hint is the honest step.
+    throw new Error(
       `Refusing to write lexicon at ${filePath}: the YAML it produced does not parse back: ${errorMessage(err)}`,
     );
   }
   try {
     return parseLexicon(raw ?? emptyLexicon());
   } catch (err) {
-    throw new InputError(`Refusing to write lexicon at ${filePath}: ${errorMessage(err)}`);
+    throw new Error(`Refusing to write lexicon at ${filePath}: ${errorMessage(err)}`);
   }
 }
 
