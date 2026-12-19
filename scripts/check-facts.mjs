@@ -50,7 +50,7 @@
  * in markdown, `// check-facts:ignore` elsewhere).
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -258,7 +258,7 @@ function serveRoutes() {
     if (regexes.has(m[1])) found.add(normalizeRoute(routeFromRegex(regexes.get(m[1]))));
   }
   if (found.size === 0) throw new Error('parsed zero routes out of the route() dispatch in src/serve/server.ts');
-  return [...found].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...found].sort();
 }
 
 /**
@@ -344,22 +344,19 @@ async function groundTruth() {
   return { facts, detail, structure: { steps, routes, setupArgs, version: packageVersion() } };
 }
 
+/** Count matches of `re` (a /gm pattern) across every file under `dir` whose path matches `fileRe`; undefined when `dir` is absent. */
+function countInFiles(dir, fileRe, re) {
+  if (!existsSync(dir)) return undefined;
+  const files = [];
+  walkFiles(dir, '.', files, fileRe, /^$/);
+  let n = 0;
+  for (const rel of files) n += (readFileSync(path.join(dir, rel), 'utf8').match(re) ?? []).length;
+  return n;
+}
+
 /** XCTest `func testFoo()` plus swift-testing `@Test`, counted statically. */
 function swiftTestCount() {
-  const dir = path.join(root, 'apps/macos/LexiconBar/Tests');
-  if (!existsSync(dir)) return undefined;
-  let n = 0;
-  const walk = (d) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, entry.name);
-      if (entry.isDirectory()) walk(p);
-      else if (entry.name.endsWith('.swift')) {
-        n += (readFileSync(p, 'utf8').match(/^\s*(?:@Test\b|func test[A-Za-z0-9_]*\s*\()/gm) ?? []).length;
-      }
-    }
-  };
-  walk(dir);
-  return n;
+  return countInFiles(path.join(root, 'apps/macos/LexiconBar/Tests'), /\.swift$/, /^\s*(?:@Test\b|func test[A-Za-z0-9_]*\s*\()/gm);
 }
 
 /**
@@ -369,20 +366,7 @@ function swiftTestCount() {
  * case would be missed.
  */
 function csharpTestCount() {
-  const dir = path.join(root, 'apps/windows/tests');
-  if (!existsSync(dir)) return undefined;
-  let n = 0;
-  const walk = (d) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, entry.name);
-      if (entry.isDirectory()) walk(p);
-      else if (entry.name.endsWith('.cs')) {
-        n += (readFileSync(p, 'utf8').match(/^\s*\[(?:Fact|InlineData)\b/gm) ?? []).length;
-      }
-    }
-  };
-  walk(dir);
-  return n;
+  return countInFiles(path.join(root, 'apps/windows/tests'), /\.cs$/, /^\s*\[(?:Fact|InlineData)\b/gm);
 }
 
 /**
@@ -591,7 +575,7 @@ function scanTargets() {
   const ok = /\.(md|mdx|html|txt|ts|tsx|js|mjs|json|yaml|yml)$/i;
   const skipDir = /^(node_modules|dist|\.next|\.build|\.git|assets)$/;
   for (const r of roots) walkFiles(root, r, out, ok, skipDir);
-  return [...new Set(out)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...new Set(out)].sort();
 }
 
 /**

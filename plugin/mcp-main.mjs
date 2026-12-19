@@ -60203,7 +60203,6 @@ var assertUserRegistry2 = coreFn("assertUserRegistry");
 var IMPORT_PREVIEW_MAX_CANDIDATES = 50;
 var IMPORT_PREVIEWS_KEPT = 20;
 var IMPORT_PREVIEW_TTL_MS = 3e5;
-var compareSources = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var REGISTRY_SOURCE_DESC = "Registry index for community packs, as the user gave it: only an index the user registered is read (one they installed a pack from with the CLI, or one in LEXICON_REGISTRIES); any other is refused, and so is a blank one. Omit for the vendored starter packs only.";
 var registerPackTools = (server, ctx) => {
   const { load: load2 } = ctx;
@@ -60392,7 +60391,7 @@ var registerPackTools = (server, ctx) => {
           );
         }
         const saved = imports.get(previewToken);
-        if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort(compareSources)) !== JSON.stringify(saved.sources)) {
+        if (!saved || saved.destination !== destination(scope) || JSON.stringify([...new Set(sources)].sort()) !== JSON.stringify(saved.sources)) {
           throw actionableError("preview is missing, expired, or belongs to different sources/destination; preview again", "preview again: call import_vocabulary without apply and the same sources and scope, then pass the new previewToken");
         }
         const accepted = selectImportCandidates2(saved.candidates, approvedCandidateIds);
@@ -60428,7 +60427,7 @@ var registerPackTools = (server, ctx) => {
       const candidates = chosen.length === 0 ? [] : await harvestImportSources2(chosen, {}, { limit: IMPORT_PREVIEW_MAX_CANDIDATES });
       while (imports.size >= IMPORT_PREVIEWS_KEPT) imports.delete(imports.keys().next().value);
       const token = nodeCrypto().randomUUID();
-      imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(compareSources), destination: destination(scope), candidates: structuredClone(candidates) });
+      imports.set(token, { at: Date.now(), sources: [...new Set(wanted)].sort(), destination: destination(scope), candidates: structuredClone(candidates) });
       return textResult({
         sources: availability,
         candidates: candidates.map((c) => ({ id: importCandidateId2(c), ...importCandidatePreview2(c) })),
