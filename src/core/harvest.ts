@@ -283,6 +283,13 @@ export interface HarvestReport {
   belowMinCount: number;
   /** Names seen only as a PascalCase symbol in source, so not proposed without `symbols`. */
   symbolsOnly: number;
+  /** Source marker occurrences, in scan order, when `markerLimit` is supplied. */
+  markers?: { marker: string; file: string; line: number }[];
+}
+
+export interface HarvestReportOptions extends HarvestOptions {
+  /** Maximum source marker occurrences to report. Omit to skip marker scanning. */
+  markerLimit?: number;
 }
 
 /** `harvestReport(root, opts).candidates`. */
@@ -296,7 +303,7 @@ export async function harvestRepo(root: string, opts: HarvestOptions = {}): Prom
  * monorepo looked fully scanned), how many files it read, and how many names
  * it left out for `minCount` or for being only a code symbol.
  */
-export async function harvestReport(root: string, opts: HarvestOptions = {}): Promise<HarvestReport> {
+export async function harvestReport(root: string, opts: HarvestReportOptions = {}): Promise<HarvestReport> {
   const absRoot = path.resolve(root);
   const stat = statIfPresentSync(absRoot);
   if (!stat || !stat.isDirectory()) {
@@ -310,6 +317,10 @@ export async function harvestReport(root: string, opts: HarvestOptions = {}): Pr
   const wantSymbols = opts.symbols === true;
   const minCount = opts.minCount ?? 2;
   const limit = opts.limit ?? 50;
+  const markers: NonNullable<HarvestReport['markers']> | undefined =
+    opts.markerLimit === undefined ? undefined : [];
+  const requestedMarkerLimit = opts.markerLimit ?? 0;
+  const markerLimit = Number.isFinite(requestedMarkerLimit) ? Math.floor(requestedMarkerLimit) : 0;
 
   const buckets = new Map<string, Bucket>();
   const bump = (
@@ -392,6 +403,16 @@ export async function harvestReport(root: string, opts: HarvestOptions = {}): Pr
     const text = readText(file);
     if (text === undefined) continue;
 
+    if (markers && markers.length < markerLimit && SOURCE_EXTENSIONS.has(ext)) {
+      const lines = text.split(/\r\n|\n|\r/);
+      for (let i = 0; i < lines.length && markers.length < markerLimit; i++) {
+        for (const match of lines[i].matchAll(/\b(?:TODO|FIXME|NOTE|HACK|XXX)\b/g)) {
+          markers.push({ marker: match[0], file: rel, line: i + 1 });
+          if (markers.length === markerLimit) break;
+        }
+      }
+    }
+
     // 5b. dot-TLD brands anywhere in md / source
     if (ext === '.md' || SOURCE_EXTENSIONS.has(ext)) {
       for (const [brand, n] of countDotTldBrands(text)) {
@@ -438,7 +459,10 @@ export async function harvestReport(root: string, opts: HarvestOptions = {}): Pr
   }
 
   candidates.sort((a, b) => b.count - a.count || compareText(a.canonical, b.canonical));
-  return { candidates: candidates.slice(0, Math.max(0, limit)), truncated, filesScanned: files.length, belowMinCount, symbolsOnly };
+  return {
+    candidates: candidates.slice(0, Math.max(0, limit)), truncated, filesScanned: files.length, belowMinCount, symbolsOnly,
+    ...(markers === undefined ? {} : { markers }),
+  };
 }
 
 /**

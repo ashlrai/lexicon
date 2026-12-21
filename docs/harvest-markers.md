@@ -53,6 +53,13 @@ also affect the final list. The examples below use `minCount: 1` to show single
 occurrences. Each one is checked against `harvestRepo` by the tests named in
 its heading. See [GROWING.md](GROWING.md) for the harvest workflow.
 
+TypeScript callers can request marker locations with
+`harvestReport(root, { markerLimit: 50 })`. The optional `markers` array contains
+up to that many uppercase marker tokens in scanned source files, each as
+`{ marker, file, line }` with a relative file path and a one-based line number.
+The scan includes raw source text, including strings and comments, and uses ASCII
+word boundaries. Marker locations are separate from vocabulary candidates.
+
 ## One line per marker
 
 Tested by `tests/harvest-marker-examples.test.ts`. Put this in `markers.ts` in
