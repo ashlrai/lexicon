@@ -104,7 +104,7 @@ function pathExists(file: string): boolean {
 }
 
 /** True for a subprocess-start failure: `spawn xclip ENOENT` carries syscall `spawn xclip` (or `spawnSync`). */
-export function isSpawnError(err: unknown): boolean {
+function isSpawnError(err: unknown): boolean {
   const syscall = typeof err === 'object' && err !== null ? (err as { syscall?: unknown }).syscall : undefined;
   return typeof syscall === 'string' && (syscall.startsWith('spawn ') || syscall.startsWith('spawnSync '));
 }
