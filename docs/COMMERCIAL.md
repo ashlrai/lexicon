@@ -27,8 +27,8 @@ correct. This section says when to switch it on, and the answer is not today.
 | Known organizations using it | zero |
 | Conversations with a team of ten or more about a shared lexicon | zero |
 
-Rechecked 2026-11-21: 2 stars and 3 forks on GitHub, eight versions on npm
-(latest 0.5.12), and `lexicon remote`, step 1 below, is still unbuilt, so the
+Rechecked 2026-12-21: 3 stars and 6 forks on GitHub, twelve versions on npm
+(latest 0.5.18), and `lexicon remote`, step 1 below, is still unbuilt, so the
 order below still starts at its first step.
 
 Publishing a price list for a Team product that does not exist, on a project
@@ -67,7 +67,7 @@ The rest of this document assumes the answer eventually becomes yes.
 ## What MIT gives away, permanently
 
 The code is published under MIT. Every version already released (tags v0.1.0
-through v0.5.12 as of 2026-11-21) carries that grant, and the grant is not coming back.
+through v0.5.19 as of 2026-12-21) carries that grant, and the grant is not coming back.
 
 **What any company may do today, forever, without paying and without asking:**
 
