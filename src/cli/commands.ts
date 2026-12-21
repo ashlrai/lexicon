@@ -79,7 +79,7 @@ import {
   INDEX_CACHE_FILE_NAME,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalize, normalizeWithIndex } from '../core/normalize.js';
+import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
 import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
@@ -99,7 +99,7 @@ import {
   trustRegistryProblem,
 } from '../core/trust.js';
 import { spellingKey } from '../core/spellings.js';
-import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermCategory, TermScope } from '../core/types.js';
+import type { LexiconFile, LoadedLexicon, NormalizeOptions, Term, TermScope } from '../core/types.js';
 import type { RemoveAliasResult } from '../core/store.js';
 import {
   bold,
@@ -117,7 +117,6 @@ import {
   parseCategory,
   parseIntOption,
   parseOffsetOption,
-  plural,
   PROJECT_TRUST_NEXT_STEP,
   refuse,
   renderTable,

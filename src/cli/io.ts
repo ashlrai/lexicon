@@ -8,7 +8,6 @@
  * every command can import it without a cycle -- which is why each command
  * used to carry its own copy of `line`, `safe` and `resolveCwd`.
  */
-import { statSync } from 'node:fs';
 import path from 'node:path';
 // Leaf modules, not '../core/index.js': io.ts is on every command's eager
 // path, and the barrel's `export *` graph (exporters, importers, packs,
@@ -22,7 +21,7 @@ import type { LearnConflict } from '../core/conflict-note.js';
 import type { LoadedLexicon, TermCategory } from '../core/types.js';
 import type { StoreOptions, TermHolder } from '../core/store.js';
 import { debugRequested } from '../util/debug.js';
-import { errorCode, errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
+import { errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js';
 import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';

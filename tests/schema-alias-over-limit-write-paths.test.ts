@@ -11,7 +11,7 @@
  * schema-alias-word-limit.test.ts, contract-alias-word-limit.test.ts,
  * store.test.ts, serve.test.ts and e2e.test.ts.
  */
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
