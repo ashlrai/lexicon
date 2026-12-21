@@ -36,8 +36,8 @@ The one that matters most: it is upstream of several other directories, which in
 it rather than crawling. Free, no review queue, no placement to buy.
 
 **Status.** Listed as `io.github.ashlrai/lexicon`, first published 2026-09-28 at 0.5.4.
-The registry does not follow npm: every version is its own publish, and on 2026-11-19 the
-listing still said 0.5.4 while npm had 0.5.12. After each release, run the validate and
+The registry does not follow npm: every version is its own publish, and on 2026-12-21 the
+listing still said 0.5.4 while npm had 0.5.18. After each release, run the validate and
 publish steps below so the listing matches npm. To see what the registry holds now:
 
 ```bash
