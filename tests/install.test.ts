@@ -274,6 +274,17 @@ describe('lexicon install <json client> --apply', () => {
     expect(await fs.readFile(file, 'utf8')).toBe('{ not json');
   });
 
+  it('says a config it cannot read is unreadable, not invalid JSON', async () => {
+    // A directory where the file should be: readFile fails with EISDIR on every platform and user.
+    const file = path.join(home, '.cursor', 'mcp.json');
+    await fs.mkdir(file, { recursive: true });
+    const err = await run('cursor', { apply: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CliRefusal);
+    expect((err as CliRefusal).message).toMatch(/^could not read .*mcp\.json \(EISDIR.*\); it was left as it is$/);
+    expect((err as CliRefusal).message).not.toContain('not valid JSON');
+    expect((err as CliRefusal).nextStep).toMatch(/^make it readable and writable by you \(ls -l .*chmod u\+rw .*\), then run again: lexicon .*install cursor .*--apply$/);
+  });
+
   it('writes the project-level file with --project / --scope project', async () => {
     const a = await run('cursor', { apply: true, project: true });
     expect(a.code).toBe(0);

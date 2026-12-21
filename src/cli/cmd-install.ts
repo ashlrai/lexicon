@@ -658,6 +658,13 @@ interface Applied {
 /** Apply a JSON target. */
 async function applyJson(target: InstallTarget, rerun: string): Promise<Applied> {
   const read = await readJsonFile(target.file);
+  if (read.error !== undefined && read.unreadable) {
+    const file = posixShellWord(target.file);
+    throw new CliRefusal(
+      `could not read ${target.file} (${read.error}); it was left as it is`,
+      `make it readable and writable by you (ls -l ${file} shows who owns it; chmod u+rw ${file}), then run again: ${rerun}`,
+    );
+  }
   if (read.error !== undefined) {
     throw new CliRefusal(
       `${target.file} is not valid JSON (${read.error}); it was left as it is`,

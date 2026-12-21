@@ -142,6 +142,9 @@ function howToConvert(source: ImportSource, from: 'UTF-32LE' | 'UTF-32BE' | 'WIN
   ].join('\n');
 }
 
+/** The step after a refused encoding: convert, then preview the converted copy before importing it. */
+const CONVERT_NEXT_STEP = 'save a UTF-8 copy (the commands above convert one), then preview that copy before importing it: lexicon import <utf8-copy> --dry-run';
+
 /**
  * The refusal. It names the input file, because the file the user chose is the
  * one they can act on: the old failure surfaced from the schema and named the
@@ -152,7 +155,10 @@ export function importEncodingError(source: ImportSource, encoding: UnsupportedI
   switch (encoding) {
     case 'utf-32le':
     case 'utf-32be':
-      return new Error(`${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, encoding === 'utf-32le' ? 'UTF-32LE' : 'UTF-32BE')}`);
+      return actionableError(
+        `${name} is UTF-32 text, which lexicon does not read.\n${howToConvert(source, encoding === 'utf-32le' ? 'UTF-32LE' : 'UTF-32BE')}`,
+        CONVERT_NEXT_STEP,
+      );
     case 'not-text':
       return actionableError(
         `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. ` +
@@ -160,10 +166,11 @@ export function importEncodingError(source: ImportSource, encoding: UnsupportedI
         `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`,
       );
     default:
-      return new Error(
+      return actionableError(
         `${name} is not UTF-8 text, most likely Latin-1 or Windows-1252, and lexicon will not guess which. ` +
           `Importing it as UTF-8 would store the wrong spelling: an accented letter such as é becomes "${REPLACEMENT_CHAR}".\n` +
           howToConvert(source, 'WINDOWS-1252'),
+        CONVERT_NEXT_STEP,
       );
   }
 }
