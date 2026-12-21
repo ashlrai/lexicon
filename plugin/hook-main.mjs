@@ -20383,7 +20383,6 @@ function deserializeIndex(data, lexicon) {
 }
 
 // src/core/trust.ts
-var import_node_fs4 = __toESM(require_node_fs());
 var import_node_path3 = __toESM(require_node_path());
 
 // src/util/atomic.ts
@@ -20798,6 +20797,20 @@ async function recalledParsedHash(file) {
 
 // src/core/trust.ts
 init_errors();
+
+// src/util/fs.ts
+var import_node_fs4 = __toESM(require_node_fs());
+init_errors();
+async function readFileIfPresent(file, encoding) {
+  try {
+    return encoding === void 0 ? await import_node_fs4.promises.readFile(file) : await import_node_fs4.promises.readFile(file, encoding);
+  } catch (err) {
+    if (isEnoent(err)) return void 0;
+    throw err;
+  }
+}
+
+// src/core/trust.ts
 init_record();
 init_text();
 var TRUST_FILE_NAME = "trust.json";
@@ -20826,12 +20839,12 @@ function isTrustEntry(value) {
 async function loadTrustRegistry(opts) {
   let text;
   try {
-    text = await import_node_fs4.promises.readFile(getTrustPath(opts), "utf8");
+    text = await readFileIfPresent(getTrustPath(opts), "utf8");
   } catch (err) {
-    if (isEnoent(err)) return { registry: emptyRegistry() };
     const code = errorCode(err);
     return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ""}` };
   }
+  if (text === void 0) return { registry: emptyRegistry() };
   text = stripBom(text);
   if (text.trim() === "") return { registry: emptyRegistry() };
   let raw;

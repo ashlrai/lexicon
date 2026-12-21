@@ -206,13 +206,8 @@ function parsePack(raw: unknown, file: string, expectedName?: string): Pack {
 export async function loadPackFile(file: string, expectedName?: string): Promise<Pack> {
   const name = expectedName ?? path.basename(file, '.yaml');
   if (!PACK_NAME_RE.test(name)) throw new PackNotFoundError(name, []);
-  let text: string;
-  try {
-    text = await fs.readFile(file, 'utf8');
-  } catch (err) {
-    if (isEnoent(err)) throw new PackNotFoundError(name, []);
-    throw err;
-  }
+  const text = await readFileIfPresent(file, 'utf8');
+  if (text === undefined) throw new PackNotFoundError(name, []);
   return parsePackText(text, file, name);
 }
 

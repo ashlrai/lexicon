@@ -15,7 +15,6 @@
  * Escape hatch: `LEXICON_TRUST_ALL=1` treats every project file as trusted
  * (for CI or throwaway containers where the repo is already vetted).
  */
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { compareText } from './collate.js';
 import { MAX_LEXICON_BYTES, resolveGlobalPath } from './store.js';
@@ -27,7 +26,8 @@ import { recalledParsedHash } from './parsed-hash.js';
 import { sha256Hex } from '../util/hash.js';
 import { formatJson } from '../util/json.js';
 import { neutralizeMarkup, sanitizeForDisplay, sanitizeForDisplayMax } from './sanitize.js';
-import { actionableError, errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage } from '../util/errors.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { isRecord } from '../util/record.js';
 import { stripBom } from '../util/text.js';
 import { canonicalPath } from '../util/repo-path.js';
@@ -140,14 +140,14 @@ interface RegistryRead {
 }
 
 async function loadTrustRegistry(opts: StoreOptions): Promise<RegistryRead> {
-  let text: string;
+  let text: string | undefined;
   try {
-    text = await fs.readFile(getTrustPath(opts), 'utf8');
+    text = await readFileIfPresent(getTrustPath(opts), 'utf8');
   } catch (err) {
-    if (isEnoent(err)) return { registry: emptyRegistry() };
     const code = errorCode(err);
     return { registry: emptyRegistry(), problem: `cannot be read${code ? ` (${code})` : ''}` };
   }
+  if (text === undefined) return { registry: emptyRegistry() };
   // A BOM (Notepad, PowerShell's Set-Content) is not part of the JSON.
   text = stripBom(text);
   // An empty file holds no entries, so there is nothing a write could lose.

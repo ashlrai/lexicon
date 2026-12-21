@@ -16,7 +16,8 @@
 import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../util/atomic.js';
-import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir, xdgConfigHome } from '../util/xdg.js';
@@ -612,9 +613,9 @@ export function upsertTomlTable(text: string, header: string, block: string): Me
 
 export async function readText(file: string): Promise<{ text: string; existed: boolean }> {
   try {
-    return { text: await fs.readFile(file, 'utf8'), existed: true };
+    const text = await readFileIfPresent(file, 'utf8');
+    return text === undefined ? { text: '', existed: false } : { text, existed: true };
   } catch (err) {
-    if (isEnoent(err)) return { text: '', existed: false };
     throw Object.assign(new Error(`could not read ${file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: file });
   }
 }

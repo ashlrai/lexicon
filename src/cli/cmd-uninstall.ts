@@ -12,9 +12,9 @@
  * editJsonText, Codex's TOML as text). `--dry-run` prints what would go and
  * writes nothing.
  */
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
+import { errorCode, errorMessage } from '../util/errors.js';
+import { readFileIfPresent } from '../util/fs.js';
 import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
@@ -262,13 +262,13 @@ async function uninstallJson(ctx: Ctx, target: InstallTarget): Promise<void> {
 
 async function uninstallToml(ctx: Ctx, target: InstallTarget): Promise<void> {
   const entry = `[${CODEX_TABLE}]`;
-  let text: string;
+  let text: string | undefined;
   try {
-    text = await fs.readFile(target.file, 'utf8');
+    text = await readFileIfPresent(target.file, 'utf8');
   } catch (err) {
-    if (isEnoent(err)) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
     throw Object.assign(new Error(`could not read ${target.file}: ${errorMessage(err)}`, { cause: err }), { code: errorCode(err), path: target.file });
   }
+  if (text === undefined) return report(ctx, { file: target.file, entry, outcome: 'absent' }, 'does not exist');
   // The forms install refuses (an inline table or dotted keys defining the
   // server, an array of tables) are refused here too: removing only the
   // table, or reporting the server absent, would leave lexicon configured.
