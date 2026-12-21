@@ -147,19 +147,30 @@ function personCandidate(
   };
 }
 
-/** Merge candidates that spell the same name (case-insensitive): counts and evidence add up, aliases union. */
+/**
+ * Merge candidates that spell the same name (case-insensitive): counts and
+ * evidence add up, aliases union. The spelling seen most often wins (the
+ * earlier one on a tie), with the category and source of the candidate that
+ * brought it.
+ */
 export function mergeCandidates(candidates: readonly HarvestCandidate[]): HarvestCandidate[] {
   const byKey = new Map<string, HarvestCandidate>();
+  // How often each exact spelling was seen. Comparing a candidate's own count
+  // with the merged total let the first spelling win however rare it was:
+  // one "ada byron" card ahead of three "Ada Byron" ones kept the lowercase.
+  const seen = new Map<string, number>();
   for (const c of candidates) {
     const key = c.canonical.toLowerCase();
+    const tally = (seen.get(c.canonical) ?? 0) + c.count;
+    seen.set(c.canonical, tally);
     const prev = byKey.get(key);
     if (!prev) {
       byKey.set(key, { ...c, evidence: [...c.evidence], suggestedAliases: [...c.suggestedAliases] });
       continue;
     }
-    // Conflicting canonicals (McCann vs Mccann): the higher count wins the
-    // spelling; the loser survives as an alias so the name still matches.
-    if (c.count > prev.count) {
+    // Conflicting canonicals (McCann vs Mccann): the loser survives as an
+    // alias so the name still matches.
+    if (c.canonical !== prev.canonical && tally > (seen.get(prev.canonical) ?? 0)) {
       const demoted = prev.canonical;
       prev.canonical = c.canonical;
       prev.category = c.category;
@@ -286,6 +297,19 @@ function icsParamCN(line: string): string | undefined {
   return value || undefined;
 }
 
+/**
+ * The title of a SUMMARY line, or undefined for any other line. Parameters
+ * are skipped as RFC 5545 writes them, so a quoted one holding a colon
+ * (`ALTREP="http://..."`) is not taken for the start of the title, and the
+ * TEXT escapes Calendar writes (`\,` `\;` `\n` `\\`) are decoded: left in,
+ * the backslashes showed in the evidence line and `\n` glued two words into one.
+ */
+function icsSummary(line: string): string | undefined {
+  const m = /^SUMMARY(?:;(?:"[^"]*"|[^";:])*)*:/i.exec(line) ?? /^SUMMARY(?:;[^:]*)?:/i.exec(line);
+  if (!m) return undefined;
+  return collapseWhitespace(line.slice(m[0].length).replace(/\\([\\,;nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? ' ' : c)));
+}
+
 interface IcsEvent {
   summary?: string;
   attendees: string[];
@@ -301,7 +325,8 @@ function parseIcsEvents(text: string): IcsEvent[] {
       if (current) events.push(current);
       current = undefined;
     } else if (current) {
-      if (/^SUMMARY[:;]/i.test(line)) current.summary = line.replace(/^SUMMARY[^:]*:/i, '').trim();
+      const summary = icsSummary(line);
+      if (summary !== undefined) current.summary = summary;
       else if (/^ATTENDEE/i.test(line)) {
         const cn = icsParamCN(line);
         if (cn) current.attendees.push(cn);
@@ -320,9 +345,11 @@ function parseIcsEvents(text: string): IcsEvent[] {
  * single capitalized words of length 4+ that are not on the harvest stoplist
  * survive; a lone generic word never becomes a term.
  */
+/** Punctuation that separates two phrases of a title; a period ("St. Louis") does not. */
+const CLAUSE_BREAK = /[,;:!?()[\]{}"\u201c\u201d|/]/;
+
 function titleProperNouns(summary: string): string[] {
   const out: string[] = [];
-  const words = summary.split(/\s+/).map((w) => w.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ''));
   let phrase: string[] = [];
   const flush = (): void => {
     if (phrase.length >= 2) out.push(phrase.join(' '));
@@ -332,9 +359,15 @@ function titleProperNouns(summary: string): string[] {
     }
     phrase = [];
   };
-  for (const w of words) {
+  for (const raw of summary.split(/\s+/)) {
+    const lead = /^[^A-Za-z]*/.exec(raw)?.[0] ?? '';
+    const trail = /[^A-Za-z]*$/.exec(raw.slice(lead.length))?.[0] ?? '';
+    const w = raw.slice(lead.length, raw.length - trail.length);
+    // "Lunch, Kestrel Labs": the comma ends one phrase and starts the next.
+    if (CLAUSE_BREAK.test(lead)) flush();
     if (/^[A-Z][a-z]+$/.test(w) && !HARVEST_STOPLIST.has(w)) phrase.push(w);
     else flush();
+    if (CLAUSE_BREAK.test(trail)) flush();
   }
   flush();
   return out;

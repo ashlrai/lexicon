@@ -28,6 +28,7 @@ import { STOPLIST } from './stoplist.js';
 import { suggestAliases } from './suggest.js';
 import type { HarvestCandidate, HarvestOptions, TermCategory, TermSource } from './types.js';
 import { isRecord } from '../util/record.js';
+import { stripBom } from '../util/text.js';
 import { joinGitPath } from '../util/repo-path.js';
 import { statIfPresentSync } from '../util/fs.js';
 import { findRunnableSync } from '../util/which.js';
@@ -569,7 +570,9 @@ function readText(file: string): string | undefined {
   try {
     const stat = fs.statSync(file);
     if (stat.size > MAX_FILE_BYTES) return undefined;
-    return fs.readFileSync(file, 'utf8');
+    // A UTF-8 BOM (Windows editors write one) is not text: JSON.parse refuses
+    // it, so a package.json with one gave no name and no dependencies.
+    return stripBom(fs.readFileSync(file, 'utf8'));
   } catch {
     return undefined;
   }
@@ -710,11 +713,20 @@ function harvestCargo(file: string, rel: string, bump: Bump): void {
   const pkg = sections.get('package') ?? '';
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(pkg);
   if (name) bumpProjectName(name[1], `${rel}#package.name`, bump);
-  for (const key of ['dependencies', 'dev-dependencies', 'build-dependencies']) {
-    const block = sections.get(key);
-    if (!block) continue;
+  // Every table cargo reads dependencies from: the three plain ones, a
+  // workspace's (`[workspace.dependencies]`), a platform's
+  // (`[target.'cfg(unix)'.dependencies]`), and one dependency written as its
+  // own table (`[dependencies.reqwest]`), where the name is in the header.
+  for (const [key, block] of sections) {
+    const table = /^((?:.+\.)?(?:dev-|build-)?dependencies)(?:\.([A-Za-z0-9_-]+))?$/.exec(key);
+    if (!table) continue;
+    const evidence = `${rel}#${table[1]}`;
+    if (table[2] !== undefined) {
+      harvestDependencyName(table[2], evidence, bump);
+      continue;
+    }
     for (const m of block.matchAll(/^\s*([A-Za-z0-9_-]+)\s*=/gm)) {
-      harvestDependencyName(m[1], `${rel}#${key}`, bump);
+      harvestDependencyName(m[1], evidence, bump);
     }
   }
 }
@@ -752,7 +764,11 @@ function tomlSections(text: string): Map<string, string> {
     buf = [];
   };
   for (const line of text.split(/\r?\n/)) {
-    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+    // `[[bin]]` (an array of tables) and `[deps] # note` are headers too: read
+    // as body lines, the keys under them were listed as the previous
+    // section's, so a Cargo `[[bin]]` after `[dependencies]` made `bench`
+    // and `doctest` dependency names.
+    const header = /^\s*\[\[([^\]]+)\]\]\s*(?:#.*)?$/.exec(line) ?? /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line);
     if (header) {
       flush();
       current = header[1].trim();
