@@ -20999,42 +20999,57 @@ var init_serialize = __esm({
 });
 
 // src/core/collate.ts
-function compareAscii(a, b) {
+function primaryWeight(unit) {
+  if (unit < 128) return ASCII_WEIGHT[unit];
+  let weight = latinWeights.get(unit);
+  if (weight === void 0) {
+    weight = 0;
+    const char = String.fromCharCode(unit);
+    const stroked = STROKED.indexOf(char);
+    const parts = stroked >= 0 ? STROKED[stroked + 1] : char.normalize("NFD");
+    const base = parts.charCodeAt(0);
+    if (base >= 65 && base <= 90 || base >= 97 && base <= 122) weight = ASCII_WEIGHT[base];
+    latinWeights.set(unit, weight);
+  }
+  return weight;
+}
+function comparePlain(a, b) {
   const shared = Math.min(a.length, b.length);
-  let primary = 0;
   let caseOrder = 0;
+  let accentsAgree = true;
   for (let i = 0; i < shared; i++) {
     const x = a.charCodeAt(i);
     const y = b.charCodeAt(i);
-    const wx = x < 128 ? ASCII_WEIGHT[x] : 0;
-    const wy = y < 128 ? ASCII_WEIGHT[y] : 0;
+    if (x === y) continue;
+    const wx = primaryWeight(x);
+    const wy = primaryWeight(y);
     if (wx === 0 || wy === 0) return void 0;
-    if (primary !== 0) continue;
-    if (wx !== wy) primary = wx < wy ? -1 : 1;
-    else if (caseOrder === 0 && x !== y) caseOrder = x > y ? -1 : 1;
+    if (wx !== wy) return wx < wy ? -1 : 1;
+    if (x >= 128 || y >= 128) accentsAgree = false;
+    else if (caseOrder === 0) caseOrder = x > y ? -1 : 1;
   }
-  const longer = a.length > shared ? a : b;
-  for (let i = shared; i < longer.length; i++) {
-    const x = longer.charCodeAt(i);
-    if (x >= 128 || ASCII_WEIGHT[x] === 0) return void 0;
+  if (a.length !== b.length) {
+    const longer = a.length > shared ? a : b;
+    if (primaryWeight(longer.charCodeAt(shared)) === 0) return void 0;
+    return a.length < b.length ? -1 : 1;
   }
-  if (primary !== 0) return primary;
-  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
-  return caseOrder;
+  return accentsAgree ? caseOrder : void 0;
 }
 function compareText(a, b) {
-  const ascii = compareAscii(a, b);
-  if (ascii !== void 0) return ascii;
+  const plain2 = comparePlain(a, b);
+  if (plain2 !== void 0) return plain2;
   collator ??= new Intl.Collator("en");
   return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
-var collator, ASCII_BEFORE_LETTERS, ASCII_WEIGHT;
+var collator, ASCII_BEFORE_LETTERS, ASCII_WEIGHT, STROKED, latinWeights;
 var init_collate = __esm({
   "src/core/collate.ts"() {
     ASCII_BEFORE_LETTERS = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789";
     ASCII_WEIGHT = new Uint8Array(128);
     for (let i = 0; i < ASCII_BEFORE_LETTERS.length; i++) ASCII_WEIGHT[ASCII_BEFORE_LETTERS.charCodeAt(i)] = i + 1;
     for (let i = 0; i < 26; i++) ASCII_WEIGHT[65 + i] = ASCII_WEIGHT[97 + i] = ASCII_BEFORE_LETTERS.length + 1 + i;
+    STROKED = "\xD8O\xF8o\u0141L\u0142l\u0110D\u0111d\xD0D\xF0d\u0126H\u0127h";
+    latinWeights = /* @__PURE__ */ new Map();
   }
 });
 
