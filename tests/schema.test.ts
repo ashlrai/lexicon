@@ -167,6 +167,27 @@ describe('parseLexicon', () => {
     ]);
   });
 
+  it('reports every overlong word in the same term with its field path and limit', () => {
+    const word = 'x'.repeat(80);
+    const overLimit = `${word}x`;
+    const term = { canonical: word, aliases: [word], never: [word], context: [word] };
+    expect(parseLexicon({ terms: [term] }).terms[0]).toEqual(term);
+
+    const input = { terms: [term, {
+      canonical: overLimit,
+      aliases: [word, overLimit],
+      never: [overLimit],
+      context: [overLimit],
+    }] };
+    expect(() => parseLexicon(input)).toThrow(new Error([
+      'Invalid lexicon:',
+      '  - terms[1].canonical: must be at most 80 characters',
+      '  - terms[1].aliases[1]: must be at most 80 characters',
+      '  - terms[1].never[0]: must be at most 80 characters',
+      '  - terms[1].context[0]: must be at most 80 characters',
+    ].join('\n')));
+  });
+
   it('strips unknown keys instead of failing', () => {
     const lex = parseLexicon({ terms: [{ canonical: 'X', aliases: [], bogus: 1 }], extra: true });
     expect(lex.terms[0]).not.toHaveProperty('bogus');
@@ -1648,6 +1669,7 @@ describe('hardening (lexicon content reaches model context)', () => {
     { field: 'canonical', input: (word: string) => ({ terms: [{ canonical: word }] }), path: ['terms', 0, 'canonical'] },
     { field: 'aliases', input: (word: string) => ({ terms: [{ canonical: 'X', aliases: [word] }] }), path: ['terms', 0, 'aliases', 0] },
     { field: 'never', input: (word: string) => ({ terms: [{ canonical: 'X', never: [word] }] }), path: ['terms', 0, 'never', 0] },
+    { field: 'context', input: (word: string) => ({ terms: [{ canonical: 'X', context: [word] }] }), path: ['terms', 0, 'context', 0] },
     { field: 'protectedWords', input: (word: string) => ({ settings: { protectedWords: [word] } }), path: ['settings', 'protectedWords', 0] },
     { field: 'packs', input: (word: string) => ({ settings: { packs: [word] } }), path: ['settings', 'packs', 0] },
   ])('enforces the 80-character word boundary for $field after sanitizing', ({ input, path }) => {
