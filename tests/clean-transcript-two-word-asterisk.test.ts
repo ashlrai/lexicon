@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // `*...*` of one to three plain words always, whatever the words are (unlike
@@ -8,8 +8,7 @@ import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js'
 // `*door slams*` (two words) as an example. A starred pair stops being two
 // plain words, and so survives, once it holds a comma, a digit or a stray
 // space just inside an asterisk.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 const starredExamples = [...bullet.matchAll(/`\*([A-Za-z]+(?: [A-Za-z]+){0,2})\*`/g)].map((m) => m[1]);
 const twoWordExamples = starredExamples.filter((e) => e.split(' ').length === 2);
 

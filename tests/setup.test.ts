@@ -21,6 +21,7 @@ import { PromptClosedError, onlyStdoutRedirected } from '../src/cli/prompt.js';
 import { stepExport } from '../src/cli/setup/steps.js';
 import { SETUP_CLIENTS } from '../src/cli/setup/types.js';
 import type { Ctx, SetupDeps, SetupOptions, SetupPlan, SetupSummary } from '../src/cli/setup/types.js';
+import { contractSection } from './helpers/contract.js';
 
 
 
@@ -107,8 +108,7 @@ async function run(
 
 describe('runSetup --yes', () => {
   it('previews and seeds the dotted brand from the contract example', async () => {
-    const contract = await fs.readFile(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-    const section = contract.split('### Dotted brand in setup (issue #218)')[1]?.split('\n## ')[0];
+    const section = contractSection('### Dotted brand in setup (issue #218)');
     const example = section?.match(/```json\n([\s\S]*?)\n```/)?.[1];
     expect(example).toBeDefined();
     await fs.writeFile(path.join(cwd, 'package.json'), example!);

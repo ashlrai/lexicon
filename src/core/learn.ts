@@ -222,12 +222,12 @@ function looksLikeName(phrase: string): boolean {
 }
 
 function cleanSide(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^[.,;:!?]+/, '')
-    .replace(/[.,;:!?]+$/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return collapseWhitespace(
+    raw
+      .trim()
+      .replace(/^[.,;:!?]+/, '')
+      .replace(/[.,;:!?]+$/, ''),
+  );
 }
 
 function allStoplisted(phrase: string): boolean {

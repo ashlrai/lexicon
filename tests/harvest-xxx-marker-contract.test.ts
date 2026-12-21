@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // The XXX marker contract, per docs/harvest-markers.md: `XXX` is one exact
 // uppercase literal in the generic identifier set, not a task-comment parse,
@@ -12,21 +12,9 @@ import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 // line; and manifest names, directory names and dot-TLD brands keep their own
 // extraction paths, which the generic set does not consult.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-xxx-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('XXX marker contract', () => {
   it('scans a source file containing only a standalone XXX comment without counting any names', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'marker.ts'), '// XXX\n');
 
       for (const symbols of [false, true]) {
@@ -42,7 +30,7 @@ describe('XXX marker contract', () => {
   });
 
   it('counts the name in an XXX comment as source evidence, never the marker', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// XXX: revisit QuasarWidget\n');
 
       const options = { git: false, minCount: 1 };
@@ -78,7 +66,7 @@ describe('XXX marker contract', () => {
   });
 
   it('never proposes the marker itself from comments, strings or prose', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), [
         '// XXX: revisit this',
         '/* XXX XXX */',
@@ -99,7 +87,7 @@ describe('XXX marker contract', () => {
   });
 
   it('keeps identifiers containing the marker while excluding the standalone literal', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'markers.ts'), [
         '// XXX: XxxWidget QuasarXXX NebulaXXXBeacon',
         "const text = 'XXX QuasarXXX NebulaXXXBeacon XxxWidget';",
@@ -117,7 +105,7 @@ describe('XXX marker contract', () => {
   it('is not a global ban: manifest names, directory names and dot-TLD brands keep their own paths', async () => {
     // A crate literally named XXX: manifest extraction does not consult the
     // generic identifier set.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'Cargo.toml'), '[package]\nname = "XXX"\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -129,7 +117,7 @@ describe('XXX marker contract', () => {
 
     // The pyproject path has no generic-name gate at all, so the marker is
     // harvested there too.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'pyproject.toml'), '[project]\nname = "XXX"\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -142,28 +130,23 @@ describe('XXX marker contract', () => {
     // package.json is the exception: `XXX` has no lowercase letter and is
     // under four characters, so the placeholder rule drops it before any
     // marker question arises.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'package.json'), '{"name": "XXX"}\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([]);
     });
 
     // A project directory named XXX: the directory-name bump is its own path.
-    const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-xxx-')));
-    const dir = path.join(base, 'XXX');
-    await fs.mkdir(dir);
-    try {
+    await withScratchRepo(async (dir) => {
       expect(await harvestRepo(dir, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
           canonical: 'XXX', category: 'product', source: 'harvest:repo',
           count: 1, evidence: ['directory name'],
         }),
       ]);
-    } finally {
-      await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    }
+    }, 'XXX');
 
     // XXX.AI scans as a dot-TLD brand; the bare marker is still never proposed.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'), 'Try XXX.AI today. XXX.AI is fast.\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1 });
       expect(candidates.map(({ canonical }) => canonical)).toEqual(['XXX.AI']);

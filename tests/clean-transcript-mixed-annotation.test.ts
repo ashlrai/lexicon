@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // `[...]` always and `*...*` of one to three plain words always; the doc names
 // `*laughs*` and `*door slams*`. Whisper mixes both kinds into one line, so a
 // transcript carrying one of each must lose both and keep its spoken words.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 const starredExamples = [...bullet.matchAll(/`\*([A-Za-z]+(?: [A-Za-z]+){0,2})\*`/g)].map((m) => m[1]);
 
 describe('cleanTranscript mixed bracket and asterisk annotations', () => {

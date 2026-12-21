@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
+import { contract, contractLimit } from './helpers/contract.js';
 
 const doc = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
 
 describe('notes and phonetic text limits', () => {
@@ -25,10 +25,7 @@ describe('notes and phonetic text limits', () => {
   });
 
   it.each(['notes', 'phonetic'] as const)('enforces the contract limit through both schemas for %s', (field) => {
-    const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-    const match = schemaSection?.match(/`text` (\d+) \(notes, phonetic\)/);
-    expect(match).toBeTruthy();
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'x'.repeat(limit);
 
     for (const [schema, wrap, path] of [

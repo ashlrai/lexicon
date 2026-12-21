@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { LexiconSchema, LIMITS, TermSchema, parseLexicon } from '../src/core/schema.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /**
  * `never` shares one count limit with `aliases`: schema.ts builds it as
@@ -12,11 +10,7 @@ const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), '
  * limit is read back out of the doc so this test fails if doc and code ever
  * disagree about what a 65-entry `never` list does.
  */
-const documentedLimit = (() => {
-  const match = contract.match(/`aliases` (\d+) \(aliases and `never` per term\)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the shared aliases/never count limit');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('aliases');
 
 /** `documentedLimit` distinct valid never words: the exact boundary the schema accepts. */
 const NEVER = Array.from({ length: documentedLimit }, (_, i) => `never${i}`);

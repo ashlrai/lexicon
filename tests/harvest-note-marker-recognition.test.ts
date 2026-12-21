@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // Focused recognition checks for the `NOTE` marker in a source comment, per
 // docs/harvest-markers.md ("One line per marker"): the comment is scanned like any other
@@ -14,21 +14,9 @@ import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 // report field at the default threshold, a CRLF file, and the git-author
 // path the generic identifier set does not consult.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-note-recog-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('harvest NOTE marker recognition in a source comment', () => {
   it('harvests the documented example: CometWidget once, the marker never', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       // The `// NOTE: CometWidget` line of the "One line per marker" example in docs/harvest-markers.md.
       await fs.writeFile(path.join(repo, 'markers.ts'), '// NOTE: CometWidget\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
@@ -45,7 +33,7 @@ describe('harvest NOTE marker recognition in a source comment', () => {
   });
 
   it('still proposes a dot-TLD brand written inside a NOTE comment', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// NOTE: move this to Quasar.AI\n');
 
       // The brand scan does not consult the marker set, `symbols` or
@@ -61,7 +49,7 @@ describe('harvest NOTE marker recognition in a source comment', () => {
   });
 
   it('reports a once-seen NOTE-adjacent name under belowMinCount at the default threshold', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// NOTE: revisit QuasarWidget\n');
 
       const held = await harvestReport(repo, { git: false });
@@ -86,7 +74,7 @@ describe('harvest NOTE marker recognition in a source comment', () => {
   });
 
   it('recognizes the marker in a CRLF source file', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'crlf.ts'), '// NOTE: retry PulsarGate\r\nexport const a = 1;\r\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
       expect(candidates.map((c) => c.canonical)).toEqual(['PulsarGate']);
@@ -94,7 +82,7 @@ describe('harvest NOTE marker recognition in a source comment', () => {
   });
 
   it('proposes a commit author literally named NOTE, matching the manifest and directory paths', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// NOTE: revisit QuasarWidget\n');
       try {
         execFileSync('git', ['init', '-q'], { cwd: repo, stdio: 'ignore' });

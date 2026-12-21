@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Lexicon } from '../src/core/index.js';
 import type { ExecResult, VoiceExec } from '../src/voice/process.js';
 import { transcribeFile } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. transcribeFile feeds
 // whisper's JSON (or its stdout) through cleanTranscript, which drops `[...]`
@@ -30,8 +31,7 @@ interface FakeWhisper {
   stdout?: string;
 }
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`transcribeFile(wav, opts: TranscribeOptions')) ?? '';
+const bullet = contractLine('`transcribeFile(wav, opts: TranscribeOptions');
 
 const dirs: string[] = [];
 afterEach(async () => {

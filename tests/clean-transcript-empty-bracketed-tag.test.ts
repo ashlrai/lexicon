@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. `[...]` tags are dropped
 // always, and an empty `[]` is one too; the words around it survive.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 
 describe('cleanTranscript empty bracketed tag', () => {
   it('is covered by the contract wording for always-dropped tags', () => {

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAX_CORRECTION_LENGTH } from '../src/core/caps.js';
 import { LexiconSchema, LIMITS, parseLexicon, TermSchema } from '../src/core/schema.js';
+import { contract, contractLimit } from './helpers/contract.js';
 
 // docs/schema-limit-reference.md also carries what used to be
 // contract-limits-reference.md, contract-term-limits.md,
@@ -10,7 +11,6 @@ import { LexiconSchema, LIMITS, parseLexicon, TermSchema } from '../src/core/sch
 // schema-collection-limits.md, schema-alias-count-boundary.md and
 // schema-text-limits.md; the term-capacity tests are merged here.
 const reference = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
 
 describe('schema limit reference', () => {
@@ -131,16 +131,14 @@ describe('schema limit reference', () => {
 });
 
 describe('contract term limits', () => {
-  const documented = (pattern: RegExp, expected: number): number => {
-    const match = contract.match(pattern);
-    expect(match).not.toBeNull();
-    const limit = Number(match![1]);
+  const documented = (name: Parameters<typeof contractLimit>[0], expected: number): number => {
+    const limit = contractLimit(name);
     expect(limit).toBe(expected);
     return limit;
   };
 
   it.each(['a', '𠮷'])('enforces the documented alias word limit for %s', (character) => {
-    const documentedLimit = documented(/`word` (\d+) \(canonical, alias\)/, 80);
+    const documentedLimit = documented('word', 80);
     const alias = character.repeat(documentedLimit);
     expect(TermSchema.parse({ canonical: 'Name', aliases: [alias] }).aliases).toEqual([alias]);
 
@@ -153,7 +151,7 @@ describe('contract term limits', () => {
   });
 
   it.each(['a', '𠮷'])('enforces the documented canonical word limit for %s', (character) => {
-    const documentedLimit = documented(/`word` (\d+) \(canonical, alias\)/, 80);
+    const documentedLimit = documented('word', 80);
     const canonical = character.repeat(documentedLimit);
     expect(TermSchema.parse({ canonical }).canonical).toBe(canonical);
 
@@ -166,7 +164,7 @@ describe('contract term limits', () => {
   });
 
   it.each(['a', '𠮷'])('enforces the documented phonetic text limit for %s', (character) => {
-    const documentedLimit = documented(/`text` (\d+) \(notes, phonetic\)/, 200);
+    const documentedLimit = documented('text', 200);
     const phonetic = character.repeat(documentedLimit);
     expect(TermSchema.parse({ canonical: 'Name', phonetic }).phonetic).toBe(phonetic);
 
@@ -185,7 +183,7 @@ describe('contract term limits', () => {
   });
 
   it('accepts 64 aliases per term and rejects 65', () => {
-    documented(/`aliases` (\d+) \(aliases and `never` per term\)/, 64);
+    documented('aliases', 64);
     const aliases = Array.from({ length: 64 }, (_, i) => `alias ${i}`);
     expect(TermSchema.parse({ canonical: 'Name', aliases }).aliases).toEqual(aliases);
 

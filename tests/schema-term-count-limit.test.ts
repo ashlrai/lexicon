@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { LexiconSchema, LIMITS, TermSchema, parseLexicon } from '../src/core/schema.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /**
  * The file-wide terms cap as docs/CONTRACT.md states it ("`terms` 5000" in the
@@ -12,11 +10,7 @@ const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), '
  * checked against the doc, not against LIMITS, so a contract change is a
  * deliberate edit here too.
  */
-const documentedLimit = (() => {
-  const match = contract.match(/`terms` (\d+)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the terms count limit');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('terms');
 
 /**
  * A term with every field populated, each inside its own schema limit, so the

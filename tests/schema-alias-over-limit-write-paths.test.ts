@@ -24,20 +24,14 @@ import { runEdit } from '../src/cli/cmd-review.js';
 import type { SpawnEditor } from '../src/cli/cmd-review.js';
 import { createServer } from '../src/mcp/server.js';
 import { makeIO } from './helpers.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /**
  * The alias word cap the contract publishes, read back out of the doc so a
  * change to either side fails here. CONTRACT.md states it inside the
  * src/core/schema.ts section as "`word` 80 (canonical, alias)".
  */
-const documentedLimit = (() => {
-  const section = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = section?.match(/`word` (\d+) \(canonical, alias\)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the alias word limit');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('word');
 
 const OVER = 'x'.repeat(documentedLimit + 1);
 /** The entry as `term not added`'s `(...)` shows it: JSON.stringify of the first 24 characters. */

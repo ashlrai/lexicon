@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // The NOTE marker contract, per docs/harvest-markers.md: `NOTE` is one exact
 // uppercase literal in the generic identifier set, not a task-comment parse,
@@ -12,21 +12,9 @@ import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 // line; and manifest names, directory names and dot-TLD brands keep their own
 // extraction paths, which the generic set does not consult.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-note-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('NOTE marker contract', () => {
   it('counts the name in a NOTE comment as source evidence, never the marker', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// NOTE: revisit QuasarWidget\n');
 
       const options = { git: false, minCount: 1 };
@@ -60,7 +48,7 @@ describe('NOTE marker contract', () => {
   });
 
   it('never proposes the marker itself from comments, strings or prose', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), [
         '// NOTE: revisit this',
         '/* NOTE NOTE */',
@@ -81,7 +69,7 @@ describe('NOTE marker contract', () => {
   });
 
   it('keeps identifiers containing the marker while excluding the standalone literal', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'markers.ts'), [
         '// NOTE: NoteWidget QuasarNOTE NebulaNOTEBeacon',
         "const text = 'NOTE QuasarNOTE NebulaNOTEBeacon NoteWidget';",
@@ -97,7 +85,7 @@ describe('NOTE marker contract', () => {
   });
 
   it('proposes the mixed-case NoTe in prose under the exact-case set lookup', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'), 'We use NoTe today.\n');
 
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
@@ -109,7 +97,7 @@ describe('NOTE marker contract', () => {
   });
 
   it('recognizes README NOTE callouts: the marker is not proposed and names still count', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       // The ways NOTE appears in real Markdown: a GitHub admonition, a bold
       // callout and a plain blockquote label. The all-uppercase literal fails
       // the prose capitalization pattern (the bold span is emphasised on top
@@ -135,7 +123,7 @@ describe('NOTE marker contract', () => {
   });
 
   it('keeps NOTE comment occurrences out of the evidence for a crate named NOTE', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'Cargo.toml'), '[package]\nname = "NOTE"\n');
       await fs.writeFile(path.join(repo, 'lib.rs'), [
         '// NOTE: retry QuasarWidget',
@@ -160,7 +148,7 @@ describe('NOTE marker contract', () => {
   it('is not a global ban: manifest names, directory names and dot-TLD brands keep their own paths', async () => {
     // A crate literally named NOTE: manifest extraction does not consult the
     // generic identifier set.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'Cargo.toml'), '[package]\nname = "NOTE"\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -171,22 +159,17 @@ describe('NOTE marker contract', () => {
     });
 
     // A project directory named NOTE: the directory-name bump is its own path.
-    const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-note-')));
-    const dir = path.join(base, 'NOTE');
-    await fs.mkdir(dir);
-    try {
+    await withScratchRepo(async (dir) => {
       expect(await harvestRepo(dir, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
           canonical: 'NOTE', category: 'product', source: 'harvest:repo',
           count: 1, evidence: ['directory name'],
         }),
       ]);
-    } finally {
-      await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    }
+    }, 'NOTE');
 
     // NOTE.AI scans as a dot-TLD brand; the bare marker is still never proposed.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'), 'Try NOTE.AI today. NOTE.AI is fast.\n');
       const names = (await harvestRepo(repo, { git: false, minCount: 1 })).map(({ canonical }) => canonical);
       expect(names).toEqual(['NOTE.AI']);

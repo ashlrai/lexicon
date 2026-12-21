@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // only `[...]` tags, `*...*` of one to three plain words and noise `(...)`,
 // then collapses whitespace and trims. Ordinary transcript text - dictated
 // words carrying no annotation marker - has nothing to drop, so it must come
 // through unchanged.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 
 describe('cleanTranscript ordinary text', () => {
   it('drops only the annotation forms docs/CONTRACT.md names, never ordinary text', () => {

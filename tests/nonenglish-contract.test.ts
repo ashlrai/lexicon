@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { contractSection } from './helpers/contract.js';
 
 describe('non-English name benchmark contract', () => {
-  const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-  const section = contract.split('## Non-English name benchmark (issue #8)')[1]?.split('\n## ')[0] ?? '';
+  const section = contractSection('## Non-English name benchmark (issue #8)') ?? '';
 
   it('keeps issue #8 open for measurement before phonetics changes', () => {
     expect(section).toMatch(/\[Issue #8\]\(https:\/\/github\.com\/ashlrai\/lexicon\/issues\/8\) remains an open measurement\s+task/);

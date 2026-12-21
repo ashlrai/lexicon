@@ -1,15 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 describe('canonical word length contract', () => {
   it('enforces the documented boundary in both schemas and the parser', () => {
-    const section = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-    const match = section?.match(/`word` (\d+) \(canonical, alias\)/);
-    expect(match).toBeTruthy();
-    const limit = Number(match![1]);
+    const limit = contractLimit('word');
     expect(limit).toBe(80);
 
     for (const character of ['a', '🙂']) {

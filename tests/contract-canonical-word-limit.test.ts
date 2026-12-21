@@ -18,20 +18,14 @@ import { checkLexiconEdit } from '../src/core/edit-check.js';
 import { readLexiconFile } from '../src/core/store.js';
 import { runAdd } from '../src/cli/commands.js';
 import { makeIO } from './helpers.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /**
  * The canonical word cap the contract publishes, read back out of the doc so
  * a change to either side fails here. CONTRACT.md states it inside the
  * src/core/schema.ts section as "`word` 80 (canonical, alias)".
  */
-const documentedLimit = (() => {
-  const section = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = section?.match(/`word` (\d+) \(canonical, alias\)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the canonical word limit');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('word');
 
 const AT_LIMIT = 'a'.repeat(documentedLimit);
 const ONE_OVER = `${AT_LIMIT}a`;

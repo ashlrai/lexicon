@@ -83,6 +83,7 @@ import { bundleChildEntry } from './helpers.js';
 import { usableHome, xdgConfigHome, xdgStateHome } from '../src/util/xdg.js';
 import { unreadableLexiconHint } from '../src/cli/io.js';
 import { nextStepOf } from '../src/util/errors.js';
+import { contractLimit } from './helpers/contract.js';
 
 let tmp: string;
 let globalPath: string;
@@ -837,8 +838,7 @@ describe('addTerm', () => {
   it('accepts a canonical at the documented word limit and refuses 81 characters, writing nothing', async () => {
     const realSchema = await vi.importActual<typeof import('../src/core/schema.js')>('../src/core/schema.js');
     schemaOverride.parseLexicon = realSchema.parseLexicon;
-    const contract = await fs.readFile(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-    const limit = Number(/`word` (\d+) \(canonical, alias\)/.exec(contract)?.[1]);
+    const limit = contractLimit('word');
     expect(limit).toBe(80);
     expect(limit).toBe(realSchema.LIMITS.word);
 

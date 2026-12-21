@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { contractSection } from './helpers/contract.js';
 
 describe('Windows and Linux tray proposal contract', () => {
-  const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-  const section = contract.split('## Windows and Linux tray proposal (issue #13)')[1]?.split('\n## ')[0] ?? '';
+  const section = contractSection('## Windows and Linux tray proposal (issue #13)') ?? '';
 
   it('records the proposed workflows and their unimplemented parity', () => {
     expect(section).toContain('https://github.com/ashlrai/lexicon/issues/13');
