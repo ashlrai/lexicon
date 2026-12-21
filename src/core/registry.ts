@@ -384,8 +384,9 @@ export function verifyPackChecksum(data: Buffer, expected: string, ref: string):
 }
 
 /**
- * Search the index by name, title, description and author. A ref substring
- * ranks first, then title, then the rest; ties break alphabetically.
+ * Search the index by ref (`author/name`, so an author or name match counts),
+ * title and description. A ref substring ranks first, then title, then
+ * description; ties break alphabetically.
  */
 export function searchRegistryIndex(index: RegistryIndex, query: string): RegistryIndexEntry[] {
   const q = query.trim().toLowerCase();
@@ -395,8 +396,7 @@ export function searchRegistryIndex(index: RegistryIndex, query: string): Regist
     let rank = -1;
     if (entry.ref.toLowerCase().includes(q)) rank = 0;
     else if (entry.title.toLowerCase().includes(q)) rank = 1;
-    else if (entry.author.toLowerCase().includes(q)) rank = 2;
-    else if (entry.description.toLowerCase().includes(q)) rank = 3;
+    else if (entry.description.toLowerCase().includes(q)) rank = 2;
     if (rank >= 0) scored.push({ entry, rank });
   }
   scored.sort((a, b) => a.rank - b.rank || compareText(a.entry.ref, b.entry.ref));
