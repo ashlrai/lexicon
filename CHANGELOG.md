@@ -34,6 +34,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Added
+
+- Core `harvestReport` callers can request a bounded list of uppercase source marker locations, with relative file paths and one-based line numbers.
+
 ### Changed
 
 - A session starts about 5 ms faster when the lexicon holds a name with an accent (`José`, `Jürgen`, `Søren`, `Łukasz`). Sorting canonicals built an `Intl.Collator` for any pair past printable ASCII, and building one loads the ICU collation data, about 7 ms of a fresh process. `compareText` now orders accented Latin letters itself (a letter under combining marks has its base letter's primary weight, and the first primary difference decides), so the collator is built only for two strings an accent apart, a letter that expands (`ß`, `æ`) or another script. The order is unchanged: the tests hold it to `Intl.Collator('en')` for every such letter. Measured in-process on the 112-term benchmark lexicon, best of 61 interleaved runs: the SessionStart hook 34.9 ms to 29.9 ms and `lexicon export claude-md` 66.8 ms to 60.8 ms (about 16 ms of each is Node starting). An all-ASCII lexicon is unchanged.

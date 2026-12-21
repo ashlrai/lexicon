@@ -31342,6 +31342,9 @@ async function harvestReport(root, opts = {}) {
   const wantSymbols = opts.symbols === true;
   const minCount = opts.minCount ?? 2;
   const limit = opts.limit ?? 50;
+  const markers = opts.markerLimit === void 0 ? void 0 : [];
+  const requestedMarkerLimit = opts.markerLimit ?? 0;
+  const markerLimit = Number.isFinite(requestedMarkerLimit) ? Math.floor(requestedMarkerLimit) : 0;
   const buckets = /* @__PURE__ */ new Map();
   const bump3 = (canonical, category, source, evidence, count = 1, alwaysInclude = false, external = true) => {
     const name = canonical.trim();
@@ -31397,6 +31400,15 @@ async function harvestReport(root, opts = {}) {
     if (ext === ".json" || ext === ".toml" || ext === ".mod") continue;
     const text = readText(file);
     if (text === void 0) continue;
+    if (markers && markers.length < markerLimit && SOURCE_EXTENSIONS.has(ext)) {
+      const lines = text.split(/\r\n|\n|\r/);
+      for (let i = 0; i < lines.length && markers.length < markerLimit; i++) {
+        for (const match of lines[i].matchAll(/\b(?:TODO|FIXME|NOTE|HACK|XXX)\b/g)) {
+          markers.push({ marker: match[0], file: rel, line: i + 1 });
+          if (markers.length === markerLimit) break;
+        }
+      }
+    }
     if (ext === ".md" || SOURCE_EXTENSIONS.has(ext)) {
       for (const [brand, n] of countDotTldBrands(text)) {
         bump3(brand, "brand", "harvest:repo", rel, n, true);
@@ -31436,7 +31448,14 @@ async function harvestReport(root, opts = {}) {
     });
   }
   candidates.sort((a, b) => b.count - a.count || compareText(a.canonical, b.canonical));
-  return { candidates: candidates.slice(0, Math.max(0, limit)), truncated, filesScanned: files.length, belowMinCount, symbolsOnly };
+  return {
+    candidates: candidates.slice(0, Math.max(0, limit)),
+    truncated,
+    filesScanned: files.length,
+    belowMinCount,
+    symbolsOnly,
+    ...markers === void 0 ? {} : { markers }
+  };
 }
 function harvestTruncatedNote(root) {
   return `The scan stopped after the first ${HARVEST_MAX_FILES} files under ${root}, so names in the rest of it were not seen; harvest a subdirectory to scan that part in full.`;

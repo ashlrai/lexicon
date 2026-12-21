@@ -80,6 +80,7 @@ The following additional types are available to TypeScript callers as `import ty
 
 | Type | Purpose and TypeScript example |
 |---|---|
+| `HarvestReportOptions` | Request marker locations as part of a core scan: `const options: import("@ashlr/lexicon").HarvestReportOptions = { markerLimit: 50 };` |
 | `ImportExec` | Injectable command runner: `const exec: import("@ashlr/lexicon").ImportExec = (_file, _args) => "";` |
 | `LoadedRegistryIndex` | Parsed index and resolution base: `const index: import("@ashlr/lexicon").LoadedRegistryIndex = { index: { packs: [] }, base: "/tmp/packs" };` |
 | `RegistryPackState` | Installed pack receipt: `const receipt: import("@ashlr/lexicon").RegistryPackState = { checksum: "0".repeat(64), version: "1.0.0", indexSource: "/tmp/index.json", installedAt: new Date().toISOString() };` |

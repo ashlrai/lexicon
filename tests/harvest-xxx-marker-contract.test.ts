@@ -13,6 +13,50 @@ import { withScratchRepo } from './helpers/scratch-repo.js';
 // extraction paths, which the generic set does not consult.
 
 describe('XXX marker contract', () => {
+  it.each(['\n', '\r\n', '\r'])('reports an isolated XXX marker on line three (%j)', async (newline) => {
+    await withScratchRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'marker.ts'), ['const x = 1;', '', '// XXX'].join(newline));
+
+      expect(await harvestReport(repo, { git: false, symbols: true, markerLimit: 10 })).toEqual({
+        candidates: [],
+        truncated: false,
+        filesScanned: 1,
+        belowMinCount: 0,
+        symbolsOnly: 0,
+        markers: [{ marker: 'XXX', file: 'marker.ts', line: 3 }],
+      });
+    });
+  });
+
+  it('reports exact marker tokens up to the requested limit independently of vocabulary candidates', async () => {
+    await withScratchRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'marker.ts'), [
+        '// XXXWidget xxx XXX_2',
+        '// XXX: QuasarWidget',
+        '// FIXME: QuasarWidget',
+        '// XXX',
+      ].join('\n'));
+      await fs.writeFile(path.join(repo, 'README.md'), 'XXX\n');
+
+      const options = { git: false, symbols: true, minCount: 1 };
+      const report = await harvestReport(repo, options);
+      expect(report.candidates.map(({ canonical }) => canonical)).toEqual(['QuasarWidget']);
+      expect(await harvestReport(repo, { ...options, markerLimit: 2 })).toEqual({
+        ...report,
+        markers: [
+          { marker: 'XXX', file: 'marker.ts', line: 2 },
+          { marker: 'FIXME', file: 'marker.ts', line: 3 },
+        ],
+      });
+      expect((await harvestReport(repo, { ...options, markerLimit: 10 })).markers).toEqual([
+        { marker: 'XXX', file: 'marker.ts', line: 2 },
+        { marker: 'FIXME', file: 'marker.ts', line: 3 },
+        { marker: 'XXX', file: 'marker.ts', line: 4 },
+      ]);
+      expect(await harvestReport(repo, { ...options, markerLimit: 0 })).toEqual({ ...report, markers: [] });
+    });
+  });
+
   it('scans a source file containing only a standalone XXX comment without counting any names', async () => {
     await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'marker.ts'), '// XXX\n');
