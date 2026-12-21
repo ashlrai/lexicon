@@ -60,7 +60,10 @@ const RICH: Lexicon = {
   settings: { minConfidence: 0.8, protectedWords: ['sauce', 'Boss'], phonetic: true, fuzzy: true, skipCode: false },
 };
 
-/** `n` distinct synthetic terms, past INDEX_CACHE_MIN_TERMS when n is. */
+/** The size these tests call big: the cache's old floor (INDEX_CACHE_MIN_TERMS was 150), so they cover what they always did. */
+const BIG = 150;
+
+/** `n` distinct synthetic terms (at least the one, Ashlr.AI). */
 function bigLexicon(n: number, extra: Lexicon['terms'] = []): Lexicon {
   const terms = [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }, ...extra];
   for (let i = 0; terms.length < n; i++) terms.push({ canonical: `Zorblax${i}`, aliases: [`zorb lax ${i}`] });
@@ -203,15 +206,43 @@ describe('loadMatcherIndex', () => {
   const write = (lexicon: Lexicon) => writeLexiconFile({ path: globalPath, scope: 'global', lexicon, exists: false });
   const load = (cwd = tmp) => loadLexicon({ cwd, globalPath, env: {} });
 
-  it('leaves a small lexicon uncached', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS - 1));
+  it('leaves an empty lexicon uncached', async () => {
+    await write({ version: 1, terms: [] });
     const loaded = await load();
     expect(await loadMatcherIndex(loaded)).toEqual(buildIndex(loaded.merged));
     await expect(fs.stat(cachePath())).rejects.toThrow();
   });
 
+  // The floor was 150 terms, so a typical lexicon built its index on every
+  // prompt: a fresh process pays more to build a small index than to read it.
+  it('caches a small lexicon too, and reads the entry back instead of rebuilding', async () => {
+    expect(INDEX_CACHE_MIN_TERMS).toBe(1);
+    await write(RICH);
+    const loaded = await load();
+    expect(await loadMatcherIndex(loaded)).toEqual(buildIndex(loaded.merged));
+
+    // Proof the entry is what gets used: doctor an alias in it, keeping the key.
+    const entry = JSON.parse(await fs.readFile(cachePath(), 'utf8')) as { index: { aliases: unknown[][] } };
+    const ashler = entry.index.aliases.find((t) => t[1] === 'Ashler')!;
+    ashler[3] = 'doctored';
+    ashler[5] = 'doctored';
+    await fs.writeFile(cachePath(), JSON.stringify(entry));
+    const again = await loadMatcherIndex(await load());
+    expect(again.exact.get('doctored')?.[0].term.canonical).toBe('Ashlr.AI');
+    expect(again.exact.get('ashler')).toBeUndefined();
+  });
+
+  it('caches a one-term lexicon, and write: false leaves no file', async () => {
+    await write({ version: 1, terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }] });
+    await loadMatcherIndex(await load(), { write: false });
+    await expect(fs.stat(cachePath())).rejects.toThrow();
+    const loaded = await load();
+    expect(await loadMatcherIndex(loaded)).toEqual(buildIndex(loaded.merged));
+    expect((await fs.stat(cachePath())).isFile()).toBe(true);
+  });
+
   it('writes the index beside the global lexicon (0600), then reads it back instead of rebuilding', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const loaded = await load();
     const first = await loadMatcherIndex(loaded);
     expect(first).toEqual(buildIndex(loaded.merged));
@@ -229,7 +260,7 @@ describe('loadMatcherIndex', () => {
   });
 
   it('rebuilds once the lexicon changes, and keeps the entry across hit-count changes', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     await loadMatcherIndex(await load());
     const before = await fs.readFile(cachePath(), 'utf8');
 
@@ -239,7 +270,7 @@ describe('loadMatcherIndex', () => {
     await loadMatcherIndex(withHits);
     expect(await fs.readFile(cachePath(), 'utf8')).toBe(before);
 
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS, [{ canonical: 'Vercel', aliases: ['versel'] }]));
+    await write(bigLexicon(BIG, [{ canonical: 'Vercel', aliases: ['versel'] }]));
     const changed = await load();
     const index = await loadMatcherIndex(changed);
     expect(index).toEqual(buildIndex(changed.merged));
@@ -248,7 +279,7 @@ describe('loadMatcherIndex', () => {
   });
 
   it('rebuilds from a corrupt, truncated, foreign or older entry and replaces it', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const loaded = await load();
     await loadMatcherIndex(loaded);
     const good = await fs.readFile(cachePath(), 'utf8');
@@ -270,17 +301,17 @@ describe('loadMatcherIndex', () => {
   });
 
   it('does not write when told not to', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     await loadMatcherIndex(await load(), { write: false });
     await expect(fs.stat(cachePath())).rejects.toThrow();
   });
 
   it('a global write refreshes an existing entry, so the next load reads it instead of rebuilding', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     await loadMatcherIndex(await load());
     const before = await fs.readFile(cachePath(), 'utf8');
 
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS, [{ canonical: 'Vercel', aliases: ['versel'] }]));
+    await write(bigLexicon(BIG, [{ canonical: 'Vercel', aliases: ['versel'] }]));
     const after = await fs.readFile(cachePath(), 'utf8');
     expect(after).not.toBe(before);
     const loaded = await load();
@@ -296,18 +327,18 @@ describe('loadMatcherIndex', () => {
     expect(await fs.readFile(cachePath(), 'utf8')).toBe(after);
   });
 
-  it('a write creates no entry where none was, and a small lexicon leaves the entry alone', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+  it('a write creates no entry where none was, and an emptied lexicon leaves the entry alone', async () => {
+    await write(bigLexicon(BIG));
     await expect(fs.stat(cachePath())).rejects.toThrow();
 
     await loadMatcherIndex(await load());
     const before = await fs.readFile(cachePath(), 'utf8');
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS - 1));
+    await write({ version: 1, terms: [] });
     expect(await fs.readFile(cachePath(), 'utf8')).toBe(before);
   });
 
   it('respects the trust gate and never writes into the project directory', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const repo = path.join(tmp, 'repo');
     await fs.mkdir(path.join(repo, '.git'), { recursive: true });
     const projectPath = path.join(repo, '.lexicon.yaml');
@@ -341,7 +372,7 @@ describe('loadMatcherIndex', () => {
   // Catches: one entry only, so alternating between two repos rebuilt the
   // index (about 55 ms for 2000 terms) on every switch.
   it('keeps up to CACHE_ENTRIES merges, least recently used out, and switches back without a rebuild', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const repos: { repo: string; projectPath: string }[] = [];
     for (const name of ['a', 'b', 'c', 'd', 'e']) {
       const repo = path.join(tmp, `repo-${name}`);
@@ -393,7 +424,7 @@ describe('loadMatcherIndex', () => {
   });
 
   it('validates a spill entry like the main one: a stale or damaged one is rebuilt, never used', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const repos: string[] = [];
     for (const name of ['a', 'b']) {
       const repo = path.join(tmp, `repo-${name}`);
@@ -441,12 +472,12 @@ describe('loadMatcherIndex', () => {
   // trusted project lexicon the first prompt after every write still rebuilt
   // the index (and the refresh had thrown the merged entry away for nothing).
   it('a global write refreshes an entry built with a trusted project for the same merge', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const { repo, projectPath } = await trustedRepo();
     await loadMatcherIndex(await load(repo));
     expect((JSON.parse(await fs.readFile(cachePath(), 'utf8')) as { project?: string }).project).toBe(projectPath);
 
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS, [{ canonical: 'Vercel', aliases: ['versel'] }]));
+    await write(bigLexicon(BIG, [{ canonical: 'Vercel', aliases: ['versel'] }]));
     const entry = JSON.parse(await fs.readFile(cachePath(), 'utf8')) as { project?: string };
     expect(entry.project).toBe(projectPath);
     await expectHit(repo, 'ping kwuxly on versel', 'ping Quuxly on Vercel');
@@ -455,7 +486,7 @@ describe('loadMatcherIndex', () => {
   });
 
   it('a project write rebuilds the entry for the global lexicon merged with that file', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     await loadMatcherIndex(await load());
     const { repo, projectPath } = await trustedRepo();
     // trustedRepo's write came before the trust, so the entry is still global-only.
@@ -471,7 +502,7 @@ describe('loadMatcherIndex', () => {
   });
 
   it('leaves the entry alone for a project write the trust gate keeps out of the merge, and creates none', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const repo = path.join(tmp, 'repo');
     await fs.mkdir(path.join(repo, '.git'), { recursive: true });
     // No entry yet: a project write creates none.
@@ -487,11 +518,11 @@ describe('loadMatcherIndex', () => {
   });
 
   it('a global write after the project lost its trust indexes the global lexicon alone', async () => {
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS));
+    await write(bigLexicon(BIG));
     const { repo, projectPath } = await trustedRepo();
     await loadMatcherIndex(await load(repo));
     await fs.appendFile(projectPath, '# edited\n');
-    await write(bigLexicon(INDEX_CACHE_MIN_TERMS, [{ canonical: 'Vercel', aliases: ['versel'] }]));
+    await write(bigLexicon(BIG, [{ canonical: 'Vercel', aliases: ['versel'] }]));
     expect((JSON.parse(await fs.readFile(cachePath(), 'utf8')) as { project?: string }).project).toBeUndefined();
     await expectHit(repo, 'ping kwuxly on versel', 'ping kwuxly on Vercel');
   });
@@ -514,7 +545,7 @@ describe('index cache after writes outside store.ts', () => {
   beforeEach(async () => {
     tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-index-cache-writers-')));
     globalPath = path.join(tmp, 'global', 'lexicon.yaml');
-    await writeLexiconFile({ path: globalPath, scope: 'global', lexicon: bigLexicon(INDEX_CACHE_MIN_TERMS), exists: false });
+    await writeLexiconFile({ path: globalPath, scope: 'global', lexicon: bigLexicon(BIG), exists: false });
     repo = path.join(tmp, 'repo');
     await fs.mkdir(path.join(repo, '.git'), { recursive: true });
     projectPath = path.join(repo, '.lexicon.yaml');

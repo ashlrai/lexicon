@@ -31,6 +31,9 @@ let globalPath: string;
 let cachePath: string;
 let prevPath: string | undefined;
 
+/** The size these tests call large: the cache's old floor, so they cover what they always did. */
+const LARGE = 150;
+
 /** A global lexicon of `count` terms: Ashlr.AI and filler. */
 async function writeLexicon(count: number): Promise<void> {
   const terms = ['  - canonical: Ashlr.AI\n    aliases: [Ashler]\n'];
@@ -57,7 +60,7 @@ afterEach(async () => {
 
 describe('lexicon normalize and index-cache.json', () => {
   it('writes the index of a large lexicon once and matches from it afterwards', async () => {
-    await writeLexicon(core.INDEX_CACHE_MIN_TERMS);
+    await writeLexicon(LARGE);
     const first = makeIO();
     expect(await runNormalize(['ping Ashler'], { cwd: tmp }, first)).toBe(0);
     expect(first.out).toBe('ping Ashlr.AI\n');
@@ -83,7 +86,7 @@ describe('lexicon normalize and index-cache.json', () => {
   });
 
   it('follows an edit of the lexicon instead of serving the old index', async () => {
-    await writeLexicon(core.INDEX_CACHE_MIN_TERMS);
+    await writeLexicon(LARGE);
     expect(await runNormalize(['ping Ashler'], { cwd: tmp }, makeIO())).toBe(0);
     await fs.appendFile(globalPath, '  - canonical: Hetzner\n    aliases: [head sner]\n');
     const io = makeIO();
@@ -92,7 +95,7 @@ describe('lexicon normalize and index-cache.json', () => {
   });
 
   it('--dry-run reads the cache but never writes it', async () => {
-    await writeLexicon(core.INDEX_CACHE_MIN_TERMS);
+    await writeLexicon(LARGE);
     const io = makeIO();
     expect(await runNormalize(['ping Ashler'], { cwd: tmp, dryRun: true }, io)).toBe(0);
     expect(io.out).toBe('ping Ashler\n');
@@ -102,7 +105,7 @@ describe('lexicon normalize and index-cache.json', () => {
   });
 
   it('--include-untrusted builds its one-off merge in memory and caches nothing', async () => {
-    await writeLexicon(core.INDEX_CACHE_MIN_TERMS);
+    await writeLexicon(LARGE);
     const repo = path.join(tmp, 'repo');
     await fs.mkdir(path.join(repo, '.git'), { recursive: true });
     await fs.writeFile(path.join(repo, '.lexicon.yaml'), 'version: 1\nterms:\n  - canonical: Kubectl\n    aliases: [cube control]\n');
@@ -124,11 +127,17 @@ describe('lexicon normalize and index-cache.json', () => {
     expect(existsSync(cachePath)).toBe(false);
   });
 
-  it('a small lexicon is still matched without a cache file beside it', async () => {
-    await writeLexicon(core.INDEX_CACHE_MIN_TERMS - 1);
+  it('a small lexicon is matched from the cache file too, written on the first call', async () => {
+    await writeLexicon(3);
     const io = makeIO();
     expect(await runNormalize(['ping Ashler'], { cwd: tmp }, io)).toBe(0);
     expect(io.out).toBe('ping Ashlr.AI\n');
-    expect(existsSync(cachePath)).toBe(false);
+    expect(existsSync(cachePath)).toBe(true);
+    expect(build.buildIndex).toHaveBeenCalledTimes(1);
+
+    const again = makeIO();
+    expect(await runNormalize(['ping Ashler'], { cwd: tmp }, again)).toBe(0);
+    expect(again.out).toBe('ping Ashlr.AI\n');
+    expect(build.buildIndex).toHaveBeenCalledTimes(1);
   });
 });

@@ -34,6 +34,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## Unreleased
 
+### Changed
+
+- Every prompt is a few milliseconds faster on a lexicon of under 150 terms, which is most of them. The compiled matcher index (`index-cache.json`) was kept only from 150 terms up, on the theory that a small index builds faster than the file reads; in a fresh process it does not, so the hook built the index again on every prompt. It is now kept for any lexicon that has a term (`INDEX_CACHE_MIN_TERMS` went from 150 to 1). Measured in-process, best of 41 interleaved runs of the prompt hook on a prompt with nothing to correct: 140 terms 48.5 ms to 42.6 ms, 50 terms 49.7 ms to 43.3 ms, 20 terms 41.5 ms to 38.9 ms, 3 terms 40.1 ms to 37.7 ms (about 21 ms of each is Node starting). `lexicon normalize`, `lexicon serve` and the MCP tool read the same entry. Lexicons of 150 terms or more are unchanged.
+
 ### Fixed
 
 - The global lexicon's `parse-cache.json` and `parse-failure.json` now follow the lexicon's permissions after a `chmod`. A cache hit wrote nothing, so a lexicon tightened from 0644 to 0600 after it was cached left its names readable by other local accounts in the cache beside it until its text next changed (more likely since 0.5.19 began caching small lexicons). A hit, a cached failure included, now narrows the entry to the bits the lexicon still has; it is never widened.

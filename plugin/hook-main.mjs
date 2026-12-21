@@ -21304,7 +21304,7 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
   }
 }
 var INDEX_CACHE_FILE_NAME = "index-cache.json";
-var INDEX_CACHE_MIN_TERMS = 150;
+var INDEX_CACHE_MIN_TERMS = 1;
 async function loadMatcherIndex(loaded, opts = {}) {
   const lexicon = loaded.merged;
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
@@ -21615,7 +21615,6 @@ async function recordHits(canonicals, opts = {}) {
         for (const [canonical, n] of counts) global[canonical] = (global[canonical] ?? 0) + n;
         registry2.global = global;
       }
-      await import_node_fs5.promises.mkdir(import_node_path5.default.dirname(hitsPath), { recursive: true });
       await writeFileAtomic(hitsPath, formatJson(registry2));
     }, opts.lockTimeoutMs !== void 0 ? { timeoutMs: opts.lockTimeoutMs } : void 0);
   } catch {
