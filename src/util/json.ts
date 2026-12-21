@@ -23,6 +23,8 @@ export interface JsonFileRead {
   exists: boolean;
   value?: unknown;
   error?: string;
+  /** True when `error` is the file not being readable (permissions, a directory), not bad JSON. */
+  unreadable?: boolean;
   /** The file's text as read, for `writeJsonFile` to edit in place. */
   text?: string;
 }
@@ -38,7 +40,7 @@ export async function readJsonFile(file: string): Promise<JsonFileRead> {
     raw = await fs.readFile(file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return { exists: false };
-    return { exists: true, error: errorMessage(err) };
+    return { exists: true, error: errorMessage(err), unreadable: true };
   }
   try {
     return { exists: true, text: raw, value: raw.trim() === '' ? {} : parseJsonc(raw) };

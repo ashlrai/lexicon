@@ -361,6 +361,9 @@ function describeIssue(issue: IssueLike, raw: unknown): string {
  */
 export const MAX_LISTED_ISSUES = 20;
 
+/** The top-level keys a lexicon file has. */
+const LEXICON_KEYS: readonly string[] = ['version', 'terms', 'settings'];
+
 /**
  * Parse an unknown value (typically YAML/JSON output) into a Lexicon.
  * Throws an Error whose message lists the problems with their field paths
@@ -392,6 +395,19 @@ export function parseLexicon(raw: unknown): Lexicon {
     throw new Error(
       `Invalid lexicon:\n  - version: ${shown} is not supported (this lexicon reads version 1); ` +
         'if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1',
+    );
+  }
+  // A misspelt `terms:` (`term:`, `Terms:`, `words:`) used to be stripped as an
+  // unknown key: the file read as an empty lexicon with no hint, and the next
+  // `lexicon add` rewrote it without the user's list. Refuse that shape. A
+  // file that has `terms` (even empty) keeps the lenient reading of extra keys.
+  const stray = !('terms' in raw) ? Object.keys(raw).find((key) => !LEXICON_KEYS.includes(key)) : undefined;
+  if (stray !== undefined) {
+    // The key is file text (a project .lexicon.yaml is untrusted): echo only a plain word.
+    const shown = /^[\w.-]{1,40}$/.test(stray) ? `"${stray}"` : 'a key';
+    throw new Error(
+      `Invalid lexicon:\n  - ${shown}: is not a lexicon key and the file has no "terms:" list, so it would read as empty and the next write would drop it; ` +
+        'if it is your term list, rename it to terms:',
     );
   }
   const result = schemas().lexicon.safeParse(raw);

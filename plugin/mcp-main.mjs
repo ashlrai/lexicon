@@ -14949,6 +14949,14 @@ function parseLexicon(raw) {
   - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
     );
   }
+  const stray = !("terms" in raw) ? Object.keys(raw).find((key) => !LEXICON_KEYS.includes(key)) : void 0;
+  if (stray !== void 0) {
+    const shown = /^[\w.-]{1,40}$/.test(stray) ? `"${stray}"` : "a key";
+    throw new Error(
+      `Invalid lexicon:
+  - ${shown}: is not a lexicon key and the file has no "terms:" list, so it would read as empty and the next write would drop it; if it is your term list, rename it to terms:`
+    );
+  }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
@@ -14961,7 +14969,7 @@ ${lines.join("\n")}`);
   const lexicon = result.data;
   return lexicon;
 }
-var TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES;
+var TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES, LEXICON_KEYS;
 var init_schema = __esm({
   "src/core/schema.ts"() {
     init_zod();
@@ -14984,6 +14992,7 @@ var init_schema = __esm({
     LexiconSettingsSchema = /* @__PURE__ */ (() => schemas().settings)();
     LexiconSchema = /* @__PURE__ */ (() => schemas().lexicon)();
     MAX_LISTED_ISSUES = 20;
+    LEXICON_KEYS = ["version", "terms", "settings"];
   }
 });
 
@@ -21859,7 +21868,7 @@ async function readJsonFile(file) {
     raw = await import_node_fs6.promises.readFile(file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { exists: false };
-    return { exists: true, error: errorMessage(err) };
+    return { exists: true, error: errorMessage(err), unreadable: true };
   }
   try {
     return { exists: true, text: raw, value: raw.trim() === "" ? {} : parseJsonc(raw) };
@@ -34851,17 +34860,21 @@ function importEncodingError(source, encoding) {
   switch (encoding) {
     case "utf-32le":
     case "utf-32be":
-      return new Error(`${name} is UTF-32 text, which lexicon does not read.
-${howToConvert(source, encoding === "utf-32le" ? "UTF-32LE" : "UTF-32BE")}`);
+      return actionableError(
+        `${name} is UTF-32 text, which lexicon does not read.
+${howToConvert(source, encoding === "utf-32le" ? "UTF-32LE" : "UTF-32BE")}`,
+        CONVERT_NEXT_STEP
+      );
     case "not-text":
       return actionableError(
         `${name} is not a text file (it contains NUL bytes or other control characters), so lexicon cannot import it. If it is a Unicode export, save it as UTF-8 and import that.`,
         `pass the dictionary export itself (CSV, JSON, YAML, plist, Markdown or plain text), not an app, archive or database; preview it first: ${importPreview(source)}`
       );
     default:
-      return new Error(
+      return actionableError(
         `${name} is not UTF-8 text, most likely Latin-1 or Windows-1252, and lexicon will not guess which. Importing it as UTF-8 would store the wrong spelling: an accented letter such as \xE9 becomes "${REPLACEMENT_CHAR}".
-` + howToConvert(source, "WINDOWS-1252")
+` + howToConvert(source, "WINDOWS-1252"),
+        CONVERT_NEXT_STEP
       );
   }
 }
@@ -34895,7 +34908,7 @@ function decodeImportBytes(bytes, source = {}) {
       throw importEncodingError(source, encoding);
   }
 }
-var REPLACEMENT_CHAR, SAMPLE_BYTES, BINARY_CONTROL;
+var REPLACEMENT_CHAR, SAMPLE_BYTES, BINARY_CONTROL, CONVERT_NEXT_STEP;
 var init_encoding = __esm({
   "src/core/importers/encoding.ts"() {
     init_text();
@@ -34905,6 +34918,7 @@ var init_encoding = __esm({
     REPLACEMENT_CHAR = "\uFFFD";
     SAMPLE_BYTES = 4096;
     BINARY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
+    CONVERT_NEXT_STEP = "save a UTF-8 copy (the commands above convert one), then preview that copy before importing it: lexicon import <utf8-copy> --dry-run";
   }
 });
 
@@ -43862,6 +43876,13 @@ async function explainWrite(file, write) {
 }
 async function applyJson(target, rerun) {
   const read = await readJsonFile(target.file);
+  if (read.error !== void 0 && read.unreadable) {
+    const file = posixShellWord(target.file);
+    throw new CliRefusal(
+      `could not read ${target.file} (${read.error}); it was left as it is`,
+      `make it readable and writable by you (ls -l ${file} shows who owns it; chmod u+rw ${file}), then run again: ${rerun}`
+    );
+  }
   if (read.error !== void 0) {
     throw new CliRefusal(
       `${target.file} is not valid JSON (${read.error}); it was left as it is`,

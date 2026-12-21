@@ -14164,6 +14164,14 @@ function parseLexicon(raw) {
   - version: ${shown} is not supported (this lexicon reads version 1); if a newer lexicon wrote this file, upgrade with: npm install -g @ashlr/lexicon@latest, otherwise set it to version: 1`
     );
   }
+  const stray = !("terms" in raw) ? Object.keys(raw).find((key) => !LEXICON_KEYS.includes(key)) : void 0;
+  if (stray !== void 0) {
+    const shown = /^[\w.-]{1,40}$/.test(stray) ? `"${stray}"` : "a key";
+    throw new Error(
+      `Invalid lexicon:
+  - ${shown}: is not a lexicon key and the file has no "terms:" list, so it would read as empty and the next write would drop it; if it is your term list, rename it to terms:`
+    );
+  }
   const result = schemas().lexicon.safeParse(raw);
   if (!result.success) {
     const { issues } = result.error;
@@ -14176,7 +14184,7 @@ ${lines.join("\n")}`);
   const lexicon = result.data;
   return lexicon;
 }
-var TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES;
+var TERM_TEXT_FIELDS, buildCategory, buildScope, buildSource, built, TermCategorySchema, TermScopeSchema, TermSourceSchema, TermSchema, LexiconSettingsSchema, LexiconSchema, MAX_LISTED_ISSUES, LEXICON_KEYS;
 var init_schema = __esm({
   "src/core/schema.ts"() {
     init_zod();
@@ -14199,6 +14207,7 @@ var init_schema = __esm({
     LexiconSettingsSchema = /* @__PURE__ */ (() => schemas().settings)();
     LexiconSchema = /* @__PURE__ */ (() => schemas().lexicon)();
     MAX_LISTED_ISSUES = 20;
+    LEXICON_KEYS = ["version", "terms", "settings"];
   }
 });
 
