@@ -2,9 +2,35 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { harvestRepo } from '../src/core/harvest.js';
+import { harvestRepo, harvestReport } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 describe('harvest marker boundaries', () => {
+  it.each(['TODO', 'FIXME', 'NOTE', 'HACK', 'XXX'])(
+    'counts names on the first %s comment line and preserves the source',
+    async (marker) => {
+      await withScratchRepo(async (repo) => {
+        const file = path.join(repo, 'markers.ts');
+        const source = `// ${marker}: retry QuasarWidget\r\nclass NebulaQueue {}\r\n`;
+        await fs.writeFile(file, source);
+
+        // QuasarWidget occurs only on line 1. Harvest reports its count and
+        // relative file path; it does not return comment text or line numbers.
+        expect(await harvestReport(repo, { git: false, symbols: true, minCount: 1 })).toEqual({
+          candidates: [
+            { canonical: 'NebulaQueue', category: 'identifier', source: 'harvest:repo', count: 1, evidence: ['markers.ts'], suggestedAliases: [] },
+            { canonical: 'QuasarWidget', category: 'identifier', source: 'harvest:repo', count: 1, evidence: ['markers.ts'], suggestedAliases: [] },
+          ],
+          truncated: false,
+          filesScanned: 1,
+          belowMinCount: 0,
+          symbolsOnly: 0,
+        });
+        expect(await fs.readFile(file, 'utf8')).toBe(source);
+      });
+    },
+  );
+
   it.each([
     { ending: 'LF', newline: '\n' },
     { ending: 'CRLF', newline: '\r\n' },
