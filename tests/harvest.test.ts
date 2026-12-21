@@ -705,6 +705,22 @@ describe('directory-name candidate', () => {
 });
 
 describe('harvestReport', () => {
+  it.each(['README.md', 'plain.ts'])('reports no candidates from ordinary text in %s', async (filename) => {
+    const dir = path.join(tmp, `plain-text-${filename}`, 'w');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, filename), 'The garden is quiet.\nBirds gather beside the pond.\n');
+
+    const options = { git: false, minCount: 1, symbols: true };
+    expect(await harvestReport(dir, options)).toEqual({
+      candidates: [],
+      truncated: false,
+      filesScanned: 1,
+      belowMinCount: 0,
+      symbolsOnly: 0,
+    });
+    expect(await harvestRepo(dir, options)).toEqual([]);
+  });
+
   // Catches: the walk stopped at 5000 files and set `truncated`, but nothing
   // reported it, so a large monorepo looked fully scanned on the CLI and MCP.
   it('reports a scan cut at HARVEST_MAX_FILES, on the CLI text, --full and MCP', async () => {
