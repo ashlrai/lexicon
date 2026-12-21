@@ -101,9 +101,9 @@ describe('freshness block generators', () => {
     expect(renderBlock('table:releases:2', truth).text.split('\n')).toHaveLength(4);
   });
 
-  it('pin: inline version pins, git tags at source version and npm pins at latest', () => {
+  it('pin: inline version pins, git tags at source version and pin:latest at the latest release', () => {
     expect(renderBlock('pin:github', truth).text).toBe('`npm i -g github:ashlrai/lexicon#v9.9.9`');
-    expect(renderBlock('pin:npm', truth).text).toBe('`npm i -g @ashlr/lexicon@1.2.3`');
+    expect(() => renderBlock('pin:npm', truth)).toThrow(/unknown fresh block 'pin:npm'/);
     expect(renderBlock('pin:version', truth).text).toBe('9.9.9');
     expect(renderBlock('pin:tag', truth).text).toBe('v9.9.9');
     expect(renderBlock('pin:latest', truth).text).toBe('1.2.3');

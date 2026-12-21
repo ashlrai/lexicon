@@ -1,8 +1,8 @@
 # Examples
 
-Runnable copies of the snippets the docs describe, written against
-<!-- fresh:begin pin:npm -->`npm i -g @ashlr/lexicon@0.5.19`<!-- fresh:end -->.
-npm `latest` matches; confirm with `npm view @ashlr/lexicon version` before you pin an older tag.
+Runnable copies of the snippets the docs describe, written against source
+version <!-- fresh:begin pin:version -->0.5.19<!-- fresh:end --> and run from a checkout. npm can lag the
+source, so check `npm view @ashlr/lexicon version` before you pin a release.
 
 - `lexicon.example.yaml` - a commented starter lexicon: canonical spellings, the
   aliases speech-to-text produces, and the optional `phonetic`, `category`,

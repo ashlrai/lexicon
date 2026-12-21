@@ -25,7 +25,7 @@
  *   `## Unreleased` heading are records of work in flight, not a release
  *
  * Which truth a generator reads is deliberate: `#vX.Y.Z` and the source badge
- * track package.json. npm pins and the npm badge track the latest dated
+ * track package.json. The npm install block and the npm badge track the latest dated
  * CHANGELOG section, which is a project record, not proof of publication.
  *
  * Known block names:
@@ -34,7 +34,6 @@
  *   install:npm      fenced `npm install -g @ashlr/lexicon@<latest>`
  *   install:github   fenced `npm install -g github:ashlrai/lexicon#v<source>`
  *   table:releases   `| Version | Released |` over CHANGELOG; `:N` caps at N rows
- *   pin:npm          inline code span, npm install pinned to <latest>
  *   pin:github       inline code span, git-tag install pinned to <source>
  *   pin:tag          bare `v<source>`
  *   pin:version      bare <source> (the version the release checklist bumps)
@@ -136,7 +135,6 @@ const GENERATORS = {
   pin: {
     inline: true,
     variants: {
-      npm: (t) => `\`npm i -g @ashlr/lexicon@${needLatest(t, 'pin:npm')}\``,
       github: (t) => `\`npm i -g github:ashlrai/lexicon#v${t.source}\``,
       tag: (t) => `v${t.source}`,
       version: (t) => t.source,
