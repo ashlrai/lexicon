@@ -14111,12 +14111,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs23, exportName) {
+    function addFormats(ajv, list, fs22, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs23[f]);
+        ajv.addFormat(f, fs22[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -29118,14 +29118,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs23 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs23, sep: [] });
+                map.items.push({ start, key: fs22, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs23);
+                this.stack.push(fs22);
               } else {
-                Object.assign(it, { key: fs23, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -29253,13 +29253,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs23 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs23, sep: [] });
+                fc.items.push({ start: [], key: fs22, sep: [] });
               else if (it.sep)
-                this.stack.push(fs23);
+                this.stack.push(fs22);
               else
-                Object.assign(it, { key: fs23, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -31513,7 +31513,7 @@ function readText(file) {
   try {
     const stat = import_node_fs10.default.statSync(file);
     if (stat.size > MAX_FILE_BYTES) return void 0;
-    return import_node_fs10.default.readFileSync(file, "utf8");
+    return stripBom(import_node_fs10.default.readFileSync(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -31595,11 +31595,16 @@ function harvestCargo(file, rel, bump3) {
   const pkg = sections.get("package") ?? "";
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(pkg);
   if (name) bumpProjectName(name[1], `${rel}#package.name`, bump3);
-  for (const key of ["dependencies", "dev-dependencies", "build-dependencies"]) {
-    const block = sections.get(key);
-    if (!block) continue;
+  for (const [key, block] of sections) {
+    const table = /^((?:.+\.)?(?:dev-|build-)?dependencies)(?:\.([A-Za-z0-9_-]+))?$/.exec(key);
+    if (!table) continue;
+    const evidence = `${rel}#${table[1]}`;
+    if (table[2] !== void 0) {
+      harvestDependencyName(table[2], evidence, bump3);
+      continue;
+    }
     for (const m of block.matchAll(/^\s*([A-Za-z0-9_-]+)\s*=/gm)) {
-      harvestDependencyName(m[1], `${rel}#${key}`, bump3);
+      harvestDependencyName(m[1], evidence, bump3);
     }
   }
 }
@@ -31633,7 +31638,7 @@ function tomlSections(text) {
     buf = [];
   };
   for (const line2 of text.split(/\r?\n/)) {
-    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line2);
+    const header = /^\s*\[\[([^\]]+)\]\]\s*(?:#.*)?$/.exec(line2) ?? /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line2);
     if (header) {
       flush();
       current = header[1].trim();
@@ -31785,6 +31790,7 @@ var init_harvest = __esm({
     init_stoplist();
     init_suggest();
     init_record();
+    init_text();
     init_repo_path();
     init_fs();
     init_which();
@@ -33489,14 +33495,17 @@ function personCandidate(name, source, evidence, count = 1) {
 }
 function mergeCandidates(candidates) {
   const byKey = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map();
   for (const c of candidates) {
     const key = c.canonical.toLowerCase();
+    const tally = (seen.get(c.canonical) ?? 0) + c.count;
+    seen.set(c.canonical, tally);
     const prev = byKey.get(key);
     if (!prev) {
       byKey.set(key, { ...c, evidence: [...c.evidence], suggestedAliases: [...c.suggestedAliases] });
       continue;
     }
-    if (c.count > prev.count) {
+    if (c.canonical !== prev.canonical && tally > (seen.get(prev.canonical) ?? 0)) {
       const demoted = prev.canonical;
       prev.canonical = c.canonical;
       prev.category = c.category;
@@ -33552,6 +33561,11 @@ function icsParamCN(line2) {
   const value = (m[1] ?? m[2] ?? "").replace(/\^(['n^])/g, (_, c) => c === "'" ? '"' : c === "n" ? " " : "^").trim();
   return value || void 0;
 }
+function icsSummary(line2) {
+  const m = /^SUMMARY(?:;(?:"[^"]*"|[^";:])*)*:/i.exec(line2) ?? /^SUMMARY(?:;[^:]*)?:/i.exec(line2);
+  if (!m) return void 0;
+  return collapseWhitespace(line2.slice(m[0].length).replace(/\\([\\,;nN])/g, (_, c) => c === "n" || c === "N" ? " " : c));
+}
 function parseIcsEvents(text) {
   const events = [];
   let current;
@@ -33561,7 +33575,8 @@ function parseIcsEvents(text) {
       if (current) events.push(current);
       current = void 0;
     } else if (current) {
-      if (/^SUMMARY[:;]/i.test(line2)) current.summary = line2.replace(/^SUMMARY[^:]*:/i, "").trim();
+      const summary = icsSummary(line2);
+      if (summary !== void 0) current.summary = summary;
       else if (/^ATTENDEE/i.test(line2)) {
         const cn = icsParamCN(line2);
         if (cn) current.attendees.push(cn);
@@ -33575,7 +33590,6 @@ function parseIcsEvents(text) {
 }
 function titleProperNouns(summary) {
   const out = [];
-  const words = summary.split(/\s+/).map((w) => w.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ""));
   let phrase = [];
   const flush = () => {
     if (phrase.length >= 2) out.push(phrase.join(" "));
@@ -33585,9 +33599,14 @@ function titleProperNouns(summary) {
     }
     phrase = [];
   };
-  for (const w of words) {
+  for (const raw of summary.split(/\s+/)) {
+    const lead = /^[^A-Za-z]*/.exec(raw)?.[0] ?? "";
+    const trail = /[^A-Za-z]*$/.exec(raw.slice(lead.length))?.[0] ?? "";
+    const w = raw.slice(lead.length, raw.length - trail.length);
+    if (CLAUSE_BREAK.test(lead)) flush();
     if (/^[A-Z][a-z]+$/.test(w) && !HARVEST_STOPLIST.has(w)) phrase.push(w);
     else flush();
+    if (CLAUSE_BREAK.test(trail)) flush();
   }
   flush();
   return out;
@@ -33696,7 +33715,7 @@ async function applyImportCandidates(candidates, opts = {}) {
   }
   return { added, merged, skipped: 0, ...path31 !== void 0 ? { path: path31 } : {} };
 }
-var import_node_fs11, import_node_os4, import_node_path10, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, calendarSource, githubSource, SOURCES;
+var import_node_fs11, import_node_os4, import_node_path10, IMPORT_SOURCE_IDS, defaultDeps, CONTACTS_QUERY, contactsSource, MAX_ICS_FILES, MAX_ICS_BYTES, CLAUSE_BREAK, calendarSource, githubSource, SOURCES;
 var init_import_sources = __esm({
   "src/core/import-sources.ts"() {
     import_node_fs11 = __toESM(require_node_fs());
@@ -33766,6 +33785,7 @@ var init_import_sources = __esm({
     };
     MAX_ICS_FILES = 2e3;
     MAX_ICS_BYTES = 512 * 1024;
+    CLAUSE_BREAK = /[,;:!?()[\]{}"\u201c\u201d|/]/;
     calendarSource = {
       id: "calendar",
       label: "macOS Calendar",
@@ -34938,8 +34958,22 @@ var init_encoding = __esm({
 });
 
 // src/core/importers/csv-parse.ts
+function sniffDelimiter(text) {
+  const first = /[^\r\n]+/.exec(text)?.[0] ?? "";
+  let found;
+  let inQuotes = false;
+  for (const ch of first) {
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (inQuotes) continue;
+    else if (ch === ",") return ",";
+    else if (ch === "	") found = "	";
+    else if (ch === ";") found ??= ";";
+  }
+  return found ?? ",";
+}
 function parseCsv(content) {
   const text = stripBom(content);
+  const delimiter2 = sniffDelimiter(text);
   const records = [];
   let fields = [];
   let field = "";
@@ -34979,7 +35013,7 @@ function parseCsv(content) {
       inQuotes = true;
       sawQuote = true;
       quoteLine = line2;
-    } else if (ch === ",") {
+    } else if (ch === delimiter2) {
       endField();
     } else if (ch === "\r") {
       if (text[i + 1] === "\n") i++;
@@ -40771,7 +40805,7 @@ var require_command = __commonJS({
     var EventEmitter = require_node_events().EventEmitter;
     var childProcess = require_node_child_process();
     var path31 = require_node_path();
-    var fs23 = require_node_fs();
+    var fs22 = require_node_fs();
     var process3 = require_node_process();
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -41765,7 +41799,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} subcommandName
        */
       _checkForMissingExecutable(executableFile, executableDir, subcommandName) {
-        if (fs23.existsSync(executableFile)) return;
+        if (fs22.existsSync(executableFile)) return;
         const executableDirMessage = executableDir ? `searched for local subcommand relative to directory '${executableDir}'` : "no directory for search for local subcommand, use .executableDir() to supply a custom directory";
         const executableMissing = `'${executableFile}' does not exist
  - if '${subcommandName}' is not meant to be an executable command, remove description parameter from '.command()' and use '.description()' instead
@@ -41784,10 +41818,10 @@ Expecting one of '${allowedValues.join("', '")}'`);
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
           const localBin = path31.resolve(baseDir, baseName);
-          if (fs23.existsSync(localBin)) return localBin;
+          if (fs22.existsSync(localBin)) return localBin;
           if (sourceExt.includes(path31.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs23.existsSync(`${localBin}${ext}`)
+            (ext) => fs22.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -41799,7 +41833,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs23.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs22.realpathSync(this._scriptPath);
           } catch {
             resolvedScriptPath = this._scriptPath;
           }
@@ -44876,7 +44910,7 @@ async function runDoctorReport(opts, deps = {}) {
     if (scopes.size > 1) {
       push2("warn", `"${owners[0].term.canonical}" is defined in both global and project lexicons (project wins, aliases merge)`);
     } else if (owners.length > 1) {
-      push2("fail", `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon`);
+      push2("fail", `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon (keep one and move its aliases onto it: lexicon edit)`);
     }
   }
   const aliasOwners = /* @__PURE__ */ new Map();
@@ -47305,8 +47339,11 @@ async function runAndReport(exec, io, cmd, args) {
   const result = await exec(cmd, args);
   if (result.code !== 0) {
     const detail = (result.stderr || result.stdout).trim();
-    io.stderr(`  exit ${result.code ?? "error"}${detail ? `: ${safeLines(detail)}` : ""}
-`);
+    io.stderr(
+      result.code === null ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ""}; check that it is installed and on PATH, then run the command again
+` : `  exit ${result.code}${detail ? `: ${safeLines(detail)}` : ""}
+`
+    );
   }
   return result;
 }
@@ -59051,10 +59088,10 @@ async function mcpWriteOpts(ctx) {
   const { projectWriteTrusted: projectWriteTrusted2 } = await loadCore();
   return await projectWriteTrusted2({ cwd: ctx.cwd }) ? {} : { leaveUntrusted: true };
 }
-function untrustedWriteFields(path31, what, plural3 = false) {
+function untrustedWriteFields(path31, what, plural2 = false) {
   return {
     trusted: false,
-    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
+    nextStep: `${what} ${plural2 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural2 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
   };
 }
 async function guarded(fn) {
