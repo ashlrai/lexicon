@@ -59027,10 +59027,10 @@ async function mcpWriteOpts(ctx) {
   const { projectWriteTrusted: projectWriteTrusted2 } = await loadCore();
   return await projectWriteTrusted2({ cwd: ctx.cwd }) ? {} : { leaveUntrusted: true };
 }
-function untrustedWriteFields(path31, what, plural3 = false) {
+function untrustedWriteFields(path31, what, plural2 = false) {
   return {
     trusted: false,
-    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
+    nextStep: `${what} ${plural2 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural2 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
   };
 }
 async function guarded(fn) {

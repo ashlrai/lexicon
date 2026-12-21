@@ -9,7 +9,7 @@
  * parseLexicon) and the `lexicon add --notes` write path (runAdd on the real
  * store, the addTerm call MCP add_term and POST /add share).
  */
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
