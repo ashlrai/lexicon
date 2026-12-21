@@ -2241,7 +2241,7 @@ describe('runDoctorReport', () => {
     vi.mocked(core.readLexiconFile).mockResolvedValue({ path: state.globalPath, scope: 'global', lexicon, exists: true });
     const messages = (await runDoctorReport({}, { platform: 'linux', env: { PATH: '' }, exec: () => '' })).checks.map((c) => c.message);
     expect(messages).toContain('2 unique terms across 1 file');
-    expect(messages).toContain('"Caf\u00e9" is defined 2 times in the global lexicon');
+    expect(messages).toContain('"Caf\u00e9" is defined 2 times in the global lexicon (keep one and move its aliases onto it: lexicon edit)');
     expect(messages).toContain('alias "cafe\u0301" of "Bistro" equals the canonical of "Caf\u00e9" (conflict)');
   });
 

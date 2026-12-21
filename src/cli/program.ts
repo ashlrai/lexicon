@@ -141,7 +141,7 @@ export function buildProgram(io: IO): Command {
     .option('--cwd <dir>', 'directory used to find the project .lexicon.yaml; must exist (default: current directory)')
     .option('--debug', 'print the stack trace of a failed command (also LEXICON_DEBUG=1)')
     .exitOverride()
-    .showHelpAfterError('(use --help for usage)')
+    .showHelpAfterError('(run lexicon --help to list the commands, or lexicon setup for the guided first run)')
     // No leading spaces: the e2e --help sweep reads indented lines as commands.
     .addHelpText(
       'after',
