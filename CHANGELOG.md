@@ -42,6 +42,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 
 ## 0.5.19 (2026-12-19)
 
+### Added
+
+- The resident expander (`lexicon daemon --expander`) accepts caller context, so context-gated terms work through the socket as they do through the library (#220). `normalize` takes an optional `context` (`recentText` and/or `bundleId`), a new `context` op attaches or clears the context of a connection (`context: null` clears it), and `reset` may carry a new one. Only those two keys are accepted, `recentText` is capped at the clipboard limit and `bundleId` at 255 characters, a bad value is refused without echoing it, and the context is evidence only and is never logged. The protocol table in `docs/DAEMON.md` lists the new shapes.
+
 ### Changed
 
 - The prompt hook now keeps a parse cache for a small global lexicon too (the floor went from 8 KB to 32 bytes). Below 8 KB it re-parsed the YAML and rebuilt the schema on every prompt: for a two-term lexicon the hook's in-process time dropped from about 30 ms to about 10 ms, and a `parse-cache.json` now appears beside every global lexicon.
