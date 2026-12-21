@@ -619,7 +619,13 @@ async function runAndReport(exec: ServeExec, io: IO, cmd: string, args: readonly
   const result = await exec(cmd, args);
   if (result.code !== 0) {
     const detail = (result.stderr || result.stdout).trim();
-    io.stderr(`  exit ${result.code ?? 'error'}${detail ? `: ${safeLines(detail)}` : ''}\n`);
+    // No exit code means the program never ran (`spawn launchctl ENOENT`), which
+    // `exit error` hid: say so and name the way out.
+    io.stderr(
+      result.code === null
+        ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ''}; check that it is installed and on PATH, then run the command again\n`
+        : `  exit ${result.code}${detail ? `: ${safeLines(detail)}` : ''}\n`,
+    );
   }
   return result;
 }

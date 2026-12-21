@@ -907,7 +907,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
     if (scopes.size > 1) {
       push('warn', `"${owners[0].term.canonical}" is defined in both global and project lexicons (project wins, aliases merge)`);
     } else if (owners.length > 1) {
-      push('fail', `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon`);
+      push('fail', `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon (keep one and move its aliases onto it: lexicon edit)`);
     }
   }
 

@@ -155,3 +155,14 @@ describe('lexicon serve --install on Windows with an environment an env file can
     expect(calls).toEqual([]);
   });
 });
+
+describe('a service command that never ran', () => {
+  it('says it could not run the program and how to fix it, not "exit error"', async () => {
+    const io = memIO();
+    const exec: ServeExec = async () => ({ code: null, stdout: '', stderr: 'spawn launchctl ENOENT' });
+    await runServe({ install: true, globalPath }, io, { platform: 'darwin', home, env: {}, cliPath, exec });
+    const err = io.err.join('');
+    expect(err).toContain('could not run launchctl: spawn launchctl ENOENT; check that it is installed and on PATH, then run the command again');
+    expect(err).not.toContain('exit error');
+  });
+});

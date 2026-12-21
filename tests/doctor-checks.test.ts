@@ -45,7 +45,7 @@ describe('doctor conflict summary', () => {
       'version: 1\nterms:\n  - canonical: conflict kit\n    aliases: [conflict kid]\n  - canonical: Conflict Kit\n    aliases: [konflikt kit]\n',
     );
     const report = await runDoctorReport({ cwd: t.repo }, { home: t.home, env: t.env, platform: 'linux', exec: () => '' });
-    expect(report.checks).toContainEqual({ level: 'fail', message: '"conflict kit" is defined 2 times in the global lexicon' });
+    expect(report.checks).toContainEqual({ level: 'fail', message: '"conflict kit" is defined 2 times in the global lexicon (keep one and move its aliases onto it: lexicon edit)' });
     expect(report.checks).toContainEqual({ level: 'ok', message: 'no alias/canonical conflicts' });
   });
 
