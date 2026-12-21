@@ -233,17 +233,13 @@ On 330 clips of synthesized speech through whisper.cpp `small.en` (three voices,
 
 ## Install
 
-`npm i -g @ashlr/lexicon` works on macOS, Windows and Linux once Node.js 20 or newer is installed. Each system also has a one-command installer.
-
-### macOS
-
-Recommended, with Node.js 20 or newer:
-
 ```bash
 npm install -g @ashlr/lexicon
 ```
 
-Homebrew is also supported:
+That works on macOS, Windows and Linux once Node.js 20 or newer is installed. On Windows npm writes `lexicon.cmd` next to its prefix; no bash script is required. Each system also has a one-command installer.
+
+### macOS
 
 ```bash
 brew install ashlrai/tap/lexicon
@@ -257,19 +253,9 @@ Plain `brew install lexicon` is [dns-lexicon](https://github.com/dns-lexicon/dns
 curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh
 ```
 
-Or, with Node.js 20 or newer: `npm i -g @ashlr/lexicon`
-
 ### Windows
 
-Recommended, with Node.js 20 or newer. This is the same package as on macOS. npm writes `lexicon.cmd` next to its prefix. No bash script is required.
-
-```bash
-npm install -g @ashlr/lexicon
-```
-
-The npm package is the Windows install. The tray app in `apps/windows/` is not part of that package.
-
-Optional PowerShell wrapper, which runs the same npm install:
+An optional PowerShell wrapper runs the same npm install. The tray app in `apps/windows/` is not part of the npm package.
 
 ```powershell
 irm https://raw.githubusercontent.com/ashlrai/lexicon/main/scripts/install.ps1 | iex

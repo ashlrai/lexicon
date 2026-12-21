@@ -28,7 +28,7 @@ Use npm:
 npm install -g @ashlr/lexicon
 ```
 
-That installs the latest release. To pin the release this page was written for:
+That installs the latest release. To pin the release this page was written for (a release dated in the CHANGELOG can reach npm later, so check `npm view @ashlr/lexicon version` first):
 
 <!-- fresh:begin install:npm -->
 ```bash
