@@ -30902,7 +30902,6 @@ async function recordHits(canonicals, opts = {}) {
         for (const [canonical, n] of counts) global[canonical] = (global[canonical] ?? 0) + n;
         registry2.global = global;
       }
-      await import_node_fs8.promises.mkdir(import_node_path7.default.dirname(hitsPath), { recursive: true });
       await writeFileAtomic(hitsPath, formatJson(registry2));
     }, opts.lockTimeoutMs !== void 0 ? { timeoutMs: opts.lockTimeoutMs } : void 0);
   } catch {
@@ -30987,7 +30986,7 @@ var init_store = __esm({
     PROJECT_PARSE_CACHE_FILE_NAME = "project-parse-cache.json";
     PROJECT_PARSE_CACHE_VERSION = 3;
     INDEX_CACHE_FILE_NAME = "index-cache.json";
-    INDEX_CACHE_MIN_TERMS = 150;
+    INDEX_CACHE_MIN_TERMS = 1;
     INDEX_CACHE_HEAD_BYTES = 8192;
     TERM_KEY_ORDER = [
       "canonical",

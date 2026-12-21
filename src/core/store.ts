@@ -978,19 +978,26 @@ async function writeProjectParseCache(file: LexiconFile, text: string, globalPat
  * not in `loaded.merged`, so it is not in the key either. A damaged file
  * fails JSON.parse, the key comparison or `deserializeIndex`'s type and range
  * checks, and costs a rebuild. The file is only ever written in the global lexicon's
- * directory, mode 0600, never in a project directory, and only for lexicons
- * of at least INDEX_CACHE_MIN_TERMS terms: a small index builds faster than
- * the file reads.
+ * directory, mode 0600, never in a project directory, and for every lexicon
+ * that has a term (INDEX_CACHE_MIN_TERMS).
  */
 export const INDEX_CACHE_FILE_NAME = 'index-cache.json';
 
-/** Smallest merged lexicon (terms) whose index is cached. */
-export const INDEX_CACHE_MIN_TERMS = 150;
+/**
+ * Smallest merged lexicon (terms) whose index is cached: any that has a term.
+ * It was 150, on the theory that a small index builds faster than the file
+ * reads. In a fresh process it does not: the first `buildIndex` call pays for
+ * compiling the fold, collapse and metaphone code whatever the size (about
+ * 5 ms for 20 terms, 7 ms for 140), against 1 to 2.5 ms to read and rebuild
+ * the same index from the entry. A typical lexicon is well under 150 terms,
+ * so every prompt built its index from scratch.
+ */
+export const INDEX_CACHE_MIN_TERMS = 1;
 
 /**
  * The matcher index for `loaded.merged`: from `index-cache.json` when the
  * entry there was built from the same matcher inputs, else built now (and,
- * past INDEX_CACHE_MIN_TERMS, written back best-effort). Never throws for a
+ * unless the lexicon is empty, written back best-effort). Never throws for a
  * cache problem; `write: false` skips the write-back.
  *
  * `cacheText` is the main entry's read started earlier: a caller that knows
@@ -1194,7 +1201,7 @@ export async function refreshIndexCache(written: { scope: TermScope; path: strin
     if (project === null) {
       const global = await readGlobalLexiconCached(globalPath);
       const merged = mergeLexicons(global.lexicon);
-      // Below the threshold an entry is never written: leave the old one alone, as prebuildIndexCache does.
+      // An empty lexicon is never indexed: leave the old entry alone, as prebuildIndexCache does.
       if (merged.terms.length >= INDEX_CACHE_MIN_TERMS) await loadMatcherIndex({ merged, global });
       return;
     }
@@ -1224,12 +1231,12 @@ export async function refreshIndexCache(written: { scope: TermScope; path: strin
  * that already holds the parse pays only the build and the write here, once,
  * outside any prompt. When the entry there indexes the global lexicon merged
  * with a trusted project file, refreshIndexCache rebuilds it for that merge
- * instead; the entry is never written into a project directory. Below
- * INDEX_CACHE_MIN_TERMS nothing is written, matching loadMatcherIndex.
+ * instead; the entry is never written into a project directory. Nothing is
+ * written for an empty lexicon, matching loadMatcherIndex.
  *
  * It only refreshes an entry that is already there: one exists once the
- * hook, `lexicon serve` or an MCP normalize has matched against a lexicon this
- * size, so a user who never runs any of them does not pay a build (60 to
+ * hook, `lexicon serve` or an MCP normalize has matched against the lexicon,
+ * so a user who never runs any of them does not pay a build (60 to
  * 100 ms for 2000 terms in a fresh process) on every `add`.
  */
 async function prebuildIndexCache(filePath: string, lexicon: Lexicon): Promise<void> {
@@ -2578,7 +2585,7 @@ export async function recordHits(
         for (const [canonical, n] of counts) global[canonical] = (global[canonical] ?? 0) + n;
         registry.global = global;
       }
-      await fs.mkdir(path.dirname(hitsPath), { recursive: true });
+      // writeFileAtomic makes the directory (and the lock above already did).
       await writeFileAtomic(hitsPath, formatJson(registry));
     }, opts.lockTimeoutMs !== undefined ? { timeoutMs: opts.lockTimeoutMs } : undefined);
   } catch {
