@@ -10,7 +10,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { sanitizeForDisplayMax } from '../core/sanitize.js';
-import { errorCode, errorMessage } from '../util/errors.js';
+import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { shellWord } from '../util/shell.js';
 
 /** What each fs syscall was doing, for systemErrorMessage. */
@@ -99,7 +99,7 @@ function pathExists(file: string): boolean {
     return true;
   } catch (err) {
     // Only a confirmed absence counts; EACCES on stat means it may well exist.
-    return errorCode(err) !== 'ENOENT';
+    return !isEnoent(err);
   }
 }
 
