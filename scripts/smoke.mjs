@@ -23,20 +23,13 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareSmokeHome } from './smoke-home.mjs';
+import { createReporter } from './smoke-report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = await prepareSmokeHome(root);
 const env = home.env;
 
-let failures = 0;
-
-function report(name, ok, detail) {
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}`);
-  if (!ok) {
-    failures += 1;
-    if (detail) console.log(`      ${String(detail).split('\n').join('\n      ')}`);
-  }
-}
+const { report, failures } = createReporter();
 
 /** Run `node <script> ...args`, optionally feeding stdin, and resolve with { code, stdout, stderr }. */
 function run(script, args = [], { stdin, killAfterMs } = {}) {
@@ -95,8 +88,8 @@ const MCP = path.join(root, 'dist', 'mcp', 'server.js');
 
 await home.cleanup().catch(() => undefined);
 
-if (failures > 0) {
-  console.error(`\n${failures} smoke check(s) failed`);
+if (failures() > 0) {
+  console.error(`\n${failures()} smoke check(s) failed`);
   process.exit(1);
 }
 console.log('\nall smoke checks passed');

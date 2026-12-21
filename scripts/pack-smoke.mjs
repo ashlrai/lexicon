@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSource } from './release-contract.mjs';
+import { createReporter } from './smoke-report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -33,15 +34,7 @@ const shell = process.platform === 'win32';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'];
 const REQUIRED_TOOLS = ['normalize_transcript', 'serve_status'];
 
-let failures = 0;
-function report(name, ok, detail) {
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}`);
-  if (!ok) {
-    failures += 1;
-    if (detail) console.log(`      ${String(detail).split('\n').join('\n      ')}`);
-  }
-  return ok;
-}
+const { report, failures } = createReporter();
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'lexicon-pack-smoke-'));
 try {
@@ -111,13 +104,13 @@ try {
   }
   report('installed plugin hook answers UserPromptSubmit with JSON', hook.status === 0 && parsed?.hookSpecificOutput?.additionalContext?.includes('Ashlr.AI'), `exit ${hook.status}\n${hook.stdout}${hook.stderr}`);
 } catch (err) {
-  if (failures === 0) report('pack smoke', false, err.message);
+  if (failures() === 0) report('pack smoke', false, err.message);
 } finally {
   rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 }
 
-if (failures > 0) {
-  console.error(`\n${failures} pack smoke check(s) failed`);
+if (failures() > 0) {
+  console.error(`\n${failures()} pack smoke check(s) failed`);
   process.exit(1);
 }
 console.log('\nall pack smoke checks passed');
