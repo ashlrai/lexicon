@@ -13,7 +13,7 @@
  * documented spelling; `lexicon install-claude` is a hidden alias kept for
  * back-compat and forwards here (see index.ts).
  */
-import { existsSync, promises as fs } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../util/atomic.js';
 import { errorCode, errorMessage } from '../util/errors.js';

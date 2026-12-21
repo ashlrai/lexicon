@@ -13,7 +13,7 @@
  * tests where those servers' harnesses live (mcp-workflows.test.ts,
  * serve.test.ts).
  */
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

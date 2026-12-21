@@ -9,7 +9,7 @@
  * validates the items a hand edit touched), and the CLI write path
  * (runAdd, behind `lexicon add`), with the written file read back.
  */
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
