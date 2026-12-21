@@ -26,6 +26,8 @@ import {
   isFileLockError,
   isTransientWindowsError,
   renameReplacing,
+  secureRandomBytes,
+  uniqueSuffix,
   withFileLock,
   writeFileAtomic,
 } from '../src/util/atomic.js';
@@ -973,5 +975,53 @@ describe('Windows sharing errors are contention, not failure', () => {
     await renameReplacing(from, to, { platform: 'win32' });
     expect(refused).toBe(1);
     expect(await fs.readFile(to, 'utf8')).toBe('payload');
+  });
+});
+
+describe('secureRandomBytes draws on the OS generator without loading WebCrypto', () => {
+  const posix = process.platform !== 'win32';
+
+  it('returns the bytes asked for, different on every call', () => {
+    const a = secureRandomBytes(16);
+    const b = secureRandomBytes(16);
+    expect(a).toHaveLength(16);
+    expect(b).toHaveLength(16);
+    expect(a.equals(b)).toBe(false);
+    expect(uniqueSuffix()).toMatch(/^\d+-[0-9a-z]+-[0-9a-f]{8}$/);
+  });
+
+  it.runIf(posix)('reads /dev/urandom on POSIX and never touches WebCrypto', () => {
+    const spy = vi.spyOn(globalThis.crypto, 'getRandomValues');
+    try {
+      expect(secureRandomBytes(8)).toHaveLength(8);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('falls back to WebCrypto when the device is missing', async () => {
+    const spy = vi.spyOn(globalThis.crypto, 'getRandomValues');
+    try {
+      const out = secureRandomBytes(8, path.join(await scratch(), 'no-such-device'));
+      expect(out).toHaveLength(8);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('never takes its bytes from a regular file standing in for the device', async () => {
+    // A planted file of known bytes must not become the lock token's source.
+    const fake = path.join(await scratch(), 'urandom');
+    await fs.writeFile(fake, Buffer.alloc(64, 0x41));
+    const spy = vi.spyOn(globalThis.crypto, 'getRandomValues');
+    try {
+      const out = secureRandomBytes(8, fake);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(out.equals(Buffer.alloc(8, 0x41))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

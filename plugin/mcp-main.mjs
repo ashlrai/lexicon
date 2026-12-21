@@ -14111,12 +14111,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs23, exportName) {
+    function addFormats(ajv, list, fs22, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs23[f]);
+        ajv.addFormat(f, fs22[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -21061,32 +21061,23 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// builtin-cjs:node:module
-var require_node_module = __commonJS({
-  "builtin-cjs:node:module"(exports, module) {
-    module.exports = __require("node:module");
-  }
-});
-
-// src/util/builtins.ts
-function nodeCrypto() {
-  return cryptoModule ??= load("node:crypto");
-}
-function nodeChildProcess() {
-  return childProcessModule ??= load("node:child_process");
-}
-function nodeReadline() {
-  return readlineModule ??= load("node:readline");
-}
-var import_node_module, load, cryptoModule, childProcessModule, readlineModule;
-var init_builtins = __esm({
-  "src/util/builtins.ts"() {
-    import_node_module = __toESM(require_node_module());
-    load = import_node_module.default.createRequire(import.meta.url);
-  }
-});
-
 // src/util/atomic.ts
+function secureRandomBytes(n, devicePath = "/dev/urandom") {
+  if (process.platform !== "win32") {
+    let fd;
+    try {
+      fd = (0, import_node_fs4.openSync)(devicePath, "r");
+      if ((0, import_node_fs4.fstatSync)(fd).isCharacterDevice()) {
+        const out = Buffer.alloc(n);
+        if ((0, import_node_fs4.readSync)(fd, out, 0, n, null) === n) return out;
+      }
+    } catch {
+    } finally {
+      if (fd !== void 0) (0, import_node_fs4.closeSync)(fd);
+    }
+  }
+  return Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));
+}
 async function resolveMode(target, opts) {
   if (opts.mode !== void 0) return opts.mode;
   try {
@@ -21260,7 +21251,7 @@ async function blockingFile(dir) {
   return await findBlockingFile(dir) ?? dir;
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${secureRandomBytes(8).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -21293,7 +21284,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
         nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
       });
     }
-    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
+    await sleep(wait / 2 + secureRandomBytes(4).readUInt32LE(0) % wait);
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -21506,6 +21497,31 @@ var init_bounded_read = __esm({
       }
     };
     OPEN_FLAGS = import_node_fs5.constants.O_RDONLY | (import_node_fs5.constants.O_NONBLOCK ?? 0);
+  }
+});
+
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
+  }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
+}
+function nodeChildProcess() {
+  return childProcessModule ??= load("node:child_process");
+}
+function nodeReadline() {
+  return readlineModule ??= load("node:readline");
+}
+var import_node_module, load, cryptoModule, childProcessModule, readlineModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 
@@ -29118,14 +29134,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs23 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs23, sep: [] });
+                map.items.push({ start, key: fs22, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs23);
+                this.stack.push(fs22);
               } else {
-                Object.assign(it, { key: fs23, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -29253,13 +29269,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs23 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs23, sep: [] });
+                fc.items.push({ start: [], key: fs22, sep: [] });
               else if (it.sep)
-                this.stack.push(fs23);
+                this.stack.push(fs22);
               else
-                Object.assign(it, { key: fs23, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -40790,7 +40806,7 @@ var require_command = __commonJS({
     var EventEmitter = require_node_events().EventEmitter;
     var childProcess = require_node_child_process();
     var path31 = require_node_path();
-    var fs23 = require_node_fs();
+    var fs22 = require_node_fs();
     var process3 = require_node_process();
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -41784,7 +41800,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} subcommandName
        */
       _checkForMissingExecutable(executableFile, executableDir, subcommandName) {
-        if (fs23.existsSync(executableFile)) return;
+        if (fs22.existsSync(executableFile)) return;
         const executableDirMessage = executableDir ? `searched for local subcommand relative to directory '${executableDir}'` : "no directory for search for local subcommand, use .executableDir() to supply a custom directory";
         const executableMissing = `'${executableFile}' does not exist
  - if '${subcommandName}' is not meant to be an executable command, remove description parameter from '.command()' and use '.description()' instead
@@ -41803,10 +41819,10 @@ Expecting one of '${allowedValues.join("', '")}'`);
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
           const localBin = path31.resolve(baseDir, baseName);
-          if (fs23.existsSync(localBin)) return localBin;
+          if (fs22.existsSync(localBin)) return localBin;
           if (sourceExt.includes(path31.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs23.existsSync(`${localBin}${ext}`)
+            (ext) => fs22.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -41818,7 +41834,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs23.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs22.realpathSync(this._scriptPath);
           } catch {
             resolvedScriptPath = this._scriptPath;
           }
@@ -44895,7 +44911,7 @@ async function runDoctorReport(opts, deps = {}) {
     if (scopes.size > 1) {
       push2("warn", `"${owners[0].term.canonical}" is defined in both global and project lexicons (project wins, aliases merge)`);
     } else if (owners.length > 1) {
-      push2("fail", `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon`);
+      push2("fail", `"${owners[0].term.canonical}" is defined ${owners.length} times in the ${owners[0].scope} lexicon (keep one and move its aliases onto it: lexicon edit)`);
     }
   }
   const aliasOwners = /* @__PURE__ */ new Map();
@@ -47324,8 +47340,11 @@ async function runAndReport(exec, io, cmd, args) {
   const result = await exec(cmd, args);
   if (result.code !== 0) {
     const detail = (result.stderr || result.stdout).trim();
-    io.stderr(`  exit ${result.code ?? "error"}${detail ? `: ${safeLines(detail)}` : ""}
-`);
+    io.stderr(
+      result.code === null ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ""}; check that it is installed and on PATH, then run the command again
+` : `  exit ${result.code}${detail ? `: ${safeLines(detail)}` : ""}
+`
+    );
   }
   return result;
 }
@@ -59070,10 +59089,10 @@ async function mcpWriteOpts(ctx) {
   const { projectWriteTrusted: projectWriteTrusted2 } = await loadCore();
   return await projectWriteTrusted2({ cwd: ctx.cwd }) ? {} : { leaveUntrusted: true };
 }
-function untrustedWriteFields(path31, what, plural3 = false) {
+function untrustedWriteFields(path31, what, plural2 = false) {
   return {
     trusted: false,
-    nextStep: `${what} ${plural3 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural3 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
+    nextStep: `${what} ${plural2 ? "were" : "was"} written to ${path31}, which is not trusted, so ${plural2 ? "they do" : "it does"} not apply yet. Ask the user to review the file and run ${cliCommand("trust")} in a terminal in that repo (it previews the file first), or call trust_project with action "trust", which asks them directly.`
   };
 }
 async function guarded(fn) {
