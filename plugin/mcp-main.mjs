@@ -37354,8 +37354,7 @@ function searchRegistryIndex(index, query) {
     let rank2 = -1;
     if (entry.ref.toLowerCase().includes(q)) rank2 = 0;
     else if (entry.title.toLowerCase().includes(q)) rank2 = 1;
-    else if (entry.author.toLowerCase().includes(q)) rank2 = 2;
-    else if (entry.description.toLowerCase().includes(q)) rank2 = 3;
+    else if (entry.description.toLowerCase().includes(q)) rank2 = 2;
     if (rank2 >= 0) scored.push({ entry, rank: rank2 });
   }
   scored.sort((a, b) => a.rank - b.rank || compareText(a.entry.ref, b.entry.ref));
