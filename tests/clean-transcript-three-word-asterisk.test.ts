@@ -27,6 +27,7 @@ describe('cleanTranscript three-word asterisk tag', () => {
     ['touching the speech', 'Please*door slams shut*continue.', 'Please continue.'],
     ['between two sentences', 'Send it. *door slams shut* Then leave.', 'Send it. Then leave.'],
     ['with a tab and newline between words', 'Please *door\tslams\nshut* continue.', 'Please continue.'],
+    ['across CRLF line endings', 'Zoë said, *door\r\nslams\r\nshut* send the report.', 'Zoë said, send the report.'],
     ['with non-breaking spaces between words', 'Please *door\u00a0slams\u00a0shut* continue.', 'Please continue.'],
     ['capitalized', 'Please *Door Slams Shut* continue.', 'Please continue.'],
     ['with arbitrary words', 'Please *ice cream sandwich* continue.', 'Please continue.'],
@@ -54,6 +55,11 @@ describe('cleanTranscript three-word asterisk tag', () => {
     ['around a bracketed tag', 'Before *the [noise] door slams* after', 'Before after'],
   ])('cleans a three-word tag %s', (_label, input, expected) => {
     expect(cleanTranscript(input)).toBe(expected);
+  });
+
+  it('removes a three-word tag revealed by repeated annotation cleaning', () => {
+    const input = 'Please send *door (soft *laughs* music) slams shut* the report today.';
+    expect(cleanTranscript(input)).toBe('Please send the report today.');
   });
 
   it('leaves the space before closing punctuation that a bracketed tag would take', () => {
