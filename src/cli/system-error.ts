@@ -40,9 +40,9 @@ export function systemErrorMessage(err: unknown): string | undefined {
   const code = errorCode(err);
   if (code === undefined) return undefined;
   if (isSpawnError(err)) {
-    if (code !== 'ENOENT' && code !== 'EACCES') return undefined;
+    if (code !== 'ENOENT' && code !== 'EACCES' && code !== 'ETIMEDOUT') return undefined;
     const bin = (err as { path?: unknown }).path;
-    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : 'it exists but is not executable';
+    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : code === 'EACCES' ? 'it exists but is not executable' : 'it did not finish in time';
     return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason} (${code})`;
   }
   // A socket error (`listen EACCES: permission denied 127.0.0.1:1`, `connect
@@ -104,7 +104,7 @@ function pathExists(file: string): boolean {
 }
 
 /** True for a subprocess-start failure: `spawn xclip ENOENT` carries syscall `spawn xclip` (or `spawnSync`). */
-function isSpawnError(err: unknown): boolean {
+export function isSpawnError(err: unknown): boolean {
   const syscall = typeof err === 'object' && err !== null ? (err as { syscall?: unknown }).syscall : undefined;
   return typeof syscall === 'string' && (syscall.startsWith('spawn ') || syscall.startsWith('spawnSync '));
 }
@@ -126,6 +126,7 @@ export function systemErrorHint(err: unknown): string | undefined {
     const bin = spawnBin(err) ?? 'the program';
     if (code === 'ENOENT') return `${bin} is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again`;
     if (code === 'EACCES') return `${bin} is on PATH but cannot be run: make it executable (chmod +x ${bin}), then run the command again`;
+    if (code === 'ETIMEDOUT') return `${bin} stopped answering and was cut off: run it yourself to see why it hangs, then run the command again`;
     return undefined;
   }
   // A port the process may not bind is not a file permission problem.

@@ -1072,6 +1072,21 @@ describe('claude registration is idempotent', () => {
     expect(code).toBe(1);
     expect(io.out).toContain('failed: Command failed: claude: not found');
   });
+
+  // Catches: a machine without the claude CLI got `failed: spawnSync claude ENOENT`
+  // and no step.
+  it('says claude is not installed, and what to do, when it cannot be started', async () => {
+    const io = makeIO();
+    const code = await runInstall('claude', { apply: true, home, cwd }, io, {
+      cliDir: CLI_DIR,
+      exec: () => {
+        throw Object.assign(new Error('spawnSync claude ENOENT'), { code: 'ENOENT', syscall: 'spawnSync claude', path: 'claude' });
+      },
+    } as InstallDeps);
+    expect(code).toBe(1);
+    expect(io.out).toContain('failed: claude is not installed or is not on PATH: install it');
+    expect(io.out).not.toContain('spawnSync');
+  });
 });
 
 describe('LEXICON_PATH and LEXICON_CWD reach the installed server', () => {

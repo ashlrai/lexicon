@@ -125,6 +125,15 @@ describe('parseRegistryRef', () => {
     }
   });
 
+  // Catches: `pack add ./my-pack.yaml` was told to list the starter packs, not
+  // that add takes names and validate takes files.
+  it('points a file path at pack validate', () => {
+    for (const file of ['./my-pack.yaml', '../packs/x.yml', '/tmp/pack.json', '~/pack.yaml', 'dir/pack.yaml']) {
+      expect(() => parseRegistryRef(file), file).toThrow(expect.objectContaining({ nextStep: expect.stringContaining('lexicon pack validate <file>') }));
+    }
+    expect(() => parseRegistryRef('Acme/Pack')).toThrow(expect.objectContaining({ nextStep: expect.stringContaining('lexicon pack search') }));
+  });
+
   it('isRegistryRef distinguishes vendored names', () => {
     expect(isRegistryRef('example/cardiology')).toBe(true);
     expect(isRegistryRef('developer')).toBe(false);

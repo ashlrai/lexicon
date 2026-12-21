@@ -19,11 +19,12 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeLines, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
   claudeConfigDir,
+  commandFailure,
   defaultExec,
   findInstalledLexiconPlugin,
   isInstalledLexiconHook,
@@ -309,7 +310,7 @@ async function uninstallClaude(
       report(ctx, { file: where, entry, outcome: 'absent' }, 'no lexicon server registered');
     } else {
       ok = false;
-      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeLines(message)}`));
+      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeMessage(commandFailure(err))}`));
       line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
     }
   }
@@ -350,7 +351,7 @@ async function uninstallClaude(
         } catch (err) {
           ok = false;
           removedIt = false;
-          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeLines(errorMessage(err))}`));
+          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeMessage(commandFailure(err))}`));
         }
       }
       if (removedIt) report(ctx, { file: where, entry, outcome: 'removed' });

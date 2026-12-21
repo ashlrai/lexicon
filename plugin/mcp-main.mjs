@@ -14311,9 +14311,9 @@ function systemErrorMessage(err) {
   const code = errorCode(err);
   if (code === void 0) return void 0;
   if (isSpawnError(err)) {
-    if (code !== "ENOENT" && code !== "EACCES") return void 0;
+    if (code !== "ENOENT" && code !== "EACCES" && code !== "ETIMEDOUT") return void 0;
     const bin = err.path;
-    const reason2 = code === "ENOENT" ? "it is not installed or is not on PATH" : "it exists but is not executable";
+    const reason2 = code === "ENOENT" ? "it is not installed or is not on PATH" : code === "EACCES" ? "it exists but is not executable" : "it did not finish in time";
     return `could not start ${typeof bin === "string" && bin ? bin : "the program"}: ${reason2} (${code})`;
   }
   const { syscall: op, address, port } = err;
@@ -14354,6 +14354,7 @@ function systemErrorHint(err) {
     const bin = spawnBin(err) ?? "the program";
     if (code === "ENOENT") return `${bin} is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again`;
     if (code === "EACCES") return `${bin} is on PATH but cannot be run: make it executable (chmod +x ${bin}), then run the command again`;
+    if (code === "ETIMEDOUT") return `${bin} stopped answering and was cut off: run it yourself to see why it hangs, then run the command again`;
     return void 0;
   }
   if (code === "EACCES" && err.syscall === "listen") {
@@ -37174,9 +37175,10 @@ __export(registry_exports, {
 function parseRegistryRef(s) {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
+    const looksLikeFile = /\.(?:ya?ml|json)$/i.test(s.trim()) || /^(?:\.{1,2}[\\/]|~|[\\/])/.test(s.trim());
     throw actionableError(
       `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
-      "a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>"
+      looksLikeFile ? "pack add takes a pack name, not a file path: check a pack file with lexicon pack validate <file>; starter packs are listed by lexicon pack list" : "a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>"
     );
   }
   return {
@@ -43460,6 +43462,12 @@ function defaultExecAsync(file, args) {
     child.stdin?.end();
   });
 }
+function commandFailure(err) {
+  const hint = nextStepOf(err) ?? systemErrorHint(err);
+  if (hint !== void 0 && isSpawnError(err)) return hint;
+  const message = systemErrorMessage(err) ?? errorMessage(err);
+  return hint === void 0 ? message : `${message}; ${hint}`;
+}
 function execFailure(err) {
   const text = (stream) => typeof stream === "string" ? stream.trim() : "";
   const detail = text(err.stderr) || text(err.stdout);
@@ -43481,6 +43489,7 @@ var init_claude_settings = __esm({
     init_record();
     init_package();
     init_errors3();
+    init_system_error();
     HOOK_EVENTS = ["UserPromptSubmit", "SessionStart"];
     LEXICON_HOOK_COMMAND = /user-prompt-submit\.js|plugin[\\/]hook\.mjs|lexicon/i;
     INSTALLED_HOOK_SCRIPT = /[\\/](?:plugin[\\/]hook\.mjs|hooks[\\/]user-prompt-submit\.js)$/;
@@ -44170,7 +44179,7 @@ async function runInstallClaude(opts, io, deps = {}) {
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {
         failed = true;
-        line(io, red(`   failed: ${safeLines(message)}`));
+        line(io, red(`   failed: ${safeMessage(commandFailure(err))}`));
       }
     }
   }
@@ -44279,13 +44288,13 @@ async function refreshClaudeRegistration(io, exec, scope, mcpArgs, launch, files
   try {
     exec("claude", ["mcp", "remove", "--scope", scope, "lexicon"]);
   } catch (err) {
-    line(io, red(`   failed: the registration points at ${old}; could not remove it to repoint it: ${safeLines(errorMessage(err))}`));
+    line(io, red(`   failed: the registration points at ${old}; could not remove it to repoint it: ${safeMessage(commandFailure(err))}`));
     return false;
   }
   try {
     exec("claude", mcpArgs);
   } catch (err) {
-    line(io, red(`   failed: removed the old registration (${old}) but could not add the new one: ${safeLines(errorMessage(err))}`));
+    line(io, red(`   failed: removed the old registration (${old}) but could not add the new one: ${safeMessage(commandFailure(err))}`));
     line(io, `   run: claude ${mcpArgs.map((a) => quoteArg(a)).join(" ")}`);
     return false;
   }
@@ -44976,7 +44985,7 @@ async function runDoctorReport(opts, deps = {}) {
       else if (otherClients.length > 0) push2("warn", `lexicon MCP server not registered with claude (using ${otherClients.join(", ")}; to add claude too, run: lexicon install claude --apply)`);
       else push2("fail", "lexicon MCP server not registered with claude (run: lexicon install claude --apply)");
     } catch (err) {
-      push2("warn", `could not run "claude mcp list": ${errorMessage(err)}`);
+      push2("warn", `could not run "claude mcp list": ${commandFailure(err)}`);
     }
   }
   checks.push(await checkLoginService({ platform, env, exec, home, ...deps.uid !== void 0 ? { uid: deps.uid } : {} }));
@@ -45312,7 +45321,7 @@ async function uninstallClaude(ctx, scope, settingsPath, exec, files) {
       report(ctx, { file: where, entry, outcome: "absent" }, "no lexicon server registered");
     } else {
       ok = false;
-      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeLines(message)}`));
+      line(io, yellow(`   could not check the registration with claude mcp get lexicon: ${safeMessage(commandFailure(err))}`));
       line(io, dim(`   to remove it by hand: claude mcp remove --scope ${scope} lexicon`));
     }
   }
@@ -45346,7 +45355,7 @@ async function uninstallClaude(ctx, scope, settingsPath, exec, files) {
         } catch (err) {
           ok = false;
           removedIt = false;
-          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeLines(errorMessage(err))}`));
+          line(io, yellow(`   could not remove it (${safePath(launch)}): ${safeMessage(commandFailure(err))}`));
         }
       }
       if (removedIt) report(ctx, { file: where, entry, outcome: "removed" });

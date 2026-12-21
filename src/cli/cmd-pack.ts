@@ -44,7 +44,7 @@ import { findRegistryRecordMismatch, loadLexicon, registryRecordMismatch } from 
 import type { InstallPackResult, RegistryDeps, RegistryRecordMismatch, RegistryIndexEntry, Term, TermScope, UninstallPackResult } from '../core/index.js';
 import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, jsonError, jsonOk, line, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, storeOpts, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
-import { errorMessage, isEnoent } from '../util/errors.js';
+import { errorMessage, isEnoent, nextStepOf } from '../util/errors.js';
 import { createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { printJson } from './args.js';
@@ -567,7 +567,7 @@ export async function runPackAdd(names: readonly string[], opts: PackRegistryCli
         try {
           parseRegistryRef(name);
         } catch (err) {
-          throw new CliRefusal(errorMessage(err), PACK_NOT_FOUND_NEXT_STEP);
+          throw new CliRefusal(errorMessage(err), nextStepOf(err) ?? PACK_NOT_FOUND_NEXT_STEP);
         }
         if (!opts.registry) {
           throw new CliRefusal(

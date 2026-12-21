@@ -485,3 +485,19 @@ describe('uninstall helper contracts', () => {
     expect(uninstallCommand('claude', { scope: 'user', project: true })).toBe('lexicon uninstall claude --scope user');
   });
 });
+
+// Catches: uninstall without the claude CLI said `could not check the
+// registration ...: spawnSync claude ENOENT`, with no reason or step.
+describe('uninstall claude when the claude CLI cannot be started', () => {
+  it('says claude is not installed instead of the raw spawn error', async () => {
+    const { io } = await uninstall('claude', {}, {
+      platform: 'darwin',
+      env: { PATH: '' },
+      exec: () => {
+        throw Object.assign(new Error('spawnSync claude ENOENT'), { code: 'ENOENT', syscall: 'spawnSync claude', path: 'claude' });
+      },
+    });
+    expect(io.out).toContain('could not check the registration with claude mcp get lexicon: claude is not installed or is not on PATH');
+    expect(io.out).not.toContain('spawnSync');
+  });
+});

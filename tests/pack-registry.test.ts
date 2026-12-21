@@ -147,6 +147,14 @@ describe('pack search', () => {
 });
 
 describe('pack add (community)', () => {
+  it('tells a file path that add takes names and validate takes files', async () => {
+    const io = makeIO();
+    expect(await runPackAdd(['./my-pack.yaml'], { globalPath }, io)).toBe(1);
+    expect(io.err).toContain('invalid pack ref "./my-pack.yaml"');
+    expect(io.err).toContain('pack add takes a pack name, not a file path');
+    expect(io.err).toContain('lexicon pack validate <file>');
+  });
+
   it('needs --registry for a ref', async () => {
     const io = makeIO();
     expect(await runPackAdd(['example/cardiology'], { globalPath }, io)).toBe(1);
