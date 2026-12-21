@@ -1,4 +1,5 @@
 /** Lightweight CLI transport. No core or commander imports on the cold path. */
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { xdgStateHome } from '../util/xdg.js';
@@ -48,11 +49,17 @@ export async function tryFastRead(
 ): Promise<FastReadResult | undefined> {
   if (!isFastRead(argv)) return undefined;
   try {
+    const target = socketPath ?? defaultExpanderSocketPath();
+    // The daemon is opt-in, so most reads find none. Its socket is a file
+    // (a named pipe on Windows, which only a connect can probe): without the
+    // file there is nothing to connect to, and one stat says so in place of
+    // a socket, a refused connect and the event-loop turn that reports it
+    // (about 2 ms of every list, stats, path and export).
+    if (process.platform !== 'win32' && !existsSync(target)) return undefined;
     // node:net (and the streams stack it pulls in) loads only on the daemon
     // probe: the bundler keeps this dynamic import lazy, so commands that
     // cannot fast-read never pay for it.
     const { default: net } = await import('node:net');
-    const target = socketPath ?? defaultExpanderSocketPath();
     const request = JSON.stringify({ op: 'cli-read', argv, context: cliReadContext() }) + '\n';
     if (request.length > 80_000) return undefined;
     return await new Promise<FastReadResult | undefined>((resolve) => {

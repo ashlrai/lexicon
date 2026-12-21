@@ -118,6 +118,24 @@ describe('tryFastRead', () => {
     expect(await tryFastRead(['path'], socketPath)).toEqual({ stdout: 'whole\n', stderr: '', code: 0 });
   });
 
+  // Catches: with no daemon (the default: it is opt-in) every list, stats,
+  // path and export opened a socket only to have the connect refused. The
+  // socket is a file, so a missing one answers without a connect. Windows
+  // listens on a named pipe, which only a connect can probe.
+  it.skipIf(process.platform === 'win32')('answers a missing socket file without opening a socket', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lxf-contract-'));
+    cleanups.push(() => fs.rm(dir, { recursive: true, force: true }));
+    const connect = vi.spyOn(net, 'connect');
+    cleanups.push(async () => connect.mockRestore());
+    expect(await tryFastRead(['list'], path.join(dir, 'absent.sock'))).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
+    // A file a dead daemon left behind is still probed, and still falls back.
+    const stale = path.join(dir, 'stale.sock');
+    await fs.writeFile(stale, '');
+    expect(await tryFastRead(['list'], stale)).toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: an argv so large the request outgrew the cap must not hold the
   // socket open -- the CLI falls back instead of asking.
   it('never connects for a request past the 80 KB cap', async () => {
