@@ -36,11 +36,11 @@ const CONTROL_RE_G = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
  * Whole ANSI escape sequences, so a display string does not keep the visible
  * tail (`[31m`, `]0;title`) of a sequence whose ESC byte was dropped:
  * CSI (`ESC [ params final`), OSC (`ESC ] ... BEL|ST`) and any other
- * two-byte `ESC x` sequence. An unterminated OSC loses just its ESC (via
+ * two-byte `ESC x` sequence (`ESC 7` save cursor, `ESC c` reset, `ESC M`). An unterminated OSC loses just its ESC (via
  * CONTROL_RE_G afterwards) so it cannot swallow the rest of the line.
  */
 // eslint-disable-next-line no-control-regex
-const ANSI_RE = /\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|[@-Z\\-_])/g;
+const ANSI_RE = /\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|[0-Z\\-~])/g;
 
 /**
  * Everything Unicode files under "Other" (`\p{C}`): controls (Cc), format
