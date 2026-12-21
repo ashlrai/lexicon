@@ -18,10 +18,10 @@ import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/sch
 import { addTerm, readLexiconFile } from '../src/core/store.js';
 import { runAdd } from '../src/cli/commands.js';
 import { makeIO } from './helpers.js';
+import { contractLimit } from './helpers/contract.js';
 
 const ZW = '\u200b'; // a zero-width space: stripped before the entry is counted
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
 const capacity = readFileSync(new URL('../docs/schema-limit-reference.md', import.meta.url), 'utf8');
 
 /**
@@ -29,11 +29,7 @@ const capacity = readFileSync(new URL('../docs/schema-limit-reference.md', impor
  * change to either side fails here. CONTRACT.md states it as
  * "`aliases` 64 (aliases and `never` per term)".
  */
-const documentedLimit = (() => {
-  const match = contract.match(/`aliases` (\d+) \(aliases and `never` per term\)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the aliases count limit');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('aliases');
 
 /** `documentedLimit` distinct valid never words: the exact boundary the schema accepts. */
 const NEVER = Array.from({ length: documentedLimit }, (_, i) => `guard${i}`);

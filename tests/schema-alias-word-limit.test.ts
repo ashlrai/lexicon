@@ -1,13 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 describe('alias length regression: hard-coded boundary against documented limit', () => {
-  const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const contractMatch = schemaSection?.match(/`word` (\d+) \(canonical, alias\)/);
-  const documentedLimit = Number(contractMatch![1]);
+  const documentedLimit = contractLimit('word');
 
   it('contract documents 80 characters for alias length', () => {
     expect(documentedLimit).toBe(80);
@@ -31,12 +27,8 @@ describe('alias length regression: hard-coded boundary against documented limit'
 });
 
 describe('alias word length boundary', () => {
-  const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = schemaSection?.match(/`word` (\d+) \(canonical, alias\)/);
-
   it('takes the limit from the contract: 80 characters', () => {
-    expect(match).toBeTruthy();
-    expect(Number(match![1])).toBe(80);
+    expect(contractLimit('word')).toBe(80);
     expect(LIMITS.word).toBe(80);
   });
 
@@ -44,7 +36,7 @@ describe('alias word length boundary', () => {
     ['TermSchema', TermSchema, (term: object) => term, ['aliases', 0]],
     ['LexiconSchema', LexiconSchema, (term: object) => ({ terms: [term] }), ['terms', 0, 'aliases', 0]],
   ] as const)('accepts 80 characters and rejects 81 through %s', (_name, schema, wrap, path) => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('word');
     expect(schema.safeParse(wrap({ canonical: 'X', aliases: ['a'.repeat(limit - 1)] })).success).toBe(true);
     expect(schema.safeParse(wrap({ canonical: 'X', aliases: ['a'.repeat(limit)] })).success).toBe(true);
 
@@ -57,7 +49,7 @@ describe('alias word length boundary', () => {
   });
 
   it('reports the limit through parseLexicon with the field path', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('word');
     expect(parseLexicon({ terms: [{ canonical: 'X', aliases: ['a'.repeat(limit)] }] }).terms[0].aliases).toEqual([
       'a'.repeat(limit),
     ]);

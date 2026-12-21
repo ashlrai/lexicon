@@ -11,22 +11,16 @@
  * overlength notes in a file is reported, and cleaning the value first does
  * not rescue a note that stays over the limit.
  */
-import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/schema.js';
+import { contractLimit } from './helpers/contract.js';
 
 const ZW = '\u200b'; // a zero-width space: stripped before the limit is measured
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-
 describe('an overlength notes value', () => {
-  const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = schemaSection?.match(/`text` (\d+) \(notes, phonetic\)/);
-
   it('takes the limit from the contract: 200 characters', () => {
-    expect(match).toBeTruthy();
-    expect(Number(match![1])).toBe(200);
+    expect(contractLimit('text')).toBe(200);
     expect(LIMITS.text).toBe(200);
   });
 
@@ -34,7 +28,7 @@ describe('an overlength notes value', () => {
     ['TermSchema', TermSchema, (term: object) => term, ['notes']],
     ['LexiconSchema', LexiconSchema, (term: object) => ({ terms: [term] }), ['terms', 0, 'notes']],
   ] as const)('refuses a notes several times the limit through %s', (_name, schema, wrap, path) => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const overlength = 'n'.repeat(limit * 3);
 
     const result = schema.safeParse(wrap({ canonical: 'X', notes: overlength }));
@@ -46,7 +40,7 @@ describe('an overlength notes value', () => {
   });
 
   it('rejects rather than truncates: a legal 200-character prefix saves nothing', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'n'.repeat(limit);
     const overlength = `${atLimit} and the sentence that keeps going past the end of the field`;
 
@@ -59,7 +53,7 @@ describe('an overlength notes value', () => {
   });
 
   it('keeps the error bounded: the oversized content is never echoed', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const overlength = `preamble ${'x'.repeat(limit * 25)}`;
     let message = '';
     try {
@@ -74,7 +68,7 @@ describe('an overlength notes value', () => {
   });
 
   it('names every overlength notes in the file, not just the first', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const overlength = 'n'.repeat(limit * 2);
     const raw = {
       terms: [
@@ -96,7 +90,7 @@ describe('an overlength notes value', () => {
   });
 
   it('still refuses a notes that stays over the limit once invisible characters are stripped', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     // 300 raw code units, 220 after every zero-width space is gone: still over.
     const raw = `${'n'.repeat(100)}${ZW.repeat(80)}${'n'.repeat(120)}`;
     expect(Array.from(raw)).toHaveLength(300);
@@ -107,7 +101,7 @@ describe('an overlength notes value', () => {
   });
 
   it('refuses a hand-edited YAML term whose notes scalar is well over the limit', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const overlength = 'n'.repeat(limit * 4);
     const doc = ['version: 1', 'terms:', '  - canonical: Boundary Co', `    notes: ${overlength}`, ''].join('\n');
 

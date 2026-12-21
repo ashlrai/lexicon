@@ -13,6 +13,7 @@ import type { EnsureModelOptions, ResolvedModel } from './models.js';
 import { defaultExec, installHint } from './process.js';
 import type { VoiceExec } from './process.js';
 import { isEnoent } from '../util/errors.js';
+import { collapseWhitespace } from '../util/text.js';
 
 /**
  * Whisper output -> one line. Bracketed tags (`[BLANK_AUDIO]`, `[MUSIC]`,
@@ -28,13 +29,13 @@ export function cleanTranscript(text: string): string {
   do {
     previous = text;
     // Removing one annotation can reveal another, so continue to a fixed point.
-    text = text
-      // Treat consecutive bracketed tags as a group so punctuation stays attached.
-      .replace(/\s*\[[^\]]*\](?:\s*\[[^\]]*\])*([.,;:!?])?/g, (_tags, punctuation: string | undefined) => punctuation ?? ' ')
-      .replace(/\(([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\)/g, (m, inner: string) => (isNoiseTag(inner) ? ' ' : m))
-      .replace(/\*([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\*/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    text = collapseWhitespace(
+      text
+        // Treat consecutive bracketed tags as a group so punctuation stays attached.
+        .replace(/\s*\[[^\]]*\](?:\s*\[[^\]]*\])*([.,;:!?])?/g, (_tags, punctuation: string | undefined) => punctuation ?? ' ')
+        .replace(/\(([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\)/g, (m, inner: string) => (isNoiseTag(inner) ? ' ' : m))
+        .replace(/\*([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\*/g, ' '),
+    );
   } while (text !== previous);
   return text;
 }

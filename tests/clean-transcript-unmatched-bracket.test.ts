@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // `[...]` spans always, and docs/transcript-cleaning-scope.md spells out that
@@ -8,8 +9,7 @@ import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js'
 // never meets a `]` is dictated text like any other punctuation: the mark and
 // the words beside it must come through untouched. (A later `]` closes the
 // span by design, see clean-transcript-multiple-bracketed-tags.test.ts.)
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 const scopeDoc = readFileSync(new URL('../docs/transcript-cleaning-scope.md', import.meta.url), 'utf8');
 
 describe('cleanTranscript unmatched opening bracket', () => {

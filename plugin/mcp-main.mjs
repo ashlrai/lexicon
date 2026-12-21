@@ -35806,7 +35806,9 @@ function looksLikeName(phrase) {
   });
 }
 function cleanSide(raw) {
-  return raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "").replace(/\s+/g, " ").trim();
+  return collapseWhitespace(
+    raw.trim().replace(/^[.,;:!?]+/, "").replace(/[.,;:!?]+$/, "")
+  );
 }
 function allStoplisted(phrase) {
   const words = phrase.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);

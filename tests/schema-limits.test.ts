@@ -1,15 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, TermSchema } from '../src/core/schema.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /** The aliases cap as docs/CONTRACT.md states it, so drift on either side fails here. */
-const documented = (() => {
-  const m = contract.match(/`aliases` (\d+) \(aliases and `never` per term\)/);
-  if (!m) throw new Error('docs/CONTRACT.md no longer documents the aliases limit');
-  return Number(m[1]);
-})();
+const documented = contractLimit('aliases');
 
 const aliases = (n: number): string[] => Array.from({ length: n }, (_, i) => `alias${i}`);
 

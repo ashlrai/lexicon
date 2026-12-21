@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // The TODO marker contract, per docs/harvest-markers.md: `TODO` is one exact
 // uppercase literal in the generic identifier set, not a task-comment parse,
@@ -12,21 +12,9 @@ import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 // line; and manifest names, directory names and dot-TLD brands keep their own
 // extraction paths, which the generic set does not consult.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-todo-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('TODO marker contract', () => {
   it('counts the name in a TODO comment as source evidence, never the marker', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// TODO: revisit QuasarWidget\n');
 
       const options = { git: false, minCount: 1 };
@@ -62,7 +50,7 @@ describe('TODO marker contract', () => {
   });
 
   it('never proposes the marker itself from comments, strings or prose', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), [
         '// TODO: revisit this',
         '/* TODO TODO */',
@@ -83,7 +71,7 @@ describe('TODO marker contract', () => {
   });
 
   it('keeps identifiers containing the marker while excluding the standalone literal', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'markers.ts'), [
         '// TODO: TodoWidget QuasarTODO NebulaTODOBeacon TODOBeacon',
         "const text = 'TODO QuasarTODO NebulaTODOBeacon TODOBeacon TodoWidget';",
@@ -109,7 +97,7 @@ describe('TODO marker contract', () => {
     { token: 'QuasarTODOBeacon_', accepted: false },
     { token: '_QuasarTODOBeacon', accepted: false },
   ])('applies source identifier boundaries to $token', async ({ token, accepted }) => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       // Digits stay inside a PascalCase candidate; underscores are word
       // characters, so they prevent extracting a partial candidate. An
       // uppercase TODO prefix does not satisfy the PascalCase opening.
@@ -129,7 +117,7 @@ describe('TODO marker contract', () => {
   });
 
   it('requires external evidence for an embedded TODO name and merges only whole matches', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'markers.ts'), [
         '// TODO: QuasarTODOBeacon',
         'class QuasarTODOBeacon {}',
@@ -157,7 +145,7 @@ describe('TODO marker contract', () => {
   });
 
   it('proposes the mixed-case ToDo in prose but not in source', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       // `ToDo` is a different string from `TODO`: at four characters it is
       // under the source identifier minimum, so a comment yields only the
       // name beside it. The prose pattern accepts it, and neither the
@@ -182,7 +170,7 @@ describe('TODO marker contract', () => {
   it('is not a global ban: manifest names, directory names and dot-TLD brands keep their own paths', async () => {
     // A crate literally named TODO: manifest extraction does not consult
     // the generic identifier set.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'Cargo.toml'), '[package]\nname = "TODO"\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -193,7 +181,7 @@ describe('TODO marker contract', () => {
     });
 
     // The go.mod module tail is bumped raw too.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'go.mod'), 'module TODO\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -205,7 +193,7 @@ describe('TODO marker contract', () => {
 
     // The pyproject path has no generic-name gate at all, so the marker is
     // harvested there too.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'pyproject.toml'), '[project]\nname = "TODO"\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
@@ -217,28 +205,23 @@ describe('TODO marker contract', () => {
 
     // package.json is the exception: `TODO` has no lowercase letter, so the
     // placeholder rule drops it before any marker question arises.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'package.json'), '{"name": "TODO"}\n');
       expect(await harvestRepo(repo, { git: false, minCount: 1 })).toEqual([]);
     });
 
     // A project directory named TODO: the directory-name bump is its own path.
-    const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-marker-todo-')));
-    const dir = path.join(base, 'TODO');
-    await fs.mkdir(dir);
-    try {
+    await withScratchRepo(async (dir) => {
       expect(await harvestRepo(dir, { git: false, minCount: 1 })).toEqual([
         expect.objectContaining({
           canonical: 'TODO', category: 'product', source: 'harvest:repo',
           count: 1, evidence: ['directory name'],
         }),
       ]);
-    } finally {
-      await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    }
+    }, 'TODO');
 
     // TODO.AI scans as a dot-TLD brand; the bare marker is still never proposed.
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'), 'Try TODO.AI today. TODO.AI is fast.\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1 });
       expect(candidates.map(({ canonical }) => canonical)).toEqual(['TODO.AI']);

@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, parseLexicon } from '../src/core/schema.js';
+import { contractLimit } from './helpers/contract.js';
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const documented = Number(contract.match(/`word` (\d+) \(canonical, alias\)/)?.[1]);
+const documented = contractLimit('word');
 
 /** A mixed canonical (spaces, dots, case, accents, digits) padded to exactly `length` code points. */
 function canonicalOfLength(length: number): string {

@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md. cleanTranscript drops a starred run of
 // one to three plain words, so three words is the longest tag it removes.
 describe('cleanTranscript three-word asterisk tag', () => {
   it('documents the three-word boundary in the voice contract', () => {
-    const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-    const voice = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+    const voice = contractLine('`cleanTranscript(text)`');
     expect(voice).toContain('`*...*` of one to three plain words always');
   });
 

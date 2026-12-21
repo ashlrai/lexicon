@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // `[...]` tags always, collapses whitespace and trims;
@@ -8,8 +8,7 @@ import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js'
 // replaced with a space and an unmatched opening bracket is left in the
 // transcript. A tag at the start is no exception: it becomes a space, the
 // space collapses and trims away, and the first spoken word leads the result.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 
 describe('cleanTranscript bracketed tag at the start', () => {
   it('is named by docs/CONTRACT.md as an always-dropped tag, with the trim removing its residue', () => {

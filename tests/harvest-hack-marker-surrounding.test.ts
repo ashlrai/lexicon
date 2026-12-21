@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // HACK marker contract, per docs/harvest-markers.md: the marker is one exact
 // uppercase literal in the generic identifier set, and a comment that carries
@@ -13,21 +13,9 @@ import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 // git-author path the generic set does not ban, the belowMinCount report
 // field at the default threshold, and a ticket-style `HACK-123` suffix.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-hack-around-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('HACK marker with surrounding text', () => {
   it('drops the marker but keeps the names before and after it in one comment', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '/* OrbitRelay HACK: see QuartzLoader */\n');
       const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
       expect(candidates.map(({ canonical, category, source, count, evidence }) =>
@@ -39,7 +27,7 @@ describe('HACK marker with surrounding text', () => {
   });
 
   it('still proposes a dot-TLD brand written inside a HACK comment', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// HACK: move this to Quasar.AI\n');
       await fs.writeFile(path.join(repo, 'note.py'), '# HACK: move this to Quasar.AI\n');
 
@@ -56,7 +44,7 @@ describe('HACK marker with surrounding text', () => {
   });
 
   it('proposes a commit author literally named HACK, matching the manifest and directory paths', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// HACK: revisit QuasarWidget\n');
       try {
         execFileSync('git', ['init', '-q'], { cwd: repo, stdio: 'ignore' });
@@ -83,7 +71,7 @@ describe('HACK marker with surrounding text', () => {
   });
 
   it('reports a once-seen HACK-adjacent name under belowMinCount at the default threshold', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// HACK: revisit QuasarWidget\n');
 
       const held = await harvestReport(repo, { git: false });
@@ -108,7 +96,7 @@ describe('HACK marker with surrounding text', () => {
   });
 
   it('keeps every name in a multi-name HACK comment and ignores ticket suffixes', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(
         path.join(repo, 'multi.ts'),
         '// HACK(JIRA-42): CometRouter and DuskIndexer; HACK-123 HACK!\n',

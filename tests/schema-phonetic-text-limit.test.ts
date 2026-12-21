@@ -22,18 +22,13 @@ import { addTerm, addTerms, readLexiconFile } from '../src/core/store.js';
 import { runAdd } from '../src/cli/commands.js';
 import { setupHintProblem } from '../src/cli/setup/detect.js';
 import { makeIO, scripted } from './helpers.js';
+import { contractLimit } from './helpers/contract.js';
 
 const ZW = '\u200b'; // a zero-width space: stripped before the limit is measured
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-
 describe('phonetic text length boundary', () => {
-  const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = schemaSection?.match(/`text` (\d+) \(notes, phonetic\)/);
-
   it('takes the limit from the contract: 200 characters', () => {
-    expect(match).toBeTruthy();
-    expect(Number(match![1])).toBe(200);
+    expect(contractLimit('text')).toBe(200);
     expect(LIMITS.text).toBe(200);
   });
 
@@ -53,7 +48,7 @@ describe('phonetic text length boundary', () => {
     ['TermSchema', TermSchema, (term: object) => term, ['phonetic']],
     ['LexiconSchema', LexiconSchema, (term: object) => ({ terms: [term] }), ['terms', 0, 'phonetic']],
   ] as const)('accepts a phonetic at the limit and rejects one character over through %s', (_name, schema, wrap, path) => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     for (const character of ['p', '𠮷']) {
       const atLimit = character.repeat(limit);
       expect(schema.safeParse(wrap({ canonical: 'X', phonetic: atLimit })).success).toBe(true);
@@ -68,7 +63,7 @@ describe('phonetic text length boundary', () => {
   });
 
   it('reads a phonetic at the limit back verbatim, and counts code points not code units', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     // A supplementary-plane hint of 200 characters takes 400 UTF-16 code
     // units on the wire and still passes: the cap is the character count.
     const emoji = '🙂'.repeat(limit);
@@ -81,7 +76,7 @@ describe('phonetic text length boundary', () => {
   });
 
   it('measures the boundary after trimming and stripping invisible characters', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'p'.repeat(limit);
 
     // 201 code units on the wire, at the limit once the zero-width space is gone.
@@ -97,7 +92,7 @@ describe('phonetic text length boundary', () => {
   });
 
   it('keeps a term whose phonetic is at the limit while a later term over it is refused', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'p'.repeat(limit);
     const raw = {
       terms: [
@@ -112,7 +107,7 @@ describe('phonetic text length boundary', () => {
   it('enforces the same boundary in the setup pre-check, before any step runs', () => {
     // setupHintProblem is the only enforcement of this limit outside the
     // schema: --phonetic and the interactive hint prompt go through it first.
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'p'.repeat(limit);
 
     expect(setupHintProblem(atLimit)).toBeUndefined();
@@ -202,9 +197,7 @@ describe('the same boundary through the lexicon add write path', () => {
   });
 
   it('reads a hand-edited YAML hint at the documented limit and rejects one character more', async () => {
-    const match = contract.match(/`text` (\d+) \(notes, phonetic\)/);
-    expect(match).not.toBeNull();
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const phonetic = `${'ash-'.repeat((limit - 4) / 4)}🙂abc`;
     expect(Array.from(phonetic)).toHaveLength(limit);
     const yaml = (value: string) => `terms:\n  - canonical: Boundary Co\n    phonetic: "${value}"\n`;

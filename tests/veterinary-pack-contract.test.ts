@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { contractSection } from './helpers/contract.js';
 
 describe('proposed veterinary starter pack', () => {
-  const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-  const outline = contract.split('### Proposed profession starter pack: veterinary medicine\n')[1]?.split('\n## ')[0] ?? '';
+  const outline = contractSection('### Proposed profession starter pack: veterinary medicine') ?? '';
 
   it('distinguishes candidate terms from a shipped pack or observed aliases', () => {
     expect(outline).toMatch(/not an implemented or installable pack/);

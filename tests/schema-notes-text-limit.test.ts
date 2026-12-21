@@ -18,18 +18,13 @@ import { LIMITS, LexiconSchema, TermSchema, parseLexicon } from '../src/core/sch
 import { readLexiconFile } from '../src/core/store.js';
 import { runAdd } from '../src/cli/commands.js';
 import { makeIO } from './helpers.js';
+import { contractLimit } from './helpers/contract.js';
 
 const ZW = '\u200b'; // a zero-width space: stripped before the limit is measured
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-
 describe('notes text length boundary', () => {
-  const schemaSection = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0];
-  const match = schemaSection?.match(/`text` (\d+) \(notes, phonetic\)/);
-
   it('takes the limit from the contract: 200 characters', () => {
-    expect(match).toBeTruthy();
-    expect(Number(match![1])).toBe(200);
+    expect(contractLimit('text')).toBe(200);
     expect(LIMITS.text).toBe(200);
   });
 
@@ -37,7 +32,7 @@ describe('notes text length boundary', () => {
     ['TermSchema', TermSchema, (term: object) => term, ['notes']],
     ['LexiconSchema', LexiconSchema, (term: object) => ({ terms: [term] }), ['terms', 0, 'notes']],
   ] as const)('accepts notes at the limit and rejects one character over through %s', (_name, schema, wrap, path) => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     for (const character of ['n', '🙂']) {
       const atLimit = character.repeat(limit);
       expect(schema.safeParse(wrap({ canonical: 'X', notes: atLimit })).success).toBe(true);
@@ -66,7 +61,7 @@ describe('notes text length boundary', () => {
   });
 
   it('measures the boundary after trimming and stripping invisible characters', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'n'.repeat(limit);
 
     expect(parseLexicon({ terms: [{ canonical: 'X', notes: `  ${atLimit}\u200b  ` }] }).terms[0].notes).toBe(atLimit);
@@ -76,7 +71,7 @@ describe('notes text length boundary', () => {
   });
 
   it('keeps a term whose notes is at the limit while a later term over it is refused', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'n'.repeat(limit);
     const raw = {
       terms: [
@@ -89,7 +84,7 @@ describe('notes text length boundary', () => {
   });
 
   it('passes validation on a fully populated term whose notes is at the limit', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'n'.repeat(limit);
     // Every optional field set: the cap is measured on `notes` alone, and the
     // term-level unencodable check and each sibling field's own rules still run.
@@ -112,7 +107,7 @@ describe('notes text length boundary', () => {
   });
 
   it('accepts a hand-edited YAML term whose notes scalar is at the limit', () => {
-    const limit = Number(match![1]);
+    const limit = contractLimit('text');
     const atLimit = 'n'.repeat(limit);
     const lexicon = parseLexicon(
       parseYaml(['version: 1', 'terms:', '  - canonical: Boundary Co', `    notes: ${atLimit}`, ''].join('\n')),

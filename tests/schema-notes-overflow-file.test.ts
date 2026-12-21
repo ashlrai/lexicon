@@ -23,20 +23,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIMITS } from '../src/core/schema.js';
 import { addTerm, addTerms, loadLexicon, readLexiconFile, writeLexiconFile } from '../src/core/store.js';
 import { trustProject } from '../src/core/trust.js';
-
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+import { contractLimit } from './helpers/contract.js';
 
 /**
  * The notes cap the contract publishes, read back out of its schema section
  * so a change to either side fails here. CONTRACT.md states it as
  * "`text` 200 (notes, phonetic)".
  */
-const documentedLimit = (() => {
-  const section = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0] ?? '';
-  const match = section.match(/`text` (\d+) \(notes, phonetic\)/);
-  if (!match) throw new Error('docs/CONTRACT.md no longer documents the text limit for notes and phonetic');
-  return Number(match[1]);
-})();
+const documentedLimit = contractLimit('text');
 
 let tmp: string;
 let globalPath: string;

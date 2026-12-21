@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops a
 // `*...*` span only when it holds one to three plain words, and a word is
 // ASCII letters alone (docs/transcript-cleaning-scope.md). Punctuation, a
 // digit or a non-ASCII letter anywhere inside the delimiters means the span is
 // dictated text, not a sound annotation, so it comes through unchanged.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 const scopeDoc = readFileSync(new URL('../docs/transcript-cleaning-scope.md', import.meta.url), 'utf8');
 
 describe('cleanTranscript asterisk phrase with punctuation', () => {

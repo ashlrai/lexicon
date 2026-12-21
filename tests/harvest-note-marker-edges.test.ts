@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestRepo } from '../src/core/harvest.js';
+import { withScratchRepo } from './helpers/scratch-repo.js';
 
 // The edges of NOTE recognition the dedicated suites do not pin. The marker
 // is only a word the identifier and prose scans never match, so whether it
@@ -19,18 +19,6 @@ import { harvestRepo } from '../src/core/harvest.js';
 //   - non-README markdown is searched only for dot-TLD brands, so a plain
 //     PascalCase name beside a NOTE there is not a candidate at all.
 
-async function withRepo(run: (repo: string) => Promise<void>): Promise<void> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-note-edges-')));
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const repo = path.join(base, 'repo');
-  await fs.mkdir(repo);
-  try {
-    await run(repo);
-  } finally {
-    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-}
-
 describe('harvest NOTE marker in the JS dialects', () => {
   it.each([
     { file: 'marker.js', name: 'EmberCache', text: '/* NOTE: drain EmberCache */\nclass EmberCache {}\n' },
@@ -38,7 +26,7 @@ describe('harvest NOTE marker in the JS dialects', () => {
     { file: 'marker.mjs', name: 'MeridianStore', text: '// NOTE: tune MeridianStore\nexport class MeridianStore {}\n' },
     { file: 'marker.tsx', name: 'QuasarWidget', text: '{/* NOTE: mount QuasarWidget last */}\nexport const QuasarWidget = () => null;\n' },
   ])('recognizes the NOTE comment in $file without proposing it', async ({ file, name, text }) => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, file), text);
       const candidates = await harvestRepo(repo, { git: false, minCount: 1, symbols: true });
       expect(candidates).toEqual([
@@ -57,7 +45,7 @@ describe('harvest NOTE marker in the JS dialects', () => {
 
 describe('harvest NOTE marker in markdown forms', () => {
   it('never sees a NOTE inside fenced or inline code: the spans are stripped first', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'), [
         '# Guide',
         '',
@@ -87,7 +75,7 @@ describe('harvest NOTE marker in markdown forms', () => {
   });
 
   it('scans a NOTE inside an HTML comment as prose', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'),
         '# Guide\n\n<!-- NOTE: keep QuasarWidget fast. -->\n');
 
@@ -108,7 +96,7 @@ describe('harvest NOTE marker in markdown forms', () => {
   });
 
   it('holds back a name directly after `NOTE:` in prose, unlike in a source comment', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'README.md'),
         'NOTE: QuasarWidget ships today.\nNOTE: keep PulsarWidget fast.\n');
 
@@ -121,7 +109,7 @@ describe('harvest NOTE marker in markdown forms', () => {
   });
 
   it('searches non-README markdown for dot-TLD brands only', async () => {
-    await withRepo(async (repo) => {
+    await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'NOTES.md'),
         'NOTE: tune NebulaQueue. NOTE: try Quasar.AI today.\n');
 

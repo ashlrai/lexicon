@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // every complete `[...]` span always; docs/transcript-cleaning-scope.md adds
@@ -8,8 +8,7 @@ import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js'
 // those words. A real whisper line can carry several tags at once, spread
 // across the whole utterance: each one is dropped on its own and the spoken
 // words before, between and after them all remain.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 
 describe('cleanTranscript multiple bracketed tags', () => {
   it('is named by docs/CONTRACT.md as an always-dropped tag', () => {

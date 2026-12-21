@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js';
+import { contractLine } from './helpers/contract.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. cleanTranscript drops
 // `[...]` tags always, `*...*` of one to three plain words always, noise
@@ -8,8 +8,7 @@ import { cleanTranscript, parseWhisperOutput } from '../src/voice/transcribe.js'
 // that is nothing but annotations and whitespace - cleans to '' and never
 // throws. '' is what transcribeFile hands to normalize() when whisper heard
 // silence, and normalize('') must get a string, not an exception.
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const bullet = contract.split('\n').find((line) => line.includes('`cleanTranscript(text)`')) ?? '';
+const bullet = contractLine('`cleanTranscript(text)`');
 
 describe('cleanTranscript empty input', () => {
   it('collapses whitespace and trims per docs/CONTRACT.md, so empty input yields an empty string', () => {

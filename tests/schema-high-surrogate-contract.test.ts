@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import {
@@ -9,9 +8,9 @@ import {
   findUnencodableChar,
   parseLexicon,
 } from '../src/core/schema.js';
+import { contractSection } from './helpers/contract.js';
 
-const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
-const section = contract.split('## src/core/schema.ts\n')[1]?.split('\n## ')[0] ?? '';
+const section = contractSection('## src/core/schema.ts') ?? '';
 
 // The note the contract records (`UNENCODABLE_NOTE = '...'`), used to build the
 // documented error text so the test fails when doc and code drift apart.
