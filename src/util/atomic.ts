@@ -25,14 +25,13 @@
  * orders would wait on each other forever, so the in-process queue is bounded
  * by `queueTimeoutMs` and a mistake fails loudly instead of hanging.
  */
-import { promises as fs, unlinkSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, promises as fs, readSync, unlinkSync } from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import os from 'node:os';
 import path from 'node:path';
 import { errorCode, isEnoent } from './errors.js';
 import { sleep } from './sleep.js';
 import { canonicalPath, canonicalPathDeep } from './repo-path.js';
-import { nodeCrypto } from './builtins.js';
 
 export interface AtomicWriteOptions {
   /**
@@ -100,7 +99,38 @@ export const LOCK_SUFFIX = '.lock';
  * breadcrumb) takes the rest so a second run never reuses a file still open.
  */
 export function uniqueSuffix(): string {
-  return `${process.pid}-${Date.now().toString(36)}-${nodeCrypto().randomBytes(4).toString('hex')}`;
+  return `${process.pid}-${Date.now().toString(36)}-${secureRandomBytes(4).toString('hex')}`;
+}
+
+/**
+ * `n` bytes from the operating system's CSPRNG, the source this module's lock
+ * tokens, backoff jitter and claim suffixes all draw on (crypto-safe, S2245).
+ *
+ * On POSIX it reads `/dev/urandom`, the kernel generator WebCrypto and
+ * `node:crypto` are seeded from, directly. Either of those costs a fresh
+ * process their own load on first use: `globalThis.crypto.getRandomValues`
+ * pulls in WebCrypto with its key, util and stream internals, about 2 to 6 ms
+ * of every corrected prompt the hook takes the hits lock for, against about
+ * 0.1 ms for the read. Only a character device is trusted as the source;
+ * anything else (Windows, a container without the node, a short read) falls
+ * back to WebCrypto, so the guarantee never depends on the fast path.
+ */
+export function secureRandomBytes(n: number, devicePath = '/dev/urandom'): Buffer {
+  if (process.platform !== 'win32') {
+    let fd: number | undefined;
+    try {
+      fd = openSync(devicePath, 'r');
+      if (fstatSync(fd).isCharacterDevice()) {
+        const out = Buffer.alloc(n);
+        if (readSync(fd, out, 0, n, null) === n) return out;
+      }
+    } catch {
+      // unavailable: WebCrypto below
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
+  return Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));
 }
 
 /** How long `withFileLock` waits for a held lock before giving up and throwing. */
@@ -545,11 +575,10 @@ export async function blockingFile(dir: string): Promise<string> {
 
 async function acquire(lockPath: string, target: string, timeoutMs: number, staleMs: number): Promise<string> {
   // The token only has to be unique so `release` can tell our lock file from
-  // a third process's, and src/ keeps to crypto-safe randomness (S2245). The
-  // global WebCrypto `crypto` gives that without `import 'node:crypto'`,
-  // which loaded the module into every prompt-hook or CLI process taking its
-  // first lock.
-  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex')}`;
+  // a third process's, and src/ keeps to crypto-safe randomness (S2245):
+  // secureRandomBytes gives that without loading node:crypto or WebCrypto
+  // into every prompt-hook or CLI process taking its first lock.
+  const token = `${process.pid}-${Date.now().toString(36)}-${secureRandomBytes(8).toString('hex')}`;
   const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -595,7 +624,7 @@ async function acquire(lockPath: string, target: string, timeoutMs: number, stal
       });
     }
     // Backoff with jitter so a dozen waiters do not retry in lockstep.
-    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
+    await sleep(wait / 2 + (secureRandomBytes(4).readUInt32LE(0) % wait));
     wait = Math.min(wait * 2, 120);
   }
 }

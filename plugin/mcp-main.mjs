@@ -21061,32 +21061,23 @@ var require_node_async_hooks = __commonJS({
   }
 });
 
-// builtin-cjs:node:module
-var require_node_module = __commonJS({
-  "builtin-cjs:node:module"(exports, module) {
-    module.exports = __require("node:module");
-  }
-});
-
-// src/util/builtins.ts
-function nodeCrypto() {
-  return cryptoModule ??= load("node:crypto");
-}
-function nodeChildProcess() {
-  return childProcessModule ??= load("node:child_process");
-}
-function nodeReadline() {
-  return readlineModule ??= load("node:readline");
-}
-var import_node_module, load, cryptoModule, childProcessModule, readlineModule;
-var init_builtins = __esm({
-  "src/util/builtins.ts"() {
-    import_node_module = __toESM(require_node_module());
-    load = import_node_module.default.createRequire(import.meta.url);
-  }
-});
-
 // src/util/atomic.ts
+function secureRandomBytes(n, devicePath = "/dev/urandom") {
+  if (process.platform !== "win32") {
+    let fd;
+    try {
+      fd = (0, import_node_fs4.openSync)(devicePath, "r");
+      if ((0, import_node_fs4.fstatSync)(fd).isCharacterDevice()) {
+        const out = Buffer.alloc(n);
+        if ((0, import_node_fs4.readSync)(fd, out, 0, n, null) === n) return out;
+      }
+    } catch {
+    } finally {
+      if (fd !== void 0) (0, import_node_fs4.closeSync)(fd);
+    }
+  }
+  return Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));
+}
 async function resolveMode(target, opts) {
   if (opts.mode !== void 0) return opts.mode;
   try {
@@ -21260,7 +21251,7 @@ async function blockingFile(dir) {
   return await findBlockingFile(dir) ?? dir;
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
-  const token = `${process.pid}-${Date.now().toString(36)}-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
+  const token = `${process.pid}-${Date.now().toString(36)}-${secureRandomBytes(8).toString("hex")}`;
   const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
@@ -21293,7 +21284,7 @@ async function acquire(lockPath, target, timeoutMs, staleMs) {
         nextStep: "run the same command again; the file is locked only while that writer finishes. If it keeps failing for the same pid, that process (usually the lexicon MCP server or prompt hook) may be wedged: quit it and retry"
       });
     }
-    await sleep(wait / 2 + Number(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % wait));
+    await sleep(wait / 2 + secureRandomBytes(4).readUInt32LE(0) % wait);
     wait = Math.min(wait * 2, 120);
   }
 }
@@ -21506,6 +21497,31 @@ var init_bounded_read = __esm({
       }
     };
     OPEN_FLAGS = import_node_fs5.constants.O_RDONLY | (import_node_fs5.constants.O_NONBLOCK ?? 0);
+  }
+});
+
+// builtin-cjs:node:module
+var require_node_module = __commonJS({
+  "builtin-cjs:node:module"(exports, module) {
+    module.exports = __require("node:module");
+  }
+});
+
+// src/util/builtins.ts
+function nodeCrypto() {
+  return cryptoModule ??= load("node:crypto");
+}
+function nodeChildProcess() {
+  return childProcessModule ??= load("node:child_process");
+}
+function nodeReadline() {
+  return readlineModule ??= load("node:readline");
+}
+var import_node_module, load, cryptoModule, childProcessModule, readlineModule;
+var init_builtins = __esm({
+  "src/util/builtins.ts"() {
+    import_node_module = __toESM(require_node_module());
+    load = import_node_module.default.createRequire(import.meta.url);
   }
 });
 

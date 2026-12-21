@@ -83,9 +83,12 @@ describe('builtins the hot paths leave unloaded', () => {
     const r = await run('hook.mjs', prompt('deploy ashler today'));
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('Ashlr.AI');
-    // Recording the hit takes hits.json's lock; its token uses the global
-    // WebCrypto (no `node:crypto` import), so neither builtin should load.
+    // Recording the hit takes hits.json's lock; its token comes from
+    // secureRandomBytes (no `node:crypto` import), so neither builtin should load.
     expect(r.loaded.filter((m) => LAZY.includes(m))).toEqual([]);
+    // On POSIX that token is read from /dev/urandom, so WebCrypto (whose key,
+    // util and stream internals cost 2 to 6 ms on first use) stays unloaded too.
+    if (process.platform !== 'win32') expect(r.loaded.filter((m) => m.startsWith('internal/crypto/'))).toEqual([]);
   });
 
   it('the MCP server starts, initializes and lists its tools without either', async () => {
