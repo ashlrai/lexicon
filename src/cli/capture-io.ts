@@ -11,7 +11,7 @@
 import type { IO } from './args.js';
 
 /** An `IO` sink plus the text written to it so far. */
-export interface CapturedIO extends IO {
+interface CapturedIO extends IO {
   /** Everything written to stdout so far. */
   out: string;
   /** Everything written to stderr so far. */
