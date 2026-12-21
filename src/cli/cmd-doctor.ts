@@ -42,6 +42,7 @@ import type { LexiconFile, Term, TermScope } from '../core/index.js';
 import {
   HOOK_EVENTS,
   claudeConfigDir,
+  commandFailure,
   defaultExec,
   defaultExecAsync,
   findInstalledLexiconPlugin,
@@ -1051,7 +1052,7 @@ export async function runDoctorReport(opts: DoctorReportOptions, deps: DoctorDep
       else if (otherClients.length > 0) push('warn', `lexicon MCP server not registered with claude (using ${otherClients.join(', ')}; to add claude too, run: lexicon install claude --apply)`);
       else push('fail', 'lexicon MCP server not registered with claude (run: lexicon install claude --apply)');
     } catch (err) {
-      push('warn', `could not run "claude mcp list": ${errorMessage(err)}`);
+      push('warn', `could not run "claude mcp list": ${commandFailure(err)}`);
     }
   }
 

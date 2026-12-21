@@ -66,9 +66,13 @@ export interface RegistryRef {
 export function parseRegistryRef(s: string): RegistryRef {
   const m = REGISTRY_REF_RE.exec(s.trim());
   if (!m) {
+    // A file path (`./my-pack.yaml`, `~/packs/x.yml`) is the likely slip: add takes names, validate takes files.
+    const looksLikeFile = /\.(?:ya?ml|json)$/i.test(s.trim()) || /^(?:\.{1,2}[\\/]|~|[\\/])/.test(s.trim());
     throw actionableError(
       `invalid pack ref "${s}" (expected <author>/<name> or <author>/<name>@<version>, lowercase letters, digits and dashes)`,
-      'a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>',
+      looksLikeFile
+        ? 'pack add takes a pack name, not a file path: check a pack file with lexicon pack validate <file>; starter packs are listed by lexicon pack list'
+        : 'a starter pack takes its bare name (lexicon pack list shows them); a community pack is found with: lexicon pack search <query> --registry <index>',
     );
   }
   return {

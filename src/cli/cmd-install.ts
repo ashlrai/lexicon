@@ -27,6 +27,7 @@ import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
   claudeConfigDir,
+  commandFailure,
   defaultExec,
   findInstalledLexiconPlugin,
   hookConfigFor,
@@ -1127,7 +1128,7 @@ export async function runInstallClaude(
         line(io, dim(`   undo: claude mcp remove --scope ${scope} lexicon`));
       } else {
         failed = true;
-        line(io, red(`   failed: ${safeLines(message)}`));
+        line(io, red(`   failed: ${safeMessage(commandFailure(err))}`));
       }
     }
   }
@@ -1272,13 +1273,13 @@ async function refreshClaudeRegistration(
   try {
     exec('claude', ['mcp', 'remove', '--scope', scope, 'lexicon']);
   } catch (err) {
-    line(io, red(`   failed: the registration points at ${old}; could not remove it to repoint it: ${safeLines(errorMessage(err))}`));
+    line(io, red(`   failed: the registration points at ${old}; could not remove it to repoint it: ${safeMessage(commandFailure(err))}`));
     return false;
   }
   try {
     exec('claude', mcpArgs);
   } catch (err) {
-    line(io, red(`   failed: removed the old registration (${old}) but could not add the new one: ${safeLines(errorMessage(err))}`));
+    line(io, red(`   failed: removed the old registration (${old}) but could not add the new one: ${safeMessage(commandFailure(err))}`));
     line(io, `   run: claude ${mcpArgs.map((a) => quoteArg(a)).join(' ')}`);
     return false;
   }

@@ -7,6 +7,8 @@
  */
 import net from 'node:net';
 import { describe, expect, it } from 'vitest';
+import { commandFailure } from '../src/cli/claude-settings.js';
+import { actionableError } from '../src/util/errors.js';
 import { systemErrorHint, systemErrorMessage } from '../src/cli/system-error.js';
 import * as io from '../src/cli/io.js';
 
@@ -62,5 +64,43 @@ describe('systemErrorMessage for sockets', () => {
   it('is the same function io.ts re-exports, so the CLI and the other surfaces cannot drift', () => {
     expect(io.systemErrorMessage).toBe(systemErrorMessage);
     expect(io.systemErrorHint).toBe(systemErrorHint);
+  });
+});
+
+/** What execFileSync throws for a program that is missing or was cut off at its timeout. */
+function spawnSyncError(code: string, bin: string): Error {
+  return Object.assign(new Error(`spawnSync ${bin} ${code}`), { code, syscall: `spawnSync ${bin}`, path: bin, errno: -2 });
+}
+
+// Catches: `lexicon install claude --apply` without claude on PATH printed
+// only `failed: spawnSync claude ENOENT`, and a claude that hung read as a
+// lexicon bug (`spawnSync claude ETIMEDOUT` fell through to the bug-report hint).
+describe('a subprocess that was cut off at its timeout', () => {
+  it('says which program stopped answering and what to do', () => {
+    const err = spawnSyncError('ETIMEDOUT', 'claude');
+    expect(systemErrorMessage(err)).toBe('could not start claude: it did not finish in time (ETIMEDOUT)');
+    expect(systemErrorHint(err)).toContain('claude stopped answering');
+    expect(systemErrorHint(err)).toContain('run it yourself');
+  });
+});
+
+describe('commandFailure (a failed `claude` call)', () => {
+  it('reads a missing program as its fix alone', () => {
+    const text = commandFailure(spawnSyncError('ENOENT', 'claude'));
+    expect(text).toBe('claude is not installed or is not on PATH: install it (or add the folder holding it to PATH), then run the command again');
+    expect(text).not.toContain('spawnSync');
+  });
+
+  it('names a hung program', () => {
+    expect(commandFailure(spawnSyncError('ETIMEDOUT', 'claude'))).toContain('claude stopped answering and was cut off');
+  });
+
+  it("keeps a failing tool's own words and the step the error carries", () => {
+    const err = actionableError('Command failed: claude mcp add: config is corrupted', 'run the failed command yourself, then run the lexicon command again');
+    expect(commandFailure(err)).toBe('Command failed: claude mcp add: config is corrupted; run the failed command yourself, then run the lexicon command again');
+  });
+
+  it('leaves a plain error as its message', () => {
+    expect(commandFailure(new Error('boom'))).toBe('boom');
   });
 });

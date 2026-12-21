@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { readJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { PACKAGE_NAME, UNKNOWN_VERSION, findPackageRoot, packageVersion } from '../util/package.js';
-import { actionableError, errorMessage } from '../util/errors.js';
+import { actionableError, errorMessage, nextStepOf } from '../util/errors.js';
+import { isSpawnError, systemErrorHint, systemErrorMessage } from './system-error.js';
 
 /** Hook events the lexicon hook handles; `install-claude` registers both. */
 export const HOOK_EVENTS: readonly string[] = ['UserPromptSubmit', 'SessionStart'];
@@ -492,6 +493,20 @@ export function defaultExecAsync(file: string, args: readonly string[]): Promise
     });
     child.stdin?.end(); // the sync form ran with stdin ignored
   });
+}
+
+/**
+ * One line for a failed `claude` call (`mcp add`, `mcp remove`, `mcp list`):
+ * what went wrong and the step that fixes it. A program that could not start
+ * or hung (`spawnSync claude ENOENT`) reads as its hint alone, which names the
+ * program and why; any other failure keeps its message (the tool's own words)
+ * followed by the step it carries.
+ */
+export function commandFailure(err: unknown): string {
+  const hint = nextStepOf(err) ?? systemErrorHint(err);
+  if (hint !== undefined && isSpawnError(err)) return hint;
+  const message = systemErrorMessage(err) ?? errorMessage(err);
+  return hint === undefined ? message : `${message}; ${hint}`;
 }
 
 function execFailure(err: unknown): unknown {
