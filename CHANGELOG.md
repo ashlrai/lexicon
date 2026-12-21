@@ -46,6 +46,10 @@ All notable changes to `@ashlr/lexicon` are recorded here. The format follows Ke
 - On macOS and Linux an entry in `parse-cache.json` or `parse-failure.json` is reused only when the file is owned by you and no other account can write it. Before, another local account that could create or write those files in a shared lexicon directory could supply terms that are not in your lexicon. Such an entry is now parsed for real and replaced, and the cache is never written group- or world-writable (a 0664 lexicon gets a 0644 cache).
 - The 32-byte floor below which the global lexicon is not cached now counts UTF-8 bytes, as documented, instead of UTF-16 code units, so a short lexicon of non-ASCII names is cached too.
 
+### Internal
+
+- Cover two multiline bracketed transcription tags separated by speech, including line endings and punctuation.
+
 ## 0.5.19 (2026-12-19)
 
 ### Added

@@ -21,6 +21,7 @@ describe('cleanTranscript multiple bracketed tags', () => {
     ['the same tag repeated', '[noise] please [noise] send [noise] it', 'please send it'],
     ['tag bodies matching spoken words', '[open] open the [close] door [shut] now', 'open the door now'],
     ['tags touching the words around them', 'Please[MUSIC]send[noise]the[static]report', 'Please send the report'],
+    ['two multiline tags separated by speech', 'Please [door\r\ncloses] send\n the report [phone\nrings]!', 'Please send the report!'],
     ['empty tags among sound tags', 'Keep [] these [MUSIC] words [] here [noise]', 'Keep these words here'],
     ['a tag per sentence', 'First draft done. [speaker 2] Second draft sent. [applause] Third draft shipped.', 'First draft done. Second draft sent. Third draft shipped.'],
     ['speaker-label tags on separate lines', '[speaker 1]\nFirst part.\n[speaker 2]\nSecond part.\n[speaker 1]\nThird part.', 'First part. Second part. Third part.'],
