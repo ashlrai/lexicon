@@ -6,7 +6,9 @@
  * produces the same file and the same JSON. Idempotent through addTerm's
  * merge: a second identical run answers `unchanged`.
  */
-import { addTerm, unchangedTermNote } from '../core/index.js';
+// Leaf modules: the core barrel would load every exporter and importer.
+import { unchangedTermNote } from '../core/conflict-note.js';
+import { addTerm } from '../core/store.js';
 import type { Term, TermScope } from '../core/index.js';
 import { dryRunPlan } from './dry-run-plan.js';
 import { bold, dim, emptyCanonical, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage, storeOpts } from './io.js';

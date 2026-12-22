@@ -4,8 +4,18 @@ import { dryRunPlan } from './dry-run-plan.js';
  * command line (or from a pasted sentence) and report how the lexicon is used.
  * Handlers are exported for tests; registerLearnCommands() in program.ts only wires commander.
  */
-import { CORRECTION_EXAMPLES, compareText, computeStats, conflictNote, emptyStatsNote, learnCorrection, learnUnchangedNote, loadLexicon, parseCorrection } from '../core/index.js';
-import type { Correction, LexiconStats, TermScope } from '../core/index.js';
+// Leaf modules, not '../core/index.js': `lexicon stats` loads this file, and the
+// barrel's `export *` graph (exporters, importers, packs, registry, ...) was
+// most of that command's startup.
+import { compareText } from '../core/collate.js';
+import { conflictNote, learnUnchangedNote } from '../core/conflict-note.js';
+import { CORRECTION_EXAMPLES, learnCorrection, parseCorrection } from '../core/learn.js';
+import type { Correction } from '../core/learn.js';
+import { emptyStatsNote } from '../core/notes.js';
+import { computeStats } from '../core/stats.js';
+import type { LexiconStats } from '../core/stats.js';
+import { loadLexicon } from '../core/store.js';
+import type { TermScope } from '../core/types.js';
 import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { collapseWhitespace } from '../util/text.js';
