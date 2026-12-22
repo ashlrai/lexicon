@@ -4,8 +4,11 @@
  * matching until `lexicon pending accept`. Handlers are exported for tests;
  * registerPendingCommands() only wires commander.
  */
-import { acceptPending, alreadyKnown, listPending, loadLexicon, rejectPending } from '../core/index.js';
-import type { PendingAlias } from '../core/index.js';
+// Leaf imports, not the core barrel, which would also load harvest, the
+// registry, packs and the import preview for a command that uses none of them.
+import { acceptPending, alreadyKnown, listPending, rejectPending } from '../core/pending.js';
+import type { PendingAlias } from '../core/pending.js';
+import { loadLexicon } from '../core/store.js';
 import { fail, jsonOk, line, refuse, renderTable, resolveCwd, safe, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { printJson } from './args.js';

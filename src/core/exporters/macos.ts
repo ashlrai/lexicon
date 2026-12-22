@@ -4,7 +4,7 @@
  * (shortcut = alias, phrase = canonical).
  */
 import type { ExportOptions, Lexicon } from '../types.js';
-import { findUnencodableChar } from '../schema.js';
+import { findUnencodableChar } from '../sanitize.js';
 import { aliasPairs, quotedNames, sharedTriggerNote, uniqueTriggers } from './shared.js';
 import { xmlEscape } from '../../util/xml.js';
 import { plural } from '../../util/text.js';

@@ -6,20 +6,15 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import {
-  EXPORT_ALIAS_ROW_FORMATS,
-  EXPORT_FORMATS,
-  EXPORT_FORMAT_INFO,
-  EXPORT_MAX_LIMIT,
-  emptyExportNote,
-  emptyExportReason,
-  exportLexiconWithNotes,
-  loadLexicon,
-  resolveExportFormat,
-  selectExportTerms,
-  suggestExportFormat,
-} from '../core/index.js';
-import type { ExportFormat, ExportOptions, LoadedLexicon, TermCategory } from '../core/index.js';
+// Leaf imports, not the core barrel: the barrel's side-effecting modules
+// (the matcher and its stoplist, learn, harvest, registry, packs, demo,
+// import preview) would all load for an export that needs none of them.
+import { EXPORT_ALIAS_ROW_FORMATS, EXPORT_MAX_LIMIT } from '../core/caps.js';
+import { EXPORT_FORMATS } from '../core/types.js';
+import type { ExportFormat, ExportOptions, LoadedLexicon, TermCategory } from '../core/types.js';
+import { EXPORT_FORMAT_INFO, exportLexiconWithNotes, resolveExportFormat, selectExportTerms, suggestExportFormat } from '../core/exporters/index.js';
+import { emptyExportNote, emptyExportReason } from '../core/notes.js';
+import { loadLexicon } from '../core/store.js';
 import {
   ensureNewline,
   jsonOk,

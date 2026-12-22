@@ -16,24 +16,26 @@ import { dryRunPlan } from './dry-run-plan.js';
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+// Leaf imports, not the core barrel: `lexicon trust` reaches only the trust
+// registry and the store, and the barrel would load the matcher, learn,
+// harvest, the registry and packs as well.
+import { PROJECT_FILE_NAME } from '../core/caps.js';
+import { readLexiconFile, resolvePaths } from '../core/store.js';
 import {
-  PROJECT_FILE_NAME,
   getTrustPath,
   hashFile,
+  isTrustContentChangedError,
+  isTrustRegistryUnreadableError,
   isTrusted,
   listTrusted,
-  readLexiconFile,
-  resolvePaths,
+  parsedContentHash,
   trustAllEnabled,
   trustPreview,
   trustProject,
-  untrustProject,
-  isTrustContentChangedError,
-  isTrustRegistryUnreadableError,
-  parsedContentHash,
   trustRegistryProblem,
-} from '../core/index.js';
-import type { LexiconFile, Term } from '../core/index.js';
+  untrustProject,
+} from '../core/trust.js';
+import type { LexiconFile, Term } from '../core/types.js';
 import { jsonError, jsonOk, line, plural, renderTable, resolveCwd, safeMessage, safePath, unreadableLexiconHint } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
