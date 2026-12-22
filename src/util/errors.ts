@@ -18,6 +18,42 @@ export function errorCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** Plain wording for the codes a failed network request carries. */
+const NETWORK_REASONS: Readonly<Record<string, string>> = {
+  ECONNREFUSED: 'connection refused (nothing is listening at that address)',
+  ECONNRESET: 'connection reset by the server',
+  ENOTFOUND: 'the host name did not resolve',
+  EAI_AGAIN: 'the host name did not resolve (DNS did not answer)',
+  ETIMEDOUT: 'the connection timed out',
+  UND_ERR_CONNECT_TIMEOUT: 'the connection timed out',
+  EHOSTUNREACH: 'the host is unreachable',
+  ENETUNREACH: 'the network is unreachable',
+  CERT_HAS_EXPIRED: 'the server certificate has expired',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'the server certificate is self-signed',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'the server certificate could not be verified',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'the server certificate is for a different host name',
+};
+
+/**
+ * Why a network request failed, in words. Node's fetch throws a bare
+ * `TypeError: fetch failed` and keeps the real reason (`ECONNREFUSED`,
+ * `ENOTFOUND`, a bad certificate) on `err.cause`; a timeout from
+ * `AbortSignal.timeout` is a `TimeoutError`. Falls back to the error's own
+ * message, so an error with no known cause reads as it did.
+ */
+export function networkErrorReason(err: unknown): string {
+  if (err instanceof Error && err.name === 'TimeoutError') return 'no answer before the request timed out';
+  let cause: unknown = err instanceof Error ? err.cause : undefined;
+  for (let depth = 0; cause !== undefined && depth < 4; depth += 1) {
+    const code = errorCode(cause);
+    if (code !== undefined && Object.hasOwn(NETWORK_REASONS, code)) return `${NETWORK_REASONS[code]} (${code})`;
+    // Dual-stack connects fail as an AggregateError whose members hold the codes.
+    const members = (cause as { errors?: unknown } | null)?.errors;
+    cause = Array.isArray(members) && members.length > 0 ? members[0] : cause instanceof Error ? cause.cause : undefined;
+  }
+  return errorMessage(err);
+}
+
 /** True when `err` is a Node "no such file or directory" system error. */
 export function isEnoent(err: unknown): boolean {
   return errorCode(err) === 'ENOENT';
