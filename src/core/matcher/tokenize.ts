@@ -23,7 +23,13 @@ export interface Token {
   readonly joinsNext: boolean;
 }
 
-const TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
+/**
+ * A combining mark (`\p{M}`) continues the word it sits on. Without it a
+ * decomposed accent ended the token: `Cafe` plus U+0301, the form macOS file
+ * names and some keyboards write, matched the alias `cafe` on its first four
+ * letters and came out as `Café` with a second accent on top.
+ */
+const TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.\-]*/gu;
 /** Characters trimmed off a token's end (trimTrailingPunct). */
 const TRAILING_PUNCT = new Set(['.', "'", '’', '-']);
 /** A trailing possessive ('s / ’s): the matcher and the suggester both strip it before comparing. */

@@ -12,7 +12,7 @@ import type { ExportSink } from './shared.js';
  * `{{` and `}}`. Undefined when espanso would read a variable.
  */
 const ESPANSO_VAR_RE = /\{\{\s*(\w+)(\.(\w+))?\s*\}\}/;
-function espansoRenders(body: string): string | undefined {
+export function espansoRenders(body: string): string | undefined {
   if (ESPANSO_VAR_RE.test(body)) return undefined;
   return body.replaceAll('\\{\\{', '{{').replaceAll('\\}\\}', '}}');
 }
