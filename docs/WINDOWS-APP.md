@@ -210,10 +210,10 @@ Placement comes from `TextPatternRange.GetBoundingRectangles()` over the selecti
 
 The obvious guess is wrong and it is worth knowing why.
 
-The Node side computes its config home in `src/core/store.ts` as:
+The Node side computes its config home in `src/util/xdg.ts` (`xdgConfigHome`) as an absolute `XDG_CONFIG_HOME`, or else:
 
 ```ts
-const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+path.join(os.homedir(), '.config')
 ```
 
 with **no `win32` branch at all**, and `src/serve/config.ts` writes `serve.json` next to the global lexicon. On Windows `os.homedir()` is `%USERPROFILE%`, so the real path is:
@@ -360,8 +360,8 @@ This is the regression that corrupted a paragraph on macOS. It is the single mos
 
 **Test 6: the refusals**
 
-1. Open Windows Terminal or PowerShell. Dictate anything. **Expect:** nothing happens; the log says `not watching <app>: excluded`.
-2. Open your password manager. Click into an item's **Notes** field (not the password field) and type. **Expect:** the log says `it looks like it holds a secret (...)` or `excluded`, and nothing is read.
+1. Open Windows Terminal or PowerShell. Dictate anything. **Expect:** nothing happens; the log says `<app> is on the exclusion list`.
+2. Open your password manager. Click into an item's **Notes** field (not the password field) and type. **Expect:** the log says `the field's labels look like a secret (...)` or `<app> is on the exclusion list`, and nothing is read.
 3. Right-click the tray icon with Notepad focused. **Expect:** the menu shows **Fix everywhere in notepad**, checked. Uncheck it, dictate into Notepad, confirm nothing happens, then check it again.
 
 **Test 7: the rest of the menu**
@@ -403,7 +403,7 @@ apps/windows/
   LexiconBar.sln
   Directory.Build.props
   src/LexiconBar.Core/        net8.0. PORTABLE, TESTED. No UIA, no WinForms, no Win32.
-  src/LexiconBar.App/         net8.0-windows: the tray app. UNVERIFIED.
+  src/LexiconBar.App/         net8.0-windows10.0.19041.0: the tray app. UNVERIFIED.
     Interop/                    SAFEARRAY, BSTR, SendInput
     FixEverywhere/              UiaThread, FocusWatcher, UiaField, FixEngine
     Ui/                         tray, bubble, preferences, hotkeys

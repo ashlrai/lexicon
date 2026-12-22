@@ -37,9 +37,9 @@ from inside a checkout of the Lexicon repository.
 ## Where the demo bundle comes from
 
 The live demo on the page is not a mock-up. It runs Lexicon's real matcher,
-compiled for the browser. `web/scripts/build-demo-bundle.mjs` writes four files
+compiled for the browser. `web/scripts/build-demo-bundle.mjs` writes five files
 into `web/lib/generated/` (gitignored, rebuilt on every build, including on
-Vercel), and `web/scripts/scan-media.mjs` writes a fifth:
+Vercel), and `web/scripts/scan-media.mjs` writes a sixth:
 
 | File | What it is |
 | --- | --- |
@@ -245,6 +245,5 @@ viewport.
 ## See also
 
 - [DISTRIBUTION.md](DISTRIBUTION.md) covers the directories that link to this site.
-- [CONTRIBUTING.md](../CONTRIBUTING.md) covers running and changing `web/` locally.
 
 Back to [the docs index](README.md).

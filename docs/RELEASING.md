@@ -12,8 +12,17 @@ every required check green on that exact commit (fail closed: a missing or
 pending check waits about 9.5 minutes, a failed one stops the run at once) and
 creates `vX.Y.Z` with the ashlr-release GitHub App token, so the tag push itself
 starts `release.yml`. If no `release.yml` run for the tag appears within about
-two minutes, auto-tag dispatches it once. No PAT, no hold switch, no manual
-step. The manual tag-push path in step 2 is unchanged.
+two minutes, auto-tag dispatches it once. No PAT and no hold switch. One manual
+step remains: `release.yml` starts by requiring a green `workflow_dispatch` run
+of `ci.yml` (the full suite) on the tagged commit, and nothing in this
+repository starts that run. Dispatch it on the bump commit and let it go green,
+then rerun the release if it already failed on that check:
+
+```bash
+gh workflow run ci.yml -R ashlrai/lexicon --ref main
+```
+
+The manual tag-push path in step 2 is unchanged.
 
 Both one-command manual paths run the same gates:
 
@@ -102,7 +111,7 @@ The release workflow validates all eleven source version fields and the dated ch
 **Build the plugin bundle from a clean checkout, not from your working tree.** A bundle built where `node_modules` is a symlink bakes hundreds of absolute paths to the maintainer's home directory into the published artifact: esbuild names every bundled module by the path it resolved to rather than by `node_modules/...`, and the result is committed. The count in this paragraph has been guessed at twice, so here is what the repository can actually be asked: `git log --format=%H --all -- plugin/hook.mjs` piped through `git show <sha>:plugin/hook.mjs | grep -c /Users/` finds exactly one commit that shipped them, 385c412, carrying 453 in `mcp-server.mjs` and 242 in `hook.mjs`, which is the 695 the 0.5.3 notes report. Any earlier occurrence was caught before it was committed and left no record, so run that command rather than trusting a number here. Clone the repo to a scratch directory, `npm ci` there, `npm run build:bundle`, and copy `plugin/` back. Then check the artifact before you tag, because a bundle is not something anyone reads by eye:
 
 ```bash
-grep -c "/Users/" plugin/mcp-server.mjs plugin/hook.mjs plugin/hook-main.mjs   # all must be 0
+grep -c "/Users/" plugin/mcp-server.mjs plugin/mcp-main.mjs plugin/hook.mjs plugin/hook-main.mjs   # all must be 0
 ```
 
 `npm run check:bundle` rebuilds in place and diffs, so it proves the bundle matches `src/`; it does not prove the bundle is free of your home directory. Both checks are needed.
@@ -115,9 +124,9 @@ grep -c "/Users/" plugin/mcp-server.mjs plugin/hook.mjs plugin/hook-main.mjs   #
 
 `.github/workflows/release.yml` keeps the existing `v*` tag trigger and owner
 protections, and also accepts `workflow_dispatch` with a required `version`
-input (see Automatic releases above). It has two parallel qualification jobs
-with default
-`contents: read`, followed by one publication job that needs both to succeed.
+input (see Automatic releases above). A first job requires the full-suite evidence described above. Two parallel
+qualification jobs with default `contents: read` follow it, then one publication
+job that needs all three to succeed.
 Neither build job receives the npm publication secret or OIDC write authority.
 
 **`ubuntu`** validates eleven source version fields plus the dated changelog
@@ -294,7 +303,7 @@ cd /tmp/homebrew-tap && git add Formula/lexicon.rb && git commit -m "lexicon X.Y
 
 ## 5. Check the first 60 seconds
 
-After all three jobs and exact public-byte acceptance are green, on a machine without the tool:
+After all four jobs and exact public-byte acceptance are green, on a machine without the tool:
 
 ```bash
 curl -fsSL https://ashlrai.github.io/lexicon/install.sh | sh

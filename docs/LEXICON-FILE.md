@@ -91,6 +91,8 @@ Everything Lexicon keeps for itself sits beside the global lexicon, so `LEXICON_
 | `voice/` | `history.jsonl` and the recorder's state and log for `lexicon voice` |
 | `models/` | whisper.cpp models (`LEXICON_WHISPER_MODELS` puts them elsewhere) |
 | `parse-cache.json`, `project-parse-cache.json`, `index-cache.json`, `parse-failure.json` | Caches that keep the hook fast; an entry is reused only for the exact file contents (or matcher inputs) it was built from, so a stale one is never applied |
+| `lexicon.yaml.bak`, `lexicon.yaml.1.bak` | The lexicon as it stood before the last write, and an older copy refreshed at most every fifteen minutes. A project `.lexicon.yaml` gets the same pair beside it |
+| `node-compile-cache/` | Node's compiled-code cache for the CLI and the hook (Node 22.1 or newer); safe to delete, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off |
 | `index-refresh.lock`, `onboard-note.json` | Hook bookkeeping: the background cache refresh, and when the empty-lexicon note was last shown |
 
 A write also holds a short-lived `<file>.lock` beside the file it changes. Outside this directory Lexicon writes only what you ask for: `--out` and the exports from `lexicon setup`, client config files under `--apply`, the login service from `lexicon serve --install` (on macOS its log is `~/Library/Logs/lexicon/serve.log`), and the socket of the resident expander you start with `lexicon daemon --expander` (`$XDG_RUNTIME_DIR/lexicon/expander.sock`, else under `$XDG_STATE_HOME`; a named pipe on Windows).

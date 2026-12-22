@@ -71,7 +71,7 @@ prints `check:server-json: ready to publish` when they pass.
 field and npm versions are immutable, so the field could only arrive in a new release.
 `server.json` carries the version too, which is why it is one of the files
 [RELEASING.md](RELEASING.md) bumps. Do not hand-publish to clear a registry blocker, or
-the five version-carrying files drift apart and the plugin marketplace ships a version npm
+the version-carrying files drift apart and the plugin marketplace ships a version npm
 does not have.)
 
 **Publish:**
@@ -334,7 +334,7 @@ there. The published `@ashlr/lexicon@0.5.0` tarball already contains every one o
 One rule matters here: **npm lifecycle scripts never run** on a plugin install, so the
 package must be publishable-and-usable with nothing built at install time. We satisfy that
 because `plugin/mcp-server.mjs` and `plugin/hook.mjs` are committed, dependency-free
-bundles, and `dist/` is built by `prepublishOnly` before the tarball is made. The tarball
+bundles, and the release workflow builds `dist/` before it packs the tarball. The tarball
 carries no lockfile, which is fine precisely because nothing needs installing.
 
 **The tradeoff.** A path source tracks the repo, so a plugin user gets whatever is on the

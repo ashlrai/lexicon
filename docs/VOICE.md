@@ -71,8 +71,8 @@ winget install Gyan.FFmpeg               # Windows, then set LEXICON_WHISPER_BIN
 lexicon doctor                           # shows whisper-cli, ffmpeg, the model and the mic-permission note
 ```
 
-`whisper-cli` is found on `PATH` (also as `whisper-cpp`), then in `/opt/homebrew/bin`
-and `/usr/local/bin` because hotkey launchers usually run with a minimal `PATH`.
+`whisper-cli` is found on `PATH` (also as `whisper-cpp`), then in `/opt/homebrew/bin`,
+`/usr/local/bin` and `/usr/bin` because hotkey launchers usually run with a minimal `PATH`.
 `LEXICON_WHISPER_BIN` points at any binary, including `main` from a whisper.cpp
 checkout; `LEXICON_FFMPEG_BIN` does the same for ffmpeg.
 

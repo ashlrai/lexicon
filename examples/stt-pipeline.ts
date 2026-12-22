@@ -25,9 +25,9 @@ async function transcribe(audio: Uint8Array, lexicon: Lexicon): Promise<string> 
   //   });
   //   return r.text;
   //
-  // Deepgram: pass the keyword boosts the exporter builds.
+  // Deepgram: pass the keyterm list the exporter builds (Nova-3 takes `keyterm`, older models `keywords`).
   //   const { result } = await deepgram.listen.prerecorded.transcribeFile(audio, {
-  //     model: 'nova-3', keywords: JSON.parse(exportLexicon(lexicon, 'deepgram')),
+  //     model: 'nova-3', keyterm: JSON.parse(exportLexicon(lexicon, 'deepgram')).keyterm,
   //   });
   //   return result.results.channels[0].alternatives[0].transcript;
   void audio;

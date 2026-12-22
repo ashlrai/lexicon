@@ -79,8 +79,8 @@ down. Do not use `add_term` for corrections; that is for brand-new terms.
 
 ## 4. Set it up if it is missing
 
-Call `lexicon_doctor {}` and read three fields: `ready` (true means corrections
-will actually happen), `summary` (one sentence, relay it verbatim) and
+Call `lexicon_doctor {}` and read three fields: `ready` (true means terms exist and
+an agent integration is declared; it does not prove a live client connection), `summary` (one sentence, relay it verbatim) and
 `nextStep` (the single thing to do next). Do not paste the `checks` array
 unless the user asks for detail. It is read-only, so call it freely.
 

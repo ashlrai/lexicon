@@ -57,7 +57,7 @@ Claude Desktop, let Lexicon write the config itself. Run it once without `--appl
 show the user what will change, then again with `--apply`:
 
 ```bash
-lexicon install <client>            # preview the exact diff
+lexicon install <client>            # preview the entry and the file it goes in
 lexicon install <client> --apply    # write it
 ```
 
