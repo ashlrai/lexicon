@@ -25,7 +25,8 @@ import { CliRefusal, jsonOk, parseCategory, printJsonError, readStdinBytes, refu
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
-import { errorCode } from '../util/errors.js';
+import { InputError, errorCode, errorMessage, isInputError, nextStepOf } from '../util/errors.js';
+import { plural } from '../util/text.js';
 import { printJson } from './args.js';
 
 export interface ImportCliOptions extends CommonOptions {
@@ -211,7 +212,21 @@ export async function runImport(
     }
   } else {
     for (const term of result.terms) {
-      const added = await addTerm(term as Term, { scope, cwd, ...(opts.leaveUntrusted ? { leaveUntrusted: true } : {}) });
+      let added: Awaited<ReturnType<typeof addTerm>>;
+      try {
+        added = await addTerm(term as Term, { scope, cwd, ...(opts.leaveUntrusted ? { leaveUntrusted: true } : {}) });
+      } catch (err) {
+        // Each term is its own write, so the ones before this one are already
+        // in the file: say so, rather than leave addTerm's "Nothing was
+        // written" (true of this term only) to read as true of the import.
+        const done = report.terms.length;
+        if (done === 0 || !isInputError(err)) throw err;
+        const stopped = new InputError(
+          `${errorMessage(err)} The import stopped there: ${plural(done, 'term')} before it imported, ${result.terms.length - done} from it on did not.`,
+        );
+        const step = nextStepOf(err);
+        throw step === undefined ? stopped : Object.assign(stopped, { nextStep: step });
+      }
       report.path ??= added.file.path;
       // A merge into an untrusted file returns that file's copy of the term.
       const shown = opts.leaveUntrusted && scope === 'project' ? { canonical: term.canonical, aliases: term.aliases } : added.term;
