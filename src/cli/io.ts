@@ -433,7 +433,14 @@ export function refuse(io: IO, json: boolean | undefined, error: string, nextSte
  */
 export function unreadableLexiconHint(message: string): string | undefined {
   if (/^Cannot read lexicon at /.test(message)) {
-    return 'the command stopped and nothing was changed; make that path readable or point LEXICON_PATH at a file in an existing directory (or unset it), then check it with: lexicon doctor';
+    // A permission error names the exact fix; any other read failure (a
+    // LEXICON_PATH under a file, a directory) keeps the general advice.
+    const denied = /^Cannot read lexicon at (.+?): permission denied \(EACCES\)$/s.exec(message)?.[1];
+    const word = denied === undefined ? undefined : shellWord(denied.startsWith('-') ? `./${denied}` : denied);
+    const fix = word !== undefined && sanitizeForDisplayMax(word, Infinity) === word
+      ? `make that file readable and writable by you (run: chmod u+rw ${word}), or point LEXICON_PATH at a file you own`
+      : 'make that path readable or point LEXICON_PATH at a file in an existing directory (or unset it)';
+    return `the command stopped and nothing was changed; ${fix}, then check it with: lexicon doctor`;
   }
   const edit = unreadableLexiconEdit(message);
   return edit ? `the command stopped and nothing was changed; fix that file first (run: ${edit}), then check it with: lexicon doctor` : undefined;
