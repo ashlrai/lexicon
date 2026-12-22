@@ -1,10 +1,5 @@
-import { promises as fs } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Lexicon } from '../src/core/index.js';
-import type { ExecResult, VoiceExec } from '../src/voice/process.js';
-import { transcribeFile } from '../src/voice/transcribe.js';
+import { describe, expect, it } from 'vitest';
+import { fakeTranscript as transcribe } from './helpers/fake-whisper.js';
 
 // A bracketed tag at the start of a transcript (`[MUSIC] send the report`) is
 // removed by transcribeFile and every following word survives, with the lexicon
@@ -14,16 +9,6 @@ import { transcribeFile } from '../src/voice/transcribe.js';
 // this goes through the whole stage the way
 // tests/transcribe-bracketed-tag-between-words.test.ts does for a mid-line tag:
 // whisper JSON or stdout -> cleanTranscript -> normalize.
-const LEXICON: Lexicon = {
-  version: 1,
-  terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }],
-};
-
-const dirs: string[] = [];
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-});
-
 describe('transcribeFile bracketed tags at both transcript boundaries', () => {
   it.each([
     ['spaced JSON tags', { segments: ['[MUSIC] ashler asked Zoë to send the café menu. [inaudible]'] }],
@@ -41,27 +26,6 @@ describe('transcribeFile bracketed tags at both transcript boundaries', () => {
     expect(result.normalized.changed).toBe(true);
   });
 });
-
-async function transcribe(whisper: { segments?: string[]; stdout?: string }) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-tag-start-'));
-  dirs.push(dir);
-  const wav = path.join(dir, 'capture.wav');
-  await fs.writeFile(wav, Buffer.alloc(44 + 32_000));
-  const exec: VoiceExec = async (_cmd, args): Promise<ExecResult> => {
-    if (whisper.segments !== undefined) {
-      const of = args[args.indexOf('-of') + 1];
-      await fs.writeFile(`${of}.json`, JSON.stringify({ transcription: whisper.segments.map((text) => ({ text })) }));
-    }
-    return { code: 0, stdout: whisper.stdout ?? '', stderr: '' };
-  };
-  return transcribeFile(wav, {
-    lexicon: LEXICON,
-    whisperCli: '/fake/whisper-cli',
-    modelOptions: { globalPath: path.join(dir, 'lexicon.yaml'), exists: () => true, fallbackDirs: [] },
-    exec,
-    tmpDir: path.join(dir, 'tmp'),
-  });
-}
 
 describe('transcribeFile bracketed tag at the start', () => {
   it.each([

@@ -1,23 +1,8 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { harvestRepo } from '../src/core/harvest.js';
-
-const dirs: string[] = [];
-async function repoWith(source: string): Promise<string> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-xxx-')));
-  dirs.push(base);
-  // `repo` is a generic root name, so only what the test writes is proposed.
-  const dir = path.join(base, 'repo');
-  await fs.mkdir(dir);
-  await fs.writeFile(path.join(dir, 'marker.ts'), source);
-  return dir;
-}
-
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
-});
+import { scratchRepoWith as repoWith } from './helpers/scratch-repo.js';
 
 // XXX is a recognized comment marker: harvest reads the comment for the
 // names around it but never proposes the marker word itself.
