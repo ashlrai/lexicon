@@ -62,7 +62,8 @@ vi.mock('../src/cli/cmd-pending.js', () => ({
   runPendingAccept: h.runPendingAccept,
   runPendingReject: h.runPendingReject,
 }));
-vi.mock('../src/cli/cmd-learn.js', () => ({ runLearn: h.runLearn, runStats: h.runStats }));
+vi.mock('../src/cli/cmd-learn.js', () => ({ runLearn: h.runLearn }));
+vi.mock('../src/cli/cmd-stats.js', () => ({ runStats: h.runStats }));
 vi.mock('../src/cli/cmd-trust.js', () => ({ runTrust: h.runTrust, runUntrust: h.runUntrust }));
 vi.mock('../src/cli/cmd-serve.js', () => ({ runServe: h.runServe }));
 vi.mock('../src/cli/cmd-suggest.js', () => ({ runSuggest: h.runSuggest }));

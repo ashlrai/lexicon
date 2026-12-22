@@ -30,7 +30,8 @@ import type { InstallOptions } from './cmd-install.js';
 import type { DoctorFixOptions } from './doctor-fix.js';
 import type { ImportCliOptions } from './cmd-import.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
-import type { LearnOptions, StatsOptions } from './cmd-learn.js';
+import type { LearnOptions } from './cmd-learn.js';
+import type { StatsOptions } from './cmd-stats.js';
 import type { PackCliOptions, PackDeps, PackRegistryCliOptions } from './cmd-pack.js';
 import type { PendingOptions } from './cmd-pending.js';
 import type { TermsAddOptions } from './cmd-terms.js';
@@ -570,7 +571,7 @@ export function registerLearnCommands(program: Command, io: IO): void {
     .description('show term/alias counts, most-used terms and terms that never fired')
     .option('--json', 'print the stats as JSON')
     .action(async (opts: StatsOptions) => {
-      const { runStats } = await import('./cmd-learn.js');
+      const { runStats } = await import('./cmd-stats.js');
       done(await runStats({ ...opts, ...globals() }, io));
     });
 }

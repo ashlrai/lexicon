@@ -122,7 +122,8 @@ src/
     cmd-install.ts          install [client]
     cmd-uninstall.ts        uninstall [client]
     cmd-trust.ts            trust, untrust
-    cmd-learn.ts            learn, stats
+    cmd-learn.ts            learn
+    cmd-stats.ts            stats
     cmd-pending.ts          pending list/accept/reject (hook-queued corrections)
     cmd-pack.ts             pack list/add/remove/show/search/update/validate
     cmd-terms.ts            terms / terms add
