@@ -21862,6 +21862,7 @@ init_sanitize();
 // src/core/pending.ts
 var import_node_fs6 = __toESM(require_node_fs());
 var import_node_path6 = __toESM(require_node_path());
+init_spellings();
 init_errors();
 init_record();
 init_text();
@@ -21895,10 +21896,10 @@ function queueRefusal(heard, meant) {
   return void 0;
 }
 function alreadyKnown(lexicon, heard, meant) {
-  const h = norm(heard).toLowerCase();
-  const m = norm(meant).toLowerCase();
+  const h = norm(heard);
+  const m = norm(meant);
   return lexicon.terms.some(
-    (t) => t.canonical.toLowerCase() === m && (t.canonical.toLowerCase() === h || t.aliases.some((a) => a.toLowerCase() === h))
+    (t) => sameSpelling(t.canonical, m) && (sameSpelling(t.canonical, h) || t.aliases.some((a) => sameSpelling(a, h)))
   );
 }
 function isEntry(v) {
@@ -22262,7 +22263,7 @@ function formatCorrectionNote(correction) {
 var HOOK_CORRECTION_BUDGET_MS = 25;
 var CORRECTION_SENTENCES_MIN = 8;
 var CORRECTION_NOTES_MAX = 5;
-var SENTENCE_BREAK_RE = /(?<=[.!?])\s+/;
+var SENTENCE_BREAK_RE = /(?<=[.!?])\s+|\r?\n/;
 function parseCorrections(text, lexicon, limits = {}) {
   const opts = lexicon ? { lexicon } : {};
   const found = [];

@@ -57,7 +57,7 @@ lexicon import CLAUDE.md --dry-run                        # the ## Voice lexicon
 | `espanso` | `matches:` YAML (`trigger` = alias, `replace` = canonical; templates with `vars`, regex or multi-line replacements are skipped) | `~/.config/espanso/match/*.yml` |
 | `markdown` | The `\| Canonical \| ... \|` table under `## Voice lexicon` (only that section is read), or `- **Canonical** (category): alias1, alias2` bullets | `lexicon export claude-md` / `lexicon export markdown`, or a CLAUDE.md / AGENTS.md you kept by hand |
 | `text` | One term per line: `Canonical`, `Canonical: alias1, alias2` or `Canonical = alias1 \| alias2` (`Canonical =` alone for a canonical with a colon and no aliases); `#` comments, `\#Canonical` for a canonical that starts with `#`; a backslash escapes a separator inside a name (`A \= B` is the canonical "A = B", `a\\|b` and `a\,b` an alias holding `\|` or `,`, `\\` a backslash) | Anything you typed by hand, or `lexicon export text` |
-| `csv` | `canonical,alias,category,phonetic` (columns matched by header) | `lexicon export csv` |
+| `csv` | `canonical,alias,category,phonetic` (columns matched by header; an `aliases` column takes several per cell, split on `;` or `|`) | `lexicon export csv` |
 | `json` | A lexicon JSON or YAML file | `lexicon export json`, another machine's `lexicon.yaml` |
 
 Rows are merged by canonical (case-insensitive), aliases deduped, and each term is then added with the same merge rules as `lexicon add`, so re-importing is safe. The output is a table of what was created or merged plus a summary line, `imported N terms (M new, K merged, S skipped)`; skipped rows and why go to stderr. Inputs over 8 MB are refused before parsing.

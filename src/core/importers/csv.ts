@@ -7,7 +7,7 @@ import { parseCsv } from './csv-parse.js';
 import { parseCategoryCell, rowFor } from './shared.js';
 import type { RawImport } from './shared.js';
 
-const KNOWN_HEADERS = ['canonical', 'alias', 'category', 'phonetic', 'notes'] as const;
+const KNOWN_HEADERS = ['canonical', 'alias', 'aliases', 'category', 'phonetic', 'notes'] as const;
 type Header = (typeof KNOWN_HEADERS)[number];
 
 export function isLexiconCsvHeader(fields: readonly string[]): boolean {
@@ -36,8 +36,11 @@ export function parseCsvImport(content: string): RawImport {
   };
 
   for (const { line, fields } of records.slice(start)) {
-    const alias = cell(fields, 'alias')?.trim();
-    const { row, skip } = rowFor(line, cell(fields, 'canonical') ?? '', alias ? [alias] : [], {
+    // `aliases` (plural) holds several in one cell, separated by `;` or `|`.
+    const aliases = [cell(fields, 'alias'), ...(cell(fields, 'aliases')?.split(/[;|]/) ?? [])]
+      .map((a) => a?.trim())
+      .filter((a): a is string => !!a);
+    const { row, skip } = rowFor(line, cell(fields, 'canonical') ?? '', aliases, {
       category: parseCategoryCell(cell(fields, 'category')),
       phonetic: cell(fields, 'phonetic'),
       notes: cell(fields, 'notes'),

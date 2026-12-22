@@ -581,8 +581,8 @@ export const CORRECTION_SENTENCES_MIN = 8;
 /** Most spelling corrections one prompt gets a learn_correction line for; the rest get one closing line. */
 export const CORRECTION_NOTES_MAX = 5;
 
-/** A sentence end: `.`, `!` or `?` followed by whitespace (so "Ashlr.AI" is one sentence). */
-const SENTENCE_BREAK_RE = /(?<=[.!?])\s+/;
+/** A sentence end: `.`, `!` or `?` followed by whitespace (so "Ashlr.AI" is one sentence), or a line break (one correction per line, no final period). */
+const SENTENCE_BREAK_RE = /(?<=[.!?])\s+|\r?\n/;
 
 /**
  * Every spelling correction in `text`. `parseCorrection` returns the first
