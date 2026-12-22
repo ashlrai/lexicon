@@ -1,25 +1,19 @@
 import { dryRunPlan } from './dry-run-plan.js';
 /**
- * `lexicon learn` and `lexicon stats`: record a spelling correction from the
- * command line (or from a pasted sentence) and report how the lexicon is used.
+ * `lexicon learn`: record a spelling correction from the command line (or from
+ * a pasted sentence).
  * Handlers are exported for tests; registerLearnCommands() in program.ts only wires commander.
  */
-// Leaf modules, not '../core/index.js': `lexicon stats` loads this file, and the
-// barrel's `export *` graph (exporters, importers, packs, registry, ...) was
-// most of that command's startup.
-import { compareText } from '../core/collate.js';
+// Leaf modules, not '../core/index.js': the barrel's `export *` graph
+// (exporters, importers, packs, registry, ...) was most of startup.
 import { conflictNote, learnUnchangedNote } from '../core/conflict-note.js';
 import { CORRECTION_EXAMPLES, learnCorrection, parseCorrection } from '../core/learn.js';
 import type { Correction } from '../core/learn.js';
-import { emptyStatsNote } from '../core/notes.js';
-import { computeStats } from '../core/stats.js';
-import type { LexiconStats } from '../core/stats.js';
 import { loadLexicon } from '../core/store.js';
 import type { TermScope } from '../core/types.js';
-import { conflictLine, fail, jsonOk, line, plural, printJsonError, refuse, renderTable, resolveCwd, safe, safeMessage, shownCommand, shownWord, skippedProjectJson, warnSkippedProject } from './io.js';
+import { conflictLine, fail, jsonOk, line, printJsonError, refuse, resolveCwd, safe, safeMessage, shownCommand, shownWord } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { collapseWhitespace } from '../util/text.js';
-import { printJson } from './args.js';
 
 /** On stderr: it follows an error, and stdout must stay parseable under --json. */
 function usageHint(io: IO): void {
@@ -236,79 +230,6 @@ export async function runLearn(words: readonly string[], opts: LearnOptions, io:
         `warn: the ${u.trust === 'changed' ? 'changed' : 'untrusted'} project lexicon ${safeMessage(u.path)} also claims ${safe(correction.heard)} for another term; ` +
           'once trusted it wins over this correction. Review it with: lexicon trust',
       );
-    }
-    return 0;
-  } catch (err) {
-    return fail(io, err, opts.json);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// stats
-// ---------------------------------------------------------------------------
-
-export interface StatsOptions extends CommonOptions {
-  json?: boolean;
-}
-
-export function renderStats(stats: LexiconStats, note?: string): string {
-  const out: string[] = [];
-  out.push(`terms: ${stats.termCount}   aliases: ${stats.aliasCount}   hits: ${stats.totalHits}`);
-  if (note) out.push(safe(note));
-  const categories = Object.entries(stats.byCategory)
-    .sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]))
-    .map(([k, v]) => `${k} ${v}`)
-    .join(', ');
-  const sources = Object.entries(stats.bySource)
-    .sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]))
-    .map(([k, v]) => `${k} ${v}`)
-    .join(', ');
-  if (categories) out.push(`by category: ${categories}`);
-  if (sources) out.push(`by source: ${sources}`);
-  out.push('');
-
-  out.push('top terms');
-  if (stats.topTerms.length === 0) {
-    // `lexicon normalize` is a filter and counts nothing, so naming it sent a
-    // user who tried it to a stats report that never moved.
-    out.push('  (no hits yet. They are counted when the prompt hook, the MCP server, lexicon voice, the clipboard daemon or lexicon serve fixes something; lexicon normalize does not count)');
-  } else {
-    out.push(
-      renderTable(
-        stats.topTerms.map((t) => [t.canonical, String(t.hits)]),
-        ['canonical', 'hits'],
-      ).trimEnd(),
-    );
-  }
-  out.push('');
-
-  out.push(`never hit (${stats.neverHitCount})`);
-  const more = stats.neverHitCount - stats.neverHit.length;
-  // Each name made safe on its own: the joined list went through the
-  // 200-character display cap, so 20 longer names were cut off mid-list with
-  // an ellipsis and `and N more` then undercounted what was not shown.
-  out.push(stats.neverHit.length > 0 ? `  ${stats.neverHit.map(safe).join(', ')}${more > 0 ? `, and ${more} more` : ''}` : '  (none)');
-  out.push('');
-
-  out.push('files');
-  out.push(
-    renderTable(stats.files.map((f) => [f.scope, f.path, plural(f.terms, 'term')]), undefined, { pathColumns: [1] }).trimEnd(),
-  );
-  return `${out.join('\n')}\n`;
-}
-
-export async function runStats(opts: StatsOptions, io: IO): Promise<number> {
-  const cwd = resolveCwd(opts);
-  try {
-    const loaded = await loadLexicon({ cwd, parseSkipped: false });
-    // The counts leave a skipped project file out; say so, as lexicon_stats does.
-    warnSkippedProject(loaded, io);
-    const stats = computeStats(loaded);
-    const empty = emptyStatsNote(loaded);
-    if (opts.json) {
-      printJson(io, jsonOk({ schemaVersion: 1, ...stats, ...skippedProjectJson(loaded), ...(empty ? { note: empty } : {}) }));
-    } else {
-      io.stdout(renderStats(stats, empty));
     }
     return 0;
   } catch (err) {

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NEVER_HIT_CAP, TOP_TERMS, computeStats } from '../src/core/stats.js';
-import { renderStats, runStats } from '../src/cli/cmd-learn.js';
+import { renderStats, runStats } from '../src/cli/cmd-stats.js';
 import { recordHits, trustProject } from '../src/core/index.js';
 import type { IO } from '../src/cli/args.js';
 import type { Lexicon, LoadedLexicon, Term } from '../src/core/types.js';

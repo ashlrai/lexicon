@@ -250,7 +250,7 @@ export function createExpanderSession(ctx: ConnectionContext): (req: unknown) =>
           throw new Error('CLI read context or command not supported');
         }
         const argv = req.argv as string[];
-        const { runStats } = await import('../cli/cmd-learn.js');
+        const { runStats } = await import('../cli/cmd-stats.js');
         const { buildProgram } = await import('../cli/program.js');
         const commands = await import('../cli/commands.js');
         const { cwdOptionProblem } = await import('../cli/io.js');

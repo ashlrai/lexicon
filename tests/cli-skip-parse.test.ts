@@ -47,7 +47,7 @@ vi.mock('../src/core/index.js', async (importOriginal) => {
 import * as core from '../src/core/index.js';
 import { runAdd, runExport, runList, runNormalize } from '../src/cli/commands.js';
 import { runPackList, runPackSearch } from '../src/cli/cmd-pack.js';
-import { runStats } from '../src/cli/cmd-learn.js';
+import { runStats } from '../src/cli/cmd-stats.js';
 import { runSuggest } from '../src/cli/cmd-suggest.js';
 import { makeIO } from './helpers.js';
 
