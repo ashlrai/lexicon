@@ -167,6 +167,8 @@ function confusions(s: string): string[] {
   if (!softC.toLowerCase().split(/\s+/).some((w) => STOPLIST.has(w))) tryAdd(softC);
   // y as a vowel (not word-initial) -> i
   tryAdd(s.replace(/(?<=\p{L})y/giu, (m) => (m === 'Y' ? 'I' : 'i')));
-  tryAdd(s.replace(/(\p{L})\1/giu, '$1'));
+  // Doubled letters collapse ("Mississippi" -> "Misisipi"), but not an
+  // acronym's own: "Tailwind CSS" -> "Tailwind CS" is no spelling anyone says.
+  tryAdd(s.replace(/(\p{L})\1/giu, (m, c: string) => (m === c + c && c !== c.toLowerCase() ? m : c)));
   return results;
 }

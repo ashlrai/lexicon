@@ -24,6 +24,13 @@ describe('suggestAliases', () => {
     expect(suggestAliases('SaaS')).toContain('sass');
   });
 
+  // Catches: the doubled-letter rule turned "Tailwind CSS" into "Tailwind CS",
+  // which nobody says; an ordinary double ("Aaron") still collapses.
+  it('keeps the doubled letters of an acronym', () => {
+    expect(suggestAliases('Tailwind CSS')).not.toContain('Tailwind CS');
+    expect(suggestAliases('Mississippi')).toContain('Misisipi');
+  });
+
   it('handles acronyms: pronounced and spelled forms', () => {
     const out = suggestAliases('SaaS');
     expect(out).toContain('sass');
