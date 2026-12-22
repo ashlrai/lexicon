@@ -42,7 +42,7 @@ Data and other trees, none of which `src/` imports at build time:
 ```text
 packs/             the nine starter-pack YAML lexicons (developer, ai, business, voice-tools, cloud-devops, profession-q8, legal, ashlr, architecture), read at runtime by src/core/packs.ts
 plugin/            committed esbuild bundles of src/mcp/server.ts and src/hooks/user-prompt-submit.ts
-extension/src/     browser extension; its core.ts bundles the browser-safe slice of src/core   <- core (build time only)
+extension/src/     browser extension; its core.ts bundles the browser-safe slice of src/core, shared.ts the pairing constants of src/serve/defaults   <- core, serve (defaults) (build time only)
 web/               Next.js marketing site for lexicon.ashlr.ai; web/lib/generated holds a browser bundle of src/core   <- core (build time only)
 site/              the standalone GitHub Pages demo (hand-rolled, no framework), built by scripts/build-site.mjs   <- core (build time only)
 apps/macos/        LexiconBar, SwiftPM; talks to the CLI as a subprocess and to src/serve over loopback HTTP, never imports TypeScript

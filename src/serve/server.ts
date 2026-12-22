@@ -71,7 +71,7 @@ import {
   unchangedTermNote,
   uninstallPack,
 } from '../core/index.js';
-import { EXPORT_MAX_LIMIT } from '../core/index.js';
+import { EXPORT_MAX_LIMIT, TERM_CATEGORIES, TERM_SCOPES } from '../core/index.js';
 import type {
   ExportFormat,
   InstallPackResult,
@@ -88,9 +88,8 @@ import type {
   TermScope,
   UninstallPackResult,
 } from '../core/index.js';
+import { DEFAULT_HOST, DEFAULT_PORT, PAIR_META, PAIR_PATH } from './defaults.js';
 import {
-  DEFAULT_HOST,
-  DEFAULT_PORT,
   ensureServeConfig,
   getServePath,
   isOriginAllowed,
@@ -291,10 +290,6 @@ export const NORMALIZE_BUDGET_MS = 1_000;
 export const REQUEST_TIMEOUT_MS = 30_000;
 /** How long the request headers may take to arrive (Node's default is 60 s). */
 export const HEADERS_TIMEOUT_MS = 10_000;
-/** Path of the extension pairing page (`lexicon serve --pair` opens it). */
-export const PAIR_PATH = '/pair';
-/** `<meta name>` attributes the pairing page carries; extension/src/pair.ts reads the same names. */
-export const PAIR_META = { token: 'lexicon-token', port: 'lexicon-port', version: 'lexicon-version' } as const;
 /** How long the pairing page waits for the extension before it shows install instructions (CSS timer). */
 export const PAIR_INSTALL_HINT_MS = 3_000;
 /** Response headers on the pairing page beyond Content-Type and Cache-Control. */
@@ -323,17 +318,6 @@ export function exportContentType(format: ExportFormat): string {
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------
-
-const TERM_CATEGORIES = [
-  'brand',
-  'person',
-  'product',
-  'acronym',
-  'identifier',
-  'place',
-  'other',
-] as const satisfies readonly TermCategory[];
-const TERM_SCOPES = ['global', 'project'] as const satisfies readonly TermScope[];
 
 const CwdField = z.string().min(1).optional();
 

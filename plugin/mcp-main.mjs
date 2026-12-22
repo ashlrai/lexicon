@@ -37585,6 +37585,13 @@ function validatedPack(bytes, entry) {
   if (validation.errors.length) throw actionableError(`community pack rejected: ${validation.errors.join("; ")}`, REJECTED_COMMUNITY_PACK_NEXT_STEP);
   return pack;
 }
+async function restoreFiles(files, before) {
+  for (let i = files.length - 1; i >= 0; i--) {
+    const prev = before[i];
+    if (prev === void 0) await import_node_fs13.promises.rm(files[i], { force: true });
+    else await writeFileAtomic(files[i], prev.toString("utf8"));
+  }
+}
 async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstalledChecksum, expectedInstalledStateDigest) {
   opts = { ...opts, globalPath: resolveGlobalPath(opts) };
   const target = await resolveScopeWritePath(opts.scope ?? "global", opts);
@@ -37617,11 +37624,7 @@ async function commitPack(pack, bytes, entry, indexSource, opts, expectedInstall
       return result;
     } catch (err) {
       try {
-        for (let i = files.length - 1; i >= 0; i--) {
-          const prev = before[i];
-          if (prev === void 0) await import_node_fs13.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], prev.toString("utf8"));
-        }
+        await restoreFiles(files, before);
         if (opts.scope === "project" && !opts.leaveUntrusted) await restoreTrustEntry(target, pinBefore, opts);
       } catch (rollback) {
         throw actionableError(
@@ -37783,11 +37786,7 @@ async function uninstallRegistryPack(ref, indexSource, opts = {}, deps = {}) {
       return { ...result, registryRemoved: true };
     } catch (err) {
       try {
-        for (let i = files.length - 1; i >= 0; i--) {
-          const prev = before[i];
-          if (prev === void 0) await import_node_fs13.promises.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], prev.toString("utf8"));
-        }
+        await restoreFiles(files, before);
         if (scoped.scope === "project") await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
         throw actionableError(
@@ -38016,14 +38015,17 @@ async function writePacksSetting(file, packs, opts, leaveUntrusted = false) {
     await refreshIndexCache(file, opts);
   }
 }
-async function installLoadedPack(pack, recordAs, opts = {}) {
-  const scope = opts.scope ?? "global";
-  const leaveUntrusted = opts.leaveUntrusted === true;
-  const storeOpts2 = {
+function packStoreOptions(opts) {
+  return {
     ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
     ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
     ...opts.dryRun === true ? { dryRun: true } : {}
   };
+}
+async function installLoadedPack(pack, recordAs, opts = {}) {
+  const scope = opts.scope ?? "global";
+  const leaveUntrusted = opts.leaveUntrusted === true;
+  const storeOpts2 = packStoreOptions(opts);
   const targetPath = await resolveScopeWritePath(scope, { ...storeOpts2, leaveUntrusted });
   const apply = async () => {
     const incoming = pack.lexicon.terms.map((term) => {
@@ -38077,11 +38079,7 @@ async function canonicalsOfPacks(names, scope, opts) {
   return out;
 }
 async function uninstallLoadedPack(pack, recordAs, opts = {}) {
-  const storeOpts2 = {
-    ...opts.cwd !== void 0 ? { cwd: opts.cwd } : {},
-    ...opts.globalPath !== void 0 ? { globalPath: opts.globalPath } : {},
-    ...opts.dryRun === true ? { dryRun: true } : {}
-  };
+  const storeOpts2 = packStoreOptions(opts);
   const packTerms = new Map(pack.lexicon.terms.map((t) => [lower(t.canonical), t]));
   const paths = resolvePaths(storeOpts2);
   const targets = [];
@@ -38648,11 +38646,18 @@ var init_debug = __esm({
 });
 
 // src/serve/defaults.ts
-var DEFAULT_PORT, DEFAULT_HOST;
+function isHealthBody(body) {
+  return isRecord(body) && typeof body.ok === "boolean" && typeof body.version === "string" && body.version.length > 0 && Number.isInteger(body.terms) && body.terms >= 0;
+}
+var DEFAULT_PORT, DEFAULT_HOST, PAIR_PATH, PAIR_META, TOKEN_RE2;
 var init_defaults = __esm({
   "src/serve/defaults.ts"() {
+    init_record();
     DEFAULT_PORT = 41733;
     DEFAULT_HOST = "127.0.0.1";
+    PAIR_PATH = "/pair";
+    PAIR_META = { token: "lexicon-token", port: "lexicon-port", version: "lexicon-version" };
+    TOKEN_RE2 = /^[0-9a-fA-F]{32,128}$/;
   }
 });
 
@@ -38673,8 +38678,6 @@ var require_node_net = __commonJS({
 // src/serve/config.ts
 var config_exports = {};
 __export(config_exports, {
-  DEFAULT_HOST: () => DEFAULT_HOST,
-  DEFAULT_PORT: () => DEFAULT_PORT,
   EXTENSION_ORIGIN_PREFIXES: () => EXTENSION_ORIGIN_PREFIXES,
   FOREIGN_HEALTH_ERROR: () => FOREIGN_HEALTH_ERROR,
   SERVE_FILE_NAME: () => SERVE_FILE_NAME,
@@ -38873,7 +38876,7 @@ function isLoopbackHost(host) {
   return canonical === "[::1]" || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(canonical);
 }
 function isLexiconHealth(body) {
-  return isRecord(body) && body.ok === true && typeof body.version === "string" && body.version.length > 0 && Number.isInteger(body.terms) && body.terms >= 0;
+  return isHealthBody(body) && body.ok === true;
 }
 async function probeHealth(baseUrl, opts = {}) {
   const doFetch = opts.fetch ?? fetch;
@@ -38896,7 +38899,7 @@ async function probeHealth(baseUrl, opts = {}) {
   const given = typeof body === "object" && body !== null ? body.error : void 0;
   return { state: "failing", status: res.status, error: typeof given === "string" ? redactSecrets(given, [opts.token]) : `HTTP ${res.status}` };
 }
-var import_node_crypto, import_node_net, import_node_fs17, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, TOKEN_RE2, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
+var import_node_crypto, import_node_net, import_node_fs17, import_node_path18, SERVE_FILE_MODE, SERVE_FILE_NAME, EXTENSION_ORIGIN_PREFIXES, MISSING_REASON, SERVE_STATUS_HINTS, FOREIGN_HEALTH_ERROR;
 var init_config = __esm({
   "src/serve/config.ts"() {
     init_defaults();
@@ -38919,7 +38922,6 @@ var init_config = __esm({
       "moz-extension://",
       "safari-web-extension://"
     ];
-    TOKEN_RE2 = /^[0-9a-fA-F]{32,128}$/;
     MISSING_REASON = "does not exist; lexicon serve creates it";
     SERVE_STATUS_HINTS = {
       failing: "The server is running but cannot serve the lexicon; fix what `error` names (often a lexicon file that does not parse) and check again. Starting another server will not help.",
@@ -45991,9 +45993,9 @@ function exportQueryOptions(url) {
   for (const raw of url.searchParams.getAll("category").flatMap((v) => v.split(","))) {
     const value = raw.trim().toLowerCase();
     if (value === "") continue;
-    const category = TERM_CATEGORIES2.find((c) => c === value);
+    const category = TERM_CATEGORIES.find((c) => c === value);
     if (category === void 0) {
-      throw new HttpError(400, `unknown category "${sanitizeForDisplay(raw.trim())}" (one of: ${TERM_CATEGORIES2.join(", ")})`);
+      throw new HttpError(400, `unknown category "${sanitizeForDisplay(raw.trim())}" (one of: ${TERM_CATEGORIES.join(", ")})`);
     }
     if (!categories.includes(category)) categories.push(category);
   }
@@ -46474,7 +46476,7 @@ function createServer(opts = {}) {
     strictQuery(url, "DELETE /packs/:name", ["scope", "cwd"]);
     const cwd = await resolveCwd2(url.searchParams.get("cwd"));
     const scopeParam = url.searchParams.get("scope");
-    const scope = TERM_SCOPES2.find((s) => s === scopeParam);
+    const scope = TERM_SCOPES.find((s) => s === scopeParam);
     if (scopeParam !== null && scope === void 0) throw new HttpError(400, `invalid scope "${sanitizeForDisplay(scopeParam)}" (global or project)`);
     const result = await uninstallPack(name, { cwd, ...storeOpts2, ...scope !== void 0 ? { scope } : {} });
     invalidateWritten(scopedFiles(cwd, result.files));
@@ -46817,7 +46819,7 @@ ${body}`
   }
   return { server, start, stop };
 }
-var import_node_crypto3, import_node_fs25, import_node_http, import_node_net2, import_node_path27, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_PATH, PAIR_META, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, TERM_CATEGORIES2, TERM_SCOPES2, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
+var import_node_crypto3, import_node_fs25, import_node_http, import_node_net2, import_node_path27, MAX_BODY_BYTES, MAX_SERVE_CONFIG_BYTES, MAX_CONCURRENT_REQUESTS, LEXICON_RELOAD_MS, NORMALIZE_BUDGET_MS, REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS, PAIR_INSTALL_HINT_MS, PAIR_HEADERS, MAX_CACHED_CWDS, EXPORT_CONTENT_TYPES, CwdField, NormalizeBody, LearnBody, AddBody, PackBody, ROUTES, BODY_SHAPES, BUSY_RETRY_AFTER_S, TOKEN_SOURCES, PACK_ROUTE_RE, EXPORT_ROUTE_RE, BROKEN_LEXICON_ANONYMOUS, HttpError, EXPORT_NOTE_HEADER;
 var init_server = __esm({
   "src/serve/server.ts"() {
     init_info();
@@ -46829,6 +46831,7 @@ var init_server = __esm({
     init_zod();
     init_core3();
     init_core3();
+    init_defaults();
     init_config();
     init_atomic();
     init_errors3();
@@ -46844,8 +46847,6 @@ var init_server = __esm({
     NORMALIZE_BUDGET_MS = 1e3;
     REQUEST_TIMEOUT_MS = 3e4;
     HEADERS_TIMEOUT_MS = 1e4;
-    PAIR_PATH = "/pair";
-    PAIR_META = { token: "lexicon-token", port: "lexicon-port", version: "lexicon-version" };
     PAIR_INSTALL_HINT_MS = 3e3;
     PAIR_HEADERS = {
       "X-Frame-Options": "DENY",
@@ -46861,16 +46862,6 @@ var init_server = __esm({
       plist: "application/xml; charset=utf-8",
       yml: "application/yaml; charset=utf-8"
     };
-    TERM_CATEGORIES2 = [
-      "brand",
-      "person",
-      "product",
-      "acronym",
-      "identifier",
-      "place",
-      "other"
-    ];
-    TERM_SCOPES2 = ["global", "project"];
     CwdField = string2().min(1).optional();
     NormalizeBody = object({
       text: string2(),
@@ -46882,22 +46873,22 @@ var init_server = __esm({
     LearnBody = object({
       heard: string2(),
       meant: string2(),
-      scope: _enum(TERM_SCOPES2).optional(),
+      scope: _enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     AddBody = object({
       canonical: string2().min(1),
       aliases: array(string2()).optional(),
       phonetic: string2().optional(),
-      category: _enum(TERM_CATEGORIES2).optional(),
+      category: _enum(TERM_CATEGORIES).optional(),
       notes: string2().optional(),
       never: array(string2()).optional(),
       context: array(string2()).optional(),
-      scope: _enum(TERM_SCOPES2).optional(),
+      scope: _enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     PackBody = object({
-      scope: _enum(TERM_SCOPES2).optional(),
+      scope: _enum(TERM_SCOPES).optional(),
       cwd: CwdField
     }).strict();
     ROUTES = [
@@ -46943,6 +46934,7 @@ var init_server = __esm({
 // src/serve/index.ts
 var init_serve = __esm({
   "src/serve/index.ts"() {
+    init_defaults();
     init_config();
     init_server();
     init_info();

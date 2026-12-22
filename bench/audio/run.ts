@@ -28,6 +28,7 @@ import { performance } from 'node:perf_hooks';
 import { distance } from 'fastest-levenshtein';
 import { exportWhisperPrompt } from '../../src/core/index.js';
 import type { Lexicon, MatchReason } from '../../src/core/types.js';
+import { modelFileName, modelUrl } from '../../src/voice/models.js';
 import {
   CATEGORIES,
   DEFAULT_LEXICON,
@@ -63,7 +64,6 @@ const WAV_DIR = join(OUT_DIR, 'wav');
 const MODEL_DIR = join(HERE, 'models');
 const RESULTS_MD = join(HERE, 'results.md');
 const RESULTS_JSON = join(OUT_DIR, 'results.json');
-const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
 
 const SAY_CONCURRENCY = 4;
 const WHISPER_BATCH = 64;
@@ -291,10 +291,10 @@ function findFfmpeg(): string {
 }
 
 async function ensureModel(name: string): Promise<string> {
-  const file = join(MODEL_DIR, `ggml-${name}.bin`);
+  const file = join(MODEL_DIR, modelFileName(name));
   if (existsSync(file)) return file;
   mkdirSync(MODEL_DIR, { recursive: true });
-  const url = `${MODEL_BASE_URL}/ggml-${name}.bin`;
+  const url = modelUrl(name);
   log(`downloading ${url} -> ${file}`);
   const tmp = `${file}.part`;
   const r = await run('curl', ['-L', '--fail', '--silent', '--show-error', '-o', tmp, url]);

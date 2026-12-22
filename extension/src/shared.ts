@@ -9,18 +9,18 @@
  */
 import type { MatchReason, NormalizeIncomplete } from '../../src/core/types.js';
 import { isRecord } from '../../src/util/record.js';
+import { DEFAULT_HOST, DEFAULT_PORT as SERVE_PORT, PAIR_PATH, isHealthBody } from '../../src/serve/defaults.js';
 
-export const DEFAULT_BASE_URL = 'http://127.0.0.1:41733';
+// What `lexicon serve` and the extension must agree on lives once, in
+// src/serve/defaults.ts: the pairing page's path and `<meta name>` attributes,
+// and the token shape serve accepts (32..128 hex chars, either case).
+export { PAIR_META, PAIR_PATH, TOKEN_RE } from '../../src/serve/defaults.js';
+
 /** The port `lexicon serve` binds by default; the manifest grants it and runs `pair.js` on it. */
-export const DEFAULT_PORT = '41733';
-/** Path of the server's pairing page; `lexicon serve --pair` opens it, `pair.ts` runs on it. */
-export const PAIR_PATH = '/pair';
-/** `<meta name>` attributes on the pairing page (mirrors PAIR_META in src/serve/server.ts). */
-export const PAIR_META = { token: 'lexicon-token', port: 'lexicon-port', version: 'lexicon-version' } as const;
+export const DEFAULT_PORT = String(SERVE_PORT);
+export const DEFAULT_BASE_URL = `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
 /** Hosts the pairing page may be served from; the background refuses to pair with anything else. */
 export const PAIR_HOSTS: readonly string[] = ['127.0.0.1', 'localhost'];
-/** Token shape `lexicon serve` accepts (32..128 hex chars, either case: serve.json may be hand-edited). */
-export const TOKEN_RE = /^[0-9a-fA-F]{32,128}$/;
 
 /** Which engine corrects text. `api` falls back to `embedded` when /health fails. */
 export type Mode = 'api' | 'embedded';
@@ -130,22 +130,11 @@ export function isIncomplete(value: unknown): value is NormalizeIncomplete {
 }
 
 /**
- * A /health body with lexicon serve's shape (src/serve/server.ts
- * HealthResponse): a boolean `ok`, a non-empty `version` string and a
- * whole-number `terms`. Any `{ ok: true }` used to count, so another program
+ * A /health body with lexicon serve's shape (`isHealthBody`, shared with the
+ * server's own check). Any `{ ok: true }` used to count, so another program
  * on the port read as the server and every correction was posted to it.
  */
-export function isLexiconHealth(raw: unknown): raw is ServerHealth {
-  if (!isRecord(raw)) return false;
-  return (
-    typeof raw.ok === 'boolean' &&
-    typeof raw.version === 'string' &&
-    raw.version.length > 0 &&
-    typeof raw.terms === 'number' &&
-    Number.isInteger(raw.terms) &&
-    raw.terms >= 0
-  );
-}
+export const isLexiconHealth: (raw: unknown) => raw is ServerHealth = isHealthBody;
 
 /**
  * True for a correction of the shape the engine writes: whole offsets with
