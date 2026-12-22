@@ -1,6 +1,7 @@
 /**
  * espanso match file (`matches:` YAML). `trigger` (or each of `triggers`) is
- * the alias, `replace` the canonical. Entries with `vars`, `regex` triggers or
+ * the alias, `replace` the canonical as espanso types it (`espansoRenders`).
+ * Entries with `vars`, a `{{variable}}` in the body, `regex` triggers or
  * multi-line replacements are templates, not dictionary words: skipped.
  */
 import { guardYamlImport } from './yaml-guard.js';
@@ -9,6 +10,7 @@ import { INVALID_IMPORT_NEXT_STEP, WRONG_IMPORT_FORMAT_NEXT_STEP, isRecord, rowF
 import { actionableError, errorMessage } from '../../util/errors.js';
 import type { RawImport } from './shared.js';
 import { stripBom } from '../../util/text.js';
+import { espansoRenders } from '../exporters/espanso.js';
 
 /**
  * A `matches:` key that opens a list: nothing after the colon but a flow list
@@ -59,6 +61,14 @@ export function parseEspansoImport(content: string): RawImport {
       out.skipped.push({ line, reason: 'multi-line replace (template, not a word)' });
       return;
     }
+    // What espanso types for the body, not the body as written: `\\{\\{` is
+    // its escape for `{{` (what `lexicon export espanso` writes for a name
+    // holding one), and came back as part of the name.
+    const canonical = espansoRenders(entry.replace);
+    if (canonical === undefined) {
+      out.skipped.push({ line, reason: 'replace injects a {{variable}} (template, not a word)' });
+      return;
+    }
     const triggers: string[] = [];
     // A trigger YAML read as something other than a string (`trigger: 42`,
     // `trigger: true`, `triggers: :x`) is a malformed entry, not a regex match.
@@ -91,7 +101,7 @@ export function parseEspansoImport(content: string): RawImport {
       out.skipped.push({ line, reason: 'trigger is empty once its ":" or ";" prefix is removed' });
       return;
     }
-    const { row, skip } = rowFor(line, entry.replace, aliases);
+    const { row, skip } = rowFor(line, canonical, aliases);
     if (row) out.rows.push(row);
     if (skip) out.skipped.push(skip);
   });

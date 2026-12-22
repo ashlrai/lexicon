@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { detectImportFormat, importLexicon, mergeRows, parseEspansoImport } from '../src/core/importers/index.js';
 import type { ImportRow } from '../src/core/importers/index.js';
+import { exportLexiconWithNotes } from '../src/core/exporters/index.js';
 
 describe('mergeRows', () => {
   const row = (line: number, term: ImportRow['term']): ImportRow => ({ line, term });
@@ -136,6 +137,47 @@ describe('espanso import', () => {
     const { rows, skipped } = parseEspansoImport(windows);
     expect(rows.map((r) => r.line)).toEqual([3, 14]);
     expect(skipped.map((s) => s.line)).toEqual([5, 6, 8, 10, 12, 16, 18, 20, 23]);
+  });
+
+  // Catches: espanso types `\{\{` as `{{` (its escape, and what `lexicon
+  // export espanso` writes for a name holding one), but the body was imported
+  // as written, so the name came back with the backslashes in it.
+  it('imports the replacement as espanso types it: an escaped {{ is a brace pair', () => {
+    const file = ['matches:', '  - trigger: "handle bars"', '    replace: "\\\\{\\\\{name\\\\}\\\\}"', '  - trigger: "jinja"', "    replace: '{\\{\\{ x }}'", ''].join('\n');
+    expect(parseEspansoImport(file)).toEqual({
+      rows: [
+        { line: 2, term: { canonical: '{{name}}', aliases: ['handle bars'] } },
+        { line: 4, term: { canonical: '{{{ x }}', aliases: ['jinja'] } },
+      ],
+      skipped: [],
+    });
+  });
+
+  it('skips a replacement that injects a {{variable}}, with or without a vars list', () => {
+    const file = ['matches:', '  - trigger: ":clip"', '    replace: "{{clipboard}}"', '  - trigger: ":hi"', '    replace: "Hello {{ form1.name }}"', '  - trigger: ":b"', '    replace: "{ braces } and {{ not a var }}"', ''].join('\n');
+    const { rows, skipped } = parseEspansoImport(file);
+    expect(rows).toEqual([{ line: 6, term: { canonical: '{ braces } and {{ not a var }}', aliases: ['b'] } }]);
+    expect(skipped).toEqual([
+      { line: 2, reason: 'replace injects a {{variable}} (template, not a word)' },
+      { line: 4, reason: 'replace injects a {{variable}} (template, not a word)' },
+    ]);
+  });
+
+  it('reads back every pair `lexicon export espanso` writes, braces and YAML keywords included', () => {
+    const terms = [
+      { canonical: '{{name}}', aliases: ['handle bars'] },
+      { canonical: 'a {{{b}}} c', aliases: ['triple'] },
+      { canonical: '{x} }}', aliases: ['single'] },
+      { canonical: 'yes', aliases: ['no', 'null', '~', '1:20'] },
+      { canonical: 'O\'Brien "Bob"', aliases: ['o brian', 'back\\slash'] },
+      { canonical: 'Ashlr.AI', aliases: ['Ashler', 'ash ler'] },
+    ];
+    const exported = exportLexiconWithNotes({ version: 1, terms }, 'espanso');
+    expect(exported.notes).toEqual([]);
+    const back = importLexicon(exported.text, 'auto');
+    expect(back.format).toBe('espanso');
+    expect(back.skipped).toEqual([]);
+    expect(back.terms.map((t) => ({ canonical: t.canonical, aliases: t.aliases }))).toEqual(terms);
   });
 
   it('an empty matches list is an empty import; a file without the list is an error', () => {

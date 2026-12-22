@@ -106,8 +106,11 @@ const GROUPS_PER_SIDE = 4;
  * "... not Ashler! now deploy it"): once a sentence terminator plus whitespace
  * follows the last side, the rest of the message is ignored. A comma or an
  * unpunctuated clause still fails, so "not Ashler, please remember" is rejected.
+ * A line break ends the sentence as well ("... not Ashler\nthanks"): read as
+ * a space, it made "Ashler thanks" the misheard spelling, and a longer next
+ * line hid the correction altogether.
  */
-const TAIL = `\\s*(?:[.!?]+\\s+[\\s\\S]*)?[.!?]*\\s*$`;
+const TAIL = `(?:(?:\\s*[.!?]+\\s+|\\n)[\\s\\S]*)?\\s*[.!?]*\\s*$`;
 /** A correction may be introduced mid-message ("no, it's X not Y") but must end its sentence (see TAIL). */
 // \u2014 is the em dash, written as an escape so the source holds none.
 const LEAD = `(?:^|[\\s,;:\u2014-])`;
@@ -185,7 +188,9 @@ interface CompiledPattern {
 
 const COMPILED: readonly CompiledPattern[] = PATTERNS.map((p) => {
   const side = p.quotedOnly ? QUOTED_SIDE : SIDE;
-  const source = p.template.replace(/\{[XY]\}/g, side);
+  // A space of the phrasing itself may be a line break (a wrapped "it's X\nnot
+  // Y"); the words of one bare side stay on one line.
+  const source = p.template.replace(/ /g, '[ \\n]').replace(/\{[XY]\}/g, side);
   return { needle: p.needle, re: new RegExp(source, 'iu'), order: p.order, bareNeedsName: p.bareNeedsName === true };
 });
 
@@ -219,6 +224,18 @@ function looksLikeName(phrase: string): boolean {
     if (single) return true;
     return /^\p{Lu}/u.test(token) || /[\p{N}.-]/u.test(token);
   });
+}
+
+/**
+ * A bare side the user wrote in single quotes ('Ashlr.AI', or the curly pair),
+ * without them; undefined for any other side. The apostrophe is a letter of a
+ * bare word (O'Brien), so the pair came back as part of both spellings and
+ * "it's 'Ashlr.AI' not 'Ashler'" learned the alias 'Ashler' for a new term
+ * 'Ashlr.AI', quotes and all.
+ */
+function singleQuoted(value: string): string | undefined {
+  const inner = /^['\u2018](.+)['\u2019]$/u.exec(value)?.[1];
+  return inner !== undefined && inner.trim() !== '' ? inner : undefined;
 }
 
 function cleanSide(raw: string): string {
@@ -382,7 +399,8 @@ export interface ParseCorrectionOptions {
  * explicit and skips that check.
  */
 export function parseCorrection(text: string, opts: ParseCorrectionOptions = {}): Correction | undefined {
-  const input = collapseWhitespace(text);
+  // One line of input per line of text: a line break ends a sentence (TAIL).
+  const input = text.split(/[\n\r\u0085\u2028\u2029]+/).map(collapseWhitespace).filter(Boolean).join('\n');
   if (!input) return undefined;
 
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
@@ -400,8 +418,10 @@ export function parseCorrection(text: string, opts: ParseCorrectionOptions = {})
         bad = true;
         return;
       }
-      if (!match.bare) allBare = false;
-      const cleaned = cleanSide(match.value);
+      // Single quotes are quotes too: explicit, like the other three kinds.
+      const unquoted = match.bare ? singleQuoted(match.value) : undefined;
+      if (!match.bare || unquoted !== undefined) allBare = false;
+      const cleaned = cleanSide(unquoted ?? match.value);
       if (side === 'meant') meant = cleaned;
       else heard = cleaned;
     });

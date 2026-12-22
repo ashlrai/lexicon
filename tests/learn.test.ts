@@ -232,6 +232,47 @@ describe('parseCorrection', () => {
     expect(parseCorrection(text)).toEqual({ heard, meant });
   });
 
+  // Catches: a line break was read as a space, so the next line's words
+  // joined the misheard spelling ("Ashler thanks"), and a longer next line
+  // (over the four words a bare side may span) hid the correction altogether.
+  it.each([
+    ["it's Ashlr.AI not Ashler\nthanks"],
+    ["it's Ashlr.AI not Ashler\n\nNow fix the README and deploy it please"],
+    ["it's Ashlr.AI not Ashler\r\nthanks"],
+    ["no\nit's Ashlr.AI not Ashler.\nthanks"],
+    ['Ashler -> Ashlr.AI\nthen run the tests again for me'],
+  ])('ends the correction at a line break: %j', (text) => {
+    expect(parseCorrection(text)).toEqual({ heard: 'Ashler', meant: 'Ashlr.AI' });
+  });
+
+  it('still reads a correction wrapped across lines, and keeps each bare side on one line', () => {
+    expect(parseCorrection("it's Ashlr.AI\nnot Ashler")).toEqual({ heard: 'Ashler', meant: 'Ashlr.AI' });
+    expect(parseCorrection('I said\nTauri not tory')).toEqual({ heard: 'tory', meant: 'Tauri' });
+    expect(parseCorrection('replace Versel\nwith Vercel')).toEqual({ heard: 'Versel', meant: 'Vercel' });
+    // A comma or an unpunctuated clause on the same line is still no correction.
+    expect(parseCorrection("it's Ashlr.AI not Ashler, please remember\nthanks")).toBeUndefined();
+  });
+
+  // Catches: an apostrophe is a letter of a bare word (O'Brien), so single
+  // quotes came back inside both spellings and the correction learned the
+  // alias 'Ashler' for a new term 'Ashlr.AI', quotes and all.
+  it.each([
+    ["it's 'Ashlr.AI' not 'Ashler'", 'Ashler', 'Ashlr.AI'],
+    ['it\u2019s \u2018Ashlr.AI\u2019 not \u2018Ashler\u2019', 'Ashler', 'Ashlr.AI'],
+    ["replace 'Versel' with 'Vercel'", 'Versel', 'Vercel'],
+    ["'Ashler' should be 'Ashlr.AI'", 'Ashler', 'Ashlr.AI'],
+    ["it's 'Claude Code' not 'cloud code'.", 'cloud code', 'Claude Code'],
+    ["spelled 'Zo\u00eb'", '', 'Zo\u00eb'],
+  ])('reads single-quoted sides without their quotes: %j', (text, heard, meant) => {
+    expect(parseCorrection(text)).toEqual({ heard, meant });
+  });
+
+  it('takes single quotes as explicit, like the other quotes, and leaves apostrophes inside a name alone', () => {
+    expect(parseCorrection("it's 'the API' not 'the UI'")).toEqual({ heard: 'the UI', meant: 'the API' });
+    expect(parseCorrection("it's O'Brien not O'Brian")).toEqual({ heard: "O'Brian", meant: "O'Brien" });
+    expect(parseCorrection("it's Joneses' not Jonses'")).toEqual({ heard: "Jonses'", meant: "Joneses'" });
+  });
+
   it('keeps an unrelated pair when a side is quoted (explicit)', () => {
     expect(parseCorrection('it\'s "the API" not "the UI"')).toEqual({ heard: 'the UI', meant: 'the API' });
     expect(spellingsAlike('the UI', 'the API')).toBe(false);

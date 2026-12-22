@@ -27,6 +27,39 @@ describe('normalize', () => {
     expect(r.replacements).toHaveLength(2);
   });
 
+  // Catches: a combining mark ended the token, so `Cafe` plus U+0301 (how
+  // macOS file names and some keyboards write the accent) matched the alias
+  // `cafe` on its first four letters and came out with a second accent.
+  describe('text with decomposed accents (NFD)', () => {
+    const lex: Lexicon = {
+      version: 1,
+      terms: [
+        { canonical: 'Caf\u00e9', aliases: ['cafe'] },
+        { canonical: 'Zo\u00eb', aliases: ['zoe'] },
+        { canonical: 'R\u00e9sum\u00e9 Builder', aliases: ['resume builder'] },
+      ],
+    };
+
+    it.each([
+      ['the Cafe\u0301 is open', 'the Caf\u00e9 is open'],
+      ["Zoe\u0308's PR", "Zo\u00eb's PR"],
+      ['open re\u0301sume\u0301 builder now', 'open R\u00e9sum\u00e9 Builder now'],
+    ])('writes the canonical once for %j, never a second accent', (text, output) => {
+      const r = normalize(text, lex);
+      expect(r.output).toBe(output);
+      expect(r.output.normalize('NFC')).toBe(r.output);
+    });
+
+    it('reads a decomposed word as one word, so a longer one is not rewritten from its first letters', () => {
+      for (const text of ['Cafe\u0301s', 'e\u0301cafe', 'zoe\u0308trope']) expect(normalize(text, lex).output).toBe(text);
+    });
+
+    it('leaves the precomposed canonical and the plain alias as they were', () => {
+      expect(normalize('the Caf\u00e9 is open', lex).changed).toBe(false);
+      expect(normalize('the cafe is open', lex).output).toBe('the Caf\u00e9 is open');
+    });
+  });
+
   it('returns the input untouched when nothing matches', () => {
     const r = normalize('Nothing to see here.', LEX);
     expect(r.output).toBe(r.input);

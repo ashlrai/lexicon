@@ -15101,7 +15101,7 @@ function similarity(a, b) {
 
 // src/core/matcher/tokenize.ts
 init_text();
-var TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}'’.\-]*/gu;
+var TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.\-]*/gu;
 var TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
 var POSSESSIVE_RE = /['’][sS]$/u;
 function rawTokenMatches(text) {
@@ -21692,7 +21692,7 @@ var BARE = `${BARE_WORD}(?: ${BARE_WORD}){0,${MAX_BARE_WORDS - 1}}`;
 var SIDE = `(?:"([^"]{1,80})"|\u201C([^\u201D]{1,80})\u201D|\`([^\`]{1,80})\`|(${BARE}))`;
 var QUOTED_SIDE = `(?:"([^"]{1,80})"|\u201C([^\u201D]{1,80})\u201D|\`([^\`]{1,80})\`|((?!)))`;
 var GROUPS_PER_SIDE = 4;
-var TAIL = `\\s*(?:[.!?]+\\s+[\\s\\S]*)?[.!?]*\\s*$`;
+var TAIL = `(?:(?:\\s*[.!?]+\\s+|\\n)[\\s\\S]*)?\\s*[.!?]*\\s*$`;
 var LEAD = `(?:^|[\\s,;:\u2014-])`;
 var APOS = `['\u2019]`;
 var IT_IS = `it(?:${APOS}?s| is)`;
@@ -21725,7 +21725,7 @@ var PATTERNS = [
 var CORRECTION_EXAMPLES = PATTERNS.map((p) => p.example);
 var COMPILED = PATTERNS.map((p) => {
   const side = p.quotedOnly ? QUOTED_SIDE : SIDE;
-  const source = p.template.replace(/\{[XY]\}/g, side);
+  const source = p.template.replace(/ /g, "[ \\n]").replace(/\{[XY]\}/g, side);
   return { needle: p.needle, re: new RegExp(source, "iu"), order: p.order, bareNeedsName: p.bareNeedsName === true };
 });
 function sideValue(groups, index) {
@@ -21744,6 +21744,10 @@ function looksLikeName(phrase) {
     if (single) return true;
     return new RegExp("^\\p{Lu}", "u").test(token) || /[\p{N}.-]/u.test(token);
   });
+}
+function singleQuoted(value) {
+  const inner = /^['\u2018](.+)['\u2019]$/u.exec(value)?.[1];
+  return inner !== void 0 && inner.trim() !== "" ? inner : void 0;
 }
 function cleanSide(raw) {
   return collapseWhitespace(
@@ -21815,7 +21819,7 @@ function namesSoundAlike(heard, meant, lexicon) {
   return kh[0] === km[0] && similarity(kh, km) >= MIN_KNOWN_LOOSE_SIMILARITY;
 }
 function parseCorrection(text, opts = {}) {
-  const input = collapseWhitespace(text);
+  const input = text.split(/[\n\r\u0085\u2028\u2029]+/).map(collapseWhitespace).filter(Boolean).join("\n");
   if (!input) return void 0;
   for (const { needle, re, order, bareNeedsName } of COMPILED) {
     if (!needle.test(input)) continue;
@@ -21832,8 +21836,9 @@ function parseCorrection(text, opts = {}) {
         bad = true;
         return;
       }
-      if (!match.bare) allBare = false;
-      const cleaned = cleanSide(match.value);
+      const unquoted = match.bare ? singleQuoted(match.value) : void 0;
+      if (!match.bare || unquoted !== void 0) allBare = false;
+      const cleaned = cleanSide(unquoted ?? match.value);
       if (side === "meant") meant = cleaned;
       else heard = cleaned;
     });
