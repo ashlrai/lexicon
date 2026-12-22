@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
 import { scratchRepoWith as repoWith } from './helpers/scratch-repo.js';
