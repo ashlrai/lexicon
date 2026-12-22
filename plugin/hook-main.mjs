@@ -21357,6 +21357,9 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
   }
 }
 var INDEX_CACHE_FILE_NAME = "index-cache.json";
+function readIndexCacheText(cwd) {
+  return import_node_fs5.promises.readFile(import_node_path5.default.join(import_node_path5.default.dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), "utf8").catch(() => void 0);
+}
 var INDEX_CACHE_MIN_TERMS = 1;
 async function loadMatcherIndex(loaded, opts = {}) {
   const lexicon = loaded.merged;
@@ -21448,8 +21451,8 @@ async function loadHitsRegistry(opts) {
     if (st.size > MAX_HITS_BYTES) return tooLarge(st.size);
     text = await import_node_fs5.promises.readFile(hitsPath, "utf8");
   } catch (e) {
+    if (isEnoent(e)) return { registry: emptyHitsRegistry() };
     const code = errorCode(e);
-    if (code === "ENOENT") return { registry: emptyHitsRegistry() };
     return { registry: emptyHitsRegistry(), problem: `cannot be read (${code ?? errorMessage(e)})` };
   }
   if (Buffer.byteLength(text, "utf8") > MAX_HITS_BYTES) return tooLarge(Buffer.byteLength(text, "utf8"));
@@ -22086,13 +22089,10 @@ async function claimCacheRefresh(globalPath, now = Date.now()) {
 async function releaseCacheRefresh(globalPath) {
   await import_node_fs9.promises.unlink((0, import_node_path9.join)((0, import_node_path9.dirname)(globalPath), REFRESH_LOCK_FILE)).catch(() => void 0);
 }
-function readIndexCacheEntry(cwd) {
-  return import_node_fs9.promises.readFile((0, import_node_path9.join)((0, import_node_path9.dirname)(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), "utf8").catch(() => void 0);
-}
 async function refreshHookCaches(cwd) {
   let globalPath;
   try {
-    const indexCacheText = readIndexCacheEntry(cwd);
+    const indexCacheText = readIndexCacheText(cwd);
     const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded, { cacheText: indexCacheText });
@@ -22589,7 +22589,7 @@ async function userPromptSubmit(payload, opts) {
   }
   if (typeof prompt !== "string" || prompt.trim() === "") return "";
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
-  const indexCacheText = readIndexCacheEntry(cwd);
+  const indexCacheText = readIndexCacheText(cwd);
   const { attempt, stale, problemNote } = await loadForHook(cwd, opts, false);
   const staleNote = stale && !problemNote ? STALE_LEXICON_NOTE : "";
   if (!attempt.loaded) return emit("UserPromptSubmit", [attempt.note ?? ""]);

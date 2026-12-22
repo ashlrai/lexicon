@@ -25,7 +25,7 @@ import { CliRefusal, jsonOk, parseCategory, printJsonError, readStdinBytes, refu
 import type { CommonOptions, IO } from './io.js';
 import { runImportGuided } from './cmd-import-guided.js';
 import type { ImportGuidedOptions } from './cmd-import-guided.js';
-import { errorCode } from '../util/errors.js';
+import { errorCode, isEnoent } from '../util/errors.js';
 import { printJson } from './args.js';
 
 export interface ImportCliOptions extends CommonOptions {
@@ -125,7 +125,7 @@ async function readInputBytes(file: string, cwd: string): Promise<{ bytes: Buffe
     return { bytes: await fs.readFile(resolved), path: resolved };
   } catch (err) {
     const code = errorCode(err);
-    if (code === 'ENOENT') {
+    if (isEnoent(err)) {
       throw new CliRefusal(
         `file not found: ${resolved}`,
         'check the path (a relative one resolves against the current directory, or --cwd); to read the export from a pipe instead, pass - as the file: lexicon import -',
