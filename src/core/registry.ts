@@ -329,7 +329,16 @@ export async function loadRegistryIndex(source: string, deps: RegistryDeps = {})
     const base = trimmed.slice(0, trimmed.lastIndexOf('/') + 1);
     return { index: parseIndexYaml(text, trimmed), base };
   }
-  const file = trimmed.startsWith('file://') ? trimmed.slice('file://'.length) : trimmed;
+  // Any other scheme (ftp://, s3://, git://) was resolved as a relative path
+  // and reported as a file not found under the working directory.
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(trimmed)?.[1].toLowerCase();
+  if (scheme !== undefined && scheme !== 'file') {
+    throw actionableError(
+      `unsupported registry address ${sourceLabel(trimmed)}: lexicon reads an index over https:// or from a local file, not ${scheme}://`,
+      'pass the https:// address of the index, or download it and pass the file: lexicon pack search <query> --registry ./index.json',
+    );
+  }
+  const file = scheme === 'file' ? trimmed.slice('file://'.length) : trimmed;
   const abs = path.resolve(file);
   let text: string;
   try {

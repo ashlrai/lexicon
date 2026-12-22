@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedLexicon, Lexicon } from '../../src/core/types.js';
 import { runDaemonCommand } from '../../src/daemon/clipboard.js';
 import { nextStepOf } from '../../src/util/errors.js';
+import { shellWord } from '../../src/util/shell.js';
 import {
   MAX_EXPANDER_BUNDLE_ID_CHARS,
   MAX_EXPANDER_CONTEXT_TEXT_CHARS,
@@ -286,8 +287,11 @@ describe.skipIf(!posix)('resident expander over a Unix socket', () => {
     const file = path.join(dir, 'plain');
     writeFileSync(file, 'keep me');
     const notSocket = await prepareSocketPath(file).then(() => new Error('expected a refusal'), (e: unknown) => e as Error);
-    expect(notSocket.message).toMatch(/not a socket; it was left alone/);
-    expect(nextStepOf(notSocket)).toContain('rm ');
+    // The message says what is wrong once; the step names the flag and the command that frees the path.
+    expect(notSocket.message).toBe(`${file} exists and is not a socket, so the expander cannot listen there; it was left alone`);
+    expect(nextStepOf(notSocket)).toBe(
+      `pass a path that is free: lexicon daemon --expander --socket <path> (or leave --socket off for the default); or, if you do not need that file, remove it: rm ${shellWord(file)}`,
+    );
     expect(statSync(file).size).toBe(7);
     const loose = path.join(dir, 'loose');
     mkdirSync(loose);

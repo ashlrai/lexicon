@@ -436,7 +436,10 @@ describe('add_term errors', () => {
     const before = await fs.readFile(process.env.LEXICON_PATH as string, 'utf8');
     const res = await call('add_term', { canonical: 'SaaS', never: [' '] });
     expect(res.isError).toBe(true);
-    expect(res.text).toBe('term not added: never[0] (" ") is blank. Nothing was written; drop that entry or give the word and try again.');
+    expect(res.text).toBe(
+      'term not added: never[0] (" ") is blank. Nothing was written; drop that entry or give the word and try again.\n' +
+        'Next step: leave the empty never word out and run it again, e.g. lexicon add "Ashlr.AI" --never ashlar',
+    );
     expect(await fs.readFile(process.env.LEXICON_PATH as string, 'utf8')).toBe(before);
   });
 
@@ -459,7 +462,10 @@ describe('add_term errors', () => {
     const before = await fs.readFile(process.env.LEXICON_PATH as string, 'utf8');
     const res = await call('add_term', { canonical: 'SaaS', aliases: ['  '] });
     expect(res.isError).toBe(true);
-    expect(res.text).toBe('term not added: aliases[0] ("  ") is blank. Nothing was written; drop that entry or give the word and try again.');
+    expect(res.text).toBe(
+      'term not added: aliases[0] ("  ") is blank. Nothing was written; drop that entry or give the word and try again.\n' +
+        'Next step: leave the empty alias out and run it again, e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+    );
     expect(await fs.readFile(process.env.LEXICON_PATH as string, 'utf8')).toBe(before);
   });
 
@@ -472,7 +478,8 @@ describe('add_term errors', () => {
     const alias = await call('add_term', { canonical: 'Zed', aliases: ['zedd', long] });
     expect(alias.isError).toBe(true);
     expect(alias.text).toBe(
-      'term not added: aliases[1] ("bbbbbbbbbbbbbbbbbbbbbbbb..."): must be at most 80 characters. Nothing was written; fix that field and try again.',
+      'term not added: aliases[1] ("bbbbbbbbbbbbbbbbbbbbbbbb..."): must be at most 80 characters. Nothing was written; fix that field and try again.\n' +
+        'Next step: change the field named above and run it again (lexicon add --help shows what each field takes; over MCP, call the tool again with the corrected value)',
     );
     const canonical = await call('add_term', { canonical: 'c'.repeat(81), notes: 'two\nlines' });
     expect(canonical.isError).toBe(true);

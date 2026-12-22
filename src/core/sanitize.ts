@@ -99,14 +99,24 @@ export function showTermEntry(value: unknown): string {
   return escapeUnencodable(JSON.stringify(value) ?? String(value));
 }
 
+/** The command that works, per list: an empty shell argument (`lexicon add Foo ""`) is the usual cause. */
+const BLANK_ENTRY_NEXT_STEP = {
+  aliases: 'leave the empty alias out and run it again, e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+  never: 'leave the empty never word out and run it again, e.g. lexicon add "Ashlr.AI" --never ashlar',
+  context: 'leave the empty context word out and run it again, e.g. lexicon add "Ashlr.AI" --context fleet',
+} as const;
+
 /** Reject blank aliases, never words and context words before a term is written. */
 export function assertNoBlankTermEntries(term: Term): void {
   for (const field of ['aliases', 'never', 'context'] as const) {
     const list: readonly unknown[] = term[field] ?? [];
     const at = list.findIndex((s) => typeof s !== 'string' || BLANK_ENTRY_RE.test(s));
     if (at < 0) continue;
-    throw new InputError(
-      `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`,
+    throw Object.assign(
+      new InputError(
+        `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`,
+      ),
+      { nextStep: BLANK_ENTRY_NEXT_STEP[field] },
     );
   }
 }

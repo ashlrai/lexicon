@@ -31,6 +31,7 @@ import type { HarvestCandidate, Lexicon, LexiconFile, Term, TermScope } from '..
 import { PromptClosedError, askCategory, askKey, createPrompter, isInteractive, splitList } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { errorMessage } from '../util/errors.js';
+import { spawnFailureReason } from './system-error.js';
 import { sha256Hex } from '../util/hash.js';
 import { statIfPresentSync } from '../util/fs.js';
 import { envValue } from '../util/which.js';
@@ -954,7 +955,7 @@ export async function runEdit(
     return refuse(
       io,
       false,
-      `could not start the editor ${variable} names (${editor.command}): ${errorMessage(err)}`,
+      `could not start the editor ${variable} names (${editor.command}): ${spawnFailureReason(err) ?? errorMessage(err)}`,
       `set ${variable} to an editor on your PATH (e.g. ${variable === '$VISUAL' ? 'VISUAL' : 'EDITOR'}=vi), or edit the file directly: ${target}`,
     );
   }

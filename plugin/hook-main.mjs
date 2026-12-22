@@ -6026,8 +6026,11 @@ function assertNoBlankTermEntries(term) {
     const list = term[field] ?? [];
     const at = list.findIndex((s) => typeof s !== "string" || BLANK_ENTRY_RE.test(s));
     if (at < 0) continue;
-    throw new InputError(
-      `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
+    throw Object.assign(
+      new InputError(
+        `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
+      ),
+      { nextStep: BLANK_ENTRY_NEXT_STEP[field] }
     );
   }
 }
@@ -6076,7 +6079,7 @@ function pathForModel(p, max = MODEL_PATH_MAX_CHARS) {
   if (chars.length <= max) return out;
   return `\u2026${chars.slice(chars.length - Math.max(0, max - 1)).join("")}`;
 }
-var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, BLANK_ENTRY_RE, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS;
+var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, BLANK_ENTRY_RE, BLANK_ENTRY_NEXT_STEP, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS;
 var init_sanitize = __esm({
   "src/core/sanitize.ts"() {
     init_errors();
@@ -6090,6 +6093,11 @@ var init_sanitize = __esm({
     UNENCODABLE_RE_G = new RegExp(UNENCODABLE_RE.source, "g");
     UNENCODABLE_NOTE = "U+FFFE, U+FFFF and unpaired surrogates fit no file format";
     BLANK_ENTRY_RE = /^[\s\p{Cf}]*$/u;
+    BLANK_ENTRY_NEXT_STEP = {
+      aliases: 'leave the empty alias out and run it again, e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+      never: 'leave the empty never word out and run it again, e.g. lexicon add "Ashlr.AI" --never ashlar',
+      context: 'leave the empty context word out and run it again, e.g. lexicon add "Ashlr.AI" --context fleet'
+    };
     CONTROL_ESCAPES = { "\n": "\\n", "\r": "\\r", "	": "\\t" };
     MODEL_PATH_MAX_CHARS = 120;
   }
@@ -20928,6 +20936,23 @@ async function readFileIfPresent(file, encoding) {
 // src/core/trust.ts
 init_record();
 init_text2();
+
+// src/util/shell.ts
+function posixShellWord(s) {
+  return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function powerShellWord(s) {
+  return /^[\w+=:./\\-][\w@+=:./\\~-]*$/.test(s) ? s : `'${s.replace(/['\u2018-\u201B]/g, (c) => c + c)}'`;
+}
+function hostPlatform() {
+  const proc = globalThis.process;
+  return typeof proc?.platform === "string" ? proc.platform : "linux";
+}
+function shellWord(s, platform = hostPlatform()) {
+  return platform === "win32" ? powerShellWord(s) : posixShellWord(s);
+}
+
+// src/core/trust.ts
 var TRUST_FILE_NAME = "trust.json";
 var TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
 function getTrustPath(opts = {}) {
@@ -21956,7 +21981,12 @@ var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
 var yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var PendingFileError = class extends Error {
-  nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
+  nextStep;
+  constructor(file, problem) {
+    super(`${file} ${problem}`);
+    const word = shellWord(file);
+    this.nextStep = `fix ${file} in an editor, or move it aside to start a fresh queue (mv ${word} ${word}.bad): it holds only suggestions waiting for review, so no term is lost. Check with: lexicon pending list`;
+  }
 };
 var HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
 function pendingPathFor(globalLexiconPath2) {
@@ -21998,7 +22028,7 @@ async function readPendingFile(file) {
   let text;
   try {
     const stat = await import_node_fs6.promises.stat(file);
-    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
+    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(file, `is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await import_node_fs6.promises.readFile(file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { entries: [], rejected: [] };
@@ -22006,28 +22036,28 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await yamlModule2()).parse(text);
-  } catch {
-    throw new PendingFileError(`${file} is not valid YAML`);
+    doc = (await yamlModule2()).parse(text, { prettyErrors: false });
+  } catch (err) {
+    throw new PendingFileError(file, `is not valid YAML: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (doc === null || doc === void 0) return { entries: [], rejected: [] };
   if (!isRecord(doc) || doc.pending !== void 0 && !Array.isArray(doc.pending)) {
-    throw new PendingFileError(`${file} does not hold a pending list`);
+    throw new PendingFileError(file, `does not hold a pending list`);
   }
   const rawPending = doc.pending ?? [];
   const entries2 = [];
   for (const item of rawPending) {
-    if (!isEntry(item)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
+    if (!isEntry(item)) throw new PendingFileError(file, `has an entry that is not a pending alias`);
     entries2.push(item);
   }
   const rawRejected = doc.rejected;
   if (rawRejected !== void 0 && !Array.isArray(rawRejected)) {
-    throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+    throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
   }
   const rejected = [];
   for (const item of rawRejected ?? []) {
     if (!isRejected(item)) {
-      throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+      throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
     }
     rejected.push(item);
   }

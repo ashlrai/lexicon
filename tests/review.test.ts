@@ -942,10 +942,13 @@ describe('edit', () => {
   it('says which variable names an editor that cannot be started, and where the file is', async () => {
     const io = makeIO();
     const spawnFails: SpawnEditor = async () => {
-      throw Object.assign(new Error('spawn nonexistent-ed ENOENT'), { code: 'ENOENT' });
+      // The shape Node gives a failed spawn: the errno, and the syscall naming the program.
+      throw Object.assign(new Error('spawn nonexistent-ed ENOENT'), { code: 'ENOENT', syscall: 'spawn nonexistent-ed', path: 'nonexistent-ed' });
     };
     expect(await runEdit({ globalPath }, io, spawnFails, { EDITOR: 'nonexistent-ed -w' })).toBe(1);
-    expect(io.err).toContain('lexicon: could not start the editor $EDITOR names (nonexistent-ed): spawn nonexistent-ed ENOENT');
+    // The reason in words, not Node's `spawn nonexistent-ed ENOENT`.
+    expect(io.err).toContain('lexicon: could not start the editor $EDITOR names (nonexistent-ed): it is not installed or is not on PATH (ENOENT)\n');
+    expect(io.err).not.toContain('spawn nonexistent-ed');
     expect(io.err).toContain(`lexicon: set $EDITOR to an editor on your PATH (e.g. EDITOR=vi), or edit the file directly: ${globalPath}`);
     const visual = makeIO();
     expect(await runEdit({ globalPath }, visual, spawnFails, { VISUAL: 'nope', EDITOR: 'vi' })).toBe(1);

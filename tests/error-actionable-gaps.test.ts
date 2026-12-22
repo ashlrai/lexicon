@@ -117,9 +117,10 @@ describe('usage and environment errors carry their own fix, not the bug hint', (
 	});
 
 	it('a stale import approval is an input error, not a bug', () => {
-		expectInputError(
+		// Its own step (how to preview again), so neither the generic one nor the bug hint.
+		expectActionable(
 			caught(() => selectImportCandidates([], ['deadbeef'])),
-			/preview again before importing/,
+			/lexicon import --guided --sources <list> --json/,
 		);
 	});
 

@@ -43,6 +43,7 @@ import { cliReadContext, defaultExpanderSocketPath, isFastRead } from './fast-cl
 import { packageVersion } from '../util/package.js';
 import { actionableError, errorMessage, isEnoent } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
+import { shellWord } from '../util/shell.js';
 
 export interface ExpanderServerOptions extends ClipboardCommonOptions {
   /** Socket path (named pipe on Windows). Default defaultExpanderSocketPath(). */
@@ -120,8 +121,8 @@ export async function prepareSocketPath(socketPath: string): Promise<void> {
   }
   if (!existing.isSocket()) {
     throw actionableError(
-      `${socketPath} exists and is not a socket; it was left alone. Remove it, or pass --socket <path>`,
-      `remove it yourself (rm ${JSON.stringify(socketPath)}), or run: lexicon daemon --expander --socket <path>`,
+      `${socketPath} exists and is not a socket, so the expander cannot listen there; it was left alone`,
+      `pass a path that is free: lexicon daemon --expander --socket <path> (or leave --socket off for the default); or, if you do not need that file, remove it: rm ${shellWord(socketPath)}`,
     );
   }
   if (await answers(socketPath)) {

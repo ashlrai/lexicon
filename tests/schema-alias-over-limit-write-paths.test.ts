@@ -37,6 +37,9 @@ const OVER = 'x'.repeat(documentedLimit + 1);
 /** The entry as `term not added`'s `(...)` shows it: JSON.stringify of the first 24 characters. */
 const SHOWN = JSON.stringify(`${'x'.repeat(24)}...`);
 const REFUSAL = `must be at most ${documentedLimit} characters`;
+// The MCP tools append the store's step: what to change, and that the call is made again.
+const NEXT_STEP =
+  'Next step: change the field named above and run it again (lexicon add --help shows what each field takes; over MCP, call the tool again with the corrected value)';
 
 let tmp: string;
 let globalPath: string;
@@ -107,15 +110,15 @@ describe('MCP apply_suggestion', () => {
 
     const alias = await call('apply_suggestion', { suggestion: { kind: 'alias', canonical: 'Zed', alias: OVER } });
     expect(alias.isError).toBe(true);
-    expect(alias.text).toBe(`term not added: aliases[0] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.`);
+    expect(alias.text).toBe(`term not added: aliases[0] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.\n${NEXT_STEP}`);
 
     const never = await call('apply_suggestion', { suggestion: { kind: 'never', canonical: 'Zed', alias: OVER } });
     expect(never.isError).toBe(true);
-    expect(never.text).toBe(`term not added: never[0] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.`);
+    expect(never.text).toBe(`term not added: never[0] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.\n${NEXT_STEP}`);
 
     const term = await call('apply_suggestion', { suggestion: { kind: 'term', canonical: 'Newterm', aliases: ['ok', OVER] } });
     expect(term.isError).toBe(true);
-    expect(term.text).toBe(`term not added: aliases[1] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.`);
+    expect(term.text).toBe(`term not added: aliases[1] (${SHOWN}): ${REFUSAL}. Nothing was written; fix that field and try again.\n${NEXT_STEP}`);
 
     expect(await fs.readFile(globalPath, 'utf8')).toBe(before);
   });

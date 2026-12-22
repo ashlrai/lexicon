@@ -47,6 +47,7 @@ import type {
   TermScope,
 } from './types.js';
 import { formatJson, stripBom, yamlErrorLine } from '../util/text.js';
+import { shellWord } from '../util/shell.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -2143,6 +2144,11 @@ function termListField(term: Term, field: string): readonly string[] | undefined
   return undefined;
 }
 
+/** The step for a term the schema refuses. */
+function fieldsNextStep(count: number): string {
+  return `change the ${count === 1 ? 'field' : 'fields'} named above and run it again (lexicon add --help shows what each field takes; over MCP, call the tool again with the corrected value)`;
+}
+
 async function assertTermFields(term: Term): Promise<void> {
   const { parseLexicon } = await schemaModule();
   try {
@@ -2162,7 +2168,9 @@ async function assertTermFields(term: Term): Promise<void> {
       });
     if (issues.length === 0) throw err;
     const fix = issues.length === 1 ? 'fix that field' : 'fix those fields';
-    throw new InputError(`term not added: ${issues.join('; ')}. Nothing was written; ${fix} and try again.`);
+    throw Object.assign(new InputError(`term not added: ${issues.join('; ')}. Nothing was written; ${fix} and try again.`), {
+      nextStep: fieldsNextStep(issues.length),
+    });
   }
 }
 
@@ -2256,9 +2264,17 @@ function assertNoNeverAliasClash(file: LexiconFile, incoming: Term, opts: AddTer
   const aliases = new Set([...(existing?.aliases ?? []), ...incoming.aliases].map(spellingKey));
   const clash = incoming.aliases.find((a) => never.has(spellingKey(a))) ?? (incoming.never ?? []).find((w) => aliases.has(spellingKey(w)));
   if (clash === undefined) return;
-  throw new InputError(
-    `term not added: "${clash}" would be both an alias and a never word of "${existing?.canonical ?? incoming.canonical}", ` +
-      'and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two',
+  const canonical = existing?.canonical ?? incoming.canonical;
+  throw Object.assign(
+    new InputError(
+      `term not added: "${clash}" would be both an alias and a never word of "${canonical}", ` +
+        'and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two',
+    ),
+    {
+      nextStep:
+        `keep one of the two: leave "${clash}" out of this command, or first take it off the term ` +
+        `(an alias: lexicon remove ${shellWord(canonical)} --alias ${shellWord(clash)}; a never word: delete it from the file with lexicon edit)`,
+    },
   );
 }
 

@@ -355,7 +355,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
   // another port is paired from its Options.
   const note = port === DEFAULT_PORT ? undefined : pairPortNote(port);
   if (opts.json) {
-    printJson(io, { ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError }), ...(note ? { note } : {}) });
+    printJson(io, { ok: opened, up: true, url, opened, ...(opened ? {} : { error: openError, nextStep: PAIR_BY_HAND_STEP }), ...(note ? { note } : {}) });
     return opened ? 0 : 1;
   }
   if (opened) {
@@ -364,7 +364,7 @@ export async function runServePair(opts: ServeOptions, io: IO, deps: ServeDeps =
     return 0;
   }
   io.stderr(`lexicon: could not open a browser (${safeLines(openError)})\n`);
-  line(io, `open this URL in the browser that has the Lexicon extension: ${url}`);
+  line(io, `${PAIR_BY_HAND_STEP}: ${url}`);
   if (note) line(io, note);
   return 1;
 }
@@ -614,6 +614,21 @@ async function writeServiceFile(file: string, text: string): Promise<void> {
   await writeFileAtomic(file, text, { mode: 0o644 });
 }
 
+/** The way on when `--pair` could not open a browser; the URL follows it (`url` under --json). */
+const PAIR_BY_HAND_STEP = 'open this URL in the browser that has the Lexicon extension';
+
+/**
+ * What to do when a service manager (launchctl, systemctl) never ran, from
+ * the errno in the spawn error text. Only a missing program is a PATH
+ * problem: a refusal (EACCES, EPERM: a sandbox or a restricted shell) was
+ * told to check PATH too.
+ */
+function couldNotRunStep(cmd: string, detail: string): string {
+  return /\bE(?:ACCES|PERM)\b/.test(detail)
+    ? `the system refused to start it (a sandbox or restricted shell blocks ${safe(cmd)}): run the command again from a normal terminal session`
+    : 'check that it is installed and on PATH, then run the command again';
+}
+
 async function runAndReport(exec: ServeExec, io: IO, cmd: string, args: readonly string[]): Promise<ExecResult> {
   line(io, `ran: ${[cmd, ...args].map((a) => safe(a)).join(' ')}`);
   const result = await exec(cmd, args);
@@ -623,7 +638,7 @@ async function runAndReport(exec: ServeExec, io: IO, cmd: string, args: readonly
     // `exit error` hid: say so and name the way out.
     io.stderr(
       result.code === null
-        ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ''}; check that it is installed and on PATH, then run the command again\n`
+        ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ''}; ${couldNotRunStep(cmd, detail)}\n`
         : `  exit ${result.code}${detail ? `: ${safeLines(detail)}` : ''}\n`,
     );
   }

@@ -14241,8 +14241,11 @@ function assertNoBlankTermEntries(term) {
     const list = term[field] ?? [];
     const at = list.findIndex((s) => typeof s !== "string" || BLANK_ENTRY_RE.test(s));
     if (at < 0) continue;
-    throw new InputError(
-      `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
+    throw Object.assign(
+      new InputError(
+        `term not added: ${field}[${at}] (${showTermEntry(list[at])}) is blank. Nothing was written; drop that entry or give the word and try again.`
+      ),
+      { nextStep: BLANK_ENTRY_NEXT_STEP[field] }
     );
   }
 }
@@ -14291,7 +14294,7 @@ function pathForModel(p, max = MODEL_PATH_MAX_CHARS) {
   if (chars.length <= max) return out;
   return `\u2026${chars.slice(chars.length - Math.max(0, max - 1)).join("")}`;
 }
-var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, BLANK_ENTRY_RE, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS;
+var INVISIBLE_RE, CONTROL_RE, CONTROL_RE_G, ANSI_RE, OTHER_RE, DISPLAY_MAX_CHARS, UNENCODABLE_RE, UNENCODABLE_RE_G, UNENCODABLE_NOTE, BLANK_ENTRY_RE, BLANK_ENTRY_NEXT_STEP, CONTROL_ESCAPES, MODEL_PATH_MAX_CHARS;
 var init_sanitize = __esm({
   "src/core/sanitize.ts"() {
     init_errors3();
@@ -14305,6 +14308,11 @@ var init_sanitize = __esm({
     UNENCODABLE_RE_G = new RegExp(UNENCODABLE_RE.source, "g");
     UNENCODABLE_NOTE = "U+FFFE, U+FFFF and unpaired surrogates fit no file format";
     BLANK_ENTRY_RE = /^[\s\p{Cf}]*$/u;
+    BLANK_ENTRY_NEXT_STEP = {
+      aliases: 'leave the empty alias out and run it again, e.g. lexicon add "Ashlr.AI" Ashler Ashlar',
+      never: 'leave the empty never word out and run it again, e.g. lexicon add "Ashlr.AI" --never ashlar',
+      context: 'leave the empty context word out and run it again, e.g. lexicon add "Ashlr.AI" --context fleet'
+    };
     CONTROL_ESCAPES = { "\n": "\\n", "\r": "\\r", "	": "\\t" };
     MODEL_PATH_MAX_CHARS = 120;
   }
@@ -14338,10 +14346,10 @@ function systemErrorMessage(err) {
   const code = errorCode(err);
   if (code === void 0) return void 0;
   if (isSpawnError(err)) {
-    if (code !== "ENOENT" && code !== "EACCES" && code !== "ETIMEDOUT") return void 0;
+    const reason2 = spawnFailureReason(err);
+    if (reason2 === void 0) return void 0;
     const bin = err.path;
-    const reason2 = code === "ENOENT" ? "it is not installed or is not on PATH" : code === "EACCES" ? "it exists but is not executable" : "it did not finish in time";
-    return `could not start ${typeof bin === "string" && bin ? bin : "the program"}: ${reason2} (${code})`;
+    return `could not start ${typeof bin === "string" && bin ? bin : "the program"}: ${reason2}`;
   }
   const { syscall: op, address, port } = err;
   if ((op === "listen" || op === "connect") && typeof address === "string" && address) {
@@ -14356,6 +14364,11 @@ function systemErrorMessage(err) {
   if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return void 0;
   const [, , reason, syscall, from, to] = match;
   return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === void 0 ? "" : ` to ${to}`}: ${reason} (${code})`;
+}
+function spawnFailureReason(err) {
+  const code = errorCode(err);
+  if (code === void 0 || !isSpawnError(err) || !Object.hasOwn(SPAWN_REASONS, code)) return void 0;
+  return `${SPAWN_REASONS[code]} (${code})`;
 }
 function pathExists(file) {
   try {
@@ -14406,7 +14419,7 @@ function systemErrorHint(err) {
     return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
   });
 }
-var import_node_fs, import_node_path, SYSCALL_ACTIONS, SOCKET_REASONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT;
+var import_node_fs, import_node_path, SYSCALL_ACTIONS, SOCKET_REASONS, SPAWN_REASONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT;
 var init_system_error = __esm({
   "src/cli/system-error.ts"() {
     import_node_fs = __toESM(require_node_fs());
@@ -14438,6 +14451,11 @@ var init_system_error = __esm({
       ECONNRESET: "connection reset",
       ETIMEDOUT: "timed out",
       EHOSTUNREACH: "host unreachable"
+    };
+    SPAWN_REASONS = {
+      ENOENT: "it is not installed or is not on PATH",
+      EACCES: "it exists but is not executable",
+      ETIMEDOUT: "it did not finish in time"
     };
     SYSTEM_ERROR_HINTS = {
       EACCES: "permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
@@ -16006,6 +16024,10 @@ function emptyRegistry() {
 function isTrustEntry(value) {
   return isRecord(value) && typeof value.sha256 === "string" && typeof value.trustedAt === "string";
 }
+function trustRegistryNextStep(registryPath) {
+  const file = shellWord(registryPath);
+  return `fix the JSON in ${registryPath}, or move it aside (mv ${file} ${file}.bad) and run lexicon trust again in each project you trust; lexicon trust --list shows what is trusted`;
+}
 function isTrustRegistryUnreadableError(err) {
   return err instanceof Error && err.name === "TrustRegistryUnreadableError";
 }
@@ -16191,19 +16213,23 @@ var init_trust = __esm({
     init_record();
     init_text();
     init_repo_path();
+    init_shell();
     TRUST_FILE_NAME = "trust.json";
     TRUST_ALL_ENV = "LEXICON_TRUST_ALL";
     TrustRegistryUnreadableError = class extends Error {
       path;
       /** Why it could not be used: `is not valid JSON (...)`, `has no "trusted" object`, `cannot be read (EACCES)`. */
       problem;
+      /** The commands that get past it, with the file spelled out (the CLI's second line and `--json` nextStep). */
+      nextStep;
       constructor(registryPath, problem) {
         super(
-          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside (then run \`lexicon trust\` again in each project), and retry.`
+          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted.`
         );
         this.name = "TrustRegistryUnreadableError";
         this.path = registryPath;
         this.problem = problem;
+        this.nextStep = trustRegistryNextStep(registryPath);
       }
     };
     TrustContentChangedError = class extends Error {
@@ -30796,6 +30822,9 @@ function termListField(term, field) {
   if (field === "context") return term.context;
   return void 0;
 }
+function fieldsNextStep(count) {
+  return `change the ${count === 1 ? "field" : "fields"} named above and run it again (lexicon add --help shows what each field takes; over MCP, call the tool again with the corrected value)`;
+}
 async function assertTermFields(term) {
   const { parseLexicon: parseLexicon2 } = await schemaModule();
   try {
@@ -30810,7 +30839,9 @@ async function assertTermFields(term) {
     });
     if (issues.length === 0) throw err;
     const fix = issues.length === 1 ? "fix that field" : "fix those fields";
-    throw new InputError(`term not added: ${issues.join("; ")}. Nothing was written; ${fix} and try again.`);
+    throw Object.assign(new InputError(`term not added: ${issues.join("; ")}. Nothing was written; ${fix} and try again.`), {
+      nextStep: fieldsNextStep(issues.length)
+    });
   }
 }
 function mergeTermInto(file, incoming, scope, opts) {
@@ -30874,8 +30905,14 @@ function assertNoNeverAliasClash(file, incoming, opts) {
   const aliases = new Set([...existing?.aliases ?? [], ...incoming.aliases].map(spellingKey));
   const clash = incoming.aliases.find((a) => never2.has(spellingKey(a))) ?? (incoming.never ?? []).find((w) => aliases.has(spellingKey(w)));
   if (clash === void 0) return;
-  throw new InputError(
-    `term not added: "${clash}" would be both an alias and a never word of "${existing?.canonical ?? incoming.canonical}", and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two`
+  const canonical = existing?.canonical ?? incoming.canonical;
+  throw Object.assign(
+    new InputError(
+      `term not added: "${clash}" would be both an alias and a never word of "${canonical}", and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two`
+    ),
+    {
+      nextStep: `keep one of the two: leave "${clash}" out of this command, or first take it off the term (an alias: lexicon remove ${shellWord(canonical)} --alias ${shellWord(clash)}; a never word: delete it from the file with lexicon edit)`
+    }
   );
 }
 async function addTerms(terms, opts = {}) {
@@ -31103,6 +31140,7 @@ var init_store = __esm({
     init_spellings();
     init_types();
     init_text();
+    init_shell();
     init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
@@ -34036,7 +34074,11 @@ function selectImportCandidates(candidates, approvedIds) {
   const seen = /* @__PURE__ */ new Set();
   for (const id of approvedIds) {
     const candidate = byId.get(id);
-    if (!candidate) throw new InputError("approved candidate is absent from the preview; preview again before importing");
+    if (!candidate) {
+      throw Object.assign(new InputError("approved candidate is absent from the preview; preview again before importing"), {
+        nextStep: "nothing was imported: the id is not one this preview lists (the sources changed, or it was mistyped). Preview again with: lexicon import --guided --sources <list> --json, then pass ids from its candidates"
+      });
+    }
     if (seen.has(id)) continue;
     seen.add(id);
     selected.push(candidate);
@@ -36324,7 +36366,7 @@ async function readPendingFile(file) {
   let text;
   try {
     const stat = await import_node_fs12.promises.stat(file);
-    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
+    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(file, `is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await import_node_fs12.promises.readFile(file, "utf8");
   } catch (err) {
     if (isEnoent(err)) return { entries: [], rejected: [] };
@@ -36332,28 +36374,28 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await yamlModule2()).parse(text);
-  } catch {
-    throw new PendingFileError(`${file} is not valid YAML`);
+    doc = (await yamlModule2()).parse(text, { prettyErrors: false });
+  } catch (err) {
+    throw new PendingFileError(file, `is not valid YAML: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (doc === null || doc === void 0) return { entries: [], rejected: [] };
   if (!isRecord(doc) || doc.pending !== void 0 && !Array.isArray(doc.pending)) {
-    throw new PendingFileError(`${file} does not hold a pending list`);
+    throw new PendingFileError(file, `does not hold a pending list`);
   }
   const rawPending = doc.pending ?? [];
   const entries2 = [];
   for (const item of rawPending) {
-    if (!isEntry(item)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
+    if (!isEntry(item)) throw new PendingFileError(file, `has an entry that is not a pending alias`);
     entries2.push(item);
   }
   const rawRejected = doc.rejected;
   if (rawRejected !== void 0 && !Array.isArray(rawRejected)) {
-    throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+    throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
   }
   const rejected = [];
   for (const item of rawRejected ?? []) {
     if (!isRejected(item)) {
-      throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+      throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
     }
     rejected.push(item);
   }
@@ -36473,6 +36515,7 @@ var init_pending = __esm({
     init_errors3();
     init_hash();
     init_record();
+    init_shell();
     init_text();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
@@ -36480,7 +36523,12 @@ var init_pending = __esm({
     MAX_REJECTED = 500;
     yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     PendingFileError = class extends Error {
-      nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
+      nextStep;
+      constructor(file, problem) {
+        super(`${file} ${problem}`);
+        const word = shellWord(file);
+        this.nextStep = `fix ${file} in an editor, or move it aside to start a fresh queue (mv ${word} ${word}.bad): it holds only suggestions waiting for review, so no term is lost. Check with: lexicon pending list`;
+      }
     };
     HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
   }
@@ -37494,7 +37542,14 @@ async function loadRegistryIndex(source, deps = {}) {
     const base = trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
     return { index: parseIndexYaml(text2, trimmed), base };
   }
-  const file = trimmed.startsWith("file://") ? trimmed.slice("file://".length) : trimmed;
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(trimmed)?.[1].toLowerCase();
+  if (scheme !== void 0 && scheme !== "file") {
+    throw actionableError(
+      `unsupported registry address ${sourceLabel(trimmed)}: lexicon reads an index over https:// or from a local file, not ${scheme}://`,
+      "pass the https:// address of the index, or download it and pass the file: lexicon pack search <query> --registry ./index.json"
+    );
+  }
+  const file = scheme === "file" ? trimmed.slice("file://".length) : trimmed;
   const abs = import_node_path13.default.resolve(file);
   let text;
   try {
@@ -47351,7 +47406,7 @@ async function runServePair(opts, io, deps = {}) {
   }
   const note = port === DEFAULT_PORT ? void 0 : pairPortNote(port);
   if (opts.json) {
-    printJson(io, { ok: opened, up: true, url, opened, ...opened ? {} : { error: openError }, ...note ? { note } : {} });
+    printJson(io, { ok: opened, up: true, url, opened, ...opened ? {} : { error: openError, nextStep: PAIR_BY_HAND_STEP }, ...note ? { note } : {} });
     return opened ? 0 : 1;
   }
   if (opened) {
@@ -47361,7 +47416,7 @@ async function runServePair(opts, io, deps = {}) {
   }
   io.stderr(`lexicon: could not open a browser (${safeLines(openError)})
 `);
-  line(io, `open this URL in the browser that has the Lexicon extension: ${url}`);
+  line(io, `${PAIR_BY_HAND_STEP}: ${url}`);
   if (note) line(io, note);
   return 1;
 }
@@ -47517,13 +47572,16 @@ function systemdUnit(nodePath, cliPath, env) {
 async function writeServiceFile(file, text) {
   await writeFileAtomic(file, text, { mode: 420 });
 }
+function couldNotRunStep(cmd, detail) {
+  return /\bE(?:ACCES|PERM)\b/.test(detail) ? `the system refused to start it (a sandbox or restricted shell blocks ${safe(cmd)}): run the command again from a normal terminal session` : "check that it is installed and on PATH, then run the command again";
+}
 async function runAndReport(exec, io, cmd, args) {
   line(io, `ran: ${[cmd, ...args].map((a) => safe(a)).join(" ")}`);
   const result = await exec(cmd, args);
   if (result.code !== 0) {
     const detail = (result.stderr || result.stdout).trim();
     io.stderr(
-      result.code === null ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ""}; check that it is installed and on PATH, then run the command again
+      result.code === null ? `  could not run ${safe(cmd)}${detail ? `: ${safeLines(detail)}` : ""}; ${couldNotRunStep(cmd, detail)}
 ` : `  exit ${result.code}${detail ? `: ${safeLines(detail)}` : ""}
 `
     );
@@ -47923,7 +47981,7 @@ async function runServe(opts, io, deps = {}) {
     return fail(io, err, json);
   }
 }
-var import_node_fs27, import_node_os5, import_node_path29, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, SCHED_S_TASK_RUNNING;
+var import_node_fs27, import_node_os5, import_node_path29, STATUS_TIMEOUT_MS, SERVICE_SERVE_ARGS, SERVE_LOG_MAX_BYTES, BOOTOUT_POLL_MS, BOOTOUT_POLL_TRIES, defaultServeExec, SERVE_PASSTHROUGH_ENV, SERVE_ENV_FILE_NAME, PAIR_BY_HAND_STEP, SCHED_S_TASK_RUNNING;
 var init_cmd_serve = __esm({
   "src/cli/cmd-serve.ts"() {
     init_builtins();
@@ -47970,6 +48028,7 @@ var init_cmd_serve = __esm({
     });
     SERVE_PASSTHROUGH_ENV = ["LEXICON_PATH", "XDG_CONFIG_HOME"];
     SERVE_ENV_FILE_NAME = "serve.env";
+    PAIR_BY_HAND_STEP = "open this URL in the browser that has the Lexicon extension";
     SCHED_S_TASK_RUNNING = "267009";
   }
 });

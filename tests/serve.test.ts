@@ -2474,7 +2474,7 @@ describe('lexicon serve (CLI)', () => {
     expect(failed.out.join('')).toContain(`http://127.0.0.1:${info.port}/pair`);
     const failedJson = memIO();
     expect(await runServe({ pair: true, json: true, port: info.port, globalPath: env.globalPath }, failedJson, { platform: 'darwin', exec: fakeExec([], 1) })).toBe(1);
-    expect(JSON.parse(failedJson.out.join(''))).toMatchObject({ ok: false, up: true, opened: false, error: expect.any(String) });
+    expect(JSON.parse(failedJson.out.join(''))).toMatchObject({ ok: false, up: true, opened: false, error: expect.any(String), nextStep: expect.stringContaining('open this URL') });
   });
 
   it('runs in the foreground until the signal fires and prints the listening line', async () => {

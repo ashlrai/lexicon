@@ -34,7 +34,12 @@ export function selectImportCandidates(candidates: readonly HarvestCandidate[], 
   const seen = new Set<string>();
   for (const id of approvedIds) {
     const candidate = byId.get(id);
-    if (!candidate) throw new InputError('approved candidate is absent from the preview; preview again before importing');
+    if (!candidate) {
+      throw Object.assign(new InputError('approved candidate is absent from the preview; preview again before importing'), {
+        nextStep:
+          'nothing was imported: the id is not one this preview lists (the sources changed, or it was mistyped). Preview again with: lexicon import --guided --sources <list> --json, then pass ids from its candidates',
+      });
+    }
     if (seen.has(id)) continue;
     seen.add(id);
     selected.push(candidate);

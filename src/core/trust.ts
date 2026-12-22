@@ -31,6 +31,7 @@ import { readFileIfPresent } from '../util/fs.js';
 import { isRecord } from '../util/record.js';
 import { stripBom } from '../util/text.js';
 import { canonicalPath } from '../util/repo-path.js';
+import { shellWord } from '../util/shell.js';
 
 export type TrustStatus = 'trusted' | 'untrusted' | 'changed';
 
@@ -115,17 +116,29 @@ export class TrustRegistryUnreadableError extends Error {
   readonly path: string;
   /** Why it could not be used: `is not valid JSON (...)`, `has no "trusted" object`, `cannot be read (EACCES)`. */
   readonly problem: string;
+  /** The commands that get past it, with the file spelled out (the CLI's second line and `--json` nextStep). */
+  readonly nextStep: string;
 
   constructor(registryPath: string, problem: string) {
     super(
       `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. ` +
-        'Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside ' +
-        '(then run `lexicon trust` again in each project), and retry.',
+        'Until it is fixed every project lexicon reads as untrusted.',
     );
     this.name = 'TrustRegistryUnreadableError';
     this.path = registryPath;
     this.problem = problem;
+    this.nextStep = trustRegistryNextStep(registryPath);
   }
+}
+
+/**
+ * How to get past a trust registry that cannot be used: repair it, or move it
+ * aside (kept, not deleted, since it is the only record of what was trusted)
+ * and trust each project again.
+ */
+function trustRegistryNextStep(registryPath: string): string {
+  const file = shellWord(registryPath);
+  return `fix the JSON in ${registryPath}, or move it aside (mv ${file} ${file}.bad) and run lexicon trust again in each project you trust; lexicon trust --list shows what is trusted`;
 }
 
 /** True for a `TrustRegistryUnreadableError` (duck-typed by name). */
