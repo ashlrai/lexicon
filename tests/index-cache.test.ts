@@ -32,7 +32,7 @@ import { loadCorpus, loadLexicon as loadBenchLexicon } from '../bench/lib.js';
 import { buildIndex, findReplacements } from '../src/core/matcher.js';
 import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from '../src/core/matcher/serialize.js';
 import { normalize, normalizeWithIndex } from '../src/core/normalize.js';
-import { INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, addTerm, cacheChecksum, loadLexicon, loadMatcherIndex, removeAlias, removeTerm, writeLexiconFile } from '../src/core/store.js';
+import { INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, addTerm, indexCachePath, cacheChecksum, loadLexicon, loadMatcherIndex, removeAlias, removeTerm, writeLexiconFile } from '../src/core/store.js';
 import { trustProject } from '../src/core/trust.js';
 import { installLoadedPack, uninstallLoadedPack } from '../src/core/packs.js';
 import type { Pack } from '../src/core/packs.js';
@@ -190,10 +190,18 @@ describe('indexKey', () => {
 /** See the fingerprint test above. */
 const RECORDED = { version: 1, digest: '375aad7631284d566af9d9d992ce95e39e67fea893b4cf1c5db609a5f689da66' };
 
+describe('indexCachePath', () => {
+  it('is the index-cache file beside the global lexicon', () => {
+    const globalPath = path.join(os.tmpdir(), 'cfg', 'lexicon', 'lexicon.yaml');
+    expect(indexCachePath(globalPath)).toBe(path.join(os.tmpdir(), 'cfg', 'lexicon', INDEX_CACHE_FILE_NAME));
+    expect(INDEX_CACHE_FILE_NAME).toBe('index-cache.json');
+  });
+});
+
 describe('loadMatcherIndex', () => {
   let tmp: string;
   let globalPath: string;
-  const cachePath = (): string => path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+  const cachePath = (): string => indexCachePath(globalPath);
 
   beforeEach(async () => {
     tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-index-cache-')));
@@ -539,7 +547,7 @@ describe('index cache after writes outside store.ts', () => {
   let globalPath: string;
   let repo: string;
   let projectPath: string;
-  const cachePath = (): string => path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+  const cachePath = (): string => indexCachePath(globalPath);
   const load = (cwd = repo) => loadLexicon({ cwd, globalPath, env: {} });
 
   beforeEach(async () => {

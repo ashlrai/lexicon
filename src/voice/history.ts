@@ -8,11 +8,10 @@
  * the 0700 voice directory (see recorder.ts).
  * Readers use core's loadVoiceHistory, the same path as lexicon suggest.
  */
-import path from 'node:path';
-import { VOICE_HISTORY_READ_MAX_BYTES } from '../core/index.js';
+import { VOICE_HISTORY_READ_MAX_BYTES, voiceHistoryPath } from '../core/index.js';
 import { withFileLock } from '../util/atomic.js';
 import { readRegularFileTail } from '../util/bounded-read.js';
-import { ensureVoiceDir, voiceDir, writePrivateFile } from './recorder.js';
+import { ensureVoiceDir, writePrivateFile } from './recorder.js';
 
 export const HISTORY_MAX_LINES = 1000;
 
@@ -68,10 +67,6 @@ export interface HistoryEntry {
   ms: { record: number; transcribe: number; normalize: number };
 }
 
-export function historyPath(globalPath: string): string {
-  return path.join(voiceDir(globalPath), 'history.jsonl');
-}
-
 /**
  * Append one entry under the file's lock, keeping at most `max` lines and
  * HISTORY_MAX_BYTES (oldest dropped first). Lines that do not parse as an
@@ -82,7 +77,7 @@ export function historyPath(globalPath: string): string {
  * best-effort).
  */
 export async function appendHistory(globalPath: string, entry: HistoryEntry, max: number = HISTORY_MAX_LINES): Promise<void> {
-  const file = historyPath(globalPath);
+  const file = voiceHistoryPath(globalPath);
   try {
     const line = JSON.stringify(entry);
     // No reader looks past HISTORY_READ_MAX_BYTES, and the byte cap below

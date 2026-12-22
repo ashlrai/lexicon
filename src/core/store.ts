@@ -797,6 +797,11 @@ async function promoteCacheEntry(mainPath: string, id: string, mainId: string | 
  */
 export const PROJECT_PARSE_CACHE_FILE_NAME = 'project-parse-cache.json';
 
+/** `<dirname(globalPath)>/project-parse-cache.json`, where every project parse-cache read and write goes. */
+function projectParseCachePath(globalPath: string): string {
+  return path.join(path.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+}
+
 /**
  * Entry format of PROJECT_PARSE_CACHE_FILE_NAME. 1 held a parse that gave
  * every term `never: []`, 2 one made before the schema refused U+FFFE,
@@ -824,7 +829,7 @@ interface ProjectBytes {
 
 /** Read a project file and look its bytes up in the project parse cache; undefined when it does not exist. */
 async function readProjectBytes(filePath: string, globalPath: string): Promise<ProjectBytes | undefined> {
-  const mainPath = path.join(path.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+  const mainPath = projectParseCachePath(globalPath);
   // The main cache entry is read with the file, not after it, so a hit pays
   // one round-trip for both; a spill entry is read only when the main one is
   // another path's.
@@ -939,7 +944,7 @@ async function writeProjectParseCache(file: LexiconFile, text: string, globalPat
     const sha256 = await recalledParsedHash(file);
     if (sha256 === undefined) return;
     const lexiconJson = JSON.stringify(file.lexicon);
-    const mainPath = path.join(path.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+    const mainPath = projectParseCachePath(globalPath);
     const key = path.resolve(file.path);
     // Another repo's entry moves aside rather than being overwritten (see CACHE_ENTRIES).
     if (mainId !== undefined && mainId !== key) await spillCacheEntry(mainPath, mainId);
@@ -984,6 +989,14 @@ async function writeProjectParseCache(file: LexiconFile, text: string, globalPat
 export const INDEX_CACHE_FILE_NAME = 'index-cache.json';
 
 /**
+ * `<dirname(globalPath)>/index-cache.json`: the one place the index cache's
+ * path is built, for the store, `lexicon doctor` and `doctor --fix`.
+ */
+export function indexCachePath(globalPath: string): string {
+  return path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+}
+
+/**
  * Smallest merged lexicon (terms) whose index is cached: any that has a term.
  * It was 150, on the theory that a small index builds faster than the file
  * reads. In a fresh process it does not: the first `buildIndex` call pays for
@@ -1013,7 +1026,7 @@ export async function loadMatcherIndex(
 ): Promise<MatcherIndex> {
   const lexicon = loaded.merged;
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
-  const cachePath = path.join(path.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
+  const cachePath = indexCachePath(loaded.global.path);
   const key = indexKey(lexicon);
   const project = loaded.project ? path.resolve(loaded.project.path) : undefined;
   // Which merge an entry is for: the project path, or '' for the global lexicon alone (see CACHE_ENTRIES).
@@ -1144,7 +1157,7 @@ const INDEX_CACHE_HEAD_BYTES = 8192;
  * version's entry is simply rebuilt). Reads only the head. For `lexicon doctor`.
  */
 export async function indexCacheProblem(globalPath: string): Promise<string | undefined> {
-  const cachePath = path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+  const cachePath = indexCachePath(globalPath);
   let handle: fs.FileHandle | undefined;
   try {
     const st = await fs.stat(cachePath);
@@ -1195,7 +1208,7 @@ export async function indexCacheProblem(globalPath: string): Promise<string | un
 export async function refreshIndexCache(written: { scope: TermScope; path: string }, opts: StoreOptions = {}): Promise<void> {
   try {
     const globalPath = written.scope === 'global' ? written.path : resolveGlobalPath(opts);
-    const cachePath = path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+    const cachePath = indexCachePath(globalPath);
     if (!existsSync(cachePath)) return;
     const project = written.scope === 'project' ? path.resolve(written.path) : await indexCacheProject(cachePath);
     if (project === null) {
@@ -1240,7 +1253,7 @@ export async function refreshIndexCache(written: { scope: TermScope; path: strin
  * 100 ms for 2000 terms in a fresh process) on every `add`.
  */
 async function prebuildIndexCache(filePath: string, lexicon: Lexicon): Promise<void> {
-  const cachePath = path.join(path.dirname(filePath), INDEX_CACHE_FILE_NAME);
+  const cachePath = indexCachePath(filePath);
   if (!existsSync(cachePath)) return;
   const project = await indexCacheProject(cachePath);
   if (typeof project === 'string') return refreshIndexCache({ scope: 'global', path: filePath });
@@ -1908,7 +1921,7 @@ async function loadLexiconWith(
   projectTrust ??= await isTrusted(project, opts);
   if (!opts.dryRun && projectTrust === 'trusted' && fresh) await writeProjectParseCache(project, fresh.text, paths.global, read?.mainId);
   else if (!opts.dryRun && projectTrust === 'trusted' && read?.fromSpill) {
-    await promoteCacheEntry(path.join(path.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), path.resolve(projectPath), read.mainId);
+    await promoteCacheEntry(projectParseCachePath(paths.global), path.resolve(projectPath), read.mainId);
   }
   if (projectTrust === 'trusted' || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);

@@ -22,13 +22,12 @@
  * (`lexicon install claude --apply` edits settings it previews itself).
  */
 import { promises as fs, constants as fsc } from "node:fs";
-import path from "node:path";
 import {
 	getHitsPath,
 	getTrustPath,
 	hitsRegistryProblem,
-	INDEX_CACHE_FILE_NAME,
 	indexCacheProblem,
+	indexCachePath,
 	pendingPathFor,
 	readLexiconFile,
 	readPending,
@@ -152,7 +151,7 @@ function statePath(
 		case "pending":
 			return pendingPathFor(globalPath);
 		case "index_cache":
-			return path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+			return indexCachePath(globalPath);
 	}
 }
 

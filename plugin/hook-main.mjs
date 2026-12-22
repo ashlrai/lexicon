@@ -21270,9 +21270,12 @@ async function promoteCacheEntry(mainPath, id, mainId) {
   await import_node_fs5.promises.rename(cacheSpillPath(mainPath, id), mainPath).catch(() => void 0);
 }
 var PROJECT_PARSE_CACHE_FILE_NAME = "project-parse-cache.json";
+function projectParseCachePath(globalPath) {
+  return import_node_path5.default.join(import_node_path5.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+}
 var PROJECT_PARSE_CACHE_VERSION = 3;
 async function readProjectBytes(filePath, globalPath) {
-  const mainPath = import_node_path5.default.join(import_node_path5.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+  const mainPath = projectParseCachePath(globalPath);
   const mainRead = import_node_fs5.promises.readFile(mainPath, "utf8").catch(() => void 0);
   const read = await readLexiconText(filePath);
   if (read === void 0) return void 0;
@@ -21337,7 +21340,7 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
     const sha256 = await recalledParsedHash(file);
     if (sha256 === void 0) return;
     const lexiconJson = JSON.stringify(file.lexicon);
-    const mainPath = import_node_path5.default.join(import_node_path5.default.dirname(globalPath), PROJECT_PARSE_CACHE_FILE_NAME);
+    const mainPath = projectParseCachePath(globalPath);
     const key = import_node_path5.default.resolve(file.path);
     if (mainId !== void 0 && mainId !== key) await spillCacheEntry(mainPath, mainId);
     await writeFileAtomic(
@@ -21357,11 +21360,14 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
   }
 }
 var INDEX_CACHE_FILE_NAME = "index-cache.json";
+function indexCachePath(globalPath) {
+  return import_node_path5.default.join(import_node_path5.default.dirname(globalPath), INDEX_CACHE_FILE_NAME);
+}
 var INDEX_CACHE_MIN_TERMS = 1;
 async function loadMatcherIndex(loaded, opts = {}) {
   const lexicon = loaded.merged;
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
-  const cachePath = import_node_path5.default.join(import_node_path5.default.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
+  const cachePath = indexCachePath(loaded.global.path);
   const key = indexKey(lexicon);
   const project = loaded.project ? import_node_path5.default.resolve(loaded.project.path) : void 0;
   const id = project ?? "";
@@ -21566,7 +21572,7 @@ async function loadLexiconWith(global, paths, opts, gate, hits) {
   projectTrust ??= await isTrusted(project, opts);
   if (!opts.dryRun && projectTrust === "trusted" && fresh) await writeProjectParseCache(project, fresh.text, paths.global, read?.mainId);
   else if (!opts.dryRun && projectTrust === "trusted" && read?.fromSpill) {
-    await promoteCacheEntry(import_node_path5.default.join(import_node_path5.default.dirname(paths.global), PROJECT_PARSE_CACHE_FILE_NAME), import_node_path5.default.resolve(projectPath), read.mainId);
+    await promoteCacheEntry(projectParseCachePath(paths.global), import_node_path5.default.resolve(projectPath), read.mainId);
   }
   if (projectTrust === "trusted" || opts.includeUntrusted) {
     const merged = mergeLexicons(global.lexicon, project.lexicon);

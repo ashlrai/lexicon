@@ -29,8 +29,8 @@ import {
   parsePulseSources,
   pickDevice,
 } from '../src/voice/devices.js';
-import { HISTORY_MAX_BYTES, HISTORY_MAX_LINES, HISTORY_READ_MAX_BYTES, appendHistory, historyPath } from '../src/voice/history.js';
-import { VOICE_HISTORY_READ_MAX_BYTES, loadVoiceHistory } from '../src/core/suggestTerms.js';
+import { HISTORY_MAX_BYTES, HISTORY_MAX_LINES, HISTORY_READ_MAX_BYTES, appendHistory } from '../src/voice/history.js';
+import { VOICE_HISTORY_READ_MAX_BYTES, loadVoiceHistory, voiceHistoryPath } from '../src/core/suggestTerms.js';
 import { GGML_MAGIC, STALE_PART_MS, checkModelHashRecord, defaultDownloader, expandTilde, modelFileName, modelUrl, modelsDir, resolveModel } from '../src/voice/models.js';
 import type { Downloader } from '../src/voice/models.js';
 import { installHint, locateWhisperCli, makeProcessDescribe, makeProcessList } from '../src/voice/process.js';
@@ -895,11 +895,11 @@ describe.skipIf(!posix)('voice file permissions', () => {
     const h = await harness();
     await runVoiceToggle(h.opts, h.io, h.deps);
     await runVoiceToggle(h.opts, h.io, h.deps);
-    expect(await modeOf(historyPath(h.globalPath))).toBe(0o600);
+    expect(await modeOf(voiceHistoryPath(h.globalPath))).toBe(0o600);
 
-    await fs.chmod(historyPath(h.globalPath), 0o644);
+    await fs.chmod(voiceHistoryPath(h.globalPath), 0o644);
     await appendHistory(h.globalPath, { at: 't', raw: 'r', output: 'o', model: 'm', ms: { record: 0, transcribe: 0, normalize: 0 } });
-    expect(await modeOf(historyPath(h.globalPath))).toBe(0o600);
+    expect(await modeOf(voiceHistoryPath(h.globalPath))).toBe(0o600);
 
     await fs.writeFile(stateFilePath(h.globalPath), '{}', { mode: 0o644 });
     await fs.chmod(stateFilePath(h.globalPath), 0o644);
@@ -1387,7 +1387,7 @@ describe('lexicon voice (foreground)', () => {
     const h = await harness();
     h.deps.waitForStop = async () => 'enter';
     await runVoice({ ...h.opts, history: false }, h.io, h.deps);
-    await expect(fs.access(historyPath(h.globalPath))).rejects.toThrow();
+    await expect(fs.access(voiceHistoryPath(h.globalPath))).rejects.toThrow();
   });
 
   /**
@@ -2205,7 +2205,7 @@ describe('history', () => {
     for (let i = 0; i < 7; i += 1) await appendHistory(h.globalPath, entry(i), 5);
     const kept = await loadVoiceHistory(h.globalPath);
     expect(kept.map((e) => e.at)).toEqual(['t2', 't3', 't4', 't5', 't6']);
-    const text = await fs.readFile(historyPath(h.globalPath), 'utf8');
+    const text = await fs.readFile(voiceHistoryPath(h.globalPath), 'utf8');
     expect(text.endsWith('\n')).toBe(true);
     expect(text.split('\n').filter(Boolean)).toHaveLength(5);
     expect(HISTORY_MAX_LINES).toBe(1000);
@@ -2228,7 +2228,7 @@ describe('history', () => {
     const h = await harness();
     await appendHistory(h.globalPath, entry(0));
     await appendHistory(h.globalPath, entry(1));
-    const file = historyPath(h.globalPath);
+    const file = voiceHistoryPath(h.globalPath);
     const before = await fs.readFile(file, 'utf8');
     const realOpen = fs.open.bind(fs);
     const spy = vi.spyOn(fs, 'open').mockImplementation((async (p: unknown, ...rest: unknown[]) => {
@@ -2249,10 +2249,10 @@ describe('history', () => {
     const h = await harness();
     await ensureVoiceDir(h.globalPath);
     const good = JSON.stringify(entry(0));
-    await fs.writeFile(historyPath(h.globalPath), `${good}\nnull\n42\n[1]\n{"at":"x"}\nnot json\n${good.slice(0, 20)}`);
+    await fs.writeFile(voiceHistoryPath(h.globalPath), `${good}\nnull\n42\n[1]\n{"at":"x"}\nnot json\n${good.slice(0, 20)}`);
     expect((await loadVoiceHistory(h.globalPath)).map((e) => e.at)).toEqual(['t0']);
     await appendHistory(h.globalPath, entry(1));
-    const text = await fs.readFile(historyPath(h.globalPath), 'utf8');
+    const text = await fs.readFile(voiceHistoryPath(h.globalPath), 'utf8');
     expect(text).toBe(`${good}\n${JSON.stringify(entry(1))}\n`);
   });
 
@@ -2260,7 +2260,7 @@ describe('history', () => {
   it('reads only the last HISTORY_READ_MAX_BYTES of an oversized file, never all of it', async () => {
     const h = await harness();
     await ensureVoiceDir(h.globalPath);
-    const file = historyPath(h.globalPath);
+    const file = voiceHistoryPath(h.globalPath);
     const junk = `${'z'.repeat(1024)}\n`.repeat(HISTORY_READ_MAX_BYTES / 1024 + 1024);
     await fs.writeFile(file, `${JSON.stringify(entry(99))}\n${junk}${JSON.stringify(entry(0))}\n${JSON.stringify(entry(1))}\n`);
     const realRead = fs.readFile.bind(fs);
@@ -2286,7 +2286,7 @@ describe('history', () => {
     expect(HISTORY_MAX_BYTES).toBe(4 * 1024 * 1024);
     const big = 'x'.repeat(1024 * 1024);
     for (let i = 0; i < 6; i += 1) await appendHistory(h.globalPath, entry(i, big));
-    const text = await fs.readFile(historyPath(h.globalPath), 'utf8');
+    const text = await fs.readFile(voiceHistoryPath(h.globalPath), 'utf8');
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(HISTORY_MAX_BYTES);
     expect((await loadVoiceHistory(h.globalPath)).map((e) => e.at)).toEqual(['t3', 't4', 't5']);
     await appendHistory(h.globalPath, entry(9, 'y'.repeat(HISTORY_MAX_BYTES)));
@@ -2306,9 +2306,9 @@ describe('history', () => {
   it('does not write an entry larger than HISTORY_READ_MAX_BYTES, keeping the older history', async () => {
     const h = await harness();
     await appendHistory(h.globalPath, entry(0));
-    const before = await fs.readFile(historyPath(h.globalPath), 'utf8');
+    const before = await fs.readFile(voiceHistoryPath(h.globalPath), 'utf8');
     await appendHistory(h.globalPath, entry(1, 'y'.repeat(HISTORY_READ_MAX_BYTES)));
-    expect(await fs.readFile(historyPath(h.globalPath), 'utf8')).toBe(before);
+    expect(await fs.readFile(voiceHistoryPath(h.globalPath), 'utf8')).toBe(before);
   });
 });
 

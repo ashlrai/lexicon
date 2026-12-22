@@ -20,12 +20,12 @@ import { errorCode, errorMessage } from '../util/errors.js';
 import { checkPhantomPresence } from './phantom-presence.js';
 import { packageVersion } from '../util/package.js';
 import {
-  INDEX_CACHE_FILE_NAME,
   PendingFileError,
   getHitsPath,
   getTrustPath,
   hitsRegistryProblem,
   indexCacheProblem,
+  indexCachePath,
   isTrusted,
   pendingPathFor,
   readLexiconFile,
@@ -130,7 +130,7 @@ async function stateFileWarnings(globalPath: string, opts: { cwd: string; env: N
   if (cache !== undefined) {
     out.push(
       `index cache ${cache}, so ${cache === 'is not a file' || cache.startsWith('cannot be read') ? 'each match builds the index again' : 'the next match builds the index again'} ` +
-        `(delete it; lexicon writes a new one): ${path.join(path.dirname(globalPath), INDEX_CACHE_FILE_NAME)}`,
+        `(delete it; lexicon writes a new one): ${indexCachePath(globalPath)}`,
     );
   }
   return out;
