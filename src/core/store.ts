@@ -24,9 +24,7 @@ import type { Document, YAMLMap } from 'yaml';
 import { findGitRoot } from '../util/repo-path.js';
 import { PROJECT_FILE_NAME } from './caps.js';
 import { assertNoBlankTermEntries, showTermEntry, stripInvisible } from './sanitize.js';
-import { buildIndex } from './matcher.js';
 import type { MatcherIndex } from './matcher.js';
-import { INDEX_FORMAT_VERSION, deserializeIndex, indexKey, serializeIndex } from './matcher/serialize.js';
 import { isTrusted, refreshTrust, trustProject, untrustedByPath } from './trust.js';
 import { recalledParsedHash, rememberParsedBytes, rememberParsedHash, shareParsedHash } from './parsed-hash.js';
 import type { TrustStatus } from './trust.js';
@@ -995,6 +993,14 @@ export const INDEX_CACHE_FILE_NAME = 'index-cache.json';
 export const INDEX_CACHE_MIN_TERMS = 1;
 
 /**
+ * The matcher and its index (de)serializer, imported on first use (see
+ * matching.ts for why): most callers of this module never match text. The
+ * paths that do (the prompt hook, `normalize`) reach it through
+ * loadMatcherIndex.
+ */
+type Indexing = typeof import('./matching.js');
+
+/**
  * The matcher index for `loaded.merged`: from `index-cache.json` when the
  * entry there was built from the same matcher inputs, else built now (and,
  * unless the lexicon is empty, written back best-effort). Never throws for a
@@ -1012,20 +1018,21 @@ export async function loadMatcherIndex(
   opts: { write?: boolean; cacheText?: Promise<string | undefined> } = {},
 ): Promise<MatcherIndex> {
   const lexicon = loaded.merged;
-  if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
+  const ix = await import('./matching.js');
+  if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return ix.buildIndex(lexicon);
   const cachePath = path.join(path.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
-  const key = indexKey(lexicon);
+  const key = ix.indexKey(lexicon);
   const project = loaded.project ? path.resolve(loaded.project.path) : undefined;
   // Which merge an entry is for: the project path, or '' for the global lexicon alone (see CACHE_ENTRIES).
   const id = project ?? '';
-  const head = indexCacheHead(key, project);
+  const head = indexCacheHead(ix.INDEX_FORMAT_VERSION, key, project);
   let mainId: string | undefined;
   try {
     let text = await opts.cacheText?.catch(() => undefined);
     text ??= await fs.readFile(cachePath, 'utf8');
-    const mainProject = indexHeadProject(text);
+    const mainProject = indexHeadProject(text, ix.INDEX_FORMAT_VERSION);
     mainId = mainProject === null ? '' : mainProject;
-    const index = indexFromEntry(text, head, key, lexicon);
+    const index = indexFromEntry(ix, text, head, key, lexicon);
     if (index) return index;
   } catch {
     // missing or unreadable: look further, then rebuild below
@@ -1034,7 +1041,7 @@ export async function loadMatcherIndex(
   if (mainId !== id) {
     // Another merge's entry is the main one: this one may be waiting in a spill file.
     try {
-      const index = indexFromEntry(await fs.readFile(cacheSpillPath(cachePath, id), 'utf8'), head, key, lexicon);
+      const index = indexFromEntry(ix, await fs.readFile(cacheSpillPath(cachePath, id), 'utf8'), head, key, lexicon);
       if (index) {
         if (write) await promoteCacheEntry(cachePath, id, mainId);
         return index;
@@ -1043,10 +1050,10 @@ export async function loadMatcherIndex(
       // no spill entry for this merge
     }
   }
-  const index = buildIndex(lexicon);
+  const index = ix.buildIndex(lexicon);
   if (write) {
     if (mainId !== undefined && mainId !== id) await spillCacheEntry(cachePath, mainId);
-    await writeIndexCache(cachePath, key, index, project);
+    await writeIndexCache(ix, cachePath, key, index, project);
     // A stale spill entry for this merge is superseded by the main one.
     if (mainId !== id) await fs.unlink(cacheSpillPath(cachePath, id)).catch(() => undefined);
   }
@@ -1058,13 +1065,13 @@ export async function loadMatcherIndex(
  * (and the merge `head` names) and deserializes; else undefined. Throws for
  * JSON that does not parse.
  */
-function indexFromEntry(text: string, head: string, key: string, lexicon: Lexicon): MatcherIndex | undefined {
+function indexFromEntry(ix: Indexing, text: string, head: string, key: string, lexicon: Lexicon): MatcherIndex | undefined {
   // Cheap rejections first: the key is a prefix of the file (see below), so
   // a different lexicon is told apart before anything is parsed.
   if (!text.startsWith(head)) return undefined;
   const cached: unknown = JSON.parse(text);
-  if (!isRecord(cached) || cached.version !== INDEX_FORMAT_VERSION || cached.key !== key) return undefined;
-  return deserializeIndex(cached.index, lexicon) ?? undefined;
+  if (!isRecord(cached) || cached.version !== ix.INDEX_FORMAT_VERSION || cached.key !== key) return undefined;
+  return ix.deserializeIndex(cached.index, lexicon) ?? undefined;
 }
 
 /**
@@ -1072,8 +1079,8 @@ function indexFromEntry(text: string, head: string, key: string, lexicon: Lexico
  * `{"version":N,"project":"<path>","key":"..."` for a merge with a trusted
  * project file, `{"version":N,"key":"..."` for the global lexicon alone.
  */
-function indexCacheHead(key: string, project: string | undefined): string {
-  const head = JSON.stringify(project === undefined ? { version: INDEX_FORMAT_VERSION, key } : { version: INDEX_FORMAT_VERSION, project, key });
+function indexCacheHead(version: number, key: string, project: string | undefined): string {
+  const head = JSON.stringify(project === undefined ? { version, key } : { version, project, key });
   return head.slice(0, -1);
 }
 
@@ -1083,11 +1090,11 @@ function indexCacheHead(key: string, project: string | undefined): string {
  * so a later write can rebuild the entry for the same merge (see
  * refreshIndexCache). Best effort, never throws.
  */
-async function writeIndexCache(cachePath: string, key: string, index: MatcherIndex, project?: string): Promise<void> {
+async function writeIndexCache(ix: Indexing, cachePath: string, key: string, index: MatcherIndex, project?: string): Promise<void> {
   try {
     // `version`, `project` and `key` lead the object so loadMatcherIndex's
     // prefix check works and indexCacheProject reads the project from the head.
-    const out = JSON.stringify({ version: INDEX_FORMAT_VERSION, ...(project !== undefined ? { project } : {}), key, index: serializeIndex(index) });
+    const out = JSON.stringify({ version: ix.INDEX_FORMAT_VERSION, ...(project !== undefined ? { project } : {}), key, index: ix.serializeIndex(index) });
     await writeFileAtomic(cachePath, out, { mode: 0o600 });
   } catch {
     // a cache, not state
@@ -1107,7 +1114,7 @@ async function indexCacheProject(cachePath: string): Promise<string | null | und
     handle = await fs.open(cachePath, 'r');
     const buf = Buffer.alloc(INDEX_CACHE_HEAD_BYTES);
     const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
-    return indexHeadProject(buf.toString('utf8', 0, bytesRead));
+    return indexHeadProject(buf.toString('utf8', 0, bytesRead), (await import('./matching.js')).INDEX_FORMAT_VERSION);
   } catch {
     return undefined;
   } finally {
@@ -1120,10 +1127,10 @@ async function indexCacheProject(cachePath: string): Promise<string | null | und
  * head: the project path, `null` for the global lexicon alone, `undefined`
  * when the head is not one this version writes.
  */
-function indexHeadProject(head: string): string | null | undefined {
+function indexHeadProject(head: string, version: number): string | null | undefined {
   try {
     const m = /^\{"version":(\d+),(?:"project":("(?:[^"\\]|\\.)*"),)?"key":/.exec(head);
-    if (!m || Number(m[1]) !== INDEX_FORMAT_VERSION) return undefined;
+    if (!m || Number(m[1]) !== version) return undefined;
     if (m[2] === undefined) return null;
     const project: unknown = JSON.parse(m[2]);
     return typeof project === 'string' && path.isAbsolute(project) ? project : undefined;
@@ -1247,7 +1254,8 @@ async function prebuildIndexCache(filePath: string, lexicon: Lexicon): Promise<v
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return;
   try {
     const merged = mergeLexicons(lexicon);
-    await writeIndexCache(cachePath, indexKey(merged), buildIndex(merged));
+    const ix = await import('./matching.js');
+    await writeIndexCache(ix, cachePath, ix.indexKey(merged), ix.buildIndex(merged));
   } catch {
     // a cache, not state: the hook builds it instead
   }

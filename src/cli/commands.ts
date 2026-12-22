@@ -58,7 +58,6 @@ import path from 'node:path';
 // every term command, and the barrel's `export *` graph (exporters,
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
 // is instantiated -- for `lexicon list` that was most of the bundle's payload.
-import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
 import { commandLine } from '../util/shell.js';
 import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
@@ -79,8 +78,6 @@ import {
   INDEX_CACHE_FILE_NAME,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
-import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
   noTermMatchesNote,
@@ -89,8 +86,9 @@ import {
   onlyUntrustedTerms,
   pageTermList,
 } from '../core/notes.js';
-import { spellingConflicts } from '../core/learn.js';
-import { suggestAliases } from '../core/suggest.js';
+// The matcher graph (core/matching.ts, demo, learn, suggest) is imported
+// inside the commands that use it, not here: `list`, `path` and `remove`
+// never match text (see matching.ts).
 import {
   TrustRegistryUnreadableError,
   getTrustPath,
@@ -355,6 +353,7 @@ export async function runAdd(
     // A never word is excluded as given (`--suggest --never sass` on SaaS): the
     // store refuses an alias that is also a never word, since it never applies.
     const have = new Set([...aliases, ...(opts.never ?? []).map((w) => w.trim())].map((a) => a.toLowerCase()));
+    const { suggestAliases } = await import('../core/suggest.js');
     suggested = suggestAliases(trimmed).filter((s) => {
       const key = s.toLowerCase();
       if (key === trimmed.toLowerCase() || have.has(key)) return false;
@@ -420,7 +419,7 @@ export async function runAdd(
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
   const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false, hydrateHits: false }).then(
-    (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
+    async (loaded) => (await import('../core/learn.js')).spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
   // An alias that is the canonical in another case (`add Yod yod`) is
@@ -902,7 +901,11 @@ export async function runNormalize(
         : fs.readFile(path.join(path.dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
     // A skipped project file is named by path only, so it is never parsed;
     // --include-untrusted merges it, and parseSkipped is ignored then.
-    const loaded = await loadLexicon({ cwd, includeUntrusted: opts.includeUntrusted === true, parseSkipped: false, hydrateHits: false });
+    // The matcher modules load alongside the lexicon, as the index cache read does.
+    const [loaded, { buildIndex, diffSummary, normalizeWithIndex }] = await Promise.all([
+      loadLexicon({ cwd, includeUntrusted: opts.includeUntrusted === true, parseSkipped: false, hydrateHits: false }),
+      import('../core/matching.js'),
+    ]);
     warnSkippedProject(loaded, io);
     // `npx @ashlr/lexicon normalize "ping ashler"` with nothing set up is the
     // cheapest demo of the product, and with an empty lexicon it would print
@@ -911,14 +914,16 @@ export async function runNormalize(
     //
     // Arguments only, never stdin: a human typing a sentence is trying the
     // tool, whereas `cat notes.md | lexicon normalize` is a pipeline whose
-    // bytes must not be rewritten by terms the user never chose.
-    const useExample = fromArgs && isEmptyLexicon(loaded.merged);
-    if (useExample) {
+    // bytes must not be rewritten by terms the user never chose. demo.ts is
+    // imported for this case only, so a real lexicon never loads its chunk.
+    const exampleLexicon = fromArgs && loaded.merged.terms.length === 0 ? (await import('../core/demo.js')).DEMO_LEXICON : undefined;
+    const useExample = exampleLexicon !== undefined;
+    if (exampleLexicon) {
       // A skipped project file holds terms; they are just not trusted yet, so
       // the way to them is `lexicon trust`, not building a lexicon from scratch.
       // The term list is read off DEMO_LEXICON itself, so the notice cannot
       // drift from the example it announces.
-      const terms = DEMO_LEXICON.terms.map((t) => t.canonical).join(', ');
+      const terms = exampleLexicon.terms.map((t) => t.canonical).join(', ');
       io.stderr(
         loaded.skippedProject
           ? `lexicon: no trusted terms yet, so this is the built-in example (${terms}).\n` +
@@ -934,8 +939,8 @@ export async function runNormalize(
     // merge are one-off lexicons no other surface matches against, so they
     // are built in memory and never cached; --dry-run writes nothing at all.
     const index =
-      useExample || opts.includeUntrusted === true
-        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+      exampleLexicon || opts.includeUntrusted === true
+        ? buildIndex(exampleLexicon ?? loaded.merged)
         : await loadMatcherIndex(loaded, { write: opts.dryRun !== true, cacheText: indexCacheText });
     const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`

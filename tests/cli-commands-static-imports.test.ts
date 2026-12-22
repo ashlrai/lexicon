@@ -6,6 +6,8 @@
  * the serve config, `node:crypto` and `node:stream` (nine more files, about
  * 155 KB) in front of every one of them.
  *
+ * The matcher is kept out the same way: only `normalize` and `add` use it.
+ *
  * This walks the static import graph esbuild sees (type-only imports are
  * already gone, dynamic `import()` edges are not followed) and fails when a
  * handler that belongs to another command is reachable again.
@@ -57,5 +59,18 @@ describe('src/cli/commands.ts static imports', () => {
     );
     // src/serve/info.ts is the core's own dependency-free description of the HTTP API.
     expect(unwanted.filter((file) => file !== 'src/serve/info.ts')).toEqual([]);
+  });
+
+  it('reaches no matcher module: only the commands that match text import it, lazily', async () => {
+    // `list`, `path` and `remove` never match text, and the matcher graph's
+    // top level (the stoplist Set, the Unicode regexes, the metaphone tables)
+    // was about 4 ms of each. store.ts and runNormalize import it through
+    // core/matching.ts when they need it; `add` imports learn and suggest.
+    const reached = await staticImportsOf('src/cli/commands.ts');
+    const matcher = [...reached].filter((file) =>
+      /^src\/core\/(matcher|matcher\/[a-z-]+|stoplist|matching|normalize|demo|learn|suggest)\.ts$/.test(file) ||
+      /^node_modules\/(double-metaphone|fastest-levenshtein)\//.test(file),
+    );
+    expect(matcher).toEqual([]);
   });
 });
