@@ -76,7 +76,7 @@ import {
   withLexiconLock,
   writeLexiconFile,
   loadMatcherIndex,
-  INDEX_CACHE_FILE_NAME,
+  readIndexCacheText,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
 import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
@@ -899,7 +899,7 @@ export async function runNormalize(
     const indexCacheText =
       opts.includeUntrusted === true
         ? undefined
-        : fs.readFile(path.join(path.dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
+        : readIndexCacheText(cwd);
     // A skipped project file is named by path only, so it is never parsed;
     // --include-untrusted merges it, and parseSkipped is ignored then.
     const loaded = await loadLexicon({ cwd, includeUntrusted: opts.includeUntrusted === true, parseSkipped: false, hydrateHits: false });

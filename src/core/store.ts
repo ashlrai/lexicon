@@ -984,6 +984,16 @@ async function writeProjectParseCache(file: LexiconFile, text: string, globalPat
 export const INDEX_CACHE_FILE_NAME = 'index-cache.json';
 
 /**
+ * The index cache beside `cwd`'s global lexicon, read now so `loadMatcherIndex`
+ * can wait on it (`cacheText`) instead of starting the read after the lexicon
+ * load. Undefined when there is no readable file. The hook and `normalize`
+ * both start it this way.
+ */
+export function readIndexCacheText(cwd: string): Promise<string | undefined> {
+  return fs.readFile(path.join(path.dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
+}
+
+/**
  * Smallest merged lexicon (terms) whose index is cached: any that has a term.
  * It was 150, on the theory that a small index builds faster than the file
  * reads. In a fresh process it does not: the first `buildIndex` call pays for
@@ -1155,8 +1165,8 @@ export async function indexCacheProblem(globalPath: string): Promise<string | un
     if (bytesRead === 0) return undefined;
     return /^\{"version":\d+,/.test(buf.toString('utf8', 0, bytesRead)) ? undefined : 'does not start the way an index cache does';
   } catch (e) {
+    if (isEnoent(e)) return undefined;
     const code = errorCode(e);
-    if (code === 'ENOENT') return undefined;
     return `cannot be read (${code ?? errorMessage(e)})`;
   } finally {
     await handle?.close().catch(() => undefined);
@@ -1602,8 +1612,8 @@ async function loadHitsRegistry(opts: StoreOptions): Promise<HitsRegistryRead> {
     if (st.size > MAX_HITS_BYTES) return tooLarge(st.size);
     text = await fs.readFile(hitsPath, 'utf8');
   } catch (e) {
+    if (isEnoent(e)) return { registry: emptyHitsRegistry() };
     const code = errorCode(e);
-    if (code === 'ENOENT') return { registry: emptyHitsRegistry() };
     return { registry: emptyHitsRegistry(), problem: `cannot be read (${code ?? errorMessage(e)})` };
   }
   if (Buffer.byteLength(text, 'utf8') > MAX_HITS_BYTES) return tooLarge(Buffer.byteLength(text, 'utf8'));

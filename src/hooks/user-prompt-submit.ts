@@ -40,7 +40,7 @@ import { exportClaudeMdWithin } from '../core/exporters/claudeMd.js';
 import { parseCorrection } from '../core/learn.js';
 import { neutralizeForModel, neutralizeMarkup, pathForModel, sanitizeForDisplayMax } from '../core/sanitize.js';
 import { queueCorrections } from '../core/pending.js';
-import { INDEX_CACHE_FILE_NAME, loadLexicon, loadMatcherIndex, recordHitsInBackground, resolveGlobalPath } from '../core/store.js';
+import { loadLexicon, loadMatcherIndex, readIndexCacheText, recordHitsInBackground, resolveGlobalPath } from '../core/store.js';
 import type { Correction, CorrectionLexicon } from '../core/learn.js';
 import type { LoadedLexicon, NormalizeResult, Replacement } from '../core/types.js';
 import { HOOK_USAGE, entryFlagOutput } from '../util/flag-output.js';
@@ -122,15 +122,6 @@ async function releaseCacheRefresh(globalPath: string): Promise<void> {
 }
 
 /**
- * The index-cache read beside `cwd`'s global lexicon, started so
- * `loadMatcherIndex` can wait on it rather than start it after the load and
- * the correction pass (see its `cacheText`). Undefined when there is no file.
- */
-function readIndexCacheEntry(cwd: string): Promise<string | undefined> {
-  return fs.readFile(join(dirname(resolveGlobalPath({ cwd })), INDEX_CACHE_FILE_NAME), 'utf8').catch(() => undefined);
-}
-
-/**
  * What the `--refresh-cache` process runs: loads the lexicon for `cwd` the
  * way the prompt does (which rewrites the parse cache, or records the parse
  * failure), builds and writes the index cache, then releases the refresh
@@ -139,7 +130,7 @@ function readIndexCacheEntry(cwd: string): Promise<string | undefined> {
 export async function refreshHookCaches(cwd: string): Promise<void> {
   let globalPath: string | undefined;
   try {
-    const indexCacheText = readIndexCacheEntry(cwd);
+    const indexCacheText = readIndexCacheText(cwd);
     const loaded = await loadLexicon({ cwd, parseSkipped: false, hydrateHits: false });
     globalPath = loaded.global.path;
     if (loaded.merged.terms.length > 0) await loadMatcherIndex(loaded, { cacheText: indexCacheText });
@@ -1158,7 +1149,7 @@ async function userPromptSubmit(payload: HookInput, opts: HookOptions): Promise<
   const cwd = opts.cwd ?? payloadCwd(payload) ?? process.cwd();
   // The index-cache read starts with the lexicon load rather than after the
   // correction pass (see loadMatcherIndex's cacheText).
-  const indexCacheText = readIndexCacheEntry(cwd);
+  const indexCacheText = readIndexCacheText(cwd);
   // Default loadLexicon merges the project file only when trusted; an
   // untrusted one shows up as skippedProject and is mentioned by path only.
   // A global file changed since it was cached may be served stale (loadForHook).
