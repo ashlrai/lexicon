@@ -1,10 +1,7 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Lexicon } from '../src/core/index.js';
-import type { ExecResult, VoiceExec } from '../src/voice/process.js';
-import { cleanTranscript, transcribeFile } from '../src/voice/transcribe.js';
+import { describe, expect, it } from 'vitest';
+import { cleanTranscript } from '../src/voice/transcribe.js';
+import { fakeTranscribe as transcribe } from './helpers/fake-whisper.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. An empty transcript is
 // what whisper produces for silence, a wrong --lang, or a model too small for
@@ -16,53 +13,6 @@ import { cleanTranscript, transcribeFile } from '../src/voice/transcribe.js';
 // covered next to the source and in tests/clean-transcript-empty-input.test.ts;
 // this file exercises the transcribeFile half, which nothing else calls
 // directly (tests/voice.test.ts reaches it through runVoice).
-const LEXICON: Lexicon = {
-  version: 1,
-  terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }],
-};
-
-interface FakeWhisper {
-  /**
-   * transcription[].text values whisper writes to `<outBase>.json`. undefined
-   * writes no JSON at all, the way a whisper-cli that printed to stdout does.
-   */
-  segments?: string[];
-  stdout?: string;
-}
-
-const dirs: string[] = [];
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-});
-
-async function transcribe(whisper: FakeWhisper) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-empty-'));
-  dirs.push(dir);
-  // One second of 16 kHz mono s16 silence; only the size is read (wavSeconds).
-  const wav = path.join(dir, 'capture.wav');
-  await fs.writeFile(wav, Buffer.alloc(44 + 32_000));
-  const tmpDir = path.join(dir, 'tmp');
-
-  const execCalls: Array<{ cmd: string; args: string[] }> = [];
-  const exec: VoiceExec = async (cmd, args): Promise<ExecResult> => {
-    execCalls.push({ cmd, args: [...args] });
-    const of = args[args.indexOf('-of') + 1];
-    if (whisper.segments !== undefined) {
-      await fs.writeFile(`${of}.json`, JSON.stringify({ transcription: whisper.segments.map((text) => ({ text })) }));
-    }
-    return { code: 0, stdout: whisper.stdout ?? '', stderr: '' };
-  };
-
-  const result = await transcribeFile(wav, {
-    lexicon: LEXICON,
-    whisperCli: '/fake/whisper-cli',
-    modelOptions: { globalPath: path.join(dir, 'lexicon.yaml'), exists: () => true, fallbackDirs: [] },
-    exec,
-    tmpDir,
-  });
-  return { result, execCalls, tmpDir };
-}
-
 describe('cleanTranscript empty input', () => {
   it('returns an empty string', () => {
     expect(cleanTranscript('')).toBe('');

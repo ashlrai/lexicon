@@ -1,10 +1,7 @@
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Lexicon } from '../src/core/index.js';
-import type { ExecResult, VoiceExec } from '../src/voice/process.js';
+import { describe, expect, it } from 'vitest';
 import { transcribeFile, WhisperExitError } from '../src/voice/transcribe.js';
+import { fakeTranscript, fakeWhisperCapture, type FakeWhisper } from './helpers/fake-whisper.js';
 
 // Contract: docs/CONTRACT.md, src/voice/transcribe.ts. transcribeFile throws
 // WhisperExitError on a non-zero exit only when whisper-cli wrote no JSON;
@@ -16,45 +13,7 @@ import { transcribeFile, WhisperExitError } from '../src/voice/transcribe.js';
 // The clean-run cases live in tests/transcribe-bracketed-tag-start.test.ts;
 // this file covers the recovery paths, where the contract's throw is keyed to
 // `json === undefined` alone.
-const LEXICON: Lexicon = {
-  version: 1,
-  terms: [{ canonical: 'Ashlr.AI', aliases: ['Ashler'] }],
-};
-
-interface FakeWhisper {
-  /** Raw bytes whisper-cli leaves at `<outBase>.json`; undefined writes none. */
-  json?: string;
-  stdout?: string;
-  stderr?: string;
-  /** Exit code; null models a whisper-cli killed by a signal. */
-  code?: number | null;
-}
-
-const dirs: string[] = [];
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-});
-
-async function transcribe(whisper: FakeWhisper) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-start-fallback-'));
-  dirs.push(dir);
-  const wav = path.join(dir, 'capture.wav');
-  await fs.writeFile(wav, Buffer.alloc(44 + 32_000));
-  const exec: VoiceExec = async (_cmd, args): Promise<ExecResult> => {
-    if (whisper.json !== undefined) {
-      const of = args[args.indexOf('-of') + 1];
-      await fs.writeFile(`${of}.json`, whisper.json);
-    }
-    return { code: whisper.code === undefined ? 0 : whisper.code, stdout: whisper.stdout ?? '', stderr: whisper.stderr ?? 'whisper: boom' };
-  };
-  return transcribeFile(wav, {
-    lexicon: LEXICON,
-    whisperCli: '/fake/whisper-cli',
-    modelOptions: { globalPath: path.join(dir, 'lexicon.yaml'), exists: () => true, fallbackDirs: [] },
-    exec,
-    tmpDir: path.join(dir, 'tmp'),
-  });
-}
+const transcribe = (whisper: FakeWhisper) => fakeTranscript({ stderr: 'whisper: boom', ...whisper });
 
 describe('transcribeFile bracketed tag at the start on recovered output', () => {
   it.each([
@@ -110,22 +69,11 @@ describe('transcribeFile bracketed tag at the start on recovered output', () => 
   });
 
   it('throws WhisperExitError and still removes the private scratch directory when no JSON was written', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-transcribe-start-fallback-'));
-    dirs.push(dir);
-    const wav = path.join(dir, 'capture.wav');
-    await fs.writeFile(wav, Buffer.alloc(44 + 32_000));
-    const tmpDir = path.join(dir, 'tmp');
-    const exec: VoiceExec = async (): Promise<ExecResult> => ({ code: 1, stdout: '[MUSIC] send the report', stderr: 'whisper: segfault' });
+    const { wav, options, tmpDir } = await fakeWhisperCapture({ code: 1, stdout: '[MUSIC] send the report', stderr: 'whisper: segfault' });
 
     let err: unknown;
     try {
-      await transcribeFile(wav, {
-        lexicon: LEXICON,
-        whisperCli: '/fake/whisper-cli',
-        modelOptions: { globalPath: path.join(dir, 'lexicon.yaml'), exists: () => true, fallbackDirs: [] },
-        exec,
-        tmpDir,
-      });
+      await transcribeFile(wav, options);
     } catch (e) {
       err = e;
     }

@@ -1,22 +1,7 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { harvestReport, harvestRepo } from '../src/core/harvest.js';
-
-const dirs: string[] = [];
-async function repoWith(files: Record<string, string>): Promise<string> {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lexicon-xxx-nb-')));
-  dirs.push(base);
-  const dir = path.join(base, 'repo');
-  await fs.mkdir(dir);
-  for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(dir, name), body);
-  return dir;
-}
-
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
-});
+import { scratchRepoWith as repoWith } from './helpers/scratch-repo.js';
 
 // The task contract in one place: the XXX marker is filtered out and the
 // ordinary term next to it survives, in both the symbol and the prose path.
