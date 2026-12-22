@@ -53,6 +53,8 @@ src/
                             enumeration (text about spelling that must survive), serialize (the index as JSON)
     stoplist.ts             STOPLIST: 3398 common English words that block phonetic and fuzzy guesses
     normalize.ts            normalize() applies replacements; diffSummary()
+    matching.ts             the matcher slice store.ts and `lexicon normalize` import lazily, so commands
+                            that never match text (list, path, remove) skip the matcher's startup cost
     suggest.ts              suggestAliases(): likely STT misspellings of a canonical
     suggestTerms.ts         suggestTerms(): alias / term / never / stale proposals from voice history, hits and the repo
     learn.ts                parseCorrection(), learnCorrection(), suggestCanonicalFor()

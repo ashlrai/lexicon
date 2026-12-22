@@ -10206,6 +10206,37 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
+    function removeDotSegmentsRelative(path31) {
+      if (path31 === "" || path31[0] === "/") {
+        return removeDotSegments(path31);
+      }
+      const segments = path31.split("/");
+      const last = segments.length - 1;
+      const output = [];
+      let trailingDirectory = false;
+      for (let i = 0; i <= last; i++) {
+        const segment = segments[i];
+        if (segment === "." || segment === "..") {
+          if (segment === "..") {
+            if (output.length !== 0 && output[output.length - 1] !== "..") {
+              output.pop();
+            } else {
+              output.push("..");
+            }
+          }
+          trailingDirectory = i === last;
+        } else {
+          output.push(segment);
+        }
+      }
+      if (trailingDirectory && output[output.length - 1] !== "..") {
+        output.push("");
+      }
+      if (output.length === 0 || output[0] === "" || output[0].includes(":")) {
+        output.unshift(".");
+      }
+      return output.join("/");
+    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -10466,6 +10497,7 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
+      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -10689,16 +10721,18 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    function decodeValidScheme(scheme) {
-      const decodedScheme = unescape(String(scheme));
-      if (!VALID_SCHEME.test(decodedScheme)) {
+    var MALFORMED_HOST_ERROR = "URI host is malformed.";
+    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
+    function validateScheme(scheme) {
+      const stringScheme = String(scheme);
+      if (!VALID_SCHEME.test(stringScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return decodedScheme;
+      return stringScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -10735,6 +10769,9 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
+        throw new Error(MALFORMED_HOST_ERROR);
+      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -10776,14 +10813,15 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
+              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
+              if (baseHasAuthority && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = removeDotSegments(target.path);
+              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -10821,12 +10859,13 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
+      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
+      const pathNoScheme = !options.skipEscape && schemelessReference;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -10835,7 +10874,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -10851,9 +10890,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = removeDotSegments(s);
+          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
         }
-        if (pathNoScheme) {
+        if (schemelessReference) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -10900,15 +10939,33 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
+      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
+        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+        return true;
+      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+        let url;
         try {
-          parsed.host = new URL("http://" + parsed.host).hostname;
+          url = new URL("http://" + parsed.host);
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
+        if (!isHostOnlyURL(url)) {
+          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+          return true;
+        }
+        parsed.host = url.hostname;
       }
       return false;
+    }
+    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
+      return Boolean(
+        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
+      );
+    }
+    function isHostOnlyURL(url) {
+      return url.username === "" && url.password === "" && url.port === "" && url.pathname === "/" && url.search === "" && url.hash === "" && url.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -10964,9 +11021,8 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          const decodedScheme = unescape(parsed.scheme);
-          if (VALID_SCHEME.test(decodedScheme)) {
-            parsed.scheme = decodedScheme.toLowerCase();
+          if (VALID_SCHEME.test(parsed.scheme)) {
+            parsed.scheme = parsed.scheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -10994,7 +11050,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || "URI host is malformed.";
+              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -11022,7 +11078,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = reescapeHostDelimiters(host, isIP);
+          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -14945,6001 +15001,6 @@ var init_schema = __esm({
 var require_node_os = __commonJS({
   "builtin-cjs:node:os"(exports, module) {
     module.exports = __require("node:os");
-  }
-});
-
-// node_modules/double-metaphone/index.js
-function doubleMetaphone(value) {
-  let primary = "";
-  let secondary = "";
-  let index = 0;
-  const length = value.length;
-  const last = length - 1;
-  const normalized = String(value).toUpperCase() + "     ";
-  const isSlavoGermanic = slavoGermanic.test(normalized);
-  const isGermanic = germanic.test(normalized);
-  const characters = normalized.split("");
-  if (initialExceptions.test(normalized)) {
-    index++;
-  }
-  if (characters[0] === "X") {
-    primary += "S";
-    secondary += "S";
-    index++;
-  }
-  while (index < length) {
-    const previous = characters[index - 1];
-    const next = characters[index + 1];
-    const nextnext = characters[index + 2];
-    let subvalue;
-    switch (characters[index]) {
-      case "A":
-      case "E":
-      case "I":
-      case "O":
-      case "U":
-      case "Y":
-      case "\xC0":
-      case "\xCA":
-      case "\xC9":
-        if (index === 0) {
-          primary += "A";
-          secondary += "A";
-        }
-        index++;
-        break;
-      case "B":
-        primary += "P";
-        secondary += "P";
-        if (next === "B") {
-          index++;
-        }
-        index++;
-        break;
-      case "\xC7":
-        primary += "S";
-        secondary += "S";
-        index++;
-        break;
-      case "C":
-        if (previous === "A" && next === "H" && nextnext !== "I" && !vowels.test(characters[index - 2]) && (nextnext !== "E" || (subvalue = normalized.slice(index - 2, index + 4)) && (subvalue === "BACHER" || subvalue === "MACHER"))) {
-          primary += "K";
-          secondary += "K";
-          index += 2;
-          break;
-        }
-        if (index === 0 && normalized.slice(index + 1, index + 6) === "AESAR") {
-          primary += "S";
-          secondary += "S";
-          index += 2;
-          break;
-        }
-        if (normalized.slice(index + 1, index + 4) === "HIA") {
-          primary += "K";
-          secondary += "K";
-          index += 2;
-          break;
-        }
-        if (next === "H") {
-          if (index > 0 && nextnext === "A" && characters[index + 3] === "E") {
-            primary += "K";
-            secondary += "X";
-            index += 2;
-            break;
-          }
-          if (index === 0 && initialGreekCh.test(normalized)) {
-            primary += "K";
-            secondary += "K";
-            index += 2;
-            break;
-          }
-          if (isGermanic || // Such as 'architect' but not 'arch', orchestra', 'orchid'.
-          greekCh.test(normalized.slice(index - 2, index + 4)) || nextnext === "T" || nextnext === "S" || (index === 0 || previous === "A" || previous === "E" || previous === "O" || previous === "U") && // Such as `wachtler`, `weschsler`, but not `tichner`.
-          chForKh.test(nextnext)) {
-            primary += "K";
-            secondary += "K";
-          } else if (index === 0) {
-            primary += "X";
-            secondary += "X";
-          } else if (normalized.slice(0, 2) === "MC") {
-            primary += "K";
-            secondary += "K";
-          } else {
-            primary += "X";
-            secondary += "K";
-          }
-          index += 2;
-          break;
-        }
-        if (next === "Z" && normalized.slice(index - 2, index) !== "WI") {
-          primary += "S";
-          secondary += "X";
-          index += 2;
-          break;
-        }
-        if (normalized.slice(index + 1, index + 4) === "CIA") {
-          primary += "X";
-          secondary += "X";
-          index += 3;
-          break;
-        }
-        if (next === "C" && !(index === 1 && characters[0] === "M")) {
-          if ((nextnext === "I" || nextnext === "E" || nextnext === "H") && normalized.slice(index + 2, index + 4) !== "HU") {
-            subvalue = normalized.slice(index - 1, index + 4);
-            if (index === 1 && previous === "A" || subvalue === "UCCEE" || subvalue === "UCCES") {
-              primary += "KS";
-              secondary += "KS";
-            } else {
-              primary += "X";
-              secondary += "X";
-            }
-            index += 3;
-            break;
-          } else {
-            primary += "K";
-            secondary += "K";
-            index += 2;
-            break;
-          }
-        }
-        if (next === "G" || next === "K" || next === "Q") {
-          primary += "K";
-          secondary += "K";
-          index += 2;
-          break;
-        }
-        if (next === "I" && // Bug: The original algorithm also calls for A (as in CIA), which is
-        // already taken care of above.
-        (nextnext === "E" || nextnext === "O")) {
-          primary += "S";
-          secondary += "X";
-          index += 2;
-          break;
-        }
-        if (next === "I" || next === "E" || next === "Y") {
-          primary += "S";
-          secondary += "S";
-          index += 2;
-          break;
-        }
-        primary += "K";
-        secondary += "K";
-        if (next === " " && (nextnext === "C" || nextnext === "G" || nextnext === "Q")) {
-          index += 3;
-          break;
-        }
-        index++;
-        break;
-      case "D":
-        if (next === "G") {
-          if (nextnext === "E" || nextnext === "I" || nextnext === "Y") {
-            primary += "J";
-            secondary += "J";
-            index += 3;
-          } else {
-            primary += "TK";
-            secondary += "TK";
-            index += 2;
-          }
-          break;
-        }
-        if (next === "T" || next === "D") {
-          primary += "T";
-          secondary += "T";
-          index += 2;
-          break;
-        }
-        primary += "T";
-        secondary += "T";
-        index++;
-        break;
-      case "F":
-        if (next === "F") {
-          index++;
-        }
-        index++;
-        primary += "F";
-        secondary += "F";
-        break;
-      case "G":
-        if (next === "H") {
-          if (index > 0 && !vowels.test(previous)) {
-            primary += "K";
-            secondary += "K";
-            index += 2;
-            break;
-          }
-          if (index === 0) {
-            if (nextnext === "I") {
-              primary += "J";
-              secondary += "J";
-            } else {
-              primary += "K";
-              secondary += "K";
-            }
-            index += 2;
-            break;
-          }
-          if (
-            // Such as `Hugh`.  The comma is not a bug.
-            (subvalue = characters[index - 2], subvalue === "B" || subvalue === "H" || subvalue === "D") || // Such as `bough`.  The comma is not a bug.
-            (subvalue = characters[index - 3], subvalue === "B" || subvalue === "H" || subvalue === "D") || // Such as `Broughton`.  The comma is not a bug.
-            (subvalue = characters[index - 4], subvalue === "B" || subvalue === "H")
-          ) {
-            index += 2;
-            break;
-          }
-          if (index > 2 && previous === "U" && gForF.test(characters[index - 3])) {
-            primary += "F";
-            secondary += "F";
-          } else if (index > 0 && previous !== "I") {
-            primary += "K";
-            secondary += "K";
-          }
-          index += 2;
-          break;
-        }
-        if (next === "N") {
-          if (index === 1 && vowels.test(characters[0]) && !isSlavoGermanic) {
-            primary += "KN";
-            secondary += "N";
-          } else if (normalized.slice(index + 2, index + 4) !== "EY" && normalized.slice(index + 1) !== "Y" && !isSlavoGermanic) {
-            primary += "N";
-            secondary += "KN";
-          } else {
-            primary += "KN";
-            secondary += "KN";
-          }
-          index += 2;
-          break;
-        }
-        if (normalized.slice(index + 1, index + 3) === "LI" && !isSlavoGermanic) {
-          primary += "KL";
-          secondary += "L";
-          index += 2;
-          break;
-        }
-        if (index === 0 && initialGForKj.test(normalized.slice(1, 3))) {
-          primary += "K";
-          secondary += "J";
-          index += 2;
-          break;
-        }
-        if (normalized.slice(index + 1, index + 3) === "ER" && previous !== "I" && previous !== "E" && !initialAngerException.test(normalized.slice(0, 6)) || next === "Y" && !gForKj.test(previous)) {
-          primary += "K";
-          secondary += "J";
-          index += 2;
-          break;
-        }
-        if (next === "E" || next === "I" || next === "Y" || (previous === "A" || previous === "O") && next === "G" && nextnext === "I") {
-          if (normalized.slice(index + 1, index + 3) === "ET" || isGermanic) {
-            primary += "K";
-            secondary += "K";
-          } else {
-            primary += "J";
-            secondary += normalized.slice(index + 1, index + 5) === "IER " ? "J" : "K";
-          }
-          index += 2;
-          break;
-        }
-        if (next === "G") {
-          index++;
-        }
-        index++;
-        primary += "K";
-        secondary += "K";
-        break;
-      case "H":
-        if (vowels.test(next) && (index === 0 || vowels.test(previous))) {
-          primary += "H";
-          secondary += "H";
-          index++;
-        }
-        index++;
-        break;
-      case "J":
-        if (normalized.slice(index, index + 4) === "JOSE" || normalized.slice(0, 4) === "SAN ") {
-          if (normalized.slice(0, 4) === "SAN " || index === 0 && characters[index + 4] === " ") {
-            primary += "H";
-            secondary += "H";
-          } else {
-            primary += "J";
-            secondary += "H";
-          }
-          index++;
-          break;
-        }
-        if (index === 0) {
-          primary += "J";
-          secondary += "A";
-        } else if (!isSlavoGermanic && (next === "A" || next === "O") && vowels.test(previous)) {
-          primary += "J";
-          secondary += "H";
-        } else if (index === last) {
-          primary += "J";
-        } else if (previous !== "S" && previous !== "K" && previous !== "L" && !jForJException.test(next)) {
-          primary += "J";
-          secondary += "J";
-        } else if (next === "J") {
-          index++;
-        }
-        index++;
-        break;
-      case "K":
-        if (next === "K") {
-          index++;
-        }
-        primary += "K";
-        secondary += "K";
-        index++;
-        break;
-      case "L":
-        if (next === "L") {
-          if (index === length - 3 && (previous === "A" && nextnext === "E" || previous === "I" && (nextnext === "O" || nextnext === "A")) || previous === "A" && nextnext === "E" && (characters[last] === "A" || characters[last] === "O" || alle.test(normalized.slice(last - 1, length)))) {
-            primary += "L";
-            index += 2;
-            break;
-          }
-          index++;
-        }
-        primary += "L";
-        secondary += "L";
-        index++;
-        break;
-      case "M":
-        if (next === "M" || // Such as `dumb`, `thumb`.
-        previous === "U" && next === "B" && (index + 1 === last || normalized.slice(index + 2, index + 4) === "ER")) {
-          index++;
-        }
-        index++;
-        primary += "M";
-        secondary += "M";
-        break;
-      case "N":
-        if (next === "N") {
-          index++;
-        }
-        index++;
-        primary += "N";
-        secondary += "N";
-        break;
-      case "\xD1":
-        index++;
-        primary += "N";
-        secondary += "N";
-        break;
-      case "P":
-        if (next === "H") {
-          primary += "F";
-          secondary += "F";
-          index += 2;
-          break;
-        }
-        subvalue = next;
-        if (subvalue === "P" || subvalue === "B") {
-          index++;
-        }
-        index++;
-        primary += "P";
-        secondary += "P";
-        break;
-      case "Q":
-        if (next === "Q") {
-          index++;
-        }
-        index++;
-        primary += "K";
-        secondary += "K";
-        break;
-      case "R":
-        if (index === last && !isSlavoGermanic && previous === "E" && characters[index - 2] === "I" && characters[index - 4] !== "M" && characters[index - 3] !== "E" && characters[index - 3] !== "A") {
-          secondary += "R";
-        } else {
-          primary += "R";
-          secondary += "R";
-        }
-        if (next === "R") {
-          index++;
-        }
-        index++;
-        break;
-      case "S":
-        if (next === "L" && (previous === "I" || previous === "Y")) {
-          index++;
-          break;
-        }
-        if (index === 0 && normalized.slice(1, 5) === "UGAR") {
-          primary += "X";
-          secondary += "S";
-          index++;
-          break;
-        }
-        if (next === "H") {
-          if (hForS.test(normalized.slice(index + 1, index + 5))) {
-            primary += "S";
-            secondary += "S";
-          } else {
-            primary += "X";
-            secondary += "X";
-          }
-          index += 2;
-          break;
-        }
-        if (next === "I" && (nextnext === "O" || nextnext === "A")) {
-          if (isSlavoGermanic) {
-            primary += "S";
-            secondary += "S";
-          } else {
-            primary += "S";
-            secondary += "X";
-          }
-          index += 3;
-          break;
-        }
-        if (next === "Z" || index === 0 && (next === "L" || next === "M" || next === "N" || next === "W")) {
-          primary += "S";
-          secondary += "X";
-          if (next === "Z") {
-            index++;
-          }
-          index++;
-          break;
-        }
-        if (next === "C") {
-          if (nextnext === "H") {
-            subvalue = normalized.slice(index + 3, index + 5);
-            if (dutchSch.test(subvalue)) {
-              if (subvalue === "ER" || subvalue === "EN") {
-                primary += "X";
-                secondary += "SK";
-              } else {
-                primary += "SK";
-                secondary += "SK";
-              }
-              index += 3;
-              break;
-            }
-            if (index === 0 && !vowels.test(characters[3]) && characters[3] !== "W") {
-              primary += "X";
-              secondary += "S";
-            } else {
-              primary += "X";
-              secondary += "X";
-            }
-            index += 3;
-            break;
-          }
-          if (nextnext === "I" || nextnext === "E" || nextnext === "Y") {
-            primary += "S";
-            secondary += "S";
-            index += 3;
-            break;
-          }
-          primary += "SK";
-          secondary += "SK";
-          index += 3;
-          break;
-        }
-        subvalue = normalized.slice(index - 2, index);
-        if (index === last && (subvalue === "AI" || subvalue === "OI")) {
-          secondary += "S";
-        } else {
-          primary += "S";
-          secondary += "S";
-        }
-        if (next === "S") {
-          index++;
-        }
-        index++;
-        break;
-      case "T":
-        if (next === "I" && nextnext === "O" && characters[index + 3] === "N") {
-          primary += "X";
-          secondary += "X";
-          index += 3;
-          break;
-        }
-        subvalue = normalized.slice(index + 1, index + 3);
-        if (next === "I" && nextnext === "A" || next === "C" && nextnext === "H") {
-          primary += "X";
-          secondary += "X";
-          index += 3;
-          break;
-        }
-        if (next === "H" || next === "T" && nextnext === "H") {
-          if (isGermanic || (nextnext === "O" || nextnext === "A") && characters[index + 3] === "M") {
-            primary += "T";
-            secondary += "T";
-          } else {
-            primary += "0";
-            secondary += "T";
-          }
-          index += 2;
-          break;
-        }
-        if (next === "T" || next === "D") {
-          index++;
-        }
-        index++;
-        primary += "T";
-        secondary += "T";
-        break;
-      case "V":
-        if (next === "V") {
-          index++;
-        }
-        primary += "F";
-        secondary += "F";
-        index++;
-        break;
-      case "W":
-        if (next === "R") {
-          primary += "R";
-          secondary += "R";
-          index += 2;
-          break;
-        }
-        if (index === 0) {
-          if (vowels.test(next)) {
-            primary += "A";
-            secondary += "F";
-          } else if (next === "H") {
-            primary += "A";
-            secondary += "A";
-          }
-        }
-        if ((previous === "E" || previous === "O") && next === "S" && nextnext === "K" && (characters[index + 3] === "I" || characters[index + 3] === "Y") || // Maybe a bug? Shouldn't this be general Germanic?
-        normalized.slice(0, 3) === "SCH" || index === last && vowels.test(previous)) {
-          secondary += "F";
-          index++;
-          break;
-        }
-        if (next === "I" && (nextnext === "C" || nextnext === "T") && characters[index + 3] === "Z") {
-          primary += "TS";
-          secondary += "FX";
-          index += 4;
-          break;
-        }
-        index++;
-        break;
-      case "X":
-        if (!(index === last && // Bug: IAU and EAU also match by AU
-        // (/IAU|EAU/.test(normalized.slice(index - 3, index))) ||
-        previous === "U" && (characters[index - 2] === "A" || characters[index - 2] === "O"))) {
-          primary += "KS";
-          secondary += "KS";
-        }
-        if (next === "C" || next === "X") {
-          index++;
-        }
-        index++;
-        break;
-      case "Z":
-        if (next === "H") {
-          primary += "J";
-          secondary += "J";
-          index += 2;
-          break;
-        } else if (next === "Z" && (nextnext === "A" || nextnext === "I" || nextnext === "O") || isSlavoGermanic && index > 0 && previous !== "T") {
-          primary += "S";
-          secondary += "TS";
-        } else {
-          primary += "S";
-          secondary += "S";
-        }
-        if (next === "Z") {
-          index++;
-        }
-        index++;
-        break;
-      default:
-        index++;
-    }
-  }
-  return [primary, secondary];
-}
-var vowels, slavoGermanic, germanic, initialExceptions, initialGreekCh, greekCh, chForKh, gForF, initialGForKj, initialAngerException, gForKj, jForJException, alle, hForS, dutchSch;
-var init_double_metaphone = __esm({
-  "node_modules/double-metaphone/index.js"() {
-    vowels = /[AEIOUY]/;
-    slavoGermanic = /W|K|CZ|WITZ/;
-    germanic = /^(VAN |VON |SCH)/;
-    initialExceptions = /^(GN|KN|PN|WR|PS)/;
-    initialGreekCh = /^CH(IA|EM|OR([^E])|YM|ARAC|ARIS)/;
-    greekCh = /ORCHES|ARCHIT|ORCHID/;
-    chForKh = /[ BFHLMNRVW]/;
-    gForF = /[CGLRT]/;
-    initialGForKj = /Y[\s\S]|E[BILPRSY]|I[BELN]/;
-    initialAngerException = /^[DMR]ANGER/;
-    gForKj = /[EGIR]/;
-    jForJException = /[LTKSNMBZ]/;
-    alle = /AS|OS/;
-    hForS = /EIM|OEK|OLM|OLZ/;
-    dutchSch = /E[DMNR]|UY|OO/;
-  }
-});
-
-// node_modules/fastest-levenshtein/mod.js
-var require_mod = __commonJS({
-  "node_modules/fastest-levenshtein/mod.js"(exports) {
-    "use strict";
-    exports.__esModule = true;
-    exports.distance = exports.closest = void 0;
-    var peq = new Uint32Array(65536);
-    var myers_32 = function(a, b) {
-      var n = a.length;
-      var m = b.length;
-      var lst = 1 << n - 1;
-      var pv = -1;
-      var mv = 0;
-      var sc = n;
-      var i = n;
-      while (i--) {
-        peq[a.charCodeAt(i)] |= 1 << i;
-      }
-      for (i = 0; i < m; i++) {
-        var eq = peq[b.charCodeAt(i)];
-        var xv = eq | mv;
-        eq |= (eq & pv) + pv ^ pv;
-        mv |= ~(eq | pv);
-        pv &= eq;
-        if (mv & lst) {
-          sc++;
-        }
-        if (pv & lst) {
-          sc--;
-        }
-        mv = mv << 1 | 1;
-        pv = pv << 1 | ~(xv | mv);
-        mv &= xv;
-      }
-      i = n;
-      while (i--) {
-        peq[a.charCodeAt(i)] = 0;
-      }
-      return sc;
-    };
-    var myers_x = function(b, a) {
-      var n = a.length;
-      var m = b.length;
-      var mhc = [];
-      var phc = [];
-      var hsize = Math.ceil(n / 32);
-      var vsize = Math.ceil(m / 32);
-      for (var i = 0; i < hsize; i++) {
-        phc[i] = -1;
-        mhc[i] = 0;
-      }
-      var j = 0;
-      for (; j < vsize - 1; j++) {
-        var mv_1 = 0;
-        var pv_1 = -1;
-        var start_1 = j * 32;
-        var vlen_1 = Math.min(32, m) + start_1;
-        for (var k = start_1; k < vlen_1; k++) {
-          peq[b.charCodeAt(k)] |= 1 << k;
-        }
-        for (var i = 0; i < n; i++) {
-          var eq = peq[a.charCodeAt(i)];
-          var pb = phc[i / 32 | 0] >>> i & 1;
-          var mb = mhc[i / 32 | 0] >>> i & 1;
-          var xv = eq | mv_1;
-          var xh = ((eq | mb) & pv_1) + pv_1 ^ pv_1 | eq | mb;
-          var ph = mv_1 | ~(xh | pv_1);
-          var mh = pv_1 & xh;
-          if (ph >>> 31 ^ pb) {
-            phc[i / 32 | 0] ^= 1 << i;
-          }
-          if (mh >>> 31 ^ mb) {
-            mhc[i / 32 | 0] ^= 1 << i;
-          }
-          ph = ph << 1 | pb;
-          mh = mh << 1 | mb;
-          pv_1 = mh | ~(xv | ph);
-          mv_1 = ph & xv;
-        }
-        for (var k = start_1; k < vlen_1; k++) {
-          peq[b.charCodeAt(k)] = 0;
-        }
-      }
-      var mv = 0;
-      var pv = -1;
-      var start = j * 32;
-      var vlen = Math.min(32, m - start) + start;
-      for (var k = start; k < vlen; k++) {
-        peq[b.charCodeAt(k)] |= 1 << k;
-      }
-      var score = m;
-      for (var i = 0; i < n; i++) {
-        var eq = peq[a.charCodeAt(i)];
-        var pb = phc[i / 32 | 0] >>> i & 1;
-        var mb = mhc[i / 32 | 0] >>> i & 1;
-        var xv = eq | mv;
-        var xh = ((eq | mb) & pv) + pv ^ pv | eq | mb;
-        var ph = mv | ~(xh | pv);
-        var mh = pv & xh;
-        score += ph >>> m - 1 & 1;
-        score -= mh >>> m - 1 & 1;
-        if (ph >>> 31 ^ pb) {
-          phc[i / 32 | 0] ^= 1 << i;
-        }
-        if (mh >>> 31 ^ mb) {
-          mhc[i / 32 | 0] ^= 1 << i;
-        }
-        ph = ph << 1 | pb;
-        mh = mh << 1 | mb;
-        pv = mh | ~(xv | ph);
-        mv = ph & xv;
-      }
-      for (var k = start; k < vlen; k++) {
-        peq[b.charCodeAt(k)] = 0;
-      }
-      return score;
-    };
-    var distance5 = function(a, b) {
-      if (a.length < b.length) {
-        var tmp = b;
-        b = a;
-        a = tmp;
-      }
-      if (b.length === 0) {
-        return a.length;
-      }
-      if (a.length <= 32) {
-        return myers_32(a, b);
-      }
-      return myers_x(a, b);
-    };
-    exports.distance = distance5;
-    var closest = function(str, arr) {
-      var min_distance = Infinity;
-      var min_index = 0;
-      for (var i = 0; i < arr.length; i++) {
-        var dist = distance5(str, arr[i]);
-        if (dist < min_distance) {
-          min_distance = dist;
-          min_index = i;
-        }
-      }
-      return arr[min_index];
-    };
-    exports.closest = closest;
-  }
-});
-
-// src/core/stoplist.ts
-function freeze(set) {
-  const refuse2 = () => {
-    throw new TypeError("STOPLIST is read-only");
-  };
-  set.add = refuse2;
-  set.delete = refuse2;
-  set.clear = refuse2;
-  return Object.freeze(set);
-}
-var WORDS, STOPLIST;
-var init_stoplist = __esm({
-  "src/core/stoplist.ts"() {
-    WORDS = `
-a
-abilities
-ability
-able
-about
-above
-abroad
-absent
-absolute
-absolutely
-accept
-accepted
-accepts
-access
-accordingly
-account
-accounts
-accurate
-achieve
-achieved
-achieves
-across
-act
-acted
-acting
-action
-actions
-active
-activity
-actors
-acts
-actual
-actually
-add
-added
-adding
-additional
-address
-addresses
-adds
-adjust
-admin
-admit
-admitted
-adult
-adults
-advance
-advanced
-advantage
-advice
-affect
-affects
-afford
-afraid
-after
-afternoon
-afterwards
-again
-against
-age
-agencies
-agency
-agent
-agents
-ages
-aggressive
-ago
-agree
-agreed
-agreement
-agrees
-ahead
-aid
-aim
-air
-airports
-alarm
-album
-alike
-alive
-all
-allow
-allowed
-allows
-almost
-alone
-along
-already
-also
-alter
-alternative
-although
-altogether
-always
-am
-amazing
-among
-amount
-amounts
-an
-analysis
-ancient
-and
-anger
-angle
-angry
-animal
-animals
-announce
-annual
-another
-answer
-answered
-answers
-anxious
-any
-anybody
-anymore
-anyone
-anything
-anyway
-anywhere
-apart
-apologize
-app
-apparent
-apparently
-appeal
-appear
-appeared
-appears
-apple
-apples
-application
-applications
-applied
-applies
-apply
-approach
-appropriate
-approve
-approved
-apps
-april
-are
-area
-areas
-argue
-argued
-argument
-arm
-arms
-army
-around
-array
-arrays
-arrive
-arrived
-arrives
-art
-article
-artist
-artists
-arts
-as
-ash
-ashes
-aside
-ask
-asked
-asking
-asks
-asleep
-aspect
-assume
-assumed
-at
-attach
-attached
-attack
-attempt
-attend
-attention
-audience
-august
-aunt
-auth
-author
-auto
-automatic
-autumn
-available
-average
-avoid
-avoided
-awake
-award
-aware
-away
-awesome
-awful
-babies
-baby
-back
-backend
-background
-backup
-backward
-bad
-badge
-badly
-bag
-bags
-bake
-balance
-ball
-balls
-band
-bank
-banks
-bar
-bare
-barely
-bars
-base
-based
-bases
-basic
-basically
-basis
-batch
-bath
-baths
-battery
-battle
-be
-beach
-bear
-bears
-beat
-beautiful
-beauty
-became
-because
-become
-becomes
-becoming
-bed
-beds
-been
-beer
-before
-began
-begin
-beginning
-begins
-begun
-behind
-being
-believe
-believed
-believes
-bells
-belong
-belongs
-below
-belt
-bench
-bend
-beneath
-benefit
-benefits
-beside
-besides
-best
-bet
-better
-between
-beyond
-big
-bike
-bill
-bills
-bin
-binary
-bind
-bird
-birds
-birth
-birthday
-bit
-bite
-bits
-bitter
-black
-blame
-blank
-blind
-block
-blocks
-blog
-blogs
-blood
-blow
-blue
-board
-boards
-boat
-boats
-bodies
-body
-bold
-bond
-bone
-bones
-bonus
-book
-books
-boolean
-boot
-border
-born
-borrow
-boss
-bosses
-both
-bother
-bottle
-bottles
-bottom
-bottoms
-bought
-bounce
-bound
-box
-boxes
-boy
-boys
-brain
-brains
-branch
-branches
-brand
-brands
-brave
-bread
-break
-breakfast
-breaks
-breath
-breathe
-bridge
-bridges
-brief
-briefly
-bright
-brilliant
-bring
-bringing
-brings
-broad
-broke
-broken
-brother
-brothers
-brought
-brown
-browse
-browser
-browsers
-budget
-bug
-bugs
-build
-builder
-building
-buildings
-builds
-built
-bulk
-bunch
-burn
-burned
-bus
-buses
-business
-busy
-but
-butter
-button
-buttons
-buy
-buying
-by
-bye
-cabinet
-cable
-cables
-cache
-cached
-cake
-cakes
-calendar
-call
-callback
-called
-calling
-calls
-calm
-came
-camera
-cameras
-camp
-campaign
-camps
-can
-cancel
-cancer
-candidate
-cannot
-cap
-capable
-capacity
-capital
-caps
-captain
-capture
-car
-card
-cards
-care
-career
-careers
-careful
-carefully
-carried
-carries
-carry
-carrying
-cars
-case
-cases
-cash
-cast
-casual
-cat
-catch
-catches
-category
-cats
-cause
-caused
-causes
-cell
-cells
-center
-centers
-central
-century
-certain
-certainly
-chain
-chains
-chair
-chairman
-chairs
-challenge
-champion
-chance
-chances
-change
-changed
-changes
-changing
-channel
-channels
-chapter
-chapters
-character
-characters
-charge
-charged
-charges
-chart
-charts
-chase
-cheap
-check
-checked
-checking
-checks
-cheese
-chemical
-chest
-chicken
-chief
-child
-children
-chip
-chips
-choice
-choices
-choose
-chooses
-chose
-church
-circle
-circles
-cities
-citizen
-city
-civil
-claim
-claims
-class
-classes
-classic
-clean
-cleaned
-clear
-cleared
-clearly
-clever
-click
-clicked
-client
-clients
-climate
-climb
-climbed
-clinical
-clock
-clocks
-close
-closed
-closely
-closer
-closes
-closing
-cloth
-clothes
-cloud
-club
-clubs
-clue
-cluster
-coach
-coast
-coat
-coats
-code
-codes
-coffee
-cold
-collect
-collected
-collection
-college
-color
-colors
-column
-columns
-combine
-come
-comes
-comfort
-comfortable
-coming
-command
-comment
-comments
-commercial
-commit
-commits
-common
-communities
-community
-companies
-company
-compare
-compared
-compile
-compiler
-complete
-completed
-completely
-complex
-component
-components
-computer
-computers
-concept
-concepts
-concern
-condition
-conditions
-conduct
-conference
-confidence
-confident
-config
-confirm
-confirmed
-conflict
-connect
-connected
-connection
-connections
-conscious
-consider
-considered
-consist
-consistent
-console
-constant
-constantly
-contact
-contacts
-contain
-container
-contains
-contemporary
-content
-contents
-contest
-context
-continue
-continued
-continues
-contract
-contracts
-control
-controlled
-controls
-convenient
-convert
-cook
-cookie
-cookies
-cool
-cooper
-copied
-copies
-copy
-core
-corner
-corners
-corporate
-correct
-cost
-costs
-could
-council
-count
-counted
-counter
-countries
-country
-counts
-county
-couple
-courage
-course
-courses
-court
-courts
-cousin
-cover
-covered
-covers
-crash
-crashed
-crazy
-cream
-create
-created
-creates
-creating
-creative
-credit
-credits
-crew
-crews
-crime
-critical
-cross
-crossed
-crowd
-crucial
-cruel
-cry
-cube
-cultural
-culture
-cup
-cups
-curious
-current
-currently
-cursor
-curve
-custom
-customer
-customers
-cut
-cutting
-cycle
-cycles
-dad
-daily
-damage
-dance
-danger
-dangerous
-dark
-data
-database
-databases
-date
-dates
-daughter
-day
-days
-dead
-deaf
-deal
-deals
-dealt
-dear
-death
-debate
-debt
-debug
-decade
-decades
-december
-decent
-decide
-decided
-decides
-decision
-decisions
-deck
-deep
-deeply
-default
-defense
-define
-defined
-definite
-definitely
-degree
-degrees
-delay
-delicate
-deliver
-delivered
-demand
-demands
-democratic
-dense
-deny
-depend
-dependent
-depends
-deploy
-deployed
-deployment
-depth
-describe
-described
-design
-designed
-desk
-desks
-desktop
-desperate
-despite
-destroy
-detail
-details
-determine
-dev
-develop
-developed
-development
-device
-devices
-dialogue
-did
-die
-died
-diet
-difference
-differences
-different
-difficult
-dig
-digital
-dinner
-dinners
-direct
-direction
-directions
-directly
-director
-directories
-directory
-dirt
-dirty
-disable
-discover
-discuss
-discussed
-discussion
-disease
-dish
-display
-distance
-distant
-distinct
-district
-dive
-diverse
-divide
-do
-docs
-doctor
-doctors
-document
-documents
-does
-dog
-dogs
-doing
-dollar
-dollars
-domain
-domains
-domestic
-done
-door
-doors
-dot
-double
-doubt
-doubts
-down
-download
-downloads
-downstairs
-draft
-drafts
-drag
-dragged
-drama
-dramatic
-draw
-drawn
-dream
-dreamed
-dreams
-dress
-dressed
-drink
-drinks
-drive
-driver
-drivers
-drives
-drop
-dropped
-dropping
-drops
-drove
-drug
-dry
-dual
-due
-dull
-dumb
-dump
-during
-dust
-duty
-dynamic
-each
-eager
-ear
-early
-earn
-ears
-earth
-ease
-easily
-east
-eastern
-easy
-eat
-eaten
-economic
-economy
-edge
-edit
-editor
-education
-educational
-effect
-effective
-effects
-efficient
-effort
-efforts
-egg
-eggs
-eight
-either
-elderly
-elect
-election
-electric
-electronic
-elegant
-element
-elements
-else
-elsewhere
-email
-emails
-embed
-emerge
-emotion
-emotional
-employee
-employees
-empty
-enable
-enabled
-encode
-end
-ended
-ending
-endpoint
-endpoints
-ends
-enemy
-energy
-engine
-engines
-enjoy
-enjoyed
-enormous
-enough
-ensure
-enter
-entered
-entire
-entirely
-entries
-entry
-env
-environment
-environments
-equal
-equally
-error
-errors
-escape
-especially
-essay
-essential
-establish
-estimate
-etc
-ethnic
-even
-evening
-event
-events
-eventually
-ever
-every
-everybody
-everyone
-everything
-everywhere
-evidence
-evident
-exact
-exactly
-example
-examples
-excellent
-except
-exceptions
-exchange
-excited
-exciting
-exclusive
-excuse
-executive
-exercise
-exist
-existing
-exists
-expect
-expected
-expensive
-experience
-experiences
-experimental
-expert
-experts
-explain
-explained
-export
-express
-extend
-external
-extra
-extreme
-extremely
-eye
-eyes
-fabric
-face
-faces
-fact
-factor
-factory
-facts
-fail
-failed
-failing
-failure
-failures
-fair
-fairly
-faith
-faithful
-fall
-falling
-falls
-false
-familiar
-families
-family
-famous
-fan
-fancy
-fans
-far
-farm
-farms
-fashion
-fast
-fat
-father
-fathers
-fault
-favor
-favorite
-fear
-fears
-feature
-features
-february
-federal
-fee
-feed
-feel
-feeling
-feels
-fees
-feet
-fell
-fellow
-felt
-female
-fence
-fetch
-few
-field
-fields
-fifth
-fight
-fights
-figure
-file
-files
-fill
-fills
-film
-final
-finally
-finance
-financial
-find
-finding
-finds
-fine
-finger
-fingers
-finish
-finished
-finishes
-fire
-fires
-firm
-firms
-first
-fish
-fit
-fits
-five
-fix
-fixed
-fixes
-flag
-flags
-flat
-flexible
-flies
-flight
-flights
-float
-floor
-floors
-flow
-flower
-flown
-flows
-fluid
-fly
-focus
-folder
-folders
-folk
-follow
-followed
-following
-follows
-font
-food
-foods
-foot
-football
-for
-force
-forced
-forces
-foreign
-forest
-forever
-forget
-forgot
-forgotten
-form
-formal
-format
-formed
-former
-forms
-forth
-fortunate
-forward
-found
-four
-frame
-frames
-free
-freedom
-freeze
-frequent
-frequently
-fresh
-friday
-friend
-friendly
-friends
-from
-front
-frontend
-frozen
-fruit
-fuel
-full
-fully
-fun
-function
-functions
-fund
-funds
-funny
-further
-future
-gain
-game
-games
-gap
-gaps
-garden
-gardens
-gas
-gate
-gates
-gather
-gathered
-gave
-general
-generally
-generate
-generation
-generous
-gentle
-gently
-genuine
-get
-gets
-getting
-giant
-gift
-gifts
-girl
-girls
-git
-give
-given
-gives
-giving
-glad
-glass
-glasses
-global
-go
-goal
-goals
-god
-goes
-going
-gold
-golden
-gone
-good
-goods
-gorgeous
-got
-gotten
-government
-grab
-grabbed
-grade
-grades
-gradual
-gradually
-grand
-grant
-graph
-graphic
-graphical
-graphics
-graphs
-grateful
-great
-greatly
-green
-grew
-grey
-grid
-gross
-ground
-group
-groups
-grow
-grows
-growth
-guard
-guards
-guess
-guessed
-guest
-guests
-guide
-guides
-guilty
-gun
-guns
-guy
-guys
-habit
-habits
-had
-hair
-half
-hall
-halls
-hand
-handle
-handled
-handles
-hands
-hang
-hangs
-happen
-happened
-happens
-happy
-hard
-hardly
-harsh
-has
-hash
-hat
-hate
-hates
-hats
-have
-having
-he
-head
-header
-headers
-heads
-health
-healthy
-hear
-heard
-hears
-heart
-hearts
-heat
-heavily
-heavy
-height
-heights
-held
-hello
-help
-helped
-helpers
-helpful
-helping
-helps
-her
-here
-hero
-heroes
-herself
-hey
-hi
-hidden
-hide
-hides
-high
-highly
-hill
-hills
-him
-himself
-hire
-his
-historic
-historical
-history
-hit
-hits
-hold
-holding
-holds
-hole
-holes
-holiday
-holidays
-holy
-home
-homes
-honest
-honestly
-hook
-hooks
-hope
-hoped
-hopefully
-hopes
-horrible
-horse
-horses
-hospital
-hospitals
-host
-hosting
-hosts
-hot
-hotel
-hotels
-hour
-hours
-house
-houses
-how
-however
-huge
-human
-humans
-hundred
-hung
-hungry
-hurt
-hurts
-husband
-husbands
-i
-ice
-icons
-idea
-ideal
-ideas
-identical
-identify
-if
-ignore
-ill
-illegal
-image
-images
-imagine
-imagined
-immediate
-immediately
-immense
-impact
-impacts
-import
-important
-imports
-impossible
-impressive
-improve
-in
-inch
-inches
-include
-includes
-including
-income
-increase
-increased
-increasingly
-indeed
-independent
-index
-indexes
-indicate
-individual
-indoor
-industrial
-industries
-industry
-inevitable
-info
-information
-initial
-inject
-inner
-innocent
-input
-inputs
-inside
-install
-installed
-instance
-instances
-instead
-integer
-intended
-intense
-interest
-interesting
-interests
-interface
-internal
-international
-internet
-interview
-interviews
-intimate
-into
-introduce
-invest
-invisible
-involve
-iron
-is
-island
-islands
-issue
-issues
-it
-item
-items
-its
-itself
-jail
-january
-jealous
-job
-jobs
-join
-joined
-joins
-joint
-joke
-journey
-joy
-judge
-july
-jump
-jumped
-june
-junior
-just
-justice
-keen
-keep
-keeping
-keeps
-kept
-kernel
-key
-keyboard
-keys
-kick
-kicked
-kid
-kids
-kill
-killed
-kills
-kind
-king
-kings
-kitchen
-kitchens
-knee
-knees
-knew
-knife
-knock
-know
-knowing
-knowledge
-known
-knows
-label
-labels
-labor
-lack
-lacked
-lacking
-lacks
-lady
-lake
-lakes
-lamp
-lamps
-land
-lands
-language
-languages
-lap
-laptop
-large
-largely
-last
-lasted
-late
-lately
-later
-latest
-latter
-laugh
-laughed
-launch
-law
-laws
-lawyer
-lawyers
-lay
-layer
-layers
-layout
-lazy
-lead
-leader
-leaders
-leading
-leads
-leaf
-league
-lean
-learn
-learned
-learns
-least
-leave
-leaves
-leaving
-led
-left
-leg
-legal
-legs
-length
-less
-lesson
-lessons
-let
-lets
-letter
-letters
-letting
-level
-levels
-liberal
-libraries
-library
-license
-licenses
-lie
-lies
-life
-lift
-lifted
-light
-lights
-like
-likely
-likes
-likewise
-limit
-limited
-limits
-line
-lines
-link
-links
-lip
-lips
-list
-listed
-listen
-listened
-lists
-literally
-little
-live
-lively
-lives
-living
-load
-loader
-loads
-loan
-loans
-local
-locate
-location
-lock
-locked
-locking
-locks
-log
-logging
-logical
-login
-logins
-logout
-logs
-lonely
-long
-look
-looked
-looking
-looks
-loop
-loops
-loose
-lose
-loses
-loss
-losses
-lost
-lot
-lots
-loud
-love
-loved
-lovely
-loves
-loving
-low
-lower
-loyal
-luck
-lucky
-lunch
-machine
-machines
-mad
-made
-magazine
-magic
-mail
-mails
-main
-mainly
-maintain
-major
-make
-makes
-making
-male
-man
-manage
-managed
-manager
-managers
-manages
-manner
-many
-map
-maps
-march
-marine
-mark
-marked
-market
-markets
-marriage
-marry
-mass
-massive
-master
-masters
-match
-matches
-material
-materials
-math
-matter
-matters
-mature
-maximum
-may
-maybe
-me
-meal
-meals
-mean
-meaning
-meanings
-means
-meant
-meanwhile
-measure
-measured
-measures
-meat
-media
-medical
-medium
-meet
-meeting
-meetings
-meets
-member
-members
-memories
-memory
-men
-mental
-mention
-mentioned
-menu
-menus
-mere
-merely
-merge
-merged
-message
-messages
-met
-metal
-metals
-method
-methods
-metric
-metrics
-middle
-might
-migrate
-migration
-migrations
-mild
-mile
-miles
-military
-milk
-million
-mind
-minds
-mine
-mines
-minimum
-minor
-minute
-minutes
-mirror
-miss
-missed
-missing
-mission
-missions
-mistake
-mistakes
-mix
-mixed
-mobile
-mock
-mocks
-mode
-model
-models
-moderate
-modern
-modes
-modest
-module
-modules
-moment
-moments
-monday
-money
-monitor
-monitors
-month
-months
-mood
-moon
-moral
-more
-morning
-mornings
-most
-mostly
-mother
-mothers
-motion
-motions
-mount
-mountain
-mountains
-mouse
-mouth
-mouths
-move
-moved
-moves
-movie
-movies
-moving
-much
-multiple
-murder
-muscle
-music
-must
-mutual
-my
-myself
-naked
-name
-named
-names
-narrow
-nation
-national
-nations
-native
-natural
-naturally
-nature
-natures
-near
-nearly
-neat
-necessarily
-necessary
-neck
-need
-needed
-needs
-negative
-neighbor
-neither
-nerve
-nervous
-net
-nets
-network
-networks
-neutral
-never
-nevertheless
-new
-news
-next
-nice
-night
-nights
-nine
-no
-noble
-nobody
-node
-nodes
-noise
-noises
-none
-nonetheless
-noon
-nor
-normal
-normally
-north
-northern
-nose
-not
-notable
-note
-noted
-notes
-nothing
-notice
-noticed
-notices
-novel
-novels
-november
-now
-nowhere
-null
-number
-numbers
-numerous
-nurse
-nurses
-object
-objects
-observe
-obtain
-obvious
-obviously
-occasionally
-occur
-ocean
-oceans
-october
-odd
-of
-off
-offer
-offered
-offers
-office
-officer
-officers
-offices
-official
-offline
-often
-oh
-oil
-oils
-ok
-okay
-old
-on
-once
-one
-ones
-online
-only
-onto
-open
-opened
-opening
-opens
-operate
-operation
-opinion
-opinions
-opposite
-option
-options
-or
-orange
-order
-ordered
-orders
-ordinary
-organize
-origin
-original
-origins
-other
-otherwise
-ought
-our
-ours
-out
-outcome
-outdoor
-outer
-outputs
-outside
-oven
-over
-overall
-overseas
-own
-owned
-owner
-owners
-owns
-pace
-pack
-package
-packages
-packed
-page
-pages
-paid
-pain
-painful
-paint
-painted
-pair
-pairs
-pale
-panel
-panels
-paper
-papers
-parallel
-parent
-parents
-park
-parks
-parse
-parser
-part
-partial
-particular
-parties
-partly
-partner
-partners
-parts
-party
-pass
-passed
-passes
-passive
-password
-past
-patch
-patches
-path
-paths
-patient
-patients
-pattern
-patterns
-pause
-pay
-payload
-pays
-peace
-peaceful
-peak
-pen
-pens
-people
-per
-percent
-perfect
-perfectly
-perform
-perhaps
-period
-periods
-permanent
-permission
-permissions
-person
-personal
-persons
-phase
-phone
-phones
-photo
-photos
-phrase
-phrases
-physical
-physically
-pick
-picked
-picks
-picture
-pictures
-pie
-piece
-pieces
-pilot
-pin
-pink
-pipe
-pipeline
-pipes
-pitch
-pitches
-place
-placed
-places
-plain
-plan
-plane
-planet
-planets
-plans
-plant
-plants
-plate
-plates
-platform
-platforms
-play
-played
-player
-players
-playing
-plays
-pleasant
-please
-plenty
-plugin
-plugins
-plus
-pocket
-pockets
-poem
-poems
-point
-points
-police
-policies
-policy
-polite
-political
-pool
-pools
-poor
-pop
-popular
-port
-ports
-position
-positions
-positive
-possible
-possibly
-post
-posts
-potential
-pound
-pounds
-pour
-power
-powerful
-powers
-practical
-practice
-practices
-pray
-precious
-precise
-prefer
-prefers
-pregnant
-prepare
-prepared
-presence
-present
-presented
-president
-press
-pressed
-pressure
-pretty
-prevent
-prevented
-previous
-previously
-price
-prices
-pride
-primarily
-primary
-prime
-print
-printed
-prints
-prior
-prison
-private
-prize
-prizes
-probably
-problem
-problems
-process
-processes
-produce
-produced
-product
-production
-productive
-products
-professional
-profile
-profiles
-profit
-profits
-profound
-program
-programs
-progress
-project
-projects
-promise
-promised
-promises
-prompt
-proof
-proper
-properly
-properties
-property
-protect
-proud
-prove
-proved
-provide
-provided
-proxy
-public
-publish
-pull
-pulled
-pulls
-pure
-purple
-purpose
-purposes
-push
-pushed
-pushes
-put
-puts
-putting
-quality
-quarter
-queen
-query
-question
-questions
-queue
-queues
-quick
-quickly
-quiet
-quietly
-quite
-quote
-quotes
-race
-races
-radio
-radios
-rail
-rails
-rain
-rains
-raise
-raised
-ran
-random
-range
-ranges
-rank
-ranks
-rapid
-rare
-rarely
-rate
-rates
-rather
-raw
-reach
-reaches
-react
-read
-reader
-reading
-reads
-ready
-real
-realistic
-reality
-realize
-realized
-really
-reason
-reasonable
-reasons
-reboot
-reboots
-recall
-receive
-received
-receives
-recent
-recently
-record
-records
-recover
-red
-reduce
-reduced
-refactor
-refer
-reflect
-reform
-refund
-refunds
-refuse
-refused
-regard
-region
-regions
-regular
-regularly
-rehire
-reject
-rejected
-relabel
-relate
-relation
-relative
-relatively
-release
-released
-releases
-relevant
-reliable
-relief
-relies
-religious
-reload
-reloads
-rely
-remain
-remains
-remarkable
-remember
-remembered
-remind
-reminded
-reminder
-reminders
-reminds
-remote
-remove
-removed
-rename
-renamed
-renames
-render
-rendered
-rent
-repeat
-repeated
-replace
-replaced
-replied
-reply
-repo
-report
-reported
-reports
-repos
-request
-requested
-requests
-require
-required
-research
-resend
-resent
-reserve
-reshape
-resolve
-resolved
-resource
-resources
-respect
-respond
-response
-responses
-responsible
-rest
-restart
-restore
-rests
-result
-results
-retry
-return
-returned
-returns
-reveal
-review
-reviewed
-reviews
-rewind
-rewinds
-rewrite
-rewrites
-rich
-rid
-ride
-rides
-ridiculous
-right
-rigid
-ring
-rings
-rise
-rises
-risk
-risks
-rival
-river
-rivers
-road
-roads
-rock
-rocks
-role
-roles
-roll
-rollback
-rolls
-romantic
-roof
-roofs
-room
-rooms
-root
-roots
-rose
-rough
-roughly
-round
-route
-router
-routes
-row
-rows
-royal
-rule
-rules
-run
-running
-runs
-runtime
-rural
-rush
-sad
-safe
-safety
-said
-sail
-sake
-salary
-sale
-sales
-salt
-same
-sample
-samples
-sand
-sass
-saturday
-sauce
-save
-saved
-saves
-saving
-saw
-say
-saying
-says
-scale
-scan
-scared
-scene
-scenes
-schedule
-schedules
-schema
-scheme
-school
-schools
-science
-sciences
-scientific
-score
-scores
-scratch
-screen
-screens
-script
-scripts
-sea
-search
-searched
-seas
-season
-seasons
-seat
-seats
-second
-secondary
-seconds
-secret
-secrets
-section
-sections
-sector
-secure
-security
-see
-seed
-seeds
-seeing
-seek
-seem
-seemingly
-seems
-seen
-sees
-seldom
-select
-self
-sell
-sells
-send
-sends
-senior
-sense
-sensitive
-sent
-sentence
-separate
-september
-series
-serious
-seriously
-serve
-served
-server
-servers
-serves
-service
-services
-session
-sessions
-set
-sets
-setting
-settings
-settled
-setup
-seven
-several
-severe
-sexual
-shade
-shadow
-shake
-shall
-shallow
-shape
-shaped
-shapes
-share
-shared
-shares
-sharp
-she
-sheet
-sheets
-shell
-shells
-shift
-shine
-ship
-shipped
-ships
-shirt
-shirts
-shock
-shocked
-shoe
-shoes
-shoot
-shoots
-shop
-shops
-short
-shot
-shots
-should
-shoulder
-shoulders
-show
-showed
-showing
-shown
-shows
-shut
-shuts
-shy
-sick
-side
-sides
-sight
-sign
-signal
-signals
-significant
-significantly
-signs
-silence
-silent
-silly
-silver
-similar
-similarly
-simple
-simply
-since
-sing
-single
-sings
-sink
-sir
-sis
-sister
-sit
-site
-sites
-sits
-sitting
-situation
-six
-size
-sizes
-skill
-skills
-skin
-skins
-sky
-sleep
-sleeps
-slice
-slices
-slide
-slides
-slight
-slightly
-slip
-slow
-slowly
-small
-smart
-smell
-smile
-smiled
-smiles
-smoke
-smooth
-smoothly
-snap
-snow
-so
-social
-society
-socket
-soft
-software
-soil
-sold
-solid
-solution
-solutions
-solve
-solved
-some
-somebody
-somehow
-someone
-something
-sometimes
-somewhat
-somewhere
-son
-song
-songs
-sons
-soon
-sophisticated
-sorry
-sort
-sorted
-sorts
-soul
-souls
-sound
-sounds
-source
-sources
-south
-southern
-space
-spaces
-spare
-speak
-speaks
-special
-specific
-specifically
-speech
-speeches
-speed
-speeds
-spell
-spend
-spends
-spent
-spin
-spirit
-spirits
-spiritual
-split
-splits
-spoke
-spoken
-sport
-sports
-spot
-spots
-spread
-spring
-springs
-square
-squares
-stable
-stack
-staff
-stage
-stages
-staging
-stair
-stairs
-stake
-stand
-standard
-standing
-stands
-star
-stare
-stars
-start
-started
-starting
-starts
-startup
-state
-statement
-statements
-states
-static
-station
-stations
-stats
-status
-stay
-stays
-steady
-steal
-steel
-steep
-step
-steps
-stick
-sticks
-sticky
-stiff
-still
-stock
-stocks
-stomach
-stone
-stones
-stop
-stopped
-stopping
-stops
-storage
-store
-stored
-stores
-stories
-storm
-storms
-story
-straight
-strange
-stream
-streams
-street
-streets
-strength
-stress
-stretch
-strict
-strike
-string
-strings
-strip
-strong
-strongly
-structure
-structures
-struggle
-stuck
-student
-students
-studied
-studies
-studio
-study
-stuff
-stupid
-style
-styles
-subject
-subjects
-submit
-subtle
-succeeded
-success
-successful
-such
-sudden
-suddenly
-suffer
-sufficient
-sugar
-suggest
-suggested
-suit
-suitable
-suite
-suits
-summer
-summers
-sun
-sunday
-super
-supply
-support
-supported
-supports
-suppose
-supposed
-supposedly
-sure
-surely
-surface
-surfaces
-surprise
-surprised
-surprising
-survey
-surveys
-survive
-suspect
-sweet
-swift
-swim
-switch
-switched
-switches
-symbol
-symbols
-syntax
-system
-systems
-table
-tables
-tag
-tags
-take
-taken
-takes
-taking
-talk
-talked
-talking
-talks
-tall
-tank
-tanks
-tap
-taps
-target
-targets
-task
-tasks
-taste
-tastes
-tax
-taxes
-tea
-teach
-teacher
-teachers
-teaches
-team
-teams
-tear
-tears
-tech
-technical
-technology
-teen
-tell
-tells
-temperature
-temperatures
-template
-temporary
-ten
-tend
-tender
-tends
-tension
-term
-terms
-terrible
-test
-tested
-tests
-text
-than
-thank
-thanks
-that
-the
-theater
-their
-them
-theme
-themselves
-then
-theory
-there
-thereby
-therefore
-these
-they
-thick
-thin
-thing
-things
-think
-thinking
-thinks
-third
-thirty
-this
-thorough
-thoroughly
-those
-though
-thought
-thousand
-thread
-threat
-three
-throat
-through
-throughout
-throw
-throws
-thumb
-thursday
-thus
-ticket
-tickets
-tie
-ties
-tight
-till
-time
-timeout
-timer
-times
-tiny
-tip
-tips
-tire
-tired
-title
-titles
-to
-today
-toe
-together
-token
-tokens
-told
-tomorrow
-tone
-tones
-tongue
-tonight
-too
-took
-tool
-toolbar
-tools
-tooth
-top
-topic
-topics
-total
-totally
-totals
-touch
-touched
-tough
-tour
-toward
-towards
-tower
-towers
-town
-towns
-toy
-toys
-trace
-track
-tracks
-trade
-trades
-traditional
-traffic
-trail
-trails
-train
-trains
-transfer
-trap
-traps
-trash
-travel
-treat
-treated
-tree
-trees
-tremendous
-trend
-trends
-trial
-trials
-trick
-tricks
-tricky
-tried
-tries
-trip
-trips
-tropical
-trouble
-truck
-trucks
-true
-truly
-trust
-truth
-try
-trying
-tube
-tubes
-tuesday
-turn
-turned
-turning
-turns
-twelve
-twenty
-twice
-two
-type
-typed
-types
-typical
-typically
-ugly
-ultimate
-ultimately
-unable
-uncle
-uncles
-under
-understand
-understands
-understood
-unfair
-unfortunately
-unique
-unit
-unite
-units
-universal
-unknown
-unless
-unlike
-unlikely
-until
-unusual
-up
-update
-updated
-updates
-upload
-upon
-upper
-upset
-upstairs
-urban
-urgent
-us
-use
-used
-useful
-user
-users
-uses
-using
-usual
-usually
-vacation
-vague
-valid
-validate
-validation
-valley
-valuable
-value
-values
-van
-variable
-variables
-various
-vast
-vector
-vehicle
-version
-versions
-vertical
-very
-vet
-victim
-video
-videos
-view
-views
-village
-villages
-violence
-violent
-virtual
-virtually
-visible
-visit
-visited
-visits
-visual
-vital
-vivid
-voice
-voices
-volume
-volumes
-vote
-votes
-wage
-wages
-wait
-waiting
-waits
-wake
-walk
-walked
-walking
-walks
-wall
-walls
-want
-wanted
-wants
-war
-warm
-warn
-warned
-wars
-was
-wash
-washed
-waste
-wasted
-watch
-watched
-watches
-watching
-water
-wave
-waves
-way
-ways
-we
-weak
-wealth
-wealthy
-weapon
-weapons
-wear
-wears
-weather
-web
-webs
-website
-wedding
-weddings
-wednesday
-week
-weekend
-weekends
-weekly
-weeks
-weight
-weights
-weird
-welcome
-well
-went
-were
-west
-western
-wet
-what
-whatever
-wheel
-wheels
-when
-whenever
-where
-whether
-which
-while
-white
-who
-whole
-whom
-whose
-why
-wide
-widely
-widget
-wife
-wild
-will
-willing
-win
-wind
-window
-windows
-wine
-wing
-wings
-winner
-wins
-winter
-winters
-wire
-wires
-wise
-wish
-wishes
-with
-within
-without
-witness
-wives
-woman
-women
-wonder
-wonderful
-wonders
-wood
-wooden
-woods
-word
-words
-work
-worked
-worker
-workers
-workflow
-working
-works
-workspace
-world
-worlds
-worried
-worry
-worse
-worst
-worth
-worthy
-would
-wound
-wounds
-wrap
-write
-writer
-writers
-writes
-writing
-written
-wrong
-wrote
-yard
-yards
-yeah
-year
-years
-yellow
-yes
-yesterday
-yet
-you
-young
-your
-yours
-yourself
-youth
-zero
-zone
-zones
-zoo
-`;
-    STOPLIST = freeze(new Set(WORDS.split("\n").filter((w) => w.length > 0)));
-  }
-});
-
-// src/core/matcher/tuning.ts
-function loneTokenMinSim(keyLength) {
-  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
-  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
-  return 0;
-}
-function isNonWordToken(lower2) {
-  return NO_LETTERS_RE.test(lower2) || SPELLED_ABBREVIATION_RE.test(lower2);
-}
-var MAX_WINDOW, PHONETIC_BASE, PHONETIC_LENGTH_WEIGHT, MAX_PHONETIC_KEYS_PER_TERM, PHONETIC_MIN_KEY, PHONETIC_MIN_WINDOW, ALIASED_PLAIN_WORD_MIN, PHONETIC_LONE_TOKEN_MIN_SIM, VOWEL_RE, PHONETIC_LONE_KEY3_MIN_SIM, PHONETIC_LONE_KEY4_MIN_SIM, DOMAIN_SUFFIX, NO_LETTERS_RE, SPELLED_ABBREVIATION_RE, FUNCTION_WORDS;
-var init_tuning = __esm({
-  "src/core/matcher/tuning.ts"() {
-    init_caps();
-    MAX_WINDOW = 5;
-    PHONETIC_BASE = 0.9;
-    PHONETIC_LENGTH_WEIGHT = 0.25;
-    MAX_PHONETIC_KEYS_PER_TERM = 24;
-    PHONETIC_MIN_KEY = 3;
-    PHONETIC_MIN_WINDOW = 4;
-    ALIASED_PLAIN_WORD_MIN = 0.88;
-    PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
-    VOWEL_RE = /^[aeiouy]/;
-    PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
-    PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
-    DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
-    NO_LETTERS_RE = /^[^\p{L}]+$/u;
-    SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
-    FUNCTION_WORDS = new Set(
-      `
-a an the
-and or but nor so yet if then than because although while whether unless
-at by for from in into of off on onto to with without about over under up down out through across between among
-after before during until since around near above below behind beside upon toward towards via per
-i me my mine you your yours he him his she hers it its we us our ours they them their theirs
-this that these those who whom whose which what
-am is are was were be been being do does did done have has had having
-can could may might must shall should will would
-not no yes there here now when where why how
-`.split(/\s+/).filter((w) => w.length > 0)
-    );
-  }
-});
-
-// src/core/matcher/text.ts
-function foldDiacritics(s) {
-  if (!NON_ASCII_RE.test(s)) return s;
-  return s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "").replace(ASCII_FOLD_RE, (c) => ASCII_FOLD[c] ?? c);
-}
-function foldLower(s) {
-  return foldDiacritics(s).toLowerCase();
-}
-function alphaOnly(s) {
-  return foldDiacritics(s).replace(/[^\p{L}]+/gu, "").toLowerCase();
-}
-function collapse(s) {
-  return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
-}
-function phoneticKey(s) {
-  const alpha = alphaOnly(s);
-  if (alpha.length === 0) return "";
-  return doubleMetaphone(alpha)[0];
-}
-function osaDistance(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n === 0) return m;
-  if (m === 0) return n;
-  let prev2 = OSA_ROWS[0];
-  let prev = OSA_ROWS[1];
-  let cur = OSA_ROWS[2];
-  for (let j = 0; j <= m; j++) prev[j] = j;
-  for (let i = 1; i <= n; i++) {
-    cur[0] = i;
-    const ai = a.charCodeAt(i - 1);
-    for (let j = 1; j <= m; j++) {
-      const bj = b.charCodeAt(j - 1);
-      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ai === bj ? 0 : 1));
-      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) {
-        d = Math.min(d, prev2[j - 2] + 1);
-      }
-      cur[j] = d;
-    }
-    const spare = prev2;
-    prev2 = prev;
-    prev = cur;
-    cur = spare;
-  }
-  return prev[m];
-}
-function charMask(s) {
-  let m = 0;
-  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
-  return m;
-}
-function maskDistanceBound(a, b) {
-  let x = a ^ b;
-  x -= x >>> 1 & 1431655765;
-  x = (x & 858993459) + (x >>> 2 & 858993459);
-  const pop = (x + (x >>> 4) & 252645135) * 16843009 >>> 24;
-  return pop + 1 >>> 1;
-}
-function similarity(a, b) {
-  const max = Math.max(a.length, b.length);
-  if (max === 0) return 1;
-  const d = max <= OSA_MAX_LENGTH ? osaDistance(a, b) : (0, import_fastest_levenshtein.distance)(a, b);
-  return 1 - d / max;
-}
-var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
-var init_text2 = __esm({
-  "src/core/matcher/text.ts"() {
-    init_double_metaphone();
-    import_fastest_levenshtein = __toESM(require_mod());
-    ASCII_FOLD = {
-      \u00F8: "o",
-      \u00D8: "O",
-      \u0142: "l",
-      \u0141: "L",
-      \u0111: "d",
-      \u0110: "D",
-      \u00F0: "d",
-      \u00D0: "D",
-      \u00FE: "th",
-      \u00DE: "Th",
-      \u00DF: "ss",
-      \u00E6: "ae",
-      \u00C6: "AE",
-      \u0153: "oe",
-      \u0152: "OE",
-      \u0131: "i"
-    };
-    ASCII_FOLD_RE = /[øØłŁđĐðÐþÞßæÆœŒı]/g;
-    NON_ASCII_RE = /[^\x00-\x7f]/;
-    OSA_MAX_LENGTH = 40;
-    OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
-  }
-});
-
-// src/core/matcher/tokenize.ts
-function rawTokenMatches(text) {
-  TOKEN_RE.lastIndex = 0;
-  return text.matchAll(TOKEN_RE);
-}
-function indentWidth(s) {
-  let w = 0;
-  for (const ch of s) {
-    if (ch === " ") w++;
-    else if (ch === "	") w += INDENT_UNIT - w % INDENT_UNIT;
-    else break;
-  }
-  return w;
-}
-function listMarkerWidth(content) {
-  const m = LIST_MARKER_RE.exec(content);
-  if (!m) return 0;
-  return /[ \t]$/.test(m[0]) ? m[0].length : m[0].length + 1;
-}
-function scanLine(raw, start) {
-  const prefix = QUOTE_PREFIX_RE.exec(raw)?.[0] ?? "";
-  const body = raw.slice(prefix.length);
-  const content = body.replace(/^[ \t]+/, "");
-  return {
-    start,
-    end: start + raw.length,
-    blank: content.trim().length === 0,
-    quoteDepth: prefix.split(">").length - 1,
-    indent: indentWidth(body),
-    listWidth: listMarkerWidth(content),
-    tableRow: content.startsWith("|")
-  };
-}
-function indentedCodeRanges(text) {
-  const lines = [];
-  let at = 0;
-  for (const raw of text.split("\n")) {
-    lines.push(scanLine(raw, at));
-    at += raw.length + 1;
-  }
-  const out = [];
-  let above;
-  let prevBlank = true;
-  let i = 0;
-  while (i < lines.length) {
-    const line2 = lines[i];
-    if (line2.blank) {
-      prevBlank = true;
-      i++;
-      continue;
-    }
-    const container = prevBlank && above !== void 0 && above.quoteDepth === line2.quoteDepth && !above.tableRow ? above.indent + above.listWidth : void 0;
-    if (container === void 0 || line2.indent < container + INDENT_UNIT) {
-      prevBlank = false;
-      above = line2;
-      i++;
-      continue;
-    }
-    const min = container + INDENT_UNIT;
-    let last = i;
-    let allList = true;
-    for (let j = i; j < lines.length; j++) {
-      const l = lines[j];
-      if (l.blank) continue;
-      if (l.quoteDepth !== line2.quoteDepth || l.indent < min) break;
-      if (l.listWidth === 0 && !l.tableRow) allList = false;
-      last = j;
-    }
-    if (!allList) out.push({ start: lines[i].start, end: lines[last].end });
-    above = lines[last];
-    prevBlank = false;
-    i = last + 1;
-  }
-  return out;
-}
-function emailRanges(text) {
-  const out = [];
-  let floor = 0;
-  let at = text.indexOf("@");
-  while (at !== -1) {
-    let start = at;
-    while (start > floor && EMAIL_LOCAL_CHAR_RE.test(text.charAt(start - 1))) start--;
-    if (start < at) {
-      EMAIL_DOMAIN_RE.lastIndex = at;
-      const m = EMAIL_DOMAIN_RE.exec(text);
-      if (m) {
-        const end = at + m[0].length;
-        out.push({ start, end });
-        floor = end;
-        at = text.indexOf("@", end);
-        continue;
-      }
-    }
-    at = text.indexOf("@", at + 1);
-  }
-  return out;
-}
-function codeSpanRanges(text) {
-  const out = [];
-  let tick = text.indexOf("`");
-  while (tick !== -1) {
-    const endOfLine = lineEnd(text, tick);
-    const runs = [];
-    while (tick !== -1 && tick < endOfLine) {
-      let end = tick;
-      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
-      runs.push({ start: tick, len: end - tick });
-      tick = text.indexOf("`", end);
-    }
-    const byLen = /* @__PURE__ */ new Map();
-    runs.forEach((r, i2) => {
-      const list = byLen.get(r.len);
-      if (list) list.push(i2);
-      else byLen.set(r.len, [i2]);
-    });
-    const cursor = /* @__PURE__ */ new Map();
-    let i = 0;
-    while (i < runs.length) {
-      const r = runs[i];
-      const list = byLen.get(r.len);
-      if (!list) {
-        i++;
-        continue;
-      }
-      let k = cursor.get(r.len) ?? 0;
-      while (k < list.length && list[k] <= i) k++;
-      cursor.set(r.len, k);
-      if (k < list.length) {
-        const close = runs[list[k]];
-        out.push({ start: r.start, end: close.start + close.len });
-        i = list[k] + 1;
-      } else {
-        i++;
-      }
-    }
-  }
-  return out;
-}
-function htmlCodeRanges(text) {
-  const out = [];
-  if (!text.includes("<")) return out;
-  const unclosed = /* @__PURE__ */ new Set();
-  HTML_CODE_OPEN_RE.lastIndex = 0;
-  let m;
-  while ((m = HTML_CODE_OPEN_RE.exec(text)) !== null) {
-    const name = m[1].toLowerCase();
-    if (unclosed.has(name)) continue;
-    const close = HTML_CODE_CLOSE_RE[name];
-    close.lastIndex = m.index + m[0].length;
-    const c = close.exec(text);
-    if (!c) {
-      unclosed.add(name);
-      if (unclosed.size === HTML_CODE_ELEMENTS.length) break;
-      continue;
-    }
-    const end = c.index + c[0].length;
-    out.push({ start: m.index, end });
-    HTML_CODE_OPEN_RE.lastIndex = end;
-  }
-  return out;
-}
-function collectRanges(text) {
-  const ranges = indentedCodeRanges(text);
-  for (const r of htmlCodeRanges(text)) ranges.push(r);
-  for (const r of emailRanges(text)) ranges.push(r);
-  for (const r of codeSpanRanges(text)) ranges.push(r);
-  for (const re of [FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, PATH_RE]) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      if (m[0].length === 0) {
-        re.lastIndex++;
-        continue;
-      }
-      ranges.push({ start: m.index, end: m.index + m[0].length });
-    }
-  }
-  ranges.sort((a, b) => a.start - b.start);
-  return ranges;
-}
-function trimTrailingPunct(raw) {
-  let end = raw.length;
-  while (end > 0 && TRAILING_PUNCT.has(raw.charAt(end - 1))) end--;
-  return end === raw.length ? raw : raw.slice(0, end);
-}
-function tokenize(text, skipCode) {
-  const ranges = skipCode ? collectRanges(text) : [];
-  const tokens = [];
-  const draft = [];
-  let rangeIdx = 0;
-  for (const m of rawTokenMatches(text)) {
-    let raw = m[0];
-    const start = m.index;
-    const trimmed = trimTrailingPunct(raw);
-    if (trimmed.length === 0) continue;
-    raw = trimmed;
-    const end = start + raw.length;
-    while (rangeIdx < ranges.length && ranges[rangeIdx].end <= start) rangeIdx++;
-    let skipped = false;
-    for (let i = rangeIdx; i < ranges.length && ranges[i].start < end; i++) {
-      if (ranges[i].end > start) {
-        skipped = true;
-        break;
-      }
-    }
-    let base = raw;
-    if (POSSESSIVE_RE.test(raw) && raw.length > 2) {
-      base = raw.slice(0, -2);
-    }
-    draft.push({
-      text: raw,
-      start,
-      end,
-      base,
-      baseEnd: start + base.length,
-      textLower: foldLower(raw),
-      baseLower: foldLower(base),
-      skipped
-    });
-  }
-  for (let i = 0; i < draft.length; i++) {
-    const t = draft[i];
-    const next = draft[i + 1];
-    const joinsNext = next !== void 0 && /^\s+$/.test(text.slice(t.end, next.start));
-    tokens.push({ ...t, joinsNext });
-  }
-  return tokens;
-}
-var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
-var init_tokenize = __esm({
-  "src/core/matcher/tokenize.ts"() {
-    init_text2();
-    init_text();
-    TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.\-]*/gu;
-    TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
-    POSSESSIVE_RE = /['’][sS]$/u;
-    FENCE_RE = /```[\s\S]*?(?:```|$)/g;
-    TILDE_FENCE_RE = /(?:^|\n) {0,3}~~~[\s\S]*?(?:\n {0,3}~~~|$)/g;
-    URL_RE = /\b(?:https?|ftp):\/\/\S+/gi;
-    WWW_RE = /\bwww\.\S+/gi;
-    EMAIL_DOMAIN_RE = /@[\w-]+(?:\.[\w-]+)+/y;
-    EMAIL_LOCAL_CHAR_RE = /[\w.+-]/;
-    PATH_RE = /(?:^|(?<=\s|[("'\[]))(?:~|\.{1,2}|@)?[\w.~-]*(?:\/[\w.\-]+)+/g;
-    INDENT_UNIT = 4;
-    QUOTE_PREFIX_RE = /^ {0,3}(?:>[ \t]?)+/;
-    LIST_MARKER_RE = /^(?:[-*+]|(?:\d{1,9}|[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})[.)])(?:[ \t]+|$)/;
-    HTML_CODE_ELEMENTS = ["code", "pre", "kbd", "samp", "script", "style"];
-    HTML_CODE_OPEN_RE = new RegExp(`<(${HTML_CODE_ELEMENTS.join("|")})(?=[\\s>/])[^<>]*>`, "gi");
-    HTML_CODE_CLOSE_RE = Object.fromEntries(
-      HTML_CODE_ELEMENTS.map((name) => [name, new RegExp(`</${name}\\s*>`, "gi")])
-    );
-  }
-});
-
-// src/core/matcher/build.ts
-function push(map, key, value) {
-  const list = map.get(key);
-  if (list) list.push(value);
-  else map.set(key, [value]);
-}
-function isSpelledOut(norm2) {
-  return norm2.split(" ").every((t) => alphaOnly(t).length <= 2);
-}
-function separatorOffsets(s) {
-  const out = /* @__PURE__ */ new Set();
-  let n = 0;
-  let gap = false;
-  for (const ch of foldLower(s)) {
-    if (ALNUM_RE.test(ch)) {
-      if (gap && n > 0) out.add(n);
-      gap = false;
-      n++;
-    } else if (n > 0) {
-      gap = true;
-    }
-  }
-  return out.size === 0 ? EMPTY_SET : out;
-}
-function implicitAliases(canonical) {
-  const out = [canonical];
-  const m = DOMAIN_SUFFIX.exec(canonical);
-  if (m) out.push(m[1]);
-  return out;
-}
-function suffixedAliases(canonical, aliases) {
-  const m = DOMAIN_SUFFIX.exec(canonical);
-  if (!m) return [];
-  const suffix = m[2].toLowerCase();
-  if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
-  const out = [];
-  for (const alias of aliases) {
-    const a = collapseWhitespace(alias);
-    if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
-    out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
-    if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
-  }
-  return out;
-}
-function sortFuzzyBuckets(buckets) {
-  for (const list of buckets.values()) list.sort((a, b) => a.normLower.length - b.normLower.length);
-}
-function firstAtLeast(bucket, len) {
-  let lo = 0;
-  let hi = bucket.length;
-  while (lo < hi) {
-    const mid = lo + hi >>> 1;
-    if (bucket[mid].normLower.length < len) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-function buildIndex(lexicon) {
-  const settings = lexicon.settings ?? {};
-  const exact = /* @__PURE__ */ new Map();
-  const collapsed = /* @__PURE__ */ new Map();
-  const phoneticKeys = /* @__PURE__ */ new Map();
-  const fuzzyBuckets = /* @__PURE__ */ new Map();
-  const never2 = [];
-  const hasExplicitAliases = [];
-  const aliasEntries = [];
-  const phoneticEntries = [];
-  let maxWindow = 1;
-  let maxFuzzyWindow = 1;
-  let phoneticMinLen = Number.POSITIVE_INFINITY;
-  let phoneticMaxLen = 0;
-  lexicon.terms.forEach((term, termIndex) => {
-    const neverSet = /* @__PURE__ */ new Set();
-    for (const w of term.never ?? []) {
-      const n = foldLower(collapseWhitespace(w));
-      if (!n) continue;
-      neverSet.add(n);
-      neverSet.add(collapse(n));
-    }
-    never2.push(neverSet.size === 0 ? EMPTY_SET : neverSet);
-    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
-    const seen = /* @__PURE__ */ new Set();
-    const termKeys = /* @__PURE__ */ new Set();
-    const candidates = [
-      ...implicitAliases(term.canonical).map((alias) => ({ alias, explicit: false })),
-      ...term.aliases.map((alias) => ({ alias, explicit: true })),
-      ...suffixedAliases(term.canonical, term.aliases).map((alias) => ({ alias, explicit: false }))
-    ];
-    for (const { alias, explicit } of candidates) {
-      const norm2 = collapseWhitespace(alias);
-      if (!norm2) continue;
-      const normLower = foldLower(norm2);
-      const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
-      const collapsedLower = collapse(norm2);
-      if (!collapsedLower) continue;
-      const dedupeKey2 = `${normLower}\0${explicit ? 1 : 0}`;
-      if (seen.has(dedupeKey2)) continue;
-      seen.add(dedupeKey2);
-      const aliasTokens = normLower.split(" ");
-      const tokenCount = aliasTokens.length;
-      const startsNonWord = tokenCount > 1 && isNonWordToken(aliasTokens[0]);
-      const endsNonWord = tokenCount > 1 && isNonWordToken(aliasTokens[tokenCount - 1]);
-      const entry = {
-        termIndex,
-        term,
-        alias,
-        norm: norm2,
-        normLower,
-        collapsedRaw,
-        collapsed: collapsedLower,
-        tokenCount,
-        separators: separatorOffsets(norm2),
-        mask: charMask(normLower),
-        explicit
-      };
-      aliasEntries.push(entry);
-      push(exact, normLower, entry);
-      push(collapsed, collapsedLower, entry);
-      push(fuzzyBuckets, tokenCount, entry);
-      maxWindow = Math.max(maxWindow, tokenCount);
-      maxFuzzyWindow = Math.max(maxFuzzyWindow, tokenCount);
-      const alpha = alphaOnly(norm2);
-      if (alpha.length >= 3 && !isSpelledOut(norm2) && termKeys.size < MAX_PHONETIC_KEYS_PER_TERM) {
-        const key = doubleMetaphone(alpha)[0];
-        if (key.length >= PHONETIC_MIN_KEY) {
-          const dedupePhonetic = `${key}\0${alpha.length}`;
-          if (!termKeys.has(dedupePhonetic)) {
-            termKeys.add(dedupePhonetic);
-            const phoneticEntry = { termIndex, term, alias, alpha, length: alpha.length, key, startsNonWord, endsNonWord };
-            phoneticEntries.push(phoneticEntry);
-            push(phoneticKeys, key, phoneticEntry);
-            phoneticMinLen = Math.min(phoneticMinLen, alpha.length);
-            phoneticMaxLen = Math.max(phoneticMaxLen, alpha.length);
-            const noSound = aliasTokens.filter((t) => isNonWordToken(t)).length;
-            maxWindow = Math.max(maxWindow, Math.ceil(alpha.length / 4) + noSound);
-          }
-        }
-      }
-    }
-  });
-  if (!Number.isFinite(phoneticMinLen)) phoneticMinLen = 0;
-  sortFuzzyBuckets(fuzzyBuckets);
-  const protectedWords = /* @__PURE__ */ new Set();
-  for (const w of settings.protectedWords ?? []) {
-    const n = foldLower(collapseWhitespace(w));
-    if (n) protectedWords.add(n);
-  }
-  return {
-    lexicon,
-    hasExplicitAliases,
-    minConfidence: settings.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
-    phonetic: settings.phonetic ?? true,
-    fuzzy: settings.fuzzy ?? true,
-    skipCode: settings.skipCode ?? true,
-    protectedWords,
-    maxWindow: Math.min(MAX_WINDOW, maxWindow),
-    maxFuzzyWindow: Math.min(MAX_WINDOW, maxFuzzyWindow),
-    phoneticMinLen,
-    phoneticMaxLen,
-    exact,
-    collapsed,
-    phoneticKeys,
-    fuzzyBuckets,
-    never: never2,
-    aliasEntries,
-    phoneticEntries
-  };
-}
-var EMPTY_SET, ALNUM_RE, SPOKEN_DOMAIN_SUFFIXES;
-var init_build = __esm({
-  "src/core/matcher/build.ts"() {
-    init_double_metaphone();
-    init_tuning();
-    init_text2();
-    init_text();
-    EMPTY_SET = /* @__PURE__ */ new Set();
-    ALNUM_RE = /[\p{L}\p{N}]/u;
-    SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
-  }
-});
-
-// src/core/matcher/enumeration.ts
-function isTightQuoted(text, start, end) {
-  const before = text[start - 1] ?? "";
-  const after = text[end] ?? "";
-  for (const [open2, close] of QUOTE_PAIRS) {
-    if (before === open2 && after === close) return true;
-  }
-  return false;
-}
-function isWordChar(ch) {
-  if (ch === "") return false;
-  const cp = ch.charCodeAt(0);
-  if (cp < 128) return cp >= 65 && cp <= 90 || cp >= 97 && cp <= 122 || cp >= 48 && cp <= 57;
-  return /[\p{L}\p{N}]/u.test(ch);
-}
-function isLetter(ch) {
-  const cp = ch.charCodeAt(0);
-  if (cp < 128) return cp >= 65 && cp <= 90 || cp >= 97 && cp <= 122;
-  return new RegExp("\\p{L}", "u").test(ch);
-}
-function isSpace(ch) {
-  const cp = ch.charCodeAt(0);
-  if (cp < 128) return cp === 32 || cp >= 9 && cp <= 13;
-  return /\s/u.test(ch);
-}
-function foldSpelling(value) {
-  let out = "";
-  for (let i = 0; i < value.length; i++) {
-    const cp = value.charCodeAt(i);
-    if (cp > 127) return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-    out += ASCII_FOLD2[cp];
-  }
-  return out;
-}
-function wordsOf(fragment) {
-  return fragment.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 0);
-}
-function inVocabulary(word) {
-  return MARKERS.has(word) || GLUE.has(word);
-}
-function wordBefore(text, at) {
-  let i = at;
-  while (i > 0 && isLetter(text[i - 1])) i--;
-  return text.slice(i, at).toLowerCase();
-}
-function blockBounds(text) {
-  const bounds = [];
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    let isBreak = false;
-    if (ch === "." || ch === "!" || ch === "?") {
-      isBreak = i + 1 >= text.length || isSpace(text[i + 1]);
-      if (isBreak && ch === ".") {
-        const prev = text[i - 1] ?? "";
-        const cp = prev.charCodeAt(0);
-        if (cp >= 48 && cp <= 57) isBreak = false;
-        else if (isLetter(prev) && (text[i - 2] ?? "") === ".") isBreak = false;
-        else if (ABBREVIATIONS.has(wordBefore(text, i))) isBreak = false;
-      }
-    } else if (ch === "\n") {
-      let k = i + 1;
-      while (k < text.length && (text[k] === " " || text[k] === "	" || text[k] === "\r")) k++;
-      isBreak = k >= text.length || text[k] === "\n";
-    }
-    if (!isBreak) continue;
-    const end = ch === "\n" ? i : i + 1;
-    if (end > start) bounds.push(start, end);
-    start = i + 1;
-  }
-  if (start < text.length) bounds.push(start, text.length);
-  return bounds;
-}
-function wordOccurrences(text, needle) {
-  const found = [];
-  if (needle.length === 0) return found;
-  const re = new RegExp(escapeRegExp(needle), "giu");
-  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
-    const start = m.index;
-    const end = start + m[0].length;
-    if (!isWordChar(text[start - 1] ?? "") && !isWordChar(text[end] ?? "")) found.push(start);
-    if (re.lastIndex <= start) re.lastIndex = start + 1;
-  }
-  return found;
-}
-function isOwnLineItem(text, start, end) {
-  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
-}
-function isChainGap(gap, words) {
-  if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
-  return words.every((w) => CHAIN_WORDS.has(w));
-}
-function isSpellingPhrase(words) {
-  if (words.length === 0) return false;
-  if (!words.every((w) => inVocabulary(w) || CHAIN_WORDS.has(w))) return false;
-  return words.some((w) => MARKERS.has(w));
-}
-function linkBetween(text, a, b) {
-  const gap = text.slice(a.end, b.start);
-  if (gap.length === 0) return "contrast";
-  if (/^\s+$/u.test(gap)) {
-    const stacked = gap.includes("\n") && isOwnLineItem(text, a.start, a.end) && isOwnLineItem(text, b.start, b.end);
-    return stacked ? "contrast" : "none";
-  }
-  if (LIST_PUNCTUATION.test(gap)) return "contrast";
-  if (gap.length <= 12 && NUMBERED_ITEM.test(gap)) return "contrast";
-  if (ENUMERATING_ABBREVIATION.test(gap)) return "contrast";
-  const words = wordsOf(gap);
-  if (isSpellingPhrase(words)) return "contrast";
-  if (isChainGap(gap, words)) return "chain";
-  return "none";
-}
-function leadContrasts(text, blockFrom, first, second) {
-  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
-  const leadWords = wordsOf(text.slice(leadFrom, first.start));
-  if (!isSpellingPhrase(leadWords)) return false;
-  if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
-  const gapWords = wordsOf(text.slice(first.end, second.start));
-  if (!gapWords.every((w) => inVocabulary(w) || CHAIN_WORDS.has(w))) return false;
-  const last = gapWords[gapWords.length - 1];
-  return last === void 0 || !DETERMINERS.has(last);
-}
-function isBlankLine(text, from, to) {
-  for (let i = from; i < to; i++) {
-    const c = text.charCodeAt(i);
-    if (c !== 32 && c !== 9 && c !== 13) return false;
-  }
-  return true;
-}
-function lastAtMost(xs, x) {
-  let lo = 0;
-  let hi = xs.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = lo + hi >> 1;
-    if (xs[mid] <= x) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  return found;
-}
-function firstAtOrAfter(sorted, min) {
-  let lo = 0;
-  let hi = sorted.length;
-  while (lo < hi) {
-    const mid = lo + hi >>> 1;
-    if (sorted[mid] < min) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-function foldPerCodePoint(value) {
-  let out = "";
-  for (const ch of value) out += foldSpelling(ch);
-  return out;
-}
-function foldSpellingRange(text, from, to) {
-  let out = "";
-  for (let i = from; i < to; i++) {
-    const cp = text.codePointAt(i);
-    if (cp === void 0) break;
-    out += cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
-    if (cp > 65535) i++;
-  }
-  return out;
-}
-function declineCollapsedMentions(text, spans) {
-  if (spans.length === 0) return [];
-  const declined = /* @__PURE__ */ new Set();
-  const occurrences = /* @__PURE__ */ new Map();
-  const foldedResults = /* @__PURE__ */ new Map();
-  let paragraphs = null;
-  let cursor = 0;
-  const bounds = blockBounds(text);
-  for (let b = 0; b < bounds.length; b += 2) {
-    const from = bounds[b];
-    const to = bounds[b + 1];
-    const previous = b > 0 ? b - 2 : -1;
-    while (cursor < spans.length && spans[cursor].start < from) cursor++;
-    const here = [];
-    for (let i = cursor; i < spans.length && spans[i].start < to; i++) {
-      if (spans[i].end <= to) here.push(i);
-    }
-    if (here.length === 0) continue;
-    let soloResult = null;
-    const soloPoints = [];
-    const byResult = /* @__PURE__ */ new Map();
-    for (const index of here) {
-      const span = spans[index];
-      const point = { start: span.start, end: span.end, index, anchor: foldSpelling(span.original) === foldSpelling(span.replacement) };
-      if (byResult.size === 0 && (soloResult === null || span.replacement === soloResult)) {
-        soloResult = span.replacement;
-        soloPoints.push(point);
-        continue;
-      }
-      if (soloResult !== null) {
-        byResult.set(soloResult, soloPoints);
-        soloResult = null;
-      }
-      let group = byResult.get(span.replacement);
-      if (!group) {
-        group = [];
-        byResult.set(span.replacement, group);
-      }
-      group.push(point);
-    }
-    const groups = byResult.size > 0 ? byResult : soloResult === null ? [] : [[soloResult, soloPoints]];
-    for (const [result, points] of groups) {
-      let bare = occurrences.get(result);
-      if (!bare) {
-        bare = wordOccurrences(text, result);
-        occurrences.set(result, bare);
-      }
-      let span = 0;
-      for (let o = firstAtOrAfter(bare, from); o < bare.length && bare[o] < to; o++) {
-        const at = bare[o];
-        if (at + result.length > to) break;
-        while (span < here.length && spans[here[span]].end <= at) span++;
-        if (span < here.length && spans[here[span]].start < at + result.length) continue;
-        points.push({ start: at, end: at + result.length, index: null, anchor: true });
-      }
-      let foldedResult = foldedResults.get(result);
-      if (foldedResult === void 0) {
-        foldedResult = foldSpelling(result);
-        foldedResults.set(result, foldedResult);
-      }
-      let anchored = false;
-      for (const p of points) {
-        if (p.anchor) {
-          anchored = true;
-          break;
-        }
-      }
-      if (!anchored && previous >= 0 && foldSpellingRange(text, bounds[previous], bounds[previous + 1]).includes(foldedResult)) {
-        anchored = true;
-      }
-      for (const p of points) {
-        if (p.index === null || !isTightQuoted(text, p.start, p.end)) continue;
-        if (anchored || (paragraphs ??= new ParagraphIndex(text)).holds(p.start, p.end, result)) {
-          declined.add(p.index);
-        }
-      }
-      if (!anchored) continue;
-      points.sort((a, b2) => a.start - b2.start);
-      const links = [];
-      for (let i = 0; i + 1 < points.length; i++) {
-        let link = linkBetween(text, points[i], points[i + 1]);
-        if (link !== "contrast" && i === 0 && leadContrasts(text, from, points[0], points[1])) link = "contrast";
-        links.push(link);
-      }
-      for (let i = 0; i < points.length; ) {
-        let j = i;
-        let contrasted = false;
-        while (j + 1 < points.length && links[j] !== "none") {
-          if (links[j] === "contrast") contrasted = true;
-          j++;
-        }
-        if (contrasted) {
-          for (let k = i; k <= j; k++) {
-            const index = points[k].index;
-            if (index !== null) declined.add(index);
-          }
-        }
-        i = j + 1;
-      }
-    }
-  }
-  if (declined.size === 0) return [...spans];
-  return spans.filter((_, i) => !declined.has(i));
-}
-var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
-var init_enumeration = __esm({
-  "src/core/matcher/enumeration.ts"() {
-    init_text();
-    MARKERS = /* @__PURE__ */ new Set([
-      // contrast
-      "not",
-      "no",
-      "never",
-      "nor",
-      "instead",
-      "rather",
-      "vs",
-      "versus",
-      "aka",
-      "eg",
-      "ie",
-      "namely",
-      "sic",
-      // hearing
-      "hear",
-      "hears",
-      "heard",
-      "hearing",
-      "mishear",
-      "mishears",
-      "misheard",
-      "sound",
-      "sounds",
-      "sounded",
-      // spelling
-      "spell",
-      "spells",
-      "spelled",
-      "spelt",
-      "spelling",
-      "spellings",
-      "misspell",
-      "misspells",
-      "misspelled",
-      "misspelt",
-      "misspelling",
-      "misspellings",
-      "typo",
-      "typos",
-      "capital",
-      "capitalized",
-      "capitalised",
-      "lowercase",
-      "uppercase",
-      "hyphen",
-      "hyphenated",
-      "abbreviation",
-      "abbreviated",
-      "acronym",
-      "initials",
-      // writing and transcribing
-      "write",
-      "writes",
-      "wrote",
-      "written",
-      "writing",
-      "type",
-      "typed",
-      "types",
-      "typing",
-      "render",
-      "renders",
-      "rendered",
-      "rendering",
-      "transcribe",
-      "transcribes",
-      "transcribed",
-      "transcription",
-      "transcript",
-      "dictate",
-      "dictated",
-      "dictation",
-      "recognizer",
-      "recogniser",
-      // naming
-      "alias",
-      "aliases",
-      "canonical",
-      "variant",
-      "variants",
-      "term",
-      "terms",
-      "word",
-      "words",
-      "form",
-      "forms",
-      "name",
-      "named",
-      "names",
-      "naming",
-      "label",
-      "labeled",
-      "labelled",
-      "labels",
-      "say",
-      "says",
-      "said",
-      "saying",
-      "call",
-      "called",
-      "calls",
-      "calling",
-      "quote",
-      "quoted",
-      "quotes",
-      "literally",
-      "verbatim",
-      // substitution
-      "replace",
-      "replaces",
-      "replaced",
-      "replacing",
-      "swap",
-      "swaps",
-      "swapped",
-      "substitute",
-      "substituted",
-      "change",
-      "changes",
-      "changed",
-      "correct",
-      "corrects",
-      "corrected",
-      "correction",
-      "fix",
-      "fixes",
-      "fixed",
-      "mean",
-      "means",
-      "meant",
-      "meaning",
-      "become",
-      "becomes",
-      "became",
-      "map",
-      "maps",
-      "mapped",
-      "expand",
-      "expands",
-      "expanded",
-      "stand",
-      "stands",
-      "short",
-      // production
-      "give",
-      "gives",
-      "giving",
-      "gave",
-      "come",
-      "comes",
-      "coming",
-      "came",
-      "keep",
-      "keeps",
-      "kept",
-      "produce",
-      "produces",
-      "output",
-      "outputs",
-      "print",
-      "prints",
-      "show",
-      "shows",
-      "shown",
-      // enumeration
-      "include",
-      "includes",
-      "including",
-      "list",
-      "listed",
-      "lists",
-      "example",
-      "examples",
-      // judgement about a spelling
-      "wrong",
-      "right",
-      "proper",
-      "properly",
-      "actual",
-      "actually",
-      "really",
-      "should",
-      "must",
-      "ought",
-      "prefer",
-      "prefers",
-      "preferred"
-    ]);
-    GLUE = /* @__PURE__ */ new Set([
-      // determiners, prepositions and demonstratives
-      "a",
-      "an",
-      "the",
-      "of",
-      "to",
-      "as",
-      "at",
-      "in",
-      "on",
-      "for",
-      "from",
-      "by",
-      "with",
-      "into",
-      "than",
-      "then",
-      "that",
-      "this",
-      "these",
-      "those",
-      "it",
-      "its",
-      "like",
-      "out",
-      "up",
-      "off",
-      // be, have, do
-      "is",
-      "are",
-      "was",
-      "were",
-      "be",
-      "been",
-      "being",
-      "am",
-      "has",
-      "have",
-      "had",
-      "do",
-      "does",
-      "did",
-      "get",
-      "gets",
-      "got",
-      "getting",
-      "s",
-      // modal and semi-modal auxiliaries
-      "can",
-      "cannot",
-      "could",
-      "may",
-      "might",
-      "will",
-      "shall",
-      "would",
-      "need",
-      "needs",
-      "needed",
-      "tend",
-      "tends",
-      "end",
-      "ends",
-      "wind",
-      "winds",
-      "going",
-      // frequency and epistemic adverbs
-      "often",
-      "usually",
-      "sometimes",
-      "commonly",
-      "frequently",
-      "always",
-      "occasionally",
-      "typically",
-      "normally",
-      "generally",
-      "mostly",
-      "rarely",
-      "seldom",
-      "still",
-      "nearly",
-      "almost",
-      "definitely",
-      "certainly",
-      "probably",
-      "possibly",
-      "maybe",
-      "perhaps",
-      "apparently",
-      "simply",
-      "just",
-      "only",
-      "even",
-      "quite",
-      "very",
-      "too",
-      // relativizers and subordinators
-      "which",
-      "who",
-      "whom",
-      "whose",
-      "but",
-      "because",
-      "although",
-      "though",
-      "unless",
-      // quantifiers and personal pronouns
-      "one",
-      "two",
-      "three",
-      "both",
-      "each",
-      "every",
-      "all",
-      "any",
-      "some",
-      "we",
-      "you",
-      "they",
-      "i",
-      "us",
-      "them",
-      "our",
-      "your",
-      "their",
-      "my"
-    ]);
-    GUARD_VOCABULARY = /* @__PURE__ */ new Set([...MARKERS, ...GLUE]);
-    CHAIN_WORDS = /* @__PURE__ */ new Set(["and", "or", "plus", "amp"]);
-    CHAIN_PUNCTUATION = /^[\s,&+]*$/u;
-    LIST_PUNCTUATION = /^[\s/|;>→=*•·()[\]"'“”‘’:-]+$/u;
-    NUMBERED_ITEM = /^[\s\d.)\]]*\d[\s\d.)\]]*$/u;
-    ENUMERATING_ABBREVIATION = /\b(?:e\.g|i\.e)\./i;
-    ABBREVIATIONS = /* @__PURE__ */ new Set(["vs", "eg", "ie", "cf", "etc", "al", "approx", "resp"]);
-    QUOTE_PAIRS = [
-      ['"', '"'],
-      ["'", "'"],
-      ["`", "`"],
-      ["\u201C", "\u201D"],
-      ["\u2018", "\u2019"],
-      ["\xAB", "\xBB"]
-    ];
-    DETERMINERS = /* @__PURE__ */ new Set([
-      "a",
-      "an",
-      "the",
-      "this",
-      "that",
-      "these",
-      "those",
-      "its",
-      "our",
-      "your",
-      "their",
-      "my",
-      "his",
-      "her"
-    ]);
-    LINE_BULLET = /^[\s\d.)\]*+•·>|-]*$/u;
-    LINE_TRAILER = /^[\s.,;:)|\]"'”’!?-]*$/u;
-    ASCII_FOLD2 = Array.from({ length: 128 }, (_, i) => {
-      const ch = String.fromCharCode(i).toLowerCase();
-      return /[\p{L}\p{N}]/u.test(ch) ? ch : "";
-    });
-    ParagraphIndex = class {
-      constructor(text) {
-        this.text = text;
-        let lineStart2 = 0;
-        let prevNewline = -1;
-        for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
-          if (isBlankLine(text, lineStart2, i)) {
-            if (i > 0) this.blankEnds.push(i);
-            if (prevNewline >= 0) this.breaks.push(prevNewline);
-          }
-          prevNewline = i;
-          lineStart2 = i + 1;
-        }
-      }
-      text;
-      /** Newline offsets that end a blank line (a paragraph starts after one). */
-      blankEnds = [];
-      /** Newline offsets followed by a blank line that is itself newline-terminated. */
-      breaks = [];
-      cache = /* @__PURE__ */ new Map();
-      needles = /* @__PURE__ */ new Map();
-      /**
-       * True when the canonical stands (in any folded spelling) somewhere in the
-       * paragraph around `start..end`, outside the span itself. A paragraph runs
-       * from just after the nearest blank line above to the nearest blank line
-       * below.
-       */
-      holds(start, end, canonical) {
-        const above = lastAtMost(this.blankEnds, start - 1);
-        const from = above < 0 ? 0 : this.blankEnds[above] + 1;
-        const belowAt = lastAtMost(this.breaks, end - 1) + 1;
-        const to = belowAt < this.breaks.length ? this.breaks[belowAt] : this.text.length;
-        const para = this.paragraph(from, to);
-        let needle = this.needles.get(canonical);
-        if (needle === void 0) {
-          needle = foldPerCodePoint(canonical);
-          this.needles.set(canonical, needle);
-        }
-        if (needle.length === 0) return false;
-        let found = para.matches.get(needle);
-        if (!found) {
-          found = [];
-          for (let at = para.folded.indexOf(needle); at >= 0; at = para.folded.indexOf(needle, at + 1)) found.push(at);
-          para.matches.set(needle, found);
-        }
-        const k1 = para.before[start - from];
-        const k2 = para.before[end - from];
-        if (found.length > 0 && found[0] + needle.length <= k1) return true;
-        if (found.length > 0 && found[found.length - 1] >= k2) return true;
-        const n = needle.length - 1;
-        const leftLen = Math.min(k1, n);
-        const rightLen = Math.min(n, para.folded.length - k2);
-        const folded = para.folded;
-        for (let s = Math.max(1, needle.length - rightLen); s <= Math.min(leftLen, n); s++) {
-          let j = 0;
-          while (j < needle.length && folded.charCodeAt(j < s ? k1 - s + j : k2 + j - s) === needle.charCodeAt(j)) j++;
-          if (j === needle.length) return true;
-        }
-        return false;
-      }
-      paragraph(from, to) {
-        const cached2 = this.cache.get(from);
-        if (cached2) return cached2;
-        const before = new Uint32Array(to - from + 1);
-        let folded = "";
-        let length = 0;
-        let i = from;
-        while (i < to) {
-          const cp = this.text.codePointAt(i);
-          if (cp === void 0) break;
-          const width = cp > 65535 ? 2 : 1;
-          const piece = cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
-          before[i - from] = length;
-          if (width === 2 && i + 1 - from < before.length) before[i + 1 - from] = length;
-          folded += piece;
-          length += piece.length;
-          i += width;
-        }
-        before[to - from] = length;
-        const para = { folded, before, matches: /* @__PURE__ */ new Map() };
-        this.cache.set(from, para);
-        return para;
-      }
-    };
-  }
-});
-
-// src/core/matcher.ts
-function digitsOf(s) {
-  const m = s.match(DIGIT_CHARS_RE);
-  return m === null ? "" : m.join("");
-}
-function gluedAfter(text, end) {
-  return GLUE_AFTER.has(text.charAt(end));
-}
-function isBetter(a, b) {
-  if (!b) return true;
-  if (a.confidence !== b.confidence) return a.confidence > b.confidence;
-  if (REASON_RANK[a.reason] !== REASON_RANK[b.reason]) return REASON_RANK[a.reason] < REASON_RANK[b.reason];
-  return a.termIndex < b.termIndex;
-}
-function makeView(text, tokens, from, to, possessiveBase, protectedWords) {
-  const first = tokens[from];
-  const last = tokens[to];
-  const end = possessiveBase ? last.baseEnd : last.end;
-  const parts = [];
-  const lowerParts = [];
-  let allStop = true;
-  let anyProtected = false;
-  let stopCount = 0;
-  let mostlyStop = true;
-  for (let i = from; i <= to; i++) {
-    const t = tokens[i];
-    const useBase = i === to && possessiveBase;
-    parts.push(useBase ? t.base : t.text);
-    lowerParts.push(useBase ? t.baseLower : t.textLower);
-    const lower2 = t.baseLower;
-    const isProtected = protectedWords.has(lower2);
-    if (isProtected) anyProtected = true;
-    const isStop = STOPLIST.has(lower2);
-    if (isStop) stopCount++;
-    if (!isProtected && !isStop) allStop = false;
-    if (!isProtected && !isStop && lower2.length > 2) mostlyStop = false;
-  }
-  if (stopCount === 0) mostlyStop = false;
-  const norm2 = parts.join(" ");
-  const normLower = lowerParts.join(" ");
-  const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
-  const collapsed = normLower.replace(/[^\p{L}\p{N}]+/gu, "");
-  return {
-    start: first.start,
-    end,
-    original: text.slice(first.start, end),
-    stem: text.slice(first.start, last.baseEnd),
-    norm: norm2,
-    normLower,
-    collapsedRaw,
-    collapsed,
-    tokenCount: to - from + 1,
-    allStop,
-    mostlyStop,
-    anyProtected,
-    edgeFunctionWord: to > from && (FUNCTION_WORDS.has(first.baseLower) || FUNCTION_WORDS.has(last.baseLower)),
-    edgeNonWordStart: to > from && isNonWordToken(first.baseLower),
-    edgeNonWordEnd: to > from && isNonWordToken(last.baseLower),
-    loneToken: from === to,
-    plainWord: from === to && PLAIN_WORD_RE.test(norm2),
-    digitsOnly: new RegExp("^\\p{N}+$", "u").test(collapsedRaw),
-    digits: digitsOf(collapsed)
-  };
-}
-function inventsBoundary(view, e) {
-  if (e.explicit) return false;
-  for (const off of separatorOffsets(view.norm)) if (!e.separators.has(off)) return true;
-  return false;
-}
-function phoneticCandidates(entries2, length, minConfidence) {
-  const ratio = 1 - (1 - minConfidence / PHONETIC_BASE) / PHONETIC_LENGTH_WEIGHT;
-  if (entries2.length < 64 || ratio <= 0) return entries2;
-  let sorted = phoneticLengths.get(entries2);
-  if (!sorted) {
-    sorted = [...entries2].sort((a, b) => a.length - b.length);
-    phoneticLengths.set(entries2, sorted);
-  }
-  const lowerBound = (length2) => {
-    let lo = 0, hi = sorted.length;
-    while (lo < hi) {
-      const mid = lo + hi >>> 1;
-      if (sorted[mid].length < length2) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
-  return sorted.slice(lowerBound(Math.floor(ratio * length) - 1), lowerBound(Math.ceil(length / ratio) + 2));
-}
-function contextPresent(scope, termIndex) {
-  const items = scope.contexts.get(termIndex);
-  if (items === void 0) return true;
-  const { tokens, from, to } = scope;
-  for (const item of items) {
-    const len = item.length;
-    for (const tokens2 of scope.externalTokens) for (let p = 0; p + len <= tokens2.length; p++) {
-      if (item.every((word, k) => tokens2[p + k].textLower === word || tokens2[p + k].baseLower === word)) return true;
-    }
-    for (let p = 0; p + len <= tokens.length; p++) {
-      if (p + len - 1 >= from && p <= to) continue;
-      let hit = true;
-      for (let k = 0; k < len; k++) {
-        const token = tokens[p + k];
-        if (token.textLower !== item[k] && token.baseLower !== item[k]) {
-          hit = false;
-          break;
-        }
-      }
-      if (hit) return true;
-    }
-  }
-  return false;
-}
-function findBest(view, index, opts, scope) {
-  const state = { best: void 0 };
-  const current = () => state.best;
-  const alreadyCanonical = (entry) => view.original === entry.term.canonical || view.stem === entry.term.canonical;
-  const blocked = (entry) => {
-    if (alreadyCanonical(entry)) return true;
-    const never2 = index.never[entry.termIndex];
-    return never2.has(view.normLower) || never2.has(view.collapsed);
-  };
-  const consider = (entry, reason, confidence) => {
-    if (reason !== "alias" && view.digits !== "" && view.digits !== digitsOf(entry.term.canonical)) return;
-    const cand = {
-      start: view.start,
-      end: view.end,
-      original: view.original,
-      replacement: entry.term.canonical,
-      canonical: entry.term.canonical,
-      reason,
-      confidence,
-      termIndex: entry.termIndex,
-      noop: view.original === entry.term.canonical
-    };
-    if (!cand.noop && entry.term.context !== void 0 && entry.term.context.length > 0 && !contextPresent(scope, entry.termIndex)) return;
-    if (isBetter(cand, state.best)) state.best = cand;
-  };
-  const tryExact = (entries2, viaCollapsed) => {
-    if (!entries2) return;
-    for (const e of entries2) {
-      if (e.term.caseSensitive) {
-        if (viaCollapsed ? e.collapsedRaw !== view.collapsedRaw : e.norm !== view.norm) continue;
-      }
-      if (view.anyProtected) continue;
-      if (!e.explicit && view.allStop) continue;
-      if (alreadyCanonical(e)) {
-        if (view.original === e.term.canonical) consider(e, "alias", 1);
-        continue;
-      }
-      if (blocked(e)) continue;
-      const confidence = inventsBoundary(view, e) ? INVENTED_BOUNDARY_CONFIDENCE : 1;
-      if (confidence < opts.minConfidence) continue;
-      consider(e, "alias", confidence);
-    }
-  };
-  tryExact(index.exact.get(view.normLower), false);
-  if (!current()) tryExact(index.collapsed.get(view.collapsed), true);
-  const exactHit = current();
-  if (exactHit) return exactHit;
-  if (view.allStop || view.mostlyStop || view.anyProtected || view.digitsOnly || view.edgeFunctionWord) return void 0;
-  const barFor = (termIndex, lone) => lone && index.hasExplicitAliases[termIndex] ? Math.max(opts.minConfidence, ALIASED_PLAIN_WORD_MIN) : opts.minConfidence;
-  if (opts.phonetic && index.phoneticKeys.size > 0) {
-    const alpha = alphaOnly(view.collapsed);
-    if (alpha.length >= 3 && alpha.length * 2 >= index.phoneticMinLen && alpha.length <= index.phoneticMaxLen * 2) {
-      const key = doubleMetaphone(alpha)[0];
-      const entries2 = key.length >= PHONETIC_MIN_KEY ? index.phoneticKeys.get(key) : void 0;
-      if (entries2) {
-        for (const e of phoneticCandidates(entries2, alpha.length, opts.minConfidence)) {
-          if (e.term.caseSensitive) continue;
-          if (view.edgeNonWordStart && !e.startsNonWord) continue;
-          if (view.edgeNonWordEnd && !e.endsNonWord) continue;
-          if (alpha.length < Math.min(PHONETIC_MIN_WINDOW, e.length)) continue;
-          const max = Math.max(alpha.length, e.length);
-          const diffRatio = Math.abs(alpha.length - e.length) / max;
-          const confidence = PHONETIC_BASE * (1 - diffRatio * PHONETIC_LENGTH_WEIGHT);
-          if (confidence < barFor(e.termIndex, view.loneToken)) continue;
-          if (view.loneToken) {
-            const sim = similarity(alpha, e.alpha);
-            if (sim < loneTokenMinSim(key.length)) continue;
-            if (alpha.charCodeAt(0) !== e.alpha.charCodeAt(0) && (VOWEL_RE.test(alpha) || VOWEL_RE.test(e.alpha)) && sim < PHONETIC_LONE_TOKEN_MIN_SIM) {
-              continue;
-            }
-          }
-          if (blocked(e)) continue;
-          consider(e, "phonetic", confidence);
-        }
-      }
-    }
-  }
-  if (opts.fuzzy && view.normLower.length >= 4 && view.tokenCount <= index.maxFuzzyWindow) {
-    const bucket = index.fuzzyBuckets.get(view.tokenCount);
-    if (bucket) {
-      const wlen = view.normLower.length;
-      const m = opts.minConfidence;
-      const windowMask = charMask(view.normLower);
-      const lowest = Math.floor(m * wlen) - 1;
-      const highest = m > 0 ? Math.ceil(wlen / m) + 1 : Number.POSITIVE_INFINITY;
-      for (let k = lowest > 0 ? firstAtLeast(bucket, lowest) : 0; k < bucket.length; k++) {
-        const e = bucket[k];
-        if (e.normLower.length > highest) break;
-        const max = Math.max(wlen, e.normLower.length);
-        if (Math.abs(wlen - e.normLower.length) > (1 - opts.minConfidence) * max) continue;
-        const bar = barFor(e.termIndex, view.plainWord);
-        if (!e.term.caseSensitive && 1 - maskDistanceBound(windowMask, e.mask) / max < bar) continue;
-        const a = e.term.caseSensitive ? view.norm : view.normLower;
-        const b = e.term.caseSensitive ? e.norm : e.normLower;
-        if (1 - Math.ceil((0, import_fastest_levenshtein2.distance)(a, b) / 2) / max < bar) continue;
-        const sim = similarity(a, b);
-        if (sim < bar) continue;
-        const soFar = current();
-        if (soFar && sim < soFar.confidence) continue;
-        if (blocked(e)) continue;
-        consider(e, "fuzzy", sim);
-      }
-    }
-  }
-  return current();
-}
-function findReplacements(text, index, opts = {}) {
-  if (text.length === 0 || index.lexicon.terms.length === 0) return [];
-  const resolved = {
-    minConfidence: clamp01(opts.minConfidence ?? index.minConfidence),
-    phonetic: opts.phonetic ?? index.phonetic,
-    fuzzy: opts.fuzzy ?? index.fuzzy,
-    skipCode: opts.skipCode ?? index.skipCode
-  };
-  const tokens = tokenize(text, resolved.skipCode);
-  const externalTokens = [opts.context?.recentText, opts.context?.bundleId].map((value) => value ? tokenize(value, false) : []);
-  const candidates = [];
-  const contexts = /* @__PURE__ */ new Map();
-  index.lexicon.terms.forEach((term, termIndex) => {
-    if (term.context === void 0 || term.context.length === 0) return;
-    const items = term.context.map((item) => foldLower(collapseWhitespace(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
-    if (items.length > 0) contexts.set(termIndex, items);
-  });
-  const shouldStop = opts.shouldStop;
-  for (let i = 0; i < tokens.length; i++) {
-    if (i > 0 && shouldStop?.()) break;
-    if (tokens[i].skipped) continue;
-    if (GLUE_BEFORE.has(text.charAt(tokens[i].start - 1))) continue;
-    for (let n = 1; n <= index.maxWindow; n++) {
-      const j = i + n - 1;
-      if (j >= tokens.length) break;
-      const last = tokens[j];
-      if (last.skipped) break;
-      if (n > 1 && !tokens[j - 1].joinsNext) break;
-      const full = makeView(text, tokens, i, j, false, index.protectedWords);
-      const scope = { tokens, externalTokens, from: i, to: j, contexts };
-      let best = gluedAfter(text, full.end) ? void 0 : findBest(full, index, resolved, scope);
-      if (last.baseEnd < last.end) {
-        const alt = makeView(text, tokens, i, j, true, index.protectedWords);
-        const bestAlt = gluedAfter(text, alt.end) ? void 0 : findBest(alt, index, resolved, scope);
-        if (bestAlt && (!best || bestAlt.termIndex === best.termIndex || bestAlt.confidence >= best.confidence)) best = bestAlt;
-      }
-      if (PLURAL_RE.test(last.text) && last.base === last.text && !(best && best.reason === "alias")) {
-        const stripped = last.text.slice(0, -1);
-        const swapped = tokens.slice(i, j);
-        swapped.push({ ...last, text: stripped, base: stripped, textLower: last.textLower.slice(0, -1), baseLower: last.baseLower.slice(0, -1), end: last.end - 1, baseEnd: last.end - 1 });
-        const view = makeView(text, swapped, 0, j - i, false, index.protectedWords);
-        const bestPl = gluedAfter(text, view.end) ? void 0 : findBest(view, index, resolved, scope);
-        if (bestPl && (best ? bestPl.termIndex === best.termIndex && bestPl.confidence > best.confidence : bestPl.reason === "alias")) best = bestPl;
-      }
-      if (best) candidates.push(best);
-    }
-  }
-  candidates.sort((a, b) => {
-    const ta = a.reason === "alias" ? 0 : 1;
-    const tb = b.reason === "alias" ? 0 : 1;
-    if (ta !== tb) return ta - tb;
-    const la = a.end - a.start;
-    const lb = b.end - b.start;
-    if (la !== lb) return lb - la;
-    if (a.start !== b.start) return a.start - b.start;
-    if (a.confidence !== b.confidence) return b.confidence - a.confidence;
-    return REASON_RANK[a.reason] - REASON_RANK[b.reason];
-  });
-  const claimed = new Uint8Array(text.length);
-  const accepted = [];
-  for (const c of candidates) {
-    let overlaps = false;
-    for (let k = c.start; k < c.end; k++) {
-      if (claimed[k] === 1) {
-        overlaps = true;
-        break;
-      }
-    }
-    if (overlaps) continue;
-    claimed.fill(1, c.start, c.end);
-    accepted.push(c);
-  }
-  accepted.sort((a, b) => a.start - b.start);
-  const surviving = declineCollapsedMentions(
-    text,
-    accepted.filter((c) => !c.noop)
-  );
-  return surviving.map(({ termIndex: _termIndex, noop: _noop, ...rest }) => absorbInitialismPeriod(text, rest));
-}
-function absorbInitialismPeriod(text, r) {
-  if (text.charAt(r.end) !== "." || text.charAt(r.end + 1) === ".") return r;
-  if (!ENDS_IN_INITIALISM.test(r.original)) return r;
-  if (!r.replacement.endsWith(".") && SENTENCE_FOLLOWS.test(text.slice(r.end + 1))) return r;
-  return { ...r, end: r.end + 1, original: r.original + "." };
-}
-function clamp01(n) {
-  if (Number.isNaN(n)) return DEFAULT_MIN_CONFIDENCE;
-  return Math.min(1, Math.max(0, n));
-}
-var import_fastest_levenshtein2, REASON_RANK, DIGIT_CHARS_RE, GLUE_BEFORE, GLUE_AFTER, PLAIN_WORD_RE, PLURAL_RE, phoneticLengths, ENDS_IN_INITIALISM, SENTENCE_FOLLOWS;
-var init_matcher = __esm({
-  "src/core/matcher.ts"() {
-    init_double_metaphone();
-    import_fastest_levenshtein2 = __toESM(require_mod());
-    init_tuning();
-    init_text2();
-    init_text();
-    init_stoplist();
-    init_tokenize();
-    init_build();
-    init_enumeration();
-    init_tuning();
-    init_text2();
-    init_build();
-    init_stoplist();
-    REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
-    DIGIT_CHARS_RE = new RegExp("\\p{N}", "gu");
-    GLUE_BEFORE = /* @__PURE__ */ new Set(["@", "/", "#", ":", "\\", "~", "_", "-"]);
-    GLUE_AFTER = /* @__PURE__ */ new Set(["/", "\\", "_"]);
-    PLAIN_WORD_RE = new RegExp("^\\p{Ll}+(?:-\\p{Ll}+)*$", "u");
-    PLURAL_RE = new RegExp("^\\p{L}{3,}(?<![sS])s$", "u");
-    phoneticLengths = /* @__PURE__ */ new WeakMap();
-    ENDS_IN_INITIALISM = new RegExp("(?:^|[^\\p{L}\\p{N}])(?:\\p{L}\\.)+\\p{L}$", "u");
-    SENTENCE_FOLLOWS = /^(?:\s*$|\s*\n|\s+[\p{Lu}\p{N}"“'‘(\[]|["”'’])/u;
-  }
-});
-
-// src/core/matcher/serialize.ts
-function indexKey(lexicon) {
-  const s = lexicon.settings ?? {};
-  return JSON.stringify([
-    INDEX_FORMAT_VERSION,
-    s.minConfidence ?? null,
-    s.phonetic ?? null,
-    s.fuzzy ?? null,
-    s.skipCode ?? null,
-    s.protectedWords ?? null,
-    lexicon.terms.map((t) => [t.canonical, t.aliases, t.never ?? null, t.caseSensitive === true])
-  ]);
-}
-function serializeIndex(index) {
-  return {
-    v: INDEX_FORMAT_VERSION,
-    minConfidence: index.minConfidence,
-    phonetic: index.phonetic,
-    fuzzy: index.fuzzy,
-    skipCode: index.skipCode,
-    protectedWords: [...index.protectedWords],
-    maxWindow: index.maxWindow,
-    maxFuzzyWindow: index.maxFuzzyWindow,
-    phoneticMinLen: index.phoneticMinLen,
-    phoneticMaxLen: index.phoneticMaxLen,
-    aliases: index.aliasEntries.map((e) => [
-      e.termIndex,
-      e.alias,
-      e.norm === e.alias ? 0 : e.norm,
-      e.normLower === e.norm ? 0 : e.normLower,
-      e.collapsedRaw === e.norm ? 0 : e.collapsedRaw,
-      e.collapsed === e.normLower ? 0 : e.collapsed,
-      [...e.separators],
-      e.explicit ? 1 : 0,
-      e.tokenCount
-    ]),
-    phonetics: index.phoneticEntries.map((e) => [e.termIndex, e.alias, e.alpha, e.key, (e.startsNonWord ? 1 : 0) | (e.endsNonWord ? 2 : 0)]),
-    never: index.never.map((s) => [...s]),
-    hasExplicitAliases: index.hasExplicitAliases.map((b) => b ? 1 : 0)
-  };
-}
-function deserializeIndex(data, lexicon) {
-  if (!isRecord(data)) return void 0;
-  if (data.v !== INDEX_FORMAT_VERSION) return void 0;
-  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return void 0;
-  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return void 0;
-  if (!isArr(data.protectedWords)) return void 0;
-  const protectedWords = /* @__PURE__ */ new Set();
-  for (let i = 0; i < data.protectedWords.length; i++) {
-    const word = data.protectedWords[i];
-    if (!isStr(word)) return void 0;
-    protectedWords.add(word);
-  }
-  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return void 0;
-  const terms = lexicon.terms;
-  const n = terms.length;
-  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return void 0;
-  const aliasEntries = [];
-  const phoneticEntries = [];
-  const exact = /* @__PURE__ */ new Map();
-  const collapsed = /* @__PURE__ */ new Map();
-  const fuzzyBuckets = /* @__PURE__ */ new Map();
-  const aliases = data.aliases;
-  for (let i = 0; i < aliases.length; i++) {
-    const t = aliases[i];
-    if (!isArr(t) || t.length !== 9) return void 0;
-    const termIndex = t[0];
-    const alias = t[1];
-    const normRaw = t[2];
-    const normLowerRaw = t[3];
-    const collapsedRawRaw = t[4];
-    const collapsedLowerRaw = t[5];
-    const seps = t[6];
-    const explicit = t[7];
-    const tokenCount = t[8];
-    if (!isInt(termIndex) || termIndex >= n || typeof alias !== "string") return void 0;
-    if (!(normRaw === 0 || typeof normRaw === "string") || !(normLowerRaw === 0 || typeof normLowerRaw === "string")) return void 0;
-    if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === "string") || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === "string")) return void 0;
-    if (!isArr(seps) || explicit !== 0 && explicit !== 1 || !isInt(tokenCount) || tokenCount < 1) return void 0;
-    let separators = EMPTY_SET;
-    if (seps.length > 0) {
-      const owned = /* @__PURE__ */ new Set();
-      for (let k = 0; k < seps.length; k++) {
-        const sep2 = seps[k];
-        if (!isInt(sep2)) return void 0;
-        owned.add(sep2);
-      }
-      separators = owned;
-    }
-    const norm2 = normRaw === 0 ? alias : normRaw;
-    const normLower = normLowerRaw === 0 ? norm2 : normLowerRaw;
-    const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
-    const entry = {
-      termIndex,
-      term: terms[termIndex],
-      alias,
-      norm: norm2,
-      normLower,
-      collapsedRaw: collapsedRawRaw === 0 ? norm2 : collapsedRawRaw,
-      collapsed: collapsedLower,
-      tokenCount,
-      separators,
-      mask: charMask(normLower),
-      explicit: explicit === 1
-    };
-    aliasEntries.push(entry);
-    push(exact, normLower, entry);
-    push(collapsed, collapsedLower, entry);
-    push(fuzzyBuckets, tokenCount, entry);
-  }
-  sortFuzzyBuckets(fuzzyBuckets);
-  const phoneticKeys = /* @__PURE__ */ new Map();
-  const phonetics = data.phonetics;
-  for (let i = 0; i < phonetics.length; i++) {
-    const t = phonetics[i];
-    if (!isArr(t) || t.length !== 5) return void 0;
-    const termIndex = t[0];
-    const alias = t[1];
-    const alpha = t[2];
-    const key = t[3];
-    const flags = t[4];
-    if (!isInt(termIndex) || termIndex >= n || typeof alias !== "string" || typeof alpha !== "string") return void 0;
-    if (typeof key !== "string" || key === "" || !isInt(flags)) return void 0;
-    const entry = {
-      termIndex,
-      term: terms[termIndex],
-      alias,
-      alpha,
-      length: alpha.length,
-      key,
-      startsNonWord: (flags & 1) !== 0,
-      endsNonWord: (flags & 2) !== 0
-    };
-    phoneticEntries.push(entry);
-    push(phoneticKeys, key, entry);
-  }
-  const never2 = [];
-  for (let i = 0; i < data.never.length; i++) {
-    const words = data.never[i];
-    if (!isArr(words)) return void 0;
-    if (words.length === 0) {
-      never2.push(EMPTY_SET);
-      continue;
-    }
-    const set = /* @__PURE__ */ new Set();
-    for (let k = 0; k < words.length; k++) {
-      const word = words[k];
-      if (!isStr(word)) return void 0;
-      set.add(word);
-    }
-    never2.push(set);
-  }
-  const hasExplicitAliases = [];
-  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
-    const b = data.hasExplicitAliases[i];
-    if (b !== 0 && b !== 1) return void 0;
-    hasExplicitAliases.push(b === 1);
-  }
-  return {
-    lexicon,
-    hasExplicitAliases,
-    minConfidence: data.minConfidence,
-    phonetic: data.phonetic,
-    fuzzy: data.fuzzy,
-    skipCode: data.skipCode,
-    protectedWords,
-    maxWindow: data.maxWindow,
-    maxFuzzyWindow: data.maxFuzzyWindow,
-    phoneticMinLen: data.phoneticMinLen,
-    phoneticMaxLen: data.phoneticMaxLen,
-    exact,
-    collapsed,
-    phoneticKeys,
-    fuzzyBuckets,
-    never: never2,
-    aliasEntries,
-    phoneticEntries
-  };
-}
-var INDEX_FORMAT_VERSION, isStr, isInt, isNum, isBool, isArr;
-var init_serialize = __esm({
-  "src/core/matcher/serialize.ts"() {
-    init_record();
-    init_build();
-    init_text2();
-    INDEX_FORMAT_VERSION = 1;
-    isStr = (v) => typeof v === "string";
-    isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
-    isNum = (v) => typeof v === "number" && Number.isFinite(v);
-    isBool = (v) => typeof v === "boolean";
-    isArr = (v) => Array.isArray(v);
   }
 });
 
@@ -29709,6 +23770,6056 @@ var init_edit_check = __esm({
   }
 });
 
+// node_modules/double-metaphone/index.js
+function doubleMetaphone(value) {
+  let primary = "";
+  let secondary = "";
+  let index = 0;
+  const length = value.length;
+  const last = length - 1;
+  const normalized = String(value).toUpperCase() + "     ";
+  const isSlavoGermanic = slavoGermanic.test(normalized);
+  const isGermanic = germanic.test(normalized);
+  const characters = normalized.split("");
+  if (initialExceptions.test(normalized)) {
+    index++;
+  }
+  if (characters[0] === "X") {
+    primary += "S";
+    secondary += "S";
+    index++;
+  }
+  while (index < length) {
+    const previous = characters[index - 1];
+    const next = characters[index + 1];
+    const nextnext = characters[index + 2];
+    let subvalue;
+    switch (characters[index]) {
+      case "A":
+      case "E":
+      case "I":
+      case "O":
+      case "U":
+      case "Y":
+      case "\xC0":
+      case "\xCA":
+      case "\xC9":
+        if (index === 0) {
+          primary += "A";
+          secondary += "A";
+        }
+        index++;
+        break;
+      case "B":
+        primary += "P";
+        secondary += "P";
+        if (next === "B") {
+          index++;
+        }
+        index++;
+        break;
+      case "\xC7":
+        primary += "S";
+        secondary += "S";
+        index++;
+        break;
+      case "C":
+        if (previous === "A" && next === "H" && nextnext !== "I" && !vowels.test(characters[index - 2]) && (nextnext !== "E" || (subvalue = normalized.slice(index - 2, index + 4)) && (subvalue === "BACHER" || subvalue === "MACHER"))) {
+          primary += "K";
+          secondary += "K";
+          index += 2;
+          break;
+        }
+        if (index === 0 && normalized.slice(index + 1, index + 6) === "AESAR") {
+          primary += "S";
+          secondary += "S";
+          index += 2;
+          break;
+        }
+        if (normalized.slice(index + 1, index + 4) === "HIA") {
+          primary += "K";
+          secondary += "K";
+          index += 2;
+          break;
+        }
+        if (next === "H") {
+          if (index > 0 && nextnext === "A" && characters[index + 3] === "E") {
+            primary += "K";
+            secondary += "X";
+            index += 2;
+            break;
+          }
+          if (index === 0 && initialGreekCh.test(normalized)) {
+            primary += "K";
+            secondary += "K";
+            index += 2;
+            break;
+          }
+          if (isGermanic || // Such as 'architect' but not 'arch', orchestra', 'orchid'.
+          greekCh.test(normalized.slice(index - 2, index + 4)) || nextnext === "T" || nextnext === "S" || (index === 0 || previous === "A" || previous === "E" || previous === "O" || previous === "U") && // Such as `wachtler`, `weschsler`, but not `tichner`.
+          chForKh.test(nextnext)) {
+            primary += "K";
+            secondary += "K";
+          } else if (index === 0) {
+            primary += "X";
+            secondary += "X";
+          } else if (normalized.slice(0, 2) === "MC") {
+            primary += "K";
+            secondary += "K";
+          } else {
+            primary += "X";
+            secondary += "K";
+          }
+          index += 2;
+          break;
+        }
+        if (next === "Z" && normalized.slice(index - 2, index) !== "WI") {
+          primary += "S";
+          secondary += "X";
+          index += 2;
+          break;
+        }
+        if (normalized.slice(index + 1, index + 4) === "CIA") {
+          primary += "X";
+          secondary += "X";
+          index += 3;
+          break;
+        }
+        if (next === "C" && !(index === 1 && characters[0] === "M")) {
+          if ((nextnext === "I" || nextnext === "E" || nextnext === "H") && normalized.slice(index + 2, index + 4) !== "HU") {
+            subvalue = normalized.slice(index - 1, index + 4);
+            if (index === 1 && previous === "A" || subvalue === "UCCEE" || subvalue === "UCCES") {
+              primary += "KS";
+              secondary += "KS";
+            } else {
+              primary += "X";
+              secondary += "X";
+            }
+            index += 3;
+            break;
+          } else {
+            primary += "K";
+            secondary += "K";
+            index += 2;
+            break;
+          }
+        }
+        if (next === "G" || next === "K" || next === "Q") {
+          primary += "K";
+          secondary += "K";
+          index += 2;
+          break;
+        }
+        if (next === "I" && // Bug: The original algorithm also calls for A (as in CIA), which is
+        // already taken care of above.
+        (nextnext === "E" || nextnext === "O")) {
+          primary += "S";
+          secondary += "X";
+          index += 2;
+          break;
+        }
+        if (next === "I" || next === "E" || next === "Y") {
+          primary += "S";
+          secondary += "S";
+          index += 2;
+          break;
+        }
+        primary += "K";
+        secondary += "K";
+        if (next === " " && (nextnext === "C" || nextnext === "G" || nextnext === "Q")) {
+          index += 3;
+          break;
+        }
+        index++;
+        break;
+      case "D":
+        if (next === "G") {
+          if (nextnext === "E" || nextnext === "I" || nextnext === "Y") {
+            primary += "J";
+            secondary += "J";
+            index += 3;
+          } else {
+            primary += "TK";
+            secondary += "TK";
+            index += 2;
+          }
+          break;
+        }
+        if (next === "T" || next === "D") {
+          primary += "T";
+          secondary += "T";
+          index += 2;
+          break;
+        }
+        primary += "T";
+        secondary += "T";
+        index++;
+        break;
+      case "F":
+        if (next === "F") {
+          index++;
+        }
+        index++;
+        primary += "F";
+        secondary += "F";
+        break;
+      case "G":
+        if (next === "H") {
+          if (index > 0 && !vowels.test(previous)) {
+            primary += "K";
+            secondary += "K";
+            index += 2;
+            break;
+          }
+          if (index === 0) {
+            if (nextnext === "I") {
+              primary += "J";
+              secondary += "J";
+            } else {
+              primary += "K";
+              secondary += "K";
+            }
+            index += 2;
+            break;
+          }
+          if (
+            // Such as `Hugh`.  The comma is not a bug.
+            (subvalue = characters[index - 2], subvalue === "B" || subvalue === "H" || subvalue === "D") || // Such as `bough`.  The comma is not a bug.
+            (subvalue = characters[index - 3], subvalue === "B" || subvalue === "H" || subvalue === "D") || // Such as `Broughton`.  The comma is not a bug.
+            (subvalue = characters[index - 4], subvalue === "B" || subvalue === "H")
+          ) {
+            index += 2;
+            break;
+          }
+          if (index > 2 && previous === "U" && gForF.test(characters[index - 3])) {
+            primary += "F";
+            secondary += "F";
+          } else if (index > 0 && previous !== "I") {
+            primary += "K";
+            secondary += "K";
+          }
+          index += 2;
+          break;
+        }
+        if (next === "N") {
+          if (index === 1 && vowels.test(characters[0]) && !isSlavoGermanic) {
+            primary += "KN";
+            secondary += "N";
+          } else if (normalized.slice(index + 2, index + 4) !== "EY" && normalized.slice(index + 1) !== "Y" && !isSlavoGermanic) {
+            primary += "N";
+            secondary += "KN";
+          } else {
+            primary += "KN";
+            secondary += "KN";
+          }
+          index += 2;
+          break;
+        }
+        if (normalized.slice(index + 1, index + 3) === "LI" && !isSlavoGermanic) {
+          primary += "KL";
+          secondary += "L";
+          index += 2;
+          break;
+        }
+        if (index === 0 && initialGForKj.test(normalized.slice(1, 3))) {
+          primary += "K";
+          secondary += "J";
+          index += 2;
+          break;
+        }
+        if (normalized.slice(index + 1, index + 3) === "ER" && previous !== "I" && previous !== "E" && !initialAngerException.test(normalized.slice(0, 6)) || next === "Y" && !gForKj.test(previous)) {
+          primary += "K";
+          secondary += "J";
+          index += 2;
+          break;
+        }
+        if (next === "E" || next === "I" || next === "Y" || (previous === "A" || previous === "O") && next === "G" && nextnext === "I") {
+          if (normalized.slice(index + 1, index + 3) === "ET" || isGermanic) {
+            primary += "K";
+            secondary += "K";
+          } else {
+            primary += "J";
+            secondary += normalized.slice(index + 1, index + 5) === "IER " ? "J" : "K";
+          }
+          index += 2;
+          break;
+        }
+        if (next === "G") {
+          index++;
+        }
+        index++;
+        primary += "K";
+        secondary += "K";
+        break;
+      case "H":
+        if (vowels.test(next) && (index === 0 || vowels.test(previous))) {
+          primary += "H";
+          secondary += "H";
+          index++;
+        }
+        index++;
+        break;
+      case "J":
+        if (normalized.slice(index, index + 4) === "JOSE" || normalized.slice(0, 4) === "SAN ") {
+          if (normalized.slice(0, 4) === "SAN " || index === 0 && characters[index + 4] === " ") {
+            primary += "H";
+            secondary += "H";
+          } else {
+            primary += "J";
+            secondary += "H";
+          }
+          index++;
+          break;
+        }
+        if (index === 0) {
+          primary += "J";
+          secondary += "A";
+        } else if (!isSlavoGermanic && (next === "A" || next === "O") && vowels.test(previous)) {
+          primary += "J";
+          secondary += "H";
+        } else if (index === last) {
+          primary += "J";
+        } else if (previous !== "S" && previous !== "K" && previous !== "L" && !jForJException.test(next)) {
+          primary += "J";
+          secondary += "J";
+        } else if (next === "J") {
+          index++;
+        }
+        index++;
+        break;
+      case "K":
+        if (next === "K") {
+          index++;
+        }
+        primary += "K";
+        secondary += "K";
+        index++;
+        break;
+      case "L":
+        if (next === "L") {
+          if (index === length - 3 && (previous === "A" && nextnext === "E" || previous === "I" && (nextnext === "O" || nextnext === "A")) || previous === "A" && nextnext === "E" && (characters[last] === "A" || characters[last] === "O" || alle.test(normalized.slice(last - 1, length)))) {
+            primary += "L";
+            index += 2;
+            break;
+          }
+          index++;
+        }
+        primary += "L";
+        secondary += "L";
+        index++;
+        break;
+      case "M":
+        if (next === "M" || // Such as `dumb`, `thumb`.
+        previous === "U" && next === "B" && (index + 1 === last || normalized.slice(index + 2, index + 4) === "ER")) {
+          index++;
+        }
+        index++;
+        primary += "M";
+        secondary += "M";
+        break;
+      case "N":
+        if (next === "N") {
+          index++;
+        }
+        index++;
+        primary += "N";
+        secondary += "N";
+        break;
+      case "\xD1":
+        index++;
+        primary += "N";
+        secondary += "N";
+        break;
+      case "P":
+        if (next === "H") {
+          primary += "F";
+          secondary += "F";
+          index += 2;
+          break;
+        }
+        subvalue = next;
+        if (subvalue === "P" || subvalue === "B") {
+          index++;
+        }
+        index++;
+        primary += "P";
+        secondary += "P";
+        break;
+      case "Q":
+        if (next === "Q") {
+          index++;
+        }
+        index++;
+        primary += "K";
+        secondary += "K";
+        break;
+      case "R":
+        if (index === last && !isSlavoGermanic && previous === "E" && characters[index - 2] === "I" && characters[index - 4] !== "M" && characters[index - 3] !== "E" && characters[index - 3] !== "A") {
+          secondary += "R";
+        } else {
+          primary += "R";
+          secondary += "R";
+        }
+        if (next === "R") {
+          index++;
+        }
+        index++;
+        break;
+      case "S":
+        if (next === "L" && (previous === "I" || previous === "Y")) {
+          index++;
+          break;
+        }
+        if (index === 0 && normalized.slice(1, 5) === "UGAR") {
+          primary += "X";
+          secondary += "S";
+          index++;
+          break;
+        }
+        if (next === "H") {
+          if (hForS.test(normalized.slice(index + 1, index + 5))) {
+            primary += "S";
+            secondary += "S";
+          } else {
+            primary += "X";
+            secondary += "X";
+          }
+          index += 2;
+          break;
+        }
+        if (next === "I" && (nextnext === "O" || nextnext === "A")) {
+          if (isSlavoGermanic) {
+            primary += "S";
+            secondary += "S";
+          } else {
+            primary += "S";
+            secondary += "X";
+          }
+          index += 3;
+          break;
+        }
+        if (next === "Z" || index === 0 && (next === "L" || next === "M" || next === "N" || next === "W")) {
+          primary += "S";
+          secondary += "X";
+          if (next === "Z") {
+            index++;
+          }
+          index++;
+          break;
+        }
+        if (next === "C") {
+          if (nextnext === "H") {
+            subvalue = normalized.slice(index + 3, index + 5);
+            if (dutchSch.test(subvalue)) {
+              if (subvalue === "ER" || subvalue === "EN") {
+                primary += "X";
+                secondary += "SK";
+              } else {
+                primary += "SK";
+                secondary += "SK";
+              }
+              index += 3;
+              break;
+            }
+            if (index === 0 && !vowels.test(characters[3]) && characters[3] !== "W") {
+              primary += "X";
+              secondary += "S";
+            } else {
+              primary += "X";
+              secondary += "X";
+            }
+            index += 3;
+            break;
+          }
+          if (nextnext === "I" || nextnext === "E" || nextnext === "Y") {
+            primary += "S";
+            secondary += "S";
+            index += 3;
+            break;
+          }
+          primary += "SK";
+          secondary += "SK";
+          index += 3;
+          break;
+        }
+        subvalue = normalized.slice(index - 2, index);
+        if (index === last && (subvalue === "AI" || subvalue === "OI")) {
+          secondary += "S";
+        } else {
+          primary += "S";
+          secondary += "S";
+        }
+        if (next === "S") {
+          index++;
+        }
+        index++;
+        break;
+      case "T":
+        if (next === "I" && nextnext === "O" && characters[index + 3] === "N") {
+          primary += "X";
+          secondary += "X";
+          index += 3;
+          break;
+        }
+        subvalue = normalized.slice(index + 1, index + 3);
+        if (next === "I" && nextnext === "A" || next === "C" && nextnext === "H") {
+          primary += "X";
+          secondary += "X";
+          index += 3;
+          break;
+        }
+        if (next === "H" || next === "T" && nextnext === "H") {
+          if (isGermanic || (nextnext === "O" || nextnext === "A") && characters[index + 3] === "M") {
+            primary += "T";
+            secondary += "T";
+          } else {
+            primary += "0";
+            secondary += "T";
+          }
+          index += 2;
+          break;
+        }
+        if (next === "T" || next === "D") {
+          index++;
+        }
+        index++;
+        primary += "T";
+        secondary += "T";
+        break;
+      case "V":
+        if (next === "V") {
+          index++;
+        }
+        primary += "F";
+        secondary += "F";
+        index++;
+        break;
+      case "W":
+        if (next === "R") {
+          primary += "R";
+          secondary += "R";
+          index += 2;
+          break;
+        }
+        if (index === 0) {
+          if (vowels.test(next)) {
+            primary += "A";
+            secondary += "F";
+          } else if (next === "H") {
+            primary += "A";
+            secondary += "A";
+          }
+        }
+        if ((previous === "E" || previous === "O") && next === "S" && nextnext === "K" && (characters[index + 3] === "I" || characters[index + 3] === "Y") || // Maybe a bug? Shouldn't this be general Germanic?
+        normalized.slice(0, 3) === "SCH" || index === last && vowels.test(previous)) {
+          secondary += "F";
+          index++;
+          break;
+        }
+        if (next === "I" && (nextnext === "C" || nextnext === "T") && characters[index + 3] === "Z") {
+          primary += "TS";
+          secondary += "FX";
+          index += 4;
+          break;
+        }
+        index++;
+        break;
+      case "X":
+        if (!(index === last && // Bug: IAU and EAU also match by AU
+        // (/IAU|EAU/.test(normalized.slice(index - 3, index))) ||
+        previous === "U" && (characters[index - 2] === "A" || characters[index - 2] === "O"))) {
+          primary += "KS";
+          secondary += "KS";
+        }
+        if (next === "C" || next === "X") {
+          index++;
+        }
+        index++;
+        break;
+      case "Z":
+        if (next === "H") {
+          primary += "J";
+          secondary += "J";
+          index += 2;
+          break;
+        } else if (next === "Z" && (nextnext === "A" || nextnext === "I" || nextnext === "O") || isSlavoGermanic && index > 0 && previous !== "T") {
+          primary += "S";
+          secondary += "TS";
+        } else {
+          primary += "S";
+          secondary += "S";
+        }
+        if (next === "Z") {
+          index++;
+        }
+        index++;
+        break;
+      default:
+        index++;
+    }
+  }
+  return [primary, secondary];
+}
+var vowels, slavoGermanic, germanic, initialExceptions, initialGreekCh, greekCh, chForKh, gForF, initialGForKj, initialAngerException, gForKj, jForJException, alle, hForS, dutchSch;
+var init_double_metaphone = __esm({
+  "node_modules/double-metaphone/index.js"() {
+    vowels = /[AEIOUY]/;
+    slavoGermanic = /W|K|CZ|WITZ/;
+    germanic = /^(VAN |VON |SCH)/;
+    initialExceptions = /^(GN|KN|PN|WR|PS)/;
+    initialGreekCh = /^CH(IA|EM|OR([^E])|YM|ARAC|ARIS)/;
+    greekCh = /ORCHES|ARCHIT|ORCHID/;
+    chForKh = /[ BFHLMNRVW]/;
+    gForF = /[CGLRT]/;
+    initialGForKj = /Y[\s\S]|E[BILPRSY]|I[BELN]/;
+    initialAngerException = /^[DMR]ANGER/;
+    gForKj = /[EGIR]/;
+    jForJException = /[LTKSNMBZ]/;
+    alle = /AS|OS/;
+    hForS = /EIM|OEK|OLM|OLZ/;
+    dutchSch = /E[DMNR]|UY|OO/;
+  }
+});
+
+// node_modules/fastest-levenshtein/mod.js
+var require_mod = __commonJS({
+  "node_modules/fastest-levenshtein/mod.js"(exports) {
+    "use strict";
+    exports.__esModule = true;
+    exports.distance = exports.closest = void 0;
+    var peq = new Uint32Array(65536);
+    var myers_32 = function(a, b) {
+      var n = a.length;
+      var m = b.length;
+      var lst = 1 << n - 1;
+      var pv = -1;
+      var mv = 0;
+      var sc = n;
+      var i = n;
+      while (i--) {
+        peq[a.charCodeAt(i)] |= 1 << i;
+      }
+      for (i = 0; i < m; i++) {
+        var eq = peq[b.charCodeAt(i)];
+        var xv = eq | mv;
+        eq |= (eq & pv) + pv ^ pv;
+        mv |= ~(eq | pv);
+        pv &= eq;
+        if (mv & lst) {
+          sc++;
+        }
+        if (pv & lst) {
+          sc--;
+        }
+        mv = mv << 1 | 1;
+        pv = pv << 1 | ~(xv | mv);
+        mv &= xv;
+      }
+      i = n;
+      while (i--) {
+        peq[a.charCodeAt(i)] = 0;
+      }
+      return sc;
+    };
+    var myers_x = function(b, a) {
+      var n = a.length;
+      var m = b.length;
+      var mhc = [];
+      var phc = [];
+      var hsize = Math.ceil(n / 32);
+      var vsize = Math.ceil(m / 32);
+      for (var i = 0; i < hsize; i++) {
+        phc[i] = -1;
+        mhc[i] = 0;
+      }
+      var j = 0;
+      for (; j < vsize - 1; j++) {
+        var mv_1 = 0;
+        var pv_1 = -1;
+        var start_1 = j * 32;
+        var vlen_1 = Math.min(32, m) + start_1;
+        for (var k = start_1; k < vlen_1; k++) {
+          peq[b.charCodeAt(k)] |= 1 << k;
+        }
+        for (var i = 0; i < n; i++) {
+          var eq = peq[a.charCodeAt(i)];
+          var pb = phc[i / 32 | 0] >>> i & 1;
+          var mb = mhc[i / 32 | 0] >>> i & 1;
+          var xv = eq | mv_1;
+          var xh = ((eq | mb) & pv_1) + pv_1 ^ pv_1 | eq | mb;
+          var ph = mv_1 | ~(xh | pv_1);
+          var mh = pv_1 & xh;
+          if (ph >>> 31 ^ pb) {
+            phc[i / 32 | 0] ^= 1 << i;
+          }
+          if (mh >>> 31 ^ mb) {
+            mhc[i / 32 | 0] ^= 1 << i;
+          }
+          ph = ph << 1 | pb;
+          mh = mh << 1 | mb;
+          pv_1 = mh | ~(xv | ph);
+          mv_1 = ph & xv;
+        }
+        for (var k = start_1; k < vlen_1; k++) {
+          peq[b.charCodeAt(k)] = 0;
+        }
+      }
+      var mv = 0;
+      var pv = -1;
+      var start = j * 32;
+      var vlen = Math.min(32, m - start) + start;
+      for (var k = start; k < vlen; k++) {
+        peq[b.charCodeAt(k)] |= 1 << k;
+      }
+      var score = m;
+      for (var i = 0; i < n; i++) {
+        var eq = peq[a.charCodeAt(i)];
+        var pb = phc[i / 32 | 0] >>> i & 1;
+        var mb = mhc[i / 32 | 0] >>> i & 1;
+        var xv = eq | mv;
+        var xh = ((eq | mb) & pv) + pv ^ pv | eq | mb;
+        var ph = mv | ~(xh | pv);
+        var mh = pv & xh;
+        score += ph >>> m - 1 & 1;
+        score -= mh >>> m - 1 & 1;
+        if (ph >>> 31 ^ pb) {
+          phc[i / 32 | 0] ^= 1 << i;
+        }
+        if (mh >>> 31 ^ mb) {
+          mhc[i / 32 | 0] ^= 1 << i;
+        }
+        ph = ph << 1 | pb;
+        mh = mh << 1 | mb;
+        pv = mh | ~(xv | ph);
+        mv = ph & xv;
+      }
+      for (var k = start; k < vlen; k++) {
+        peq[b.charCodeAt(k)] = 0;
+      }
+      return score;
+    };
+    var distance5 = function(a, b) {
+      if (a.length < b.length) {
+        var tmp = b;
+        b = a;
+        a = tmp;
+      }
+      if (b.length === 0) {
+        return a.length;
+      }
+      if (a.length <= 32) {
+        return myers_32(a, b);
+      }
+      return myers_x(a, b);
+    };
+    exports.distance = distance5;
+    var closest = function(str, arr) {
+      var min_distance = Infinity;
+      var min_index = 0;
+      for (var i = 0; i < arr.length; i++) {
+        var dist = distance5(str, arr[i]);
+        if (dist < min_distance) {
+          min_distance = dist;
+          min_index = i;
+        }
+      }
+      return arr[min_index];
+    };
+    exports.closest = closest;
+  }
+});
+
+// src/core/stoplist.ts
+function freeze(set) {
+  const refuse2 = () => {
+    throw new TypeError("STOPLIST is read-only");
+  };
+  set.add = refuse2;
+  set.delete = refuse2;
+  set.clear = refuse2;
+  return Object.freeze(set);
+}
+var WORDS, STOPLIST;
+var init_stoplist = __esm({
+  "src/core/stoplist.ts"() {
+    WORDS = `
+a
+abilities
+ability
+able
+about
+above
+abroad
+absent
+absolute
+absolutely
+accept
+accepted
+accepts
+access
+accordingly
+account
+accounts
+accurate
+achieve
+achieved
+achieves
+across
+act
+acted
+acting
+action
+actions
+active
+activity
+actors
+acts
+actual
+actually
+add
+added
+adding
+additional
+address
+addresses
+adds
+adjust
+admin
+admit
+admitted
+adult
+adults
+advance
+advanced
+advantage
+advice
+affect
+affects
+afford
+afraid
+after
+afternoon
+afterwards
+again
+against
+age
+agencies
+agency
+agent
+agents
+ages
+aggressive
+ago
+agree
+agreed
+agreement
+agrees
+ahead
+aid
+aim
+air
+airports
+alarm
+album
+alike
+alive
+all
+allow
+allowed
+allows
+almost
+alone
+along
+already
+also
+alter
+alternative
+although
+altogether
+always
+am
+amazing
+among
+amount
+amounts
+an
+analysis
+ancient
+and
+anger
+angle
+angry
+animal
+animals
+announce
+annual
+another
+answer
+answered
+answers
+anxious
+any
+anybody
+anymore
+anyone
+anything
+anyway
+anywhere
+apart
+apologize
+app
+apparent
+apparently
+appeal
+appear
+appeared
+appears
+apple
+apples
+application
+applications
+applied
+applies
+apply
+approach
+appropriate
+approve
+approved
+apps
+april
+are
+area
+areas
+argue
+argued
+argument
+arm
+arms
+army
+around
+array
+arrays
+arrive
+arrived
+arrives
+art
+article
+artist
+artists
+arts
+as
+ash
+ashes
+aside
+ask
+asked
+asking
+asks
+asleep
+aspect
+assume
+assumed
+at
+attach
+attached
+attack
+attempt
+attend
+attention
+audience
+august
+aunt
+auth
+author
+auto
+automatic
+autumn
+available
+average
+avoid
+avoided
+awake
+award
+aware
+away
+awesome
+awful
+babies
+baby
+back
+backend
+background
+backup
+backward
+bad
+badge
+badly
+bag
+bags
+bake
+balance
+ball
+balls
+band
+bank
+banks
+bar
+bare
+barely
+bars
+base
+based
+bases
+basic
+basically
+basis
+batch
+bath
+baths
+battery
+battle
+be
+beach
+bear
+bears
+beat
+beautiful
+beauty
+became
+because
+become
+becomes
+becoming
+bed
+beds
+been
+beer
+before
+began
+begin
+beginning
+begins
+begun
+behind
+being
+believe
+believed
+believes
+bells
+belong
+belongs
+below
+belt
+bench
+bend
+beneath
+benefit
+benefits
+beside
+besides
+best
+bet
+better
+between
+beyond
+big
+bike
+bill
+bills
+bin
+binary
+bind
+bird
+birds
+birth
+birthday
+bit
+bite
+bits
+bitter
+black
+blame
+blank
+blind
+block
+blocks
+blog
+blogs
+blood
+blow
+blue
+board
+boards
+boat
+boats
+bodies
+body
+bold
+bond
+bone
+bones
+bonus
+book
+books
+boolean
+boot
+border
+born
+borrow
+boss
+bosses
+both
+bother
+bottle
+bottles
+bottom
+bottoms
+bought
+bounce
+bound
+box
+boxes
+boy
+boys
+brain
+brains
+branch
+branches
+brand
+brands
+brave
+bread
+break
+breakfast
+breaks
+breath
+breathe
+bridge
+bridges
+brief
+briefly
+bright
+brilliant
+bring
+bringing
+brings
+broad
+broke
+broken
+brother
+brothers
+brought
+brown
+browse
+browser
+browsers
+budget
+bug
+bugs
+build
+builder
+building
+buildings
+builds
+built
+bulk
+bunch
+burn
+burned
+bus
+buses
+business
+busy
+but
+butter
+button
+buttons
+buy
+buying
+by
+bye
+cabinet
+cable
+cables
+cache
+cached
+cake
+cakes
+calendar
+call
+callback
+called
+calling
+calls
+calm
+came
+camera
+cameras
+camp
+campaign
+camps
+can
+cancel
+cancer
+candidate
+cannot
+cap
+capable
+capacity
+capital
+caps
+captain
+capture
+car
+card
+cards
+care
+career
+careers
+careful
+carefully
+carried
+carries
+carry
+carrying
+cars
+case
+cases
+cash
+cast
+casual
+cat
+catch
+catches
+category
+cats
+cause
+caused
+causes
+cell
+cells
+center
+centers
+central
+century
+certain
+certainly
+chain
+chains
+chair
+chairman
+chairs
+challenge
+champion
+chance
+chances
+change
+changed
+changes
+changing
+channel
+channels
+chapter
+chapters
+character
+characters
+charge
+charged
+charges
+chart
+charts
+chase
+cheap
+check
+checked
+checking
+checks
+cheese
+chemical
+chest
+chicken
+chief
+child
+children
+chip
+chips
+choice
+choices
+choose
+chooses
+chose
+church
+circle
+circles
+cities
+citizen
+city
+civil
+claim
+claims
+class
+classes
+classic
+clean
+cleaned
+clear
+cleared
+clearly
+clever
+click
+clicked
+client
+clients
+climate
+climb
+climbed
+clinical
+clock
+clocks
+close
+closed
+closely
+closer
+closes
+closing
+cloth
+clothes
+cloud
+club
+clubs
+clue
+cluster
+coach
+coast
+coat
+coats
+code
+codes
+coffee
+cold
+collect
+collected
+collection
+college
+color
+colors
+column
+columns
+combine
+come
+comes
+comfort
+comfortable
+coming
+command
+comment
+comments
+commercial
+commit
+commits
+common
+communities
+community
+companies
+company
+compare
+compared
+compile
+compiler
+complete
+completed
+completely
+complex
+component
+components
+computer
+computers
+concept
+concepts
+concern
+condition
+conditions
+conduct
+conference
+confidence
+confident
+config
+confirm
+confirmed
+conflict
+connect
+connected
+connection
+connections
+conscious
+consider
+considered
+consist
+consistent
+console
+constant
+constantly
+contact
+contacts
+contain
+container
+contains
+contemporary
+content
+contents
+contest
+context
+continue
+continued
+continues
+contract
+contracts
+control
+controlled
+controls
+convenient
+convert
+cook
+cookie
+cookies
+cool
+cooper
+copied
+copies
+copy
+core
+corner
+corners
+corporate
+correct
+cost
+costs
+could
+council
+count
+counted
+counter
+countries
+country
+counts
+county
+couple
+courage
+course
+courses
+court
+courts
+cousin
+cover
+covered
+covers
+crash
+crashed
+crazy
+cream
+create
+created
+creates
+creating
+creative
+credit
+credits
+crew
+crews
+crime
+critical
+cross
+crossed
+crowd
+crucial
+cruel
+cry
+cube
+cultural
+culture
+cup
+cups
+curious
+current
+currently
+cursor
+curve
+custom
+customer
+customers
+cut
+cutting
+cycle
+cycles
+dad
+daily
+damage
+dance
+danger
+dangerous
+dark
+data
+database
+databases
+date
+dates
+daughter
+day
+days
+dead
+deaf
+deal
+deals
+dealt
+dear
+death
+debate
+debt
+debug
+decade
+decades
+december
+decent
+decide
+decided
+decides
+decision
+decisions
+deck
+deep
+deeply
+default
+defense
+define
+defined
+definite
+definitely
+degree
+degrees
+delay
+delicate
+deliver
+delivered
+demand
+demands
+democratic
+dense
+deny
+depend
+dependent
+depends
+deploy
+deployed
+deployment
+depth
+describe
+described
+design
+designed
+desk
+desks
+desktop
+desperate
+despite
+destroy
+detail
+details
+determine
+dev
+develop
+developed
+development
+device
+devices
+dialogue
+did
+die
+died
+diet
+difference
+differences
+different
+difficult
+dig
+digital
+dinner
+dinners
+direct
+direction
+directions
+directly
+director
+directories
+directory
+dirt
+dirty
+disable
+discover
+discuss
+discussed
+discussion
+disease
+dish
+display
+distance
+distant
+distinct
+district
+dive
+diverse
+divide
+do
+docs
+doctor
+doctors
+document
+documents
+does
+dog
+dogs
+doing
+dollar
+dollars
+domain
+domains
+domestic
+done
+door
+doors
+dot
+double
+doubt
+doubts
+down
+download
+downloads
+downstairs
+draft
+drafts
+drag
+dragged
+drama
+dramatic
+draw
+drawn
+dream
+dreamed
+dreams
+dress
+dressed
+drink
+drinks
+drive
+driver
+drivers
+drives
+drop
+dropped
+dropping
+drops
+drove
+drug
+dry
+dual
+due
+dull
+dumb
+dump
+during
+dust
+duty
+dynamic
+each
+eager
+ear
+early
+earn
+ears
+earth
+ease
+easily
+east
+eastern
+easy
+eat
+eaten
+economic
+economy
+edge
+edit
+editor
+education
+educational
+effect
+effective
+effects
+efficient
+effort
+efforts
+egg
+eggs
+eight
+either
+elderly
+elect
+election
+electric
+electronic
+elegant
+element
+elements
+else
+elsewhere
+email
+emails
+embed
+emerge
+emotion
+emotional
+employee
+employees
+empty
+enable
+enabled
+encode
+end
+ended
+ending
+endpoint
+endpoints
+ends
+enemy
+energy
+engine
+engines
+enjoy
+enjoyed
+enormous
+enough
+ensure
+enter
+entered
+entire
+entirely
+entries
+entry
+env
+environment
+environments
+equal
+equally
+error
+errors
+escape
+especially
+essay
+essential
+establish
+estimate
+etc
+ethnic
+even
+evening
+event
+events
+eventually
+ever
+every
+everybody
+everyone
+everything
+everywhere
+evidence
+evident
+exact
+exactly
+example
+examples
+excellent
+except
+exceptions
+exchange
+excited
+exciting
+exclusive
+excuse
+executive
+exercise
+exist
+existing
+exists
+expect
+expected
+expensive
+experience
+experiences
+experimental
+expert
+experts
+explain
+explained
+export
+express
+extend
+external
+extra
+extreme
+extremely
+eye
+eyes
+fabric
+face
+faces
+fact
+factor
+factory
+facts
+fail
+failed
+failing
+failure
+failures
+fair
+fairly
+faith
+faithful
+fall
+falling
+falls
+false
+familiar
+families
+family
+famous
+fan
+fancy
+fans
+far
+farm
+farms
+fashion
+fast
+fat
+father
+fathers
+fault
+favor
+favorite
+fear
+fears
+feature
+features
+february
+federal
+fee
+feed
+feel
+feeling
+feels
+fees
+feet
+fell
+fellow
+felt
+female
+fence
+fetch
+few
+field
+fields
+fifth
+fight
+fights
+figure
+file
+files
+fill
+fills
+film
+final
+finally
+finance
+financial
+find
+finding
+finds
+fine
+finger
+fingers
+finish
+finished
+finishes
+fire
+fires
+firm
+firms
+first
+fish
+fit
+fits
+five
+fix
+fixed
+fixes
+flag
+flags
+flat
+flexible
+flies
+flight
+flights
+float
+floor
+floors
+flow
+flower
+flown
+flows
+fluid
+fly
+focus
+folder
+folders
+folk
+follow
+followed
+following
+follows
+font
+food
+foods
+foot
+football
+for
+force
+forced
+forces
+foreign
+forest
+forever
+forget
+forgot
+forgotten
+form
+formal
+format
+formed
+former
+forms
+forth
+fortunate
+forward
+found
+four
+frame
+frames
+free
+freedom
+freeze
+frequent
+frequently
+fresh
+friday
+friend
+friendly
+friends
+from
+front
+frontend
+frozen
+fruit
+fuel
+full
+fully
+fun
+function
+functions
+fund
+funds
+funny
+further
+future
+gain
+game
+games
+gap
+gaps
+garden
+gardens
+gas
+gate
+gates
+gather
+gathered
+gave
+general
+generally
+generate
+generation
+generous
+gentle
+gently
+genuine
+get
+gets
+getting
+giant
+gift
+gifts
+girl
+girls
+git
+give
+given
+gives
+giving
+glad
+glass
+glasses
+global
+go
+goal
+goals
+god
+goes
+going
+gold
+golden
+gone
+good
+goods
+gorgeous
+got
+gotten
+government
+grab
+grabbed
+grade
+grades
+gradual
+gradually
+grand
+grant
+graph
+graphic
+graphical
+graphics
+graphs
+grateful
+great
+greatly
+green
+grew
+grey
+grid
+gross
+ground
+group
+groups
+grow
+grows
+growth
+guard
+guards
+guess
+guessed
+guest
+guests
+guide
+guides
+guilty
+gun
+guns
+guy
+guys
+habit
+habits
+had
+hair
+half
+hall
+halls
+hand
+handle
+handled
+handles
+hands
+hang
+hangs
+happen
+happened
+happens
+happy
+hard
+hardly
+harsh
+has
+hash
+hat
+hate
+hates
+hats
+have
+having
+he
+head
+header
+headers
+heads
+health
+healthy
+hear
+heard
+hears
+heart
+hearts
+heat
+heavily
+heavy
+height
+heights
+held
+hello
+help
+helped
+helpers
+helpful
+helping
+helps
+her
+here
+hero
+heroes
+herself
+hey
+hi
+hidden
+hide
+hides
+high
+highly
+hill
+hills
+him
+himself
+hire
+his
+historic
+historical
+history
+hit
+hits
+hold
+holding
+holds
+hole
+holes
+holiday
+holidays
+holy
+home
+homes
+honest
+honestly
+hook
+hooks
+hope
+hoped
+hopefully
+hopes
+horrible
+horse
+horses
+hospital
+hospitals
+host
+hosting
+hosts
+hot
+hotel
+hotels
+hour
+hours
+house
+houses
+how
+however
+huge
+human
+humans
+hundred
+hung
+hungry
+hurt
+hurts
+husband
+husbands
+i
+ice
+icons
+idea
+ideal
+ideas
+identical
+identify
+if
+ignore
+ill
+illegal
+image
+images
+imagine
+imagined
+immediate
+immediately
+immense
+impact
+impacts
+import
+important
+imports
+impossible
+impressive
+improve
+in
+inch
+inches
+include
+includes
+including
+income
+increase
+increased
+increasingly
+indeed
+independent
+index
+indexes
+indicate
+individual
+indoor
+industrial
+industries
+industry
+inevitable
+info
+information
+initial
+inject
+inner
+innocent
+input
+inputs
+inside
+install
+installed
+instance
+instances
+instead
+integer
+intended
+intense
+interest
+interesting
+interests
+interface
+internal
+international
+internet
+interview
+interviews
+intimate
+into
+introduce
+invest
+invisible
+involve
+iron
+is
+island
+islands
+issue
+issues
+it
+item
+items
+its
+itself
+jail
+january
+jealous
+job
+jobs
+join
+joined
+joins
+joint
+joke
+journey
+joy
+judge
+july
+jump
+jumped
+june
+junior
+just
+justice
+keen
+keep
+keeping
+keeps
+kept
+kernel
+key
+keyboard
+keys
+kick
+kicked
+kid
+kids
+kill
+killed
+kills
+kind
+king
+kings
+kitchen
+kitchens
+knee
+knees
+knew
+knife
+knock
+know
+knowing
+knowledge
+known
+knows
+label
+labels
+labor
+lack
+lacked
+lacking
+lacks
+lady
+lake
+lakes
+lamp
+lamps
+land
+lands
+language
+languages
+lap
+laptop
+large
+largely
+last
+lasted
+late
+lately
+later
+latest
+latter
+laugh
+laughed
+launch
+law
+laws
+lawyer
+lawyers
+lay
+layer
+layers
+layout
+lazy
+lead
+leader
+leaders
+leading
+leads
+leaf
+league
+lean
+learn
+learned
+learns
+least
+leave
+leaves
+leaving
+led
+left
+leg
+legal
+legs
+length
+less
+lesson
+lessons
+let
+lets
+letter
+letters
+letting
+level
+levels
+liberal
+libraries
+library
+license
+licenses
+lie
+lies
+life
+lift
+lifted
+light
+lights
+like
+likely
+likes
+likewise
+limit
+limited
+limits
+line
+lines
+link
+links
+lip
+lips
+list
+listed
+listen
+listened
+lists
+literally
+little
+live
+lively
+lives
+living
+load
+loader
+loads
+loan
+loans
+local
+locate
+location
+lock
+locked
+locking
+locks
+log
+logging
+logical
+login
+logins
+logout
+logs
+lonely
+long
+look
+looked
+looking
+looks
+loop
+loops
+loose
+lose
+loses
+loss
+losses
+lost
+lot
+lots
+loud
+love
+loved
+lovely
+loves
+loving
+low
+lower
+loyal
+luck
+lucky
+lunch
+machine
+machines
+mad
+made
+magazine
+magic
+mail
+mails
+main
+mainly
+maintain
+major
+make
+makes
+making
+male
+man
+manage
+managed
+manager
+managers
+manages
+manner
+many
+map
+maps
+march
+marine
+mark
+marked
+market
+markets
+marriage
+marry
+mass
+massive
+master
+masters
+match
+matches
+material
+materials
+math
+matter
+matters
+mature
+maximum
+may
+maybe
+me
+meal
+meals
+mean
+meaning
+meanings
+means
+meant
+meanwhile
+measure
+measured
+measures
+meat
+media
+medical
+medium
+meet
+meeting
+meetings
+meets
+member
+members
+memories
+memory
+men
+mental
+mention
+mentioned
+menu
+menus
+mere
+merely
+merge
+merged
+message
+messages
+met
+metal
+metals
+method
+methods
+metric
+metrics
+middle
+might
+migrate
+migration
+migrations
+mild
+mile
+miles
+military
+milk
+million
+mind
+minds
+mine
+mines
+minimum
+minor
+minute
+minutes
+mirror
+miss
+missed
+missing
+mission
+missions
+mistake
+mistakes
+mix
+mixed
+mobile
+mock
+mocks
+mode
+model
+models
+moderate
+modern
+modes
+modest
+module
+modules
+moment
+moments
+monday
+money
+monitor
+monitors
+month
+months
+mood
+moon
+moral
+more
+morning
+mornings
+most
+mostly
+mother
+mothers
+motion
+motions
+mount
+mountain
+mountains
+mouse
+mouth
+mouths
+move
+moved
+moves
+movie
+movies
+moving
+much
+multiple
+murder
+muscle
+music
+must
+mutual
+my
+myself
+naked
+name
+named
+names
+narrow
+nation
+national
+nations
+native
+natural
+naturally
+nature
+natures
+near
+nearly
+neat
+necessarily
+necessary
+neck
+need
+needed
+needs
+negative
+neighbor
+neither
+nerve
+nervous
+net
+nets
+network
+networks
+neutral
+never
+nevertheless
+new
+news
+next
+nice
+night
+nights
+nine
+no
+noble
+nobody
+node
+nodes
+noise
+noises
+none
+nonetheless
+noon
+nor
+normal
+normally
+north
+northern
+nose
+not
+notable
+note
+noted
+notes
+nothing
+notice
+noticed
+notices
+novel
+novels
+november
+now
+nowhere
+null
+number
+numbers
+numerous
+nurse
+nurses
+object
+objects
+observe
+obtain
+obvious
+obviously
+occasionally
+occur
+ocean
+oceans
+october
+odd
+of
+off
+offer
+offered
+offers
+office
+officer
+officers
+offices
+official
+offline
+often
+oh
+oil
+oils
+ok
+okay
+old
+on
+once
+one
+ones
+online
+only
+onto
+open
+opened
+opening
+opens
+operate
+operation
+opinion
+opinions
+opposite
+option
+options
+or
+orange
+order
+ordered
+orders
+ordinary
+organize
+origin
+original
+origins
+other
+otherwise
+ought
+our
+ours
+out
+outcome
+outdoor
+outer
+outputs
+outside
+oven
+over
+overall
+overseas
+own
+owned
+owner
+owners
+owns
+pace
+pack
+package
+packages
+packed
+page
+pages
+paid
+pain
+painful
+paint
+painted
+pair
+pairs
+pale
+panel
+panels
+paper
+papers
+parallel
+parent
+parents
+park
+parks
+parse
+parser
+part
+partial
+particular
+parties
+partly
+partner
+partners
+parts
+party
+pass
+passed
+passes
+passive
+password
+past
+patch
+patches
+path
+paths
+patient
+patients
+pattern
+patterns
+pause
+pay
+payload
+pays
+peace
+peaceful
+peak
+pen
+pens
+people
+per
+percent
+perfect
+perfectly
+perform
+perhaps
+period
+periods
+permanent
+permission
+permissions
+person
+personal
+persons
+phase
+phone
+phones
+photo
+photos
+phrase
+phrases
+physical
+physically
+pick
+picked
+picks
+picture
+pictures
+pie
+piece
+pieces
+pilot
+pin
+pink
+pipe
+pipeline
+pipes
+pitch
+pitches
+place
+placed
+places
+plain
+plan
+plane
+planet
+planets
+plans
+plant
+plants
+plate
+plates
+platform
+platforms
+play
+played
+player
+players
+playing
+plays
+pleasant
+please
+plenty
+plugin
+plugins
+plus
+pocket
+pockets
+poem
+poems
+point
+points
+police
+policies
+policy
+polite
+political
+pool
+pools
+poor
+pop
+popular
+port
+ports
+position
+positions
+positive
+possible
+possibly
+post
+posts
+potential
+pound
+pounds
+pour
+power
+powerful
+powers
+practical
+practice
+practices
+pray
+precious
+precise
+prefer
+prefers
+pregnant
+prepare
+prepared
+presence
+present
+presented
+president
+press
+pressed
+pressure
+pretty
+prevent
+prevented
+previous
+previously
+price
+prices
+pride
+primarily
+primary
+prime
+print
+printed
+prints
+prior
+prison
+private
+prize
+prizes
+probably
+problem
+problems
+process
+processes
+produce
+produced
+product
+production
+productive
+products
+professional
+profile
+profiles
+profit
+profits
+profound
+program
+programs
+progress
+project
+projects
+promise
+promised
+promises
+prompt
+proof
+proper
+properly
+properties
+property
+protect
+proud
+prove
+proved
+provide
+provided
+proxy
+public
+publish
+pull
+pulled
+pulls
+pure
+purple
+purpose
+purposes
+push
+pushed
+pushes
+put
+puts
+putting
+quality
+quarter
+queen
+query
+question
+questions
+queue
+queues
+quick
+quickly
+quiet
+quietly
+quite
+quote
+quotes
+race
+races
+radio
+radios
+rail
+rails
+rain
+rains
+raise
+raised
+ran
+random
+range
+ranges
+rank
+ranks
+rapid
+rare
+rarely
+rate
+rates
+rather
+raw
+reach
+reaches
+react
+read
+reader
+reading
+reads
+ready
+real
+realistic
+reality
+realize
+realized
+really
+reason
+reasonable
+reasons
+reboot
+reboots
+recall
+receive
+received
+receives
+recent
+recently
+record
+records
+recover
+red
+reduce
+reduced
+refactor
+refer
+reflect
+reform
+refund
+refunds
+refuse
+refused
+regard
+region
+regions
+regular
+regularly
+rehire
+reject
+rejected
+relabel
+relate
+relation
+relative
+relatively
+release
+released
+releases
+relevant
+reliable
+relief
+relies
+religious
+reload
+reloads
+rely
+remain
+remains
+remarkable
+remember
+remembered
+remind
+reminded
+reminder
+reminders
+reminds
+remote
+remove
+removed
+rename
+renamed
+renames
+render
+rendered
+rent
+repeat
+repeated
+replace
+replaced
+replied
+reply
+repo
+report
+reported
+reports
+repos
+request
+requested
+requests
+require
+required
+research
+resend
+resent
+reserve
+reshape
+resolve
+resolved
+resource
+resources
+respect
+respond
+response
+responses
+responsible
+rest
+restart
+restore
+rests
+result
+results
+retry
+return
+returned
+returns
+reveal
+review
+reviewed
+reviews
+rewind
+rewinds
+rewrite
+rewrites
+rich
+rid
+ride
+rides
+ridiculous
+right
+rigid
+ring
+rings
+rise
+rises
+risk
+risks
+rival
+river
+rivers
+road
+roads
+rock
+rocks
+role
+roles
+roll
+rollback
+rolls
+romantic
+roof
+roofs
+room
+rooms
+root
+roots
+rose
+rough
+roughly
+round
+route
+router
+routes
+row
+rows
+royal
+rule
+rules
+run
+running
+runs
+runtime
+rural
+rush
+sad
+safe
+safety
+said
+sail
+sake
+salary
+sale
+sales
+salt
+same
+sample
+samples
+sand
+sass
+saturday
+sauce
+save
+saved
+saves
+saving
+saw
+say
+saying
+says
+scale
+scan
+scared
+scene
+scenes
+schedule
+schedules
+schema
+scheme
+school
+schools
+science
+sciences
+scientific
+score
+scores
+scratch
+screen
+screens
+script
+scripts
+sea
+search
+searched
+seas
+season
+seasons
+seat
+seats
+second
+secondary
+seconds
+secret
+secrets
+section
+sections
+sector
+secure
+security
+see
+seed
+seeds
+seeing
+seek
+seem
+seemingly
+seems
+seen
+sees
+seldom
+select
+self
+sell
+sells
+send
+sends
+senior
+sense
+sensitive
+sent
+sentence
+separate
+september
+series
+serious
+seriously
+serve
+served
+server
+servers
+serves
+service
+services
+session
+sessions
+set
+sets
+setting
+settings
+settled
+setup
+seven
+several
+severe
+sexual
+shade
+shadow
+shake
+shall
+shallow
+shape
+shaped
+shapes
+share
+shared
+shares
+sharp
+she
+sheet
+sheets
+shell
+shells
+shift
+shine
+ship
+shipped
+ships
+shirt
+shirts
+shock
+shocked
+shoe
+shoes
+shoot
+shoots
+shop
+shops
+short
+shot
+shots
+should
+shoulder
+shoulders
+show
+showed
+showing
+shown
+shows
+shut
+shuts
+shy
+sick
+side
+sides
+sight
+sign
+signal
+signals
+significant
+significantly
+signs
+silence
+silent
+silly
+silver
+similar
+similarly
+simple
+simply
+since
+sing
+single
+sings
+sink
+sir
+sis
+sister
+sit
+site
+sites
+sits
+sitting
+situation
+six
+size
+sizes
+skill
+skills
+skin
+skins
+sky
+sleep
+sleeps
+slice
+slices
+slide
+slides
+slight
+slightly
+slip
+slow
+slowly
+small
+smart
+smell
+smile
+smiled
+smiles
+smoke
+smooth
+smoothly
+snap
+snow
+so
+social
+society
+socket
+soft
+software
+soil
+sold
+solid
+solution
+solutions
+solve
+solved
+some
+somebody
+somehow
+someone
+something
+sometimes
+somewhat
+somewhere
+son
+song
+songs
+sons
+soon
+sophisticated
+sorry
+sort
+sorted
+sorts
+soul
+souls
+sound
+sounds
+source
+sources
+south
+southern
+space
+spaces
+spare
+speak
+speaks
+special
+specific
+specifically
+speech
+speeches
+speed
+speeds
+spell
+spend
+spends
+spent
+spin
+spirit
+spirits
+spiritual
+split
+splits
+spoke
+spoken
+sport
+sports
+spot
+spots
+spread
+spring
+springs
+square
+squares
+stable
+stack
+staff
+stage
+stages
+staging
+stair
+stairs
+stake
+stand
+standard
+standing
+stands
+star
+stare
+stars
+start
+started
+starting
+starts
+startup
+state
+statement
+statements
+states
+static
+station
+stations
+stats
+status
+stay
+stays
+steady
+steal
+steel
+steep
+step
+steps
+stick
+sticks
+sticky
+stiff
+still
+stock
+stocks
+stomach
+stone
+stones
+stop
+stopped
+stopping
+stops
+storage
+store
+stored
+stores
+stories
+storm
+storms
+story
+straight
+strange
+stream
+streams
+street
+streets
+strength
+stress
+stretch
+strict
+strike
+string
+strings
+strip
+strong
+strongly
+structure
+structures
+struggle
+stuck
+student
+students
+studied
+studies
+studio
+study
+stuff
+stupid
+style
+styles
+subject
+subjects
+submit
+subtle
+succeeded
+success
+successful
+such
+sudden
+suddenly
+suffer
+sufficient
+sugar
+suggest
+suggested
+suit
+suitable
+suite
+suits
+summer
+summers
+sun
+sunday
+super
+supply
+support
+supported
+supports
+suppose
+supposed
+supposedly
+sure
+surely
+surface
+surfaces
+surprise
+surprised
+surprising
+survey
+surveys
+survive
+suspect
+sweet
+swift
+swim
+switch
+switched
+switches
+symbol
+symbols
+syntax
+system
+systems
+table
+tables
+tag
+tags
+take
+taken
+takes
+taking
+talk
+talked
+talking
+talks
+tall
+tank
+tanks
+tap
+taps
+target
+targets
+task
+tasks
+taste
+tastes
+tax
+taxes
+tea
+teach
+teacher
+teachers
+teaches
+team
+teams
+tear
+tears
+tech
+technical
+technology
+teen
+tell
+tells
+temperature
+temperatures
+template
+temporary
+ten
+tend
+tender
+tends
+tension
+term
+terms
+terrible
+test
+tested
+tests
+text
+than
+thank
+thanks
+that
+the
+theater
+their
+them
+theme
+themselves
+then
+theory
+there
+thereby
+therefore
+these
+they
+thick
+thin
+thing
+things
+think
+thinking
+thinks
+third
+thirty
+this
+thorough
+thoroughly
+those
+though
+thought
+thousand
+thread
+threat
+three
+throat
+through
+throughout
+throw
+throws
+thumb
+thursday
+thus
+ticket
+tickets
+tie
+ties
+tight
+till
+time
+timeout
+timer
+times
+tiny
+tip
+tips
+tire
+tired
+title
+titles
+to
+today
+toe
+together
+token
+tokens
+told
+tomorrow
+tone
+tones
+tongue
+tonight
+too
+took
+tool
+toolbar
+tools
+tooth
+top
+topic
+topics
+total
+totally
+totals
+touch
+touched
+tough
+tour
+toward
+towards
+tower
+towers
+town
+towns
+toy
+toys
+trace
+track
+tracks
+trade
+trades
+traditional
+traffic
+trail
+trails
+train
+trains
+transfer
+trap
+traps
+trash
+travel
+treat
+treated
+tree
+trees
+tremendous
+trend
+trends
+trial
+trials
+trick
+tricks
+tricky
+tried
+tries
+trip
+trips
+tropical
+trouble
+truck
+trucks
+true
+truly
+trust
+truth
+try
+trying
+tube
+tubes
+tuesday
+turn
+turned
+turning
+turns
+twelve
+twenty
+twice
+two
+type
+typed
+types
+typical
+typically
+ugly
+ultimate
+ultimately
+unable
+uncle
+uncles
+under
+understand
+understands
+understood
+unfair
+unfortunately
+unique
+unit
+unite
+units
+universal
+unknown
+unless
+unlike
+unlikely
+until
+unusual
+up
+update
+updated
+updates
+upload
+upon
+upper
+upset
+upstairs
+urban
+urgent
+us
+use
+used
+useful
+user
+users
+uses
+using
+usual
+usually
+vacation
+vague
+valid
+validate
+validation
+valley
+valuable
+value
+values
+van
+variable
+variables
+various
+vast
+vector
+vehicle
+version
+versions
+vertical
+very
+vet
+victim
+video
+videos
+view
+views
+village
+villages
+violence
+violent
+virtual
+virtually
+visible
+visit
+visited
+visits
+visual
+vital
+vivid
+voice
+voices
+volume
+volumes
+vote
+votes
+wage
+wages
+wait
+waiting
+waits
+wake
+walk
+walked
+walking
+walks
+wall
+walls
+want
+wanted
+wants
+war
+warm
+warn
+warned
+wars
+was
+wash
+washed
+waste
+wasted
+watch
+watched
+watches
+watching
+water
+wave
+waves
+way
+ways
+we
+weak
+wealth
+wealthy
+weapon
+weapons
+wear
+wears
+weather
+web
+webs
+website
+wedding
+weddings
+wednesday
+week
+weekend
+weekends
+weekly
+weeks
+weight
+weights
+weird
+welcome
+well
+went
+were
+west
+western
+wet
+what
+whatever
+wheel
+wheels
+when
+whenever
+where
+whether
+which
+while
+white
+who
+whole
+whom
+whose
+why
+wide
+widely
+widget
+wife
+wild
+will
+willing
+win
+wind
+window
+windows
+wine
+wing
+wings
+winner
+wins
+winter
+winters
+wire
+wires
+wise
+wish
+wishes
+with
+within
+without
+witness
+wives
+woman
+women
+wonder
+wonderful
+wonders
+wood
+wooden
+woods
+word
+words
+work
+worked
+worker
+workers
+workflow
+working
+works
+workspace
+world
+worlds
+worried
+worry
+worse
+worst
+worth
+worthy
+would
+wound
+wounds
+wrap
+write
+writer
+writers
+writes
+writing
+written
+wrong
+wrote
+yard
+yards
+yeah
+year
+years
+yellow
+yes
+yesterday
+yet
+you
+young
+your
+yours
+yourself
+youth
+zero
+zone
+zones
+zoo
+`;
+    STOPLIST = freeze(new Set(WORDS.split("\n").filter((w) => w.length > 0)));
+  }
+});
+
+// src/core/matcher/tuning.ts
+function loneTokenMinSim(keyLength) {
+  if (keyLength <= 3) return PHONETIC_LONE_KEY3_MIN_SIM;
+  if (keyLength === 4) return PHONETIC_LONE_KEY4_MIN_SIM;
+  return 0;
+}
+function isNonWordToken(lower2) {
+  return NO_LETTERS_RE.test(lower2) || SPELLED_ABBREVIATION_RE.test(lower2);
+}
+var MAX_WINDOW, PHONETIC_BASE, PHONETIC_LENGTH_WEIGHT, MAX_PHONETIC_KEYS_PER_TERM, PHONETIC_MIN_KEY, PHONETIC_MIN_WINDOW, ALIASED_PLAIN_WORD_MIN, PHONETIC_LONE_TOKEN_MIN_SIM, VOWEL_RE, PHONETIC_LONE_KEY3_MIN_SIM, PHONETIC_LONE_KEY4_MIN_SIM, DOMAIN_SUFFIX, NO_LETTERS_RE, SPELLED_ABBREVIATION_RE, FUNCTION_WORDS;
+var init_tuning = __esm({
+  "src/core/matcher/tuning.ts"() {
+    init_caps();
+    MAX_WINDOW = 5;
+    PHONETIC_BASE = 0.9;
+    PHONETIC_LENGTH_WEIGHT = 0.25;
+    MAX_PHONETIC_KEYS_PER_TERM = 24;
+    PHONETIC_MIN_KEY = 3;
+    PHONETIC_MIN_WINDOW = 4;
+    ALIASED_PLAIN_WORD_MIN = 0.88;
+    PHONETIC_LONE_TOKEN_MIN_SIM = 0.6;
+    VOWEL_RE = /^[aeiouy]/;
+    PHONETIC_LONE_KEY3_MIN_SIM = 0.8;
+    PHONETIC_LONE_KEY4_MIN_SIM = 0.65;
+    DOMAIN_SUFFIX = /^(.{2,}?)\.(ai|io|com|dev|app|co|net|org|sh|xyz|me|so|gg)$/i;
+    NO_LETTERS_RE = /^[^\p{L}]+$/u;
+    SPELLED_ABBREVIATION_RE = new RegExp("^\\p{L}{1,2}(?:\\.\\p{L}{1,2})+$", "u");
+    FUNCTION_WORDS = new Set(
+      `
+a an the
+and or but nor so yet if then than because although while whether unless
+at by for from in into of off on onto to with without about over under up down out through across between among
+after before during until since around near above below behind beside upon toward towards via per
+i me my mine you your yours he him his she hers it its we us our ours they them their theirs
+this that these those who whom whose which what
+am is are was were be been being do does did done have has had having
+can could may might must shall should will would
+not no yes there here now when where why how
+`.split(/\s+/).filter((w) => w.length > 0)
+    );
+  }
+});
+
+// src/core/matcher/text.ts
+function foldDiacritics(s) {
+  if (!NON_ASCII_RE.test(s)) return s;
+  return s.normalize("NFD").replace(new RegExp("\\p{M}+", "gu"), "").replace(ASCII_FOLD_RE, (c) => ASCII_FOLD[c] ?? c);
+}
+function foldLower(s) {
+  return foldDiacritics(s).toLowerCase();
+}
+function alphaOnly(s) {
+  return foldDiacritics(s).replace(/[^\p{L}]+/gu, "").toLowerCase();
+}
+function collapse(s) {
+  return foldLower(s).replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function phoneticKey(s) {
+  const alpha = alphaOnly(s);
+  if (alpha.length === 0) return "";
+  return doubleMetaphone(alpha)[0];
+}
+function osaDistance(a, b) {
+  const n = a.length;
+  const m = b.length;
+  if (n === 0) return m;
+  if (m === 0) return n;
+  let prev2 = OSA_ROWS[0];
+  let prev = OSA_ROWS[1];
+  let cur = OSA_ROWS[2];
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    const ai = a.charCodeAt(i - 1);
+    for (let j = 1; j <= m; j++) {
+      const bj = b.charCodeAt(j - 1);
+      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ai === bj ? 0 : 1));
+      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) {
+        d = Math.min(d, prev2[j - 2] + 1);
+      }
+      cur[j] = d;
+    }
+    const spare = prev2;
+    prev2 = prev;
+    prev = cur;
+    cur = spare;
+  }
+  return prev[m];
+}
+function charMask(s) {
+  let m = 0;
+  for (let i = 0; i < s.length; i++) m |= 1 << (s.charCodeAt(i) & 31);
+  return m;
+}
+function maskDistanceBound(a, b) {
+  let x = a ^ b;
+  x -= x >>> 1 & 1431655765;
+  x = (x & 858993459) + (x >>> 2 & 858993459);
+  const pop = (x + (x >>> 4) & 252645135) * 16843009 >>> 24;
+  return pop + 1 >>> 1;
+}
+function similarity(a, b) {
+  const max = Math.max(a.length, b.length);
+  if (max === 0) return 1;
+  const d = max <= OSA_MAX_LENGTH ? osaDistance(a, b) : (0, import_fastest_levenshtein.distance)(a, b);
+  return 1 - d / max;
+}
+var import_fastest_levenshtein, ASCII_FOLD, ASCII_FOLD_RE, NON_ASCII_RE, OSA_MAX_LENGTH, OSA_ROWS;
+var init_text2 = __esm({
+  "src/core/matcher/text.ts"() {
+    init_double_metaphone();
+    import_fastest_levenshtein = __toESM(require_mod());
+    ASCII_FOLD = {
+      \u00F8: "o",
+      \u00D8: "O",
+      \u0142: "l",
+      \u0141: "L",
+      \u0111: "d",
+      \u0110: "D",
+      \u00F0: "d",
+      \u00D0: "D",
+      \u00FE: "th",
+      \u00DE: "Th",
+      \u00DF: "ss",
+      \u00E6: "ae",
+      \u00C6: "AE",
+      \u0153: "oe",
+      \u0152: "OE",
+      \u0131: "i"
+    };
+    ASCII_FOLD_RE = /[øØłŁđĐðÐþÞßæÆœŒı]/g;
+    NON_ASCII_RE = /[^\x00-\x7f]/;
+    OSA_MAX_LENGTH = 40;
+    OSA_ROWS = [new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1), new Int32Array(OSA_MAX_LENGTH + 1)];
+  }
+});
+
+// src/core/matcher/tokenize.ts
+function rawTokenMatches(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.matchAll(TOKEN_RE);
+}
+function indentWidth(s) {
+  let w = 0;
+  for (const ch of s) {
+    if (ch === " ") w++;
+    else if (ch === "	") w += INDENT_UNIT - w % INDENT_UNIT;
+    else break;
+  }
+  return w;
+}
+function listMarkerWidth(content) {
+  const m = LIST_MARKER_RE.exec(content);
+  if (!m) return 0;
+  return /[ \t]$/.test(m[0]) ? m[0].length : m[0].length + 1;
+}
+function scanLine(raw, start) {
+  const prefix = QUOTE_PREFIX_RE.exec(raw)?.[0] ?? "";
+  const body = raw.slice(prefix.length);
+  const content = body.replace(/^[ \t]+/, "");
+  return {
+    start,
+    end: start + raw.length,
+    blank: content.trim().length === 0,
+    quoteDepth: prefix.split(">").length - 1,
+    indent: indentWidth(body),
+    listWidth: listMarkerWidth(content),
+    tableRow: content.startsWith("|")
+  };
+}
+function indentedCodeRanges(text) {
+  const lines = [];
+  let at = 0;
+  for (const raw of text.split("\n")) {
+    lines.push(scanLine(raw, at));
+    at += raw.length + 1;
+  }
+  const out = [];
+  let above;
+  let prevBlank = true;
+  let i = 0;
+  while (i < lines.length) {
+    const line2 = lines[i];
+    if (line2.blank) {
+      prevBlank = true;
+      i++;
+      continue;
+    }
+    const container = prevBlank && above !== void 0 && above.quoteDepth === line2.quoteDepth && !above.tableRow ? above.indent + above.listWidth : void 0;
+    if (container === void 0 || line2.indent < container + INDENT_UNIT) {
+      prevBlank = false;
+      above = line2;
+      i++;
+      continue;
+    }
+    const min = container + INDENT_UNIT;
+    let last = i;
+    let allList = true;
+    for (let j = i; j < lines.length; j++) {
+      const l = lines[j];
+      if (l.blank) continue;
+      if (l.quoteDepth !== line2.quoteDepth || l.indent < min) break;
+      if (l.listWidth === 0 && !l.tableRow) allList = false;
+      last = j;
+    }
+    if (!allList) out.push({ start: lines[i].start, end: lines[last].end });
+    above = lines[last];
+    prevBlank = false;
+    i = last + 1;
+  }
+  return out;
+}
+function emailRanges(text) {
+  const out = [];
+  let floor = 0;
+  let at = text.indexOf("@");
+  while (at !== -1) {
+    let start = at;
+    while (start > floor && EMAIL_LOCAL_CHAR_RE.test(text.charAt(start - 1))) start--;
+    if (start < at) {
+      EMAIL_DOMAIN_RE.lastIndex = at;
+      const m = EMAIL_DOMAIN_RE.exec(text);
+      if (m) {
+        const end = at + m[0].length;
+        out.push({ start, end });
+        floor = end;
+        at = text.indexOf("@", end);
+        continue;
+      }
+    }
+    at = text.indexOf("@", at + 1);
+  }
+  return out;
+}
+function codeSpanRanges(text) {
+  const out = [];
+  let tick = text.indexOf("`");
+  while (tick !== -1) {
+    const endOfLine = lineEnd(text, tick);
+    const runs = [];
+    while (tick !== -1 && tick < endOfLine) {
+      let end = tick;
+      while (end < endOfLine && text.charCodeAt(end) === 96) end++;
+      runs.push({ start: tick, len: end - tick });
+      tick = text.indexOf("`", end);
+    }
+    const byLen = /* @__PURE__ */ new Map();
+    runs.forEach((r, i2) => {
+      const list = byLen.get(r.len);
+      if (list) list.push(i2);
+      else byLen.set(r.len, [i2]);
+    });
+    const cursor = /* @__PURE__ */ new Map();
+    let i = 0;
+    while (i < runs.length) {
+      const r = runs[i];
+      const list = byLen.get(r.len);
+      if (!list) {
+        i++;
+        continue;
+      }
+      let k = cursor.get(r.len) ?? 0;
+      while (k < list.length && list[k] <= i) k++;
+      cursor.set(r.len, k);
+      if (k < list.length) {
+        const close = runs[list[k]];
+        out.push({ start: r.start, end: close.start + close.len });
+        i = list[k] + 1;
+      } else {
+        i++;
+      }
+    }
+  }
+  return out;
+}
+function htmlCodeRanges(text) {
+  const out = [];
+  if (!text.includes("<")) return out;
+  const unclosed = /* @__PURE__ */ new Set();
+  HTML_CODE_OPEN_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_CODE_OPEN_RE.exec(text)) !== null) {
+    const name = m[1].toLowerCase();
+    if (unclosed.has(name)) continue;
+    const close = HTML_CODE_CLOSE_RE[name];
+    close.lastIndex = m.index + m[0].length;
+    const c = close.exec(text);
+    if (!c) {
+      unclosed.add(name);
+      if (unclosed.size === HTML_CODE_ELEMENTS.length) break;
+      continue;
+    }
+    const end = c.index + c[0].length;
+    out.push({ start: m.index, end });
+    HTML_CODE_OPEN_RE.lastIndex = end;
+  }
+  return out;
+}
+function collectRanges(text) {
+  const ranges = indentedCodeRanges(text);
+  for (const r of htmlCodeRanges(text)) ranges.push(r);
+  for (const r of emailRanges(text)) ranges.push(r);
+  for (const r of codeSpanRanges(text)) ranges.push(r);
+  for (const re of [FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, PATH_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        re.lastIndex++;
+        continue;
+      }
+      ranges.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  return ranges;
+}
+function trimTrailingPunct(raw) {
+  let end = raw.length;
+  while (end > 0 && TRAILING_PUNCT.has(raw.charAt(end - 1))) end--;
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+function tokenize(text, skipCode) {
+  const ranges = skipCode ? collectRanges(text) : [];
+  const tokens = [];
+  const draft = [];
+  let rangeIdx = 0;
+  for (const m of rawTokenMatches(text)) {
+    let raw = m[0];
+    const start = m.index;
+    const trimmed = trimTrailingPunct(raw);
+    if (trimmed.length === 0) continue;
+    raw = trimmed;
+    const end = start + raw.length;
+    while (rangeIdx < ranges.length && ranges[rangeIdx].end <= start) rangeIdx++;
+    let skipped = false;
+    for (let i = rangeIdx; i < ranges.length && ranges[i].start < end; i++) {
+      if (ranges[i].end > start) {
+        skipped = true;
+        break;
+      }
+    }
+    let base = raw;
+    if (POSSESSIVE_RE.test(raw) && raw.length > 2) {
+      base = raw.slice(0, -2);
+    }
+    draft.push({
+      text: raw,
+      start,
+      end,
+      base,
+      baseEnd: start + base.length,
+      textLower: foldLower(raw),
+      baseLower: foldLower(base),
+      skipped
+    });
+  }
+  for (let i = 0; i < draft.length; i++) {
+    const t = draft[i];
+    const next = draft[i + 1];
+    const joinsNext = next !== void 0 && /^\s+$/.test(text.slice(t.end, next.start));
+    tokens.push({ ...t, joinsNext });
+  }
+  return tokens;
+}
+var TOKEN_RE, TRAILING_PUNCT, POSSESSIVE_RE, FENCE_RE, TILDE_FENCE_RE, URL_RE, WWW_RE, EMAIL_DOMAIN_RE, EMAIL_LOCAL_CHAR_RE, PATH_RE, INDENT_UNIT, QUOTE_PREFIX_RE, LIST_MARKER_RE, HTML_CODE_ELEMENTS, HTML_CODE_OPEN_RE, HTML_CODE_CLOSE_RE;
+var init_tokenize = __esm({
+  "src/core/matcher/tokenize.ts"() {
+    init_text2();
+    init_text();
+    TOKEN_RE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.\-]*/gu;
+    TRAILING_PUNCT = /* @__PURE__ */ new Set([".", "'", "\u2019", "-"]);
+    POSSESSIVE_RE = /['’][sS]$/u;
+    FENCE_RE = /```[\s\S]*?(?:```|$)/g;
+    TILDE_FENCE_RE = /(?:^|\n) {0,3}~~~[\s\S]*?(?:\n {0,3}~~~|$)/g;
+    URL_RE = /\b(?:https?|ftp):\/\/\S+/gi;
+    WWW_RE = /\bwww\.\S+/gi;
+    EMAIL_DOMAIN_RE = /@[\w-]+(?:\.[\w-]+)+/y;
+    EMAIL_LOCAL_CHAR_RE = /[\w.+-]/;
+    PATH_RE = /(?:^|(?<=\s|[("'\[]))(?:~|\.{1,2}|@)?[\w.~-]*(?:\/[\w.\-]+)+/g;
+    INDENT_UNIT = 4;
+    QUOTE_PREFIX_RE = /^ {0,3}(?:>[ \t]?)+/;
+    LIST_MARKER_RE = /^(?:[-*+]|(?:\d{1,9}|[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})[.)])(?:[ \t]+|$)/;
+    HTML_CODE_ELEMENTS = ["code", "pre", "kbd", "samp", "script", "style"];
+    HTML_CODE_OPEN_RE = new RegExp(`<(${HTML_CODE_ELEMENTS.join("|")})(?=[\\s>/])[^<>]*>`, "gi");
+    HTML_CODE_CLOSE_RE = Object.fromEntries(
+      HTML_CODE_ELEMENTS.map((name) => [name, new RegExp(`</${name}\\s*>`, "gi")])
+    );
+  }
+});
+
+// src/core/matcher/build.ts
+function push(map, key, value) {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+function isSpelledOut(norm2) {
+  return norm2.split(" ").every((t) => alphaOnly(t).length <= 2);
+}
+function separatorOffsets(s) {
+  const out = /* @__PURE__ */ new Set();
+  let n = 0;
+  let gap = false;
+  for (const ch of foldLower(s)) {
+    if (ALNUM_RE.test(ch)) {
+      if (gap && n > 0) out.add(n);
+      gap = false;
+      n++;
+    } else if (n > 0) {
+      gap = true;
+    }
+  }
+  return out.size === 0 ? EMPTY_SET : out;
+}
+function implicitAliases(canonical) {
+  const out = [canonical];
+  const m = DOMAIN_SUFFIX.exec(canonical);
+  if (m) out.push(m[1]);
+  return out;
+}
+function suffixedAliases(canonical, aliases) {
+  const m = DOMAIN_SUFFIX.exec(canonical);
+  if (!m) return [];
+  const suffix = m[2].toLowerCase();
+  if (!SPOKEN_DOMAIN_SUFFIXES.has(suffix)) return [];
+  const out = [];
+  for (const alias of aliases) {
+    const a = collapseWhitespace(alias);
+    if (!a || /\s/.test(a) || foldLower(a).endsWith(suffix)) continue;
+    out.push(`${a} ${suffix}`, `${a} dot ${suffix}`);
+    if (suffix.length === 2) out.push(`${a} ${suffix[0]} ${suffix[1]}`);
+  }
+  return out;
+}
+function sortFuzzyBuckets(buckets) {
+  for (const list of buckets.values()) list.sort((a, b) => a.normLower.length - b.normLower.length);
+}
+function firstAtLeast(bucket, len) {
+  let lo = 0;
+  let hi = bucket.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (bucket[mid].normLower.length < len) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function buildIndex(lexicon) {
+  const settings = lexicon.settings ?? {};
+  const exact = /* @__PURE__ */ new Map();
+  const collapsed = /* @__PURE__ */ new Map();
+  const phoneticKeys = /* @__PURE__ */ new Map();
+  const fuzzyBuckets = /* @__PURE__ */ new Map();
+  const never2 = [];
+  const hasExplicitAliases = [];
+  const aliasEntries = [];
+  const phoneticEntries = [];
+  let maxWindow = 1;
+  let maxFuzzyWindow = 1;
+  let phoneticMinLen = Number.POSITIVE_INFINITY;
+  let phoneticMaxLen = 0;
+  lexicon.terms.forEach((term, termIndex) => {
+    const neverSet = /* @__PURE__ */ new Set();
+    for (const w of term.never ?? []) {
+      const n = foldLower(collapseWhitespace(w));
+      if (!n) continue;
+      neverSet.add(n);
+      neverSet.add(collapse(n));
+    }
+    never2.push(neverSet.size === 0 ? EMPTY_SET : neverSet);
+    hasExplicitAliases.push(term.aliases.some((a) => collapseWhitespace(a).length > 0));
+    const seen = /* @__PURE__ */ new Set();
+    const termKeys = /* @__PURE__ */ new Set();
+    const candidates = [
+      ...implicitAliases(term.canonical).map((alias) => ({ alias, explicit: false })),
+      ...term.aliases.map((alias) => ({ alias, explicit: true })),
+      ...suffixedAliases(term.canonical, term.aliases).map((alias) => ({ alias, explicit: false }))
+    ];
+    for (const { alias, explicit } of candidates) {
+      const norm2 = collapseWhitespace(alias);
+      if (!norm2) continue;
+      const normLower = foldLower(norm2);
+      const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
+      const collapsedLower = collapse(norm2);
+      if (!collapsedLower) continue;
+      const dedupeKey2 = `${normLower}\0${explicit ? 1 : 0}`;
+      if (seen.has(dedupeKey2)) continue;
+      seen.add(dedupeKey2);
+      const aliasTokens = normLower.split(" ");
+      const tokenCount = aliasTokens.length;
+      const startsNonWord = tokenCount > 1 && isNonWordToken(aliasTokens[0]);
+      const endsNonWord = tokenCount > 1 && isNonWordToken(aliasTokens[tokenCount - 1]);
+      const entry = {
+        termIndex,
+        term,
+        alias,
+        norm: norm2,
+        normLower,
+        collapsedRaw,
+        collapsed: collapsedLower,
+        tokenCount,
+        separators: separatorOffsets(norm2),
+        mask: charMask(normLower),
+        explicit
+      };
+      aliasEntries.push(entry);
+      push(exact, normLower, entry);
+      push(collapsed, collapsedLower, entry);
+      push(fuzzyBuckets, tokenCount, entry);
+      maxWindow = Math.max(maxWindow, tokenCount);
+      maxFuzzyWindow = Math.max(maxFuzzyWindow, tokenCount);
+      const alpha = alphaOnly(norm2);
+      if (alpha.length >= 3 && !isSpelledOut(norm2) && termKeys.size < MAX_PHONETIC_KEYS_PER_TERM) {
+        const key = doubleMetaphone(alpha)[0];
+        if (key.length >= PHONETIC_MIN_KEY) {
+          const dedupePhonetic = `${key}\0${alpha.length}`;
+          if (!termKeys.has(dedupePhonetic)) {
+            termKeys.add(dedupePhonetic);
+            const phoneticEntry = { termIndex, term, alias, alpha, length: alpha.length, key, startsNonWord, endsNonWord };
+            phoneticEntries.push(phoneticEntry);
+            push(phoneticKeys, key, phoneticEntry);
+            phoneticMinLen = Math.min(phoneticMinLen, alpha.length);
+            phoneticMaxLen = Math.max(phoneticMaxLen, alpha.length);
+            const noSound = aliasTokens.filter((t) => isNonWordToken(t)).length;
+            maxWindow = Math.max(maxWindow, Math.ceil(alpha.length / 4) + noSound);
+          }
+        }
+      }
+    }
+  });
+  if (!Number.isFinite(phoneticMinLen)) phoneticMinLen = 0;
+  sortFuzzyBuckets(fuzzyBuckets);
+  const protectedWords = /* @__PURE__ */ new Set();
+  for (const w of settings.protectedWords ?? []) {
+    const n = foldLower(collapseWhitespace(w));
+    if (n) protectedWords.add(n);
+  }
+  return {
+    lexicon,
+    hasExplicitAliases,
+    minConfidence: settings.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
+    phonetic: settings.phonetic ?? true,
+    fuzzy: settings.fuzzy ?? true,
+    skipCode: settings.skipCode ?? true,
+    protectedWords,
+    maxWindow: Math.min(MAX_WINDOW, maxWindow),
+    maxFuzzyWindow: Math.min(MAX_WINDOW, maxFuzzyWindow),
+    phoneticMinLen,
+    phoneticMaxLen,
+    exact,
+    collapsed,
+    phoneticKeys,
+    fuzzyBuckets,
+    never: never2,
+    aliasEntries,
+    phoneticEntries
+  };
+}
+var EMPTY_SET, ALNUM_RE, SPOKEN_DOMAIN_SUFFIXES;
+var init_build = __esm({
+  "src/core/matcher/build.ts"() {
+    init_double_metaphone();
+    init_tuning();
+    init_text2();
+    init_text();
+    EMPTY_SET = /* @__PURE__ */ new Set();
+    ALNUM_RE = /[\p{L}\p{N}]/u;
+    SPOKEN_DOMAIN_SUFFIXES = /* @__PURE__ */ new Set(["ai", "io", "dev", "com", "net", "org", "xyz", "gg"]);
+  }
+});
+
+// src/core/matcher/enumeration.ts
+function isTightQuoted(text, start, end) {
+  const before = text[start - 1] ?? "";
+  const after = text[end] ?? "";
+  for (const [open2, close] of QUOTE_PAIRS) {
+    if (before === open2 && after === close) return true;
+  }
+  return false;
+}
+function isWordChar(ch) {
+  if (ch === "") return false;
+  const cp = ch.charCodeAt(0);
+  if (cp < 128) return cp >= 65 && cp <= 90 || cp >= 97 && cp <= 122 || cp >= 48 && cp <= 57;
+  return /[\p{L}\p{N}]/u.test(ch);
+}
+function isLetter(ch) {
+  const cp = ch.charCodeAt(0);
+  if (cp < 128) return cp >= 65 && cp <= 90 || cp >= 97 && cp <= 122;
+  return new RegExp("\\p{L}", "u").test(ch);
+}
+function isSpace(ch) {
+  const cp = ch.charCodeAt(0);
+  if (cp < 128) return cp === 32 || cp >= 9 && cp <= 13;
+  return /\s/u.test(ch);
+}
+function foldSpelling(value) {
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    const cp = value.charCodeAt(i);
+    if (cp > 127) return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    out += ASCII_FOLD2[cp];
+  }
+  return out;
+}
+function wordsOf(fragment) {
+  return fragment.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 0);
+}
+function inVocabulary(word) {
+  return MARKERS.has(word) || GLUE.has(word);
+}
+function wordBefore(text, at) {
+  let i = at;
+  while (i > 0 && isLetter(text[i - 1])) i--;
+  return text.slice(i, at).toLowerCase();
+}
+function blockBounds(text) {
+  const bounds = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    let isBreak = false;
+    if (ch === "." || ch === "!" || ch === "?") {
+      isBreak = i + 1 >= text.length || isSpace(text[i + 1]);
+      if (isBreak && ch === ".") {
+        const prev = text[i - 1] ?? "";
+        const cp = prev.charCodeAt(0);
+        if (cp >= 48 && cp <= 57) isBreak = false;
+        else if (isLetter(prev) && (text[i - 2] ?? "") === ".") isBreak = false;
+        else if (ABBREVIATIONS.has(wordBefore(text, i))) isBreak = false;
+      }
+    } else if (ch === "\n") {
+      let k = i + 1;
+      while (k < text.length && (text[k] === " " || text[k] === "	" || text[k] === "\r")) k++;
+      isBreak = k >= text.length || text[k] === "\n";
+    }
+    if (!isBreak) continue;
+    const end = ch === "\n" ? i : i + 1;
+    if (end > start) bounds.push(start, end);
+    start = i + 1;
+  }
+  if (start < text.length) bounds.push(start, text.length);
+  return bounds;
+}
+function wordOccurrences(text, needle) {
+  const found = [];
+  if (needle.length === 0) return found;
+  const re = new RegExp(escapeRegExp(needle), "giu");
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (!isWordChar(text[start - 1] ?? "") && !isWordChar(text[end] ?? "")) found.push(start);
+    if (re.lastIndex <= start) re.lastIndex = start + 1;
+  }
+  return found;
+}
+function isOwnLineItem(text, start, end) {
+  return LINE_BULLET.test(text.slice(lineStart(text, start), start)) && LINE_TRAILER.test(text.slice(end, lineEnd(text, end)));
+}
+function isChainGap(gap, words) {
+  if (!CHAIN_PUNCTUATION.test(gap.replace(/[\p{L}\p{N}]+/gu, ""))) return false;
+  return words.every((w) => CHAIN_WORDS.has(w));
+}
+function isSpellingPhrase(words) {
+  if (words.length === 0) return false;
+  if (!words.every((w) => inVocabulary(w) || CHAIN_WORDS.has(w))) return false;
+  return words.some((w) => MARKERS.has(w));
+}
+function linkBetween(text, a, b) {
+  const gap = text.slice(a.end, b.start);
+  if (gap.length === 0) return "contrast";
+  if (/^\s+$/u.test(gap)) {
+    const stacked = gap.includes("\n") && isOwnLineItem(text, a.start, a.end) && isOwnLineItem(text, b.start, b.end);
+    return stacked ? "contrast" : "none";
+  }
+  if (LIST_PUNCTUATION.test(gap)) return "contrast";
+  if (gap.length <= 12 && NUMBERED_ITEM.test(gap)) return "contrast";
+  if (ENUMERATING_ABBREVIATION.test(gap)) return "contrast";
+  const words = wordsOf(gap);
+  if (isSpellingPhrase(words)) return "contrast";
+  if (isChainGap(gap, words)) return "chain";
+  return "none";
+}
+function leadContrasts(text, blockFrom, first, second) {
+  const leadFrom = Math.max(blockFrom, lineStart(text, first.start));
+  const leadWords = wordsOf(text.slice(leadFrom, first.start));
+  if (!isSpellingPhrase(leadWords)) return false;
+  if (leadWords.some((w) => CHAIN_WORDS.has(w))) return false;
+  const gapWords = wordsOf(text.slice(first.end, second.start));
+  if (!gapWords.every((w) => inVocabulary(w) || CHAIN_WORDS.has(w))) return false;
+  const last = gapWords[gapWords.length - 1];
+  return last === void 0 || !DETERMINERS.has(last);
+}
+function isBlankLine(text, from, to) {
+  for (let i = from; i < to; i++) {
+    const c = text.charCodeAt(i);
+    if (c !== 32 && c !== 9 && c !== 13) return false;
+  }
+  return true;
+}
+function lastAtMost(xs, x) {
+  let lo = 0;
+  let hi = xs.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    if (xs[mid] <= x) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
+function firstAtOrAfter(sorted, min) {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (sorted[mid] < min) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function foldPerCodePoint(value) {
+  let out = "";
+  for (const ch of value) out += foldSpelling(ch);
+  return out;
+}
+function foldSpellingRange(text, from, to) {
+  let out = "";
+  for (let i = from; i < to; i++) {
+    const cp = text.codePointAt(i);
+    if (cp === void 0) break;
+    out += cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
+    if (cp > 65535) i++;
+  }
+  return out;
+}
+function declineCollapsedMentions(text, spans) {
+  if (spans.length === 0) return [];
+  const declined = /* @__PURE__ */ new Set();
+  const occurrences = /* @__PURE__ */ new Map();
+  const foldedResults = /* @__PURE__ */ new Map();
+  let paragraphs = null;
+  let cursor = 0;
+  const bounds = blockBounds(text);
+  for (let b = 0; b < bounds.length; b += 2) {
+    const from = bounds[b];
+    const to = bounds[b + 1];
+    const previous = b > 0 ? b - 2 : -1;
+    while (cursor < spans.length && spans[cursor].start < from) cursor++;
+    const here = [];
+    for (let i = cursor; i < spans.length && spans[i].start < to; i++) {
+      if (spans[i].end <= to) here.push(i);
+    }
+    if (here.length === 0) continue;
+    let soloResult = null;
+    const soloPoints = [];
+    const byResult = /* @__PURE__ */ new Map();
+    for (const index of here) {
+      const span = spans[index];
+      const point = { start: span.start, end: span.end, index, anchor: foldSpelling(span.original) === foldSpelling(span.replacement) };
+      if (byResult.size === 0 && (soloResult === null || span.replacement === soloResult)) {
+        soloResult = span.replacement;
+        soloPoints.push(point);
+        continue;
+      }
+      if (soloResult !== null) {
+        byResult.set(soloResult, soloPoints);
+        soloResult = null;
+      }
+      let group = byResult.get(span.replacement);
+      if (!group) {
+        group = [];
+        byResult.set(span.replacement, group);
+      }
+      group.push(point);
+    }
+    const groups = byResult.size > 0 ? byResult : soloResult === null ? [] : [[soloResult, soloPoints]];
+    for (const [result, points] of groups) {
+      let bare = occurrences.get(result);
+      if (!bare) {
+        bare = wordOccurrences(text, result);
+        occurrences.set(result, bare);
+      }
+      let span = 0;
+      for (let o = firstAtOrAfter(bare, from); o < bare.length && bare[o] < to; o++) {
+        const at = bare[o];
+        if (at + result.length > to) break;
+        while (span < here.length && spans[here[span]].end <= at) span++;
+        if (span < here.length && spans[here[span]].start < at + result.length) continue;
+        points.push({ start: at, end: at + result.length, index: null, anchor: true });
+      }
+      let foldedResult = foldedResults.get(result);
+      if (foldedResult === void 0) {
+        foldedResult = foldSpelling(result);
+        foldedResults.set(result, foldedResult);
+      }
+      let anchored = false;
+      for (const p of points) {
+        if (p.anchor) {
+          anchored = true;
+          break;
+        }
+      }
+      if (!anchored && previous >= 0 && foldSpellingRange(text, bounds[previous], bounds[previous + 1]).includes(foldedResult)) {
+        anchored = true;
+      }
+      for (const p of points) {
+        if (p.index === null || !isTightQuoted(text, p.start, p.end)) continue;
+        if (anchored || (paragraphs ??= new ParagraphIndex(text)).holds(p.start, p.end, result)) {
+          declined.add(p.index);
+        }
+      }
+      if (!anchored) continue;
+      points.sort((a, b2) => a.start - b2.start);
+      const links = [];
+      for (let i = 0; i + 1 < points.length; i++) {
+        let link = linkBetween(text, points[i], points[i + 1]);
+        if (link !== "contrast" && i === 0 && leadContrasts(text, from, points[0], points[1])) link = "contrast";
+        links.push(link);
+      }
+      for (let i = 0; i < points.length; ) {
+        let j = i;
+        let contrasted = false;
+        while (j + 1 < points.length && links[j] !== "none") {
+          if (links[j] === "contrast") contrasted = true;
+          j++;
+        }
+        if (contrasted) {
+          for (let k = i; k <= j; k++) {
+            const index = points[k].index;
+            if (index !== null) declined.add(index);
+          }
+        }
+        i = j + 1;
+      }
+    }
+  }
+  if (declined.size === 0) return [...spans];
+  return spans.filter((_, i) => !declined.has(i));
+}
+var MARKERS, GLUE, GUARD_VOCABULARY, CHAIN_WORDS, CHAIN_PUNCTUATION, LIST_PUNCTUATION, NUMBERED_ITEM, ENUMERATING_ABBREVIATION, ABBREVIATIONS, QUOTE_PAIRS, DETERMINERS, LINE_BULLET, LINE_TRAILER, ASCII_FOLD2, ParagraphIndex;
+var init_enumeration = __esm({
+  "src/core/matcher/enumeration.ts"() {
+    init_text();
+    MARKERS = /* @__PURE__ */ new Set([
+      // contrast
+      "not",
+      "no",
+      "never",
+      "nor",
+      "instead",
+      "rather",
+      "vs",
+      "versus",
+      "aka",
+      "eg",
+      "ie",
+      "namely",
+      "sic",
+      // hearing
+      "hear",
+      "hears",
+      "heard",
+      "hearing",
+      "mishear",
+      "mishears",
+      "misheard",
+      "sound",
+      "sounds",
+      "sounded",
+      // spelling
+      "spell",
+      "spells",
+      "spelled",
+      "spelt",
+      "spelling",
+      "spellings",
+      "misspell",
+      "misspells",
+      "misspelled",
+      "misspelt",
+      "misspelling",
+      "misspellings",
+      "typo",
+      "typos",
+      "capital",
+      "capitalized",
+      "capitalised",
+      "lowercase",
+      "uppercase",
+      "hyphen",
+      "hyphenated",
+      "abbreviation",
+      "abbreviated",
+      "acronym",
+      "initials",
+      // writing and transcribing
+      "write",
+      "writes",
+      "wrote",
+      "written",
+      "writing",
+      "type",
+      "typed",
+      "types",
+      "typing",
+      "render",
+      "renders",
+      "rendered",
+      "rendering",
+      "transcribe",
+      "transcribes",
+      "transcribed",
+      "transcription",
+      "transcript",
+      "dictate",
+      "dictated",
+      "dictation",
+      "recognizer",
+      "recogniser",
+      // naming
+      "alias",
+      "aliases",
+      "canonical",
+      "variant",
+      "variants",
+      "term",
+      "terms",
+      "word",
+      "words",
+      "form",
+      "forms",
+      "name",
+      "named",
+      "names",
+      "naming",
+      "label",
+      "labeled",
+      "labelled",
+      "labels",
+      "say",
+      "says",
+      "said",
+      "saying",
+      "call",
+      "called",
+      "calls",
+      "calling",
+      "quote",
+      "quoted",
+      "quotes",
+      "literally",
+      "verbatim",
+      // substitution
+      "replace",
+      "replaces",
+      "replaced",
+      "replacing",
+      "swap",
+      "swaps",
+      "swapped",
+      "substitute",
+      "substituted",
+      "change",
+      "changes",
+      "changed",
+      "correct",
+      "corrects",
+      "corrected",
+      "correction",
+      "fix",
+      "fixes",
+      "fixed",
+      "mean",
+      "means",
+      "meant",
+      "meaning",
+      "become",
+      "becomes",
+      "became",
+      "map",
+      "maps",
+      "mapped",
+      "expand",
+      "expands",
+      "expanded",
+      "stand",
+      "stands",
+      "short",
+      // production
+      "give",
+      "gives",
+      "giving",
+      "gave",
+      "come",
+      "comes",
+      "coming",
+      "came",
+      "keep",
+      "keeps",
+      "kept",
+      "produce",
+      "produces",
+      "output",
+      "outputs",
+      "print",
+      "prints",
+      "show",
+      "shows",
+      "shown",
+      // enumeration
+      "include",
+      "includes",
+      "including",
+      "list",
+      "listed",
+      "lists",
+      "example",
+      "examples",
+      // judgement about a spelling
+      "wrong",
+      "right",
+      "proper",
+      "properly",
+      "actual",
+      "actually",
+      "really",
+      "should",
+      "must",
+      "ought",
+      "prefer",
+      "prefers",
+      "preferred"
+    ]);
+    GLUE = /* @__PURE__ */ new Set([
+      // determiners, prepositions and demonstratives
+      "a",
+      "an",
+      "the",
+      "of",
+      "to",
+      "as",
+      "at",
+      "in",
+      "on",
+      "for",
+      "from",
+      "by",
+      "with",
+      "into",
+      "than",
+      "then",
+      "that",
+      "this",
+      "these",
+      "those",
+      "it",
+      "its",
+      "like",
+      "out",
+      "up",
+      "off",
+      // be, have, do
+      "is",
+      "are",
+      "was",
+      "were",
+      "be",
+      "been",
+      "being",
+      "am",
+      "has",
+      "have",
+      "had",
+      "do",
+      "does",
+      "did",
+      "get",
+      "gets",
+      "got",
+      "getting",
+      "s",
+      // modal and semi-modal auxiliaries
+      "can",
+      "cannot",
+      "could",
+      "may",
+      "might",
+      "will",
+      "shall",
+      "would",
+      "need",
+      "needs",
+      "needed",
+      "tend",
+      "tends",
+      "end",
+      "ends",
+      "wind",
+      "winds",
+      "going",
+      // frequency and epistemic adverbs
+      "often",
+      "usually",
+      "sometimes",
+      "commonly",
+      "frequently",
+      "always",
+      "occasionally",
+      "typically",
+      "normally",
+      "generally",
+      "mostly",
+      "rarely",
+      "seldom",
+      "still",
+      "nearly",
+      "almost",
+      "definitely",
+      "certainly",
+      "probably",
+      "possibly",
+      "maybe",
+      "perhaps",
+      "apparently",
+      "simply",
+      "just",
+      "only",
+      "even",
+      "quite",
+      "very",
+      "too",
+      // relativizers and subordinators
+      "which",
+      "who",
+      "whom",
+      "whose",
+      "but",
+      "because",
+      "although",
+      "though",
+      "unless",
+      // quantifiers and personal pronouns
+      "one",
+      "two",
+      "three",
+      "both",
+      "each",
+      "every",
+      "all",
+      "any",
+      "some",
+      "we",
+      "you",
+      "they",
+      "i",
+      "us",
+      "them",
+      "our",
+      "your",
+      "their",
+      "my"
+    ]);
+    GUARD_VOCABULARY = /* @__PURE__ */ new Set([...MARKERS, ...GLUE]);
+    CHAIN_WORDS = /* @__PURE__ */ new Set(["and", "or", "plus", "amp"]);
+    CHAIN_PUNCTUATION = /^[\s,&+]*$/u;
+    LIST_PUNCTUATION = /^[\s/|;>→=*•·()[\]"'“”‘’:-]+$/u;
+    NUMBERED_ITEM = /^[\s\d.)\]]*\d[\s\d.)\]]*$/u;
+    ENUMERATING_ABBREVIATION = /\b(?:e\.g|i\.e)\./i;
+    ABBREVIATIONS = /* @__PURE__ */ new Set(["vs", "eg", "ie", "cf", "etc", "al", "approx", "resp"]);
+    QUOTE_PAIRS = [
+      ['"', '"'],
+      ["'", "'"],
+      ["`", "`"],
+      ["\u201C", "\u201D"],
+      ["\u2018", "\u2019"],
+      ["\xAB", "\xBB"]
+    ];
+    DETERMINERS = /* @__PURE__ */ new Set([
+      "a",
+      "an",
+      "the",
+      "this",
+      "that",
+      "these",
+      "those",
+      "its",
+      "our",
+      "your",
+      "their",
+      "my",
+      "his",
+      "her"
+    ]);
+    LINE_BULLET = /^[\s\d.)\]*+•·>|-]*$/u;
+    LINE_TRAILER = /^[\s.,;:)|\]"'”’!?-]*$/u;
+    ASCII_FOLD2 = Array.from({ length: 128 }, (_, i) => {
+      const ch = String.fromCharCode(i).toLowerCase();
+      return /[\p{L}\p{N}]/u.test(ch) ? ch : "";
+    });
+    ParagraphIndex = class {
+      constructor(text) {
+        this.text = text;
+        let lineStart2 = 0;
+        let prevNewline = -1;
+        for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
+          if (isBlankLine(text, lineStart2, i)) {
+            if (i > 0) this.blankEnds.push(i);
+            if (prevNewline >= 0) this.breaks.push(prevNewline);
+          }
+          prevNewline = i;
+          lineStart2 = i + 1;
+        }
+      }
+      text;
+      /** Newline offsets that end a blank line (a paragraph starts after one). */
+      blankEnds = [];
+      /** Newline offsets followed by a blank line that is itself newline-terminated. */
+      breaks = [];
+      cache = /* @__PURE__ */ new Map();
+      needles = /* @__PURE__ */ new Map();
+      /**
+       * True when the canonical stands (in any folded spelling) somewhere in the
+       * paragraph around `start..end`, outside the span itself. A paragraph runs
+       * from just after the nearest blank line above to the nearest blank line
+       * below.
+       */
+      holds(start, end, canonical) {
+        const above = lastAtMost(this.blankEnds, start - 1);
+        const from = above < 0 ? 0 : this.blankEnds[above] + 1;
+        const belowAt = lastAtMost(this.breaks, end - 1) + 1;
+        const to = belowAt < this.breaks.length ? this.breaks[belowAt] : this.text.length;
+        const para = this.paragraph(from, to);
+        let needle = this.needles.get(canonical);
+        if (needle === void 0) {
+          needle = foldPerCodePoint(canonical);
+          this.needles.set(canonical, needle);
+        }
+        if (needle.length === 0) return false;
+        let found = para.matches.get(needle);
+        if (!found) {
+          found = [];
+          for (let at = para.folded.indexOf(needle); at >= 0; at = para.folded.indexOf(needle, at + 1)) found.push(at);
+          para.matches.set(needle, found);
+        }
+        const k1 = para.before[start - from];
+        const k2 = para.before[end - from];
+        if (found.length > 0 && found[0] + needle.length <= k1) return true;
+        if (found.length > 0 && found[found.length - 1] >= k2) return true;
+        const n = needle.length - 1;
+        const leftLen = Math.min(k1, n);
+        const rightLen = Math.min(n, para.folded.length - k2);
+        const folded = para.folded;
+        for (let s = Math.max(1, needle.length - rightLen); s <= Math.min(leftLen, n); s++) {
+          let j = 0;
+          while (j < needle.length && folded.charCodeAt(j < s ? k1 - s + j : k2 + j - s) === needle.charCodeAt(j)) j++;
+          if (j === needle.length) return true;
+        }
+        return false;
+      }
+      paragraph(from, to) {
+        const cached2 = this.cache.get(from);
+        if (cached2) return cached2;
+        const before = new Uint32Array(to - from + 1);
+        let folded = "";
+        let length = 0;
+        let i = from;
+        while (i < to) {
+          const cp = this.text.codePointAt(i);
+          if (cp === void 0) break;
+          const width = cp > 65535 ? 2 : 1;
+          const piece = cp < 128 ? ASCII_FOLD2[cp] : foldPerCodePoint(String.fromCodePoint(cp));
+          before[i - from] = length;
+          if (width === 2 && i + 1 - from < before.length) before[i + 1 - from] = length;
+          folded += piece;
+          length += piece.length;
+          i += width;
+        }
+        before[to - from] = length;
+        const para = { folded, before, matches: /* @__PURE__ */ new Map() };
+        this.cache.set(from, para);
+        return para;
+      }
+    };
+  }
+});
+
+// src/core/matcher.ts
+function digitsOf(s) {
+  const m = s.match(DIGIT_CHARS_RE);
+  return m === null ? "" : m.join("");
+}
+function gluedAfter(text, end) {
+  return GLUE_AFTER.has(text.charAt(end));
+}
+function isBetter(a, b) {
+  if (!b) return true;
+  if (a.confidence !== b.confidence) return a.confidence > b.confidence;
+  if (REASON_RANK[a.reason] !== REASON_RANK[b.reason]) return REASON_RANK[a.reason] < REASON_RANK[b.reason];
+  return a.termIndex < b.termIndex;
+}
+function makeView(text, tokens, from, to, possessiveBase, protectedWords) {
+  const first = tokens[from];
+  const last = tokens[to];
+  const end = possessiveBase ? last.baseEnd : last.end;
+  const parts = [];
+  const lowerParts = [];
+  let allStop = true;
+  let anyProtected = false;
+  let stopCount = 0;
+  let mostlyStop = true;
+  for (let i = from; i <= to; i++) {
+    const t = tokens[i];
+    const useBase = i === to && possessiveBase;
+    parts.push(useBase ? t.base : t.text);
+    lowerParts.push(useBase ? t.baseLower : t.textLower);
+    const lower2 = t.baseLower;
+    const isProtected = protectedWords.has(lower2);
+    if (isProtected) anyProtected = true;
+    const isStop = STOPLIST.has(lower2);
+    if (isStop) stopCount++;
+    if (!isProtected && !isStop) allStop = false;
+    if (!isProtected && !isStop && lower2.length > 2) mostlyStop = false;
+  }
+  if (stopCount === 0) mostlyStop = false;
+  const norm2 = parts.join(" ");
+  const normLower = lowerParts.join(" ");
+  const collapsedRaw = norm2.replace(/[^\p{L}\p{N}]+/gu, "");
+  const collapsed = normLower.replace(/[^\p{L}\p{N}]+/gu, "");
+  return {
+    start: first.start,
+    end,
+    original: text.slice(first.start, end),
+    stem: text.slice(first.start, last.baseEnd),
+    norm: norm2,
+    normLower,
+    collapsedRaw,
+    collapsed,
+    tokenCount: to - from + 1,
+    allStop,
+    mostlyStop,
+    anyProtected,
+    edgeFunctionWord: to > from && (FUNCTION_WORDS.has(first.baseLower) || FUNCTION_WORDS.has(last.baseLower)),
+    edgeNonWordStart: to > from && isNonWordToken(first.baseLower),
+    edgeNonWordEnd: to > from && isNonWordToken(last.baseLower),
+    loneToken: from === to,
+    plainWord: from === to && PLAIN_WORD_RE.test(norm2),
+    digitsOnly: new RegExp("^\\p{N}+$", "u").test(collapsedRaw),
+    digits: digitsOf(collapsed)
+  };
+}
+function inventsBoundary(view, e) {
+  if (e.explicit) return false;
+  for (const off of separatorOffsets(view.norm)) if (!e.separators.has(off)) return true;
+  return false;
+}
+function phoneticCandidates(entries2, length, minConfidence) {
+  const ratio = 1 - (1 - minConfidence / PHONETIC_BASE) / PHONETIC_LENGTH_WEIGHT;
+  if (entries2.length < 64 || ratio <= 0) return entries2;
+  let sorted = phoneticLengths.get(entries2);
+  if (!sorted) {
+    sorted = [...entries2].sort((a, b) => a.length - b.length);
+    phoneticLengths.set(entries2, sorted);
+  }
+  const lowerBound = (length2) => {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) {
+      const mid = lo + hi >>> 1;
+      if (sorted[mid].length < length2) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  return sorted.slice(lowerBound(Math.floor(ratio * length) - 1), lowerBound(Math.ceil(length / ratio) + 2));
+}
+function contextPresent(scope, termIndex) {
+  const items = scope.contexts.get(termIndex);
+  if (items === void 0) return true;
+  const { tokens, from, to } = scope;
+  for (const item of items) {
+    const len = item.length;
+    for (const tokens2 of scope.externalTokens) for (let p = 0; p + len <= tokens2.length; p++) {
+      if (item.every((word, k) => tokens2[p + k].textLower === word || tokens2[p + k].baseLower === word)) return true;
+    }
+    for (let p = 0; p + len <= tokens.length; p++) {
+      if (p + len - 1 >= from && p <= to) continue;
+      let hit = true;
+      for (let k = 0; k < len; k++) {
+        const token = tokens[p + k];
+        if (token.textLower !== item[k] && token.baseLower !== item[k]) {
+          hit = false;
+          break;
+        }
+      }
+      if (hit) return true;
+    }
+  }
+  return false;
+}
+function findBest(view, index, opts, scope) {
+  const state = { best: void 0 };
+  const current = () => state.best;
+  const alreadyCanonical = (entry) => view.original === entry.term.canonical || view.stem === entry.term.canonical;
+  const blocked = (entry) => {
+    if (alreadyCanonical(entry)) return true;
+    const never2 = index.never[entry.termIndex];
+    return never2.has(view.normLower) || never2.has(view.collapsed);
+  };
+  const consider = (entry, reason, confidence) => {
+    if (reason !== "alias" && view.digits !== "" && view.digits !== digitsOf(entry.term.canonical)) return;
+    const cand = {
+      start: view.start,
+      end: view.end,
+      original: view.original,
+      replacement: entry.term.canonical,
+      canonical: entry.term.canonical,
+      reason,
+      confidence,
+      termIndex: entry.termIndex,
+      noop: view.original === entry.term.canonical
+    };
+    if (!cand.noop && entry.term.context !== void 0 && entry.term.context.length > 0 && !contextPresent(scope, entry.termIndex)) return;
+    if (isBetter(cand, state.best)) state.best = cand;
+  };
+  const tryExact = (entries2, viaCollapsed) => {
+    if (!entries2) return;
+    for (const e of entries2) {
+      if (e.term.caseSensitive) {
+        if (viaCollapsed ? e.collapsedRaw !== view.collapsedRaw : e.norm !== view.norm) continue;
+      }
+      if (view.anyProtected) continue;
+      if (!e.explicit && view.allStop) continue;
+      if (alreadyCanonical(e)) {
+        if (view.original === e.term.canonical) consider(e, "alias", 1);
+        continue;
+      }
+      if (blocked(e)) continue;
+      const confidence = inventsBoundary(view, e) ? INVENTED_BOUNDARY_CONFIDENCE : 1;
+      if (confidence < opts.minConfidence) continue;
+      consider(e, "alias", confidence);
+    }
+  };
+  tryExact(index.exact.get(view.normLower), false);
+  if (!current()) tryExact(index.collapsed.get(view.collapsed), true);
+  const exactHit = current();
+  if (exactHit) return exactHit;
+  if (view.allStop || view.mostlyStop || view.anyProtected || view.digitsOnly || view.edgeFunctionWord) return void 0;
+  const barFor = (termIndex, lone) => lone && index.hasExplicitAliases[termIndex] ? Math.max(opts.minConfidence, ALIASED_PLAIN_WORD_MIN) : opts.minConfidence;
+  if (opts.phonetic && index.phoneticKeys.size > 0) {
+    const alpha = alphaOnly(view.collapsed);
+    if (alpha.length >= 3 && alpha.length * 2 >= index.phoneticMinLen && alpha.length <= index.phoneticMaxLen * 2) {
+      const key = doubleMetaphone(alpha)[0];
+      const entries2 = key.length >= PHONETIC_MIN_KEY ? index.phoneticKeys.get(key) : void 0;
+      if (entries2) {
+        for (const e of phoneticCandidates(entries2, alpha.length, opts.minConfidence)) {
+          if (e.term.caseSensitive) continue;
+          if (view.edgeNonWordStart && !e.startsNonWord) continue;
+          if (view.edgeNonWordEnd && !e.endsNonWord) continue;
+          if (alpha.length < Math.min(PHONETIC_MIN_WINDOW, e.length)) continue;
+          const max = Math.max(alpha.length, e.length);
+          const diffRatio = Math.abs(alpha.length - e.length) / max;
+          const confidence = PHONETIC_BASE * (1 - diffRatio * PHONETIC_LENGTH_WEIGHT);
+          if (confidence < barFor(e.termIndex, view.loneToken)) continue;
+          if (view.loneToken) {
+            const sim = similarity(alpha, e.alpha);
+            if (sim < loneTokenMinSim(key.length)) continue;
+            if (alpha.charCodeAt(0) !== e.alpha.charCodeAt(0) && (VOWEL_RE.test(alpha) || VOWEL_RE.test(e.alpha)) && sim < PHONETIC_LONE_TOKEN_MIN_SIM) {
+              continue;
+            }
+          }
+          if (blocked(e)) continue;
+          consider(e, "phonetic", confidence);
+        }
+      }
+    }
+  }
+  if (opts.fuzzy && view.normLower.length >= 4 && view.tokenCount <= index.maxFuzzyWindow) {
+    const bucket = index.fuzzyBuckets.get(view.tokenCount);
+    if (bucket) {
+      const wlen = view.normLower.length;
+      const m = opts.minConfidence;
+      const windowMask = charMask(view.normLower);
+      const lowest = Math.floor(m * wlen) - 1;
+      const highest = m > 0 ? Math.ceil(wlen / m) + 1 : Number.POSITIVE_INFINITY;
+      for (let k = lowest > 0 ? firstAtLeast(bucket, lowest) : 0; k < bucket.length; k++) {
+        const e = bucket[k];
+        if (e.normLower.length > highest) break;
+        const max = Math.max(wlen, e.normLower.length);
+        if (Math.abs(wlen - e.normLower.length) > (1 - opts.minConfidence) * max) continue;
+        const bar = barFor(e.termIndex, view.plainWord);
+        if (!e.term.caseSensitive && 1 - maskDistanceBound(windowMask, e.mask) / max < bar) continue;
+        const a = e.term.caseSensitive ? view.norm : view.normLower;
+        const b = e.term.caseSensitive ? e.norm : e.normLower;
+        if (1 - Math.ceil((0, import_fastest_levenshtein2.distance)(a, b) / 2) / max < bar) continue;
+        const sim = similarity(a, b);
+        if (sim < bar) continue;
+        const soFar = current();
+        if (soFar && sim < soFar.confidence) continue;
+        if (blocked(e)) continue;
+        consider(e, "fuzzy", sim);
+      }
+    }
+  }
+  return current();
+}
+function findReplacements(text, index, opts = {}) {
+  if (text.length === 0 || index.lexicon.terms.length === 0) return [];
+  const resolved = {
+    minConfidence: clamp01(opts.minConfidence ?? index.minConfidence),
+    phonetic: opts.phonetic ?? index.phonetic,
+    fuzzy: opts.fuzzy ?? index.fuzzy,
+    skipCode: opts.skipCode ?? index.skipCode
+  };
+  const tokens = tokenize(text, resolved.skipCode);
+  const externalTokens = [opts.context?.recentText, opts.context?.bundleId].map((value) => value ? tokenize(value, false) : []);
+  const candidates = [];
+  const contexts = /* @__PURE__ */ new Map();
+  index.lexicon.terms.forEach((term, termIndex) => {
+    if (term.context === void 0 || term.context.length === 0) return;
+    const items = term.context.map((item) => foldLower(collapseWhitespace(item)).split(" ").filter((t) => t.length > 0)).filter((item) => item.length > 0);
+    if (items.length > 0) contexts.set(termIndex, items);
+  });
+  const shouldStop = opts.shouldStop;
+  for (let i = 0; i < tokens.length; i++) {
+    if (i > 0 && shouldStop?.()) break;
+    if (tokens[i].skipped) continue;
+    if (GLUE_BEFORE.has(text.charAt(tokens[i].start - 1))) continue;
+    for (let n = 1; n <= index.maxWindow; n++) {
+      const j = i + n - 1;
+      if (j >= tokens.length) break;
+      const last = tokens[j];
+      if (last.skipped) break;
+      if (n > 1 && !tokens[j - 1].joinsNext) break;
+      const full = makeView(text, tokens, i, j, false, index.protectedWords);
+      const scope = { tokens, externalTokens, from: i, to: j, contexts };
+      let best = gluedAfter(text, full.end) ? void 0 : findBest(full, index, resolved, scope);
+      if (last.baseEnd < last.end) {
+        const alt = makeView(text, tokens, i, j, true, index.protectedWords);
+        const bestAlt = gluedAfter(text, alt.end) ? void 0 : findBest(alt, index, resolved, scope);
+        if (bestAlt && (!best || bestAlt.termIndex === best.termIndex || bestAlt.confidence >= best.confidence)) best = bestAlt;
+      }
+      if (PLURAL_RE.test(last.text) && last.base === last.text && !(best && best.reason === "alias")) {
+        const stripped = last.text.slice(0, -1);
+        const swapped = tokens.slice(i, j);
+        swapped.push({ ...last, text: stripped, base: stripped, textLower: last.textLower.slice(0, -1), baseLower: last.baseLower.slice(0, -1), end: last.end - 1, baseEnd: last.end - 1 });
+        const view = makeView(text, swapped, 0, j - i, false, index.protectedWords);
+        const bestPl = gluedAfter(text, view.end) ? void 0 : findBest(view, index, resolved, scope);
+        if (bestPl && (best ? bestPl.termIndex === best.termIndex && bestPl.confidence > best.confidence : bestPl.reason === "alias")) best = bestPl;
+      }
+      if (best) candidates.push(best);
+    }
+  }
+  candidates.sort((a, b) => {
+    const ta = a.reason === "alias" ? 0 : 1;
+    const tb = b.reason === "alias" ? 0 : 1;
+    if (ta !== tb) return ta - tb;
+    const la = a.end - a.start;
+    const lb = b.end - b.start;
+    if (la !== lb) return lb - la;
+    if (a.start !== b.start) return a.start - b.start;
+    if (a.confidence !== b.confidence) return b.confidence - a.confidence;
+    return REASON_RANK[a.reason] - REASON_RANK[b.reason];
+  });
+  const claimed = new Uint8Array(text.length);
+  const accepted = [];
+  for (const c of candidates) {
+    let overlaps = false;
+    for (let k = c.start; k < c.end; k++) {
+      if (claimed[k] === 1) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (overlaps) continue;
+    claimed.fill(1, c.start, c.end);
+    accepted.push(c);
+  }
+  accepted.sort((a, b) => a.start - b.start);
+  const surviving = declineCollapsedMentions(
+    text,
+    accepted.filter((c) => !c.noop)
+  );
+  return surviving.map(({ termIndex: _termIndex, noop: _noop, ...rest }) => absorbInitialismPeriod(text, rest));
+}
+function absorbInitialismPeriod(text, r) {
+  if (text.charAt(r.end) !== "." || text.charAt(r.end + 1) === ".") return r;
+  if (!ENDS_IN_INITIALISM.test(r.original)) return r;
+  if (!r.replacement.endsWith(".") && SENTENCE_FOLLOWS.test(text.slice(r.end + 1))) return r;
+  return { ...r, end: r.end + 1, original: r.original + "." };
+}
+function clamp01(n) {
+  if (Number.isNaN(n)) return DEFAULT_MIN_CONFIDENCE;
+  return Math.min(1, Math.max(0, n));
+}
+var import_fastest_levenshtein2, REASON_RANK, DIGIT_CHARS_RE, GLUE_BEFORE, GLUE_AFTER, PLAIN_WORD_RE, PLURAL_RE, phoneticLengths, ENDS_IN_INITIALISM, SENTENCE_FOLLOWS;
+var init_matcher = __esm({
+  "src/core/matcher.ts"() {
+    init_double_metaphone();
+    import_fastest_levenshtein2 = __toESM(require_mod());
+    init_tuning();
+    init_text2();
+    init_text();
+    init_stoplist();
+    init_tokenize();
+    init_build();
+    init_enumeration();
+    init_tuning();
+    init_text2();
+    init_build();
+    init_stoplist();
+    REASON_RANK = { alias: 0, phonetic: 1, fuzzy: 2 };
+    DIGIT_CHARS_RE = new RegExp("\\p{N}", "gu");
+    GLUE_BEFORE = /* @__PURE__ */ new Set(["@", "/", "#", ":", "\\", "~", "_", "-"]);
+    GLUE_AFTER = /* @__PURE__ */ new Set(["/", "\\", "_"]);
+    PLAIN_WORD_RE = new RegExp("^\\p{Ll}+(?:-\\p{Ll}+)*$", "u");
+    PLURAL_RE = new RegExp("^\\p{L}{3,}(?<![sS])s$", "u");
+    phoneticLengths = /* @__PURE__ */ new WeakMap();
+    ENDS_IN_INITIALISM = new RegExp("(?:^|[^\\p{L}\\p{N}])(?:\\p{L}\\.)+\\p{L}$", "u");
+    SENTENCE_FOLLOWS = /^(?:\s*$|\s*\n|\s+[\p{Lu}\p{N}"“'‘(\[]|["”'’])/u;
+  }
+});
+
+// src/core/matcher/serialize.ts
+function indexKey(lexicon) {
+  const s = lexicon.settings ?? {};
+  return JSON.stringify([
+    INDEX_FORMAT_VERSION,
+    s.minConfidence ?? null,
+    s.phonetic ?? null,
+    s.fuzzy ?? null,
+    s.skipCode ?? null,
+    s.protectedWords ?? null,
+    lexicon.terms.map((t) => [t.canonical, t.aliases, t.never ?? null, t.caseSensitive === true])
+  ]);
+}
+function serializeIndex(index) {
+  return {
+    v: INDEX_FORMAT_VERSION,
+    minConfidence: index.minConfidence,
+    phonetic: index.phonetic,
+    fuzzy: index.fuzzy,
+    skipCode: index.skipCode,
+    protectedWords: [...index.protectedWords],
+    maxWindow: index.maxWindow,
+    maxFuzzyWindow: index.maxFuzzyWindow,
+    phoneticMinLen: index.phoneticMinLen,
+    phoneticMaxLen: index.phoneticMaxLen,
+    aliases: index.aliasEntries.map((e) => [
+      e.termIndex,
+      e.alias,
+      e.norm === e.alias ? 0 : e.norm,
+      e.normLower === e.norm ? 0 : e.normLower,
+      e.collapsedRaw === e.norm ? 0 : e.collapsedRaw,
+      e.collapsed === e.normLower ? 0 : e.collapsed,
+      [...e.separators],
+      e.explicit ? 1 : 0,
+      e.tokenCount
+    ]),
+    phonetics: index.phoneticEntries.map((e) => [e.termIndex, e.alias, e.alpha, e.key, (e.startsNonWord ? 1 : 0) | (e.endsNonWord ? 2 : 0)]),
+    never: index.never.map((s) => [...s]),
+    hasExplicitAliases: index.hasExplicitAliases.map((b) => b ? 1 : 0)
+  };
+}
+function deserializeIndex(data, lexicon) {
+  if (!isRecord(data)) return void 0;
+  if (data.v !== INDEX_FORMAT_VERSION) return void 0;
+  if (!isNum(data.minConfidence) || !isBool(data.phonetic) || !isBool(data.fuzzy) || !isBool(data.skipCode)) return void 0;
+  if (!isInt(data.maxWindow) || !isInt(data.maxFuzzyWindow) || !isNum(data.phoneticMinLen) || !isNum(data.phoneticMaxLen)) return void 0;
+  if (!isArr(data.protectedWords)) return void 0;
+  const protectedWords = /* @__PURE__ */ new Set();
+  for (let i = 0; i < data.protectedWords.length; i++) {
+    const word = data.protectedWords[i];
+    if (!isStr(word)) return void 0;
+    protectedWords.add(word);
+  }
+  if (!isArr(data.aliases) || !isArr(data.phonetics) || !isArr(data.never) || !isArr(data.hasExplicitAliases)) return void 0;
+  const terms = lexicon.terms;
+  const n = terms.length;
+  if (data.never.length !== n || data.hasExplicitAliases.length !== n) return void 0;
+  const aliasEntries = [];
+  const phoneticEntries = [];
+  const exact = /* @__PURE__ */ new Map();
+  const collapsed = /* @__PURE__ */ new Map();
+  const fuzzyBuckets = /* @__PURE__ */ new Map();
+  const aliases = data.aliases;
+  for (let i = 0; i < aliases.length; i++) {
+    const t = aliases[i];
+    if (!isArr(t) || t.length !== 9) return void 0;
+    const termIndex = t[0];
+    const alias = t[1];
+    const normRaw = t[2];
+    const normLowerRaw = t[3];
+    const collapsedRawRaw = t[4];
+    const collapsedLowerRaw = t[5];
+    const seps = t[6];
+    const explicit = t[7];
+    const tokenCount = t[8];
+    if (!isInt(termIndex) || termIndex >= n || typeof alias !== "string") return void 0;
+    if (!(normRaw === 0 || typeof normRaw === "string") || !(normLowerRaw === 0 || typeof normLowerRaw === "string")) return void 0;
+    if (!(collapsedRawRaw === 0 || typeof collapsedRawRaw === "string") || !(collapsedLowerRaw === 0 || typeof collapsedLowerRaw === "string")) return void 0;
+    if (!isArr(seps) || explicit !== 0 && explicit !== 1 || !isInt(tokenCount) || tokenCount < 1) return void 0;
+    let separators = EMPTY_SET;
+    if (seps.length > 0) {
+      const owned = /* @__PURE__ */ new Set();
+      for (let k = 0; k < seps.length; k++) {
+        const sep2 = seps[k];
+        if (!isInt(sep2)) return void 0;
+        owned.add(sep2);
+      }
+      separators = owned;
+    }
+    const norm2 = normRaw === 0 ? alias : normRaw;
+    const normLower = normLowerRaw === 0 ? norm2 : normLowerRaw;
+    const collapsedLower = collapsedLowerRaw === 0 ? normLower : collapsedLowerRaw;
+    const entry = {
+      termIndex,
+      term: terms[termIndex],
+      alias,
+      norm: norm2,
+      normLower,
+      collapsedRaw: collapsedRawRaw === 0 ? norm2 : collapsedRawRaw,
+      collapsed: collapsedLower,
+      tokenCount,
+      separators,
+      mask: charMask(normLower),
+      explicit: explicit === 1
+    };
+    aliasEntries.push(entry);
+    push(exact, normLower, entry);
+    push(collapsed, collapsedLower, entry);
+    push(fuzzyBuckets, tokenCount, entry);
+  }
+  sortFuzzyBuckets(fuzzyBuckets);
+  const phoneticKeys = /* @__PURE__ */ new Map();
+  const phonetics = data.phonetics;
+  for (let i = 0; i < phonetics.length; i++) {
+    const t = phonetics[i];
+    if (!isArr(t) || t.length !== 5) return void 0;
+    const termIndex = t[0];
+    const alias = t[1];
+    const alpha = t[2];
+    const key = t[3];
+    const flags = t[4];
+    if (!isInt(termIndex) || termIndex >= n || typeof alias !== "string" || typeof alpha !== "string") return void 0;
+    if (typeof key !== "string" || key === "" || !isInt(flags)) return void 0;
+    const entry = {
+      termIndex,
+      term: terms[termIndex],
+      alias,
+      alpha,
+      length: alpha.length,
+      key,
+      startsNonWord: (flags & 1) !== 0,
+      endsNonWord: (flags & 2) !== 0
+    };
+    phoneticEntries.push(entry);
+    push(phoneticKeys, key, entry);
+  }
+  const never2 = [];
+  for (let i = 0; i < data.never.length; i++) {
+    const words = data.never[i];
+    if (!isArr(words)) return void 0;
+    if (words.length === 0) {
+      never2.push(EMPTY_SET);
+      continue;
+    }
+    const set = /* @__PURE__ */ new Set();
+    for (let k = 0; k < words.length; k++) {
+      const word = words[k];
+      if (!isStr(word)) return void 0;
+      set.add(word);
+    }
+    never2.push(set);
+  }
+  const hasExplicitAliases = [];
+  for (let i = 0; i < data.hasExplicitAliases.length; i++) {
+    const b = data.hasExplicitAliases[i];
+    if (b !== 0 && b !== 1) return void 0;
+    hasExplicitAliases.push(b === 1);
+  }
+  return {
+    lexicon,
+    hasExplicitAliases,
+    minConfidence: data.minConfidence,
+    phonetic: data.phonetic,
+    fuzzy: data.fuzzy,
+    skipCode: data.skipCode,
+    protectedWords,
+    maxWindow: data.maxWindow,
+    maxFuzzyWindow: data.maxFuzzyWindow,
+    phoneticMinLen: data.phoneticMinLen,
+    phoneticMaxLen: data.phoneticMaxLen,
+    exact,
+    collapsed,
+    phoneticKeys,
+    fuzzyBuckets,
+    never: never2,
+    aliasEntries,
+    phoneticEntries
+  };
+}
+var INDEX_FORMAT_VERSION, isStr, isInt, isNum, isBool, isArr;
+var init_serialize = __esm({
+  "src/core/matcher/serialize.ts"() {
+    init_record();
+    init_build();
+    init_text2();
+    INDEX_FORMAT_VERSION = 1;
+    isStr = (v) => typeof v === "string";
+    isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+    isNum = (v) => typeof v === "number" && Number.isFinite(v);
+    isBool = (v) => typeof v === "boolean";
+    isArr = (v) => Array.isArray(v);
+  }
+});
+
+// src/core/normalize.ts
+function normalize(text, lexicon, opts = {}) {
+  return normalizeWithIndex(text, buildIndex(lexicon), opts);
+}
+function normalizeWithIndex(text, index, opts = {}) {
+  const replacements = findReplacements(text, index, opts);
+  if (opts.dryRun || replacements.length === 0) {
+    return { input: text, output: text, replacements, changed: false };
+  }
+  const parts = [];
+  let at = 0;
+  for (const r of replacements) {
+    parts.push(text.slice(at, r.start), r.replacement);
+    at = r.end;
+  }
+  parts.push(text.slice(at));
+  const output = parts.join("");
+  return { input: text, output, replacements, changed: output !== text };
+}
+function diffSummary(result) {
+  if (result.replacements.length === 0) return "No changes.";
+  return result.replacements.map((r) => `"${r.original}" -> "${r.replacement}" (${r.reason}, ${r.confidence.toFixed(2)})`).join("\n");
+}
+function timeBudgetIncomplete(totalChars, budgetMs) {
+  return {
+    reasons: ["time"],
+    totalChars,
+    note: `Matching stopped at the ${budgetMs} ms budget; later text may still hold uncorrected names. Normalize the rest again, in smaller pieces, if it matters.`
+  };
+}
+var init_normalize = __esm({
+  "src/core/normalize.ts"() {
+    init_matcher();
+  }
+});
+
+// src/core/matching.ts
+var matching_exports = {};
+__export(matching_exports, {
+  INDEX_FORMAT_VERSION: () => INDEX_FORMAT_VERSION,
+  buildIndex: () => buildIndex,
+  deserializeIndex: () => deserializeIndex,
+  diffSummary: () => diffSummary,
+  indexKey: () => indexKey,
+  normalizeWithIndex: () => normalizeWithIndex,
+  serializeIndex: () => serializeIndex
+});
+var init_matching = __esm({
+  "src/core/matching.ts"() {
+    init_matcher();
+    init_serialize();
+    init_normalize();
+  }
+});
+
 // src/core/store.ts
 function ownedByUserOrRoot(candidate) {
   const uid = typeof process.getuid === "function" ? process.getuid() : void 0;
@@ -30092,26 +30203,27 @@ async function writeProjectParseCache(file, text, globalPath, mainId) {
 }
 async function loadMatcherIndex(loaded, opts = {}) {
   const lexicon = loaded.merged;
-  if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return buildIndex(lexicon);
+  const ix = await Promise.resolve().then(() => (init_matching(), matching_exports));
+  if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return ix.buildIndex(lexicon);
   const cachePath = import_node_path7.default.join(import_node_path7.default.dirname(loaded.global.path), INDEX_CACHE_FILE_NAME);
-  const key = indexKey(lexicon);
+  const key = ix.indexKey(lexicon);
   const project = loaded.project ? import_node_path7.default.resolve(loaded.project.path) : void 0;
   const id = project ?? "";
-  const head = indexCacheHead(key, project);
+  const head = indexCacheHead(ix.INDEX_FORMAT_VERSION, key, project);
   let mainId;
   try {
     let text = await opts.cacheText?.catch(() => void 0);
     text ??= await import_node_fs8.promises.readFile(cachePath, "utf8");
-    const mainProject = indexHeadProject(text);
+    const mainProject = indexHeadProject(text, ix.INDEX_FORMAT_VERSION);
     mainId = mainProject === null ? "" : mainProject;
-    const index2 = indexFromEntry(text, head, key, lexicon);
+    const index2 = indexFromEntry(ix, text, head, key, lexicon);
     if (index2) return index2;
   } catch {
   }
   const write = opts.write !== false;
   if (mainId !== id) {
     try {
-      const index2 = indexFromEntry(await import_node_fs8.promises.readFile(cacheSpillPath(cachePath, id), "utf8"), head, key, lexicon);
+      const index2 = indexFromEntry(ix, await import_node_fs8.promises.readFile(cacheSpillPath(cachePath, id), "utf8"), head, key, lexicon);
       if (index2) {
         if (write) await promoteCacheEntry(cachePath, id, mainId);
         return index2;
@@ -30119,27 +30231,27 @@ async function loadMatcherIndex(loaded, opts = {}) {
     } catch {
     }
   }
-  const index = buildIndex(lexicon);
+  const index = ix.buildIndex(lexicon);
   if (write) {
     if (mainId !== void 0 && mainId !== id) await spillCacheEntry(cachePath, mainId);
-    await writeIndexCache(cachePath, key, index, project);
+    await writeIndexCache(ix, cachePath, key, index, project);
     if (mainId !== id) await import_node_fs8.promises.unlink(cacheSpillPath(cachePath, id)).catch(() => void 0);
   }
   return index;
 }
-function indexFromEntry(text, head, key, lexicon) {
+function indexFromEntry(ix, text, head, key, lexicon) {
   if (!text.startsWith(head)) return void 0;
   const cached2 = JSON.parse(text);
-  if (!isRecord(cached2) || cached2.version !== INDEX_FORMAT_VERSION || cached2.key !== key) return void 0;
-  return deserializeIndex(cached2.index, lexicon) ?? void 0;
+  if (!isRecord(cached2) || cached2.version !== ix.INDEX_FORMAT_VERSION || cached2.key !== key) return void 0;
+  return ix.deserializeIndex(cached2.index, lexicon) ?? void 0;
 }
-function indexCacheHead(key, project) {
-  const head = JSON.stringify(project === void 0 ? { version: INDEX_FORMAT_VERSION, key } : { version: INDEX_FORMAT_VERSION, project, key });
+function indexCacheHead(version2, key, project) {
+  const head = JSON.stringify(project === void 0 ? { version: version2, key } : { version: version2, project, key });
   return head.slice(0, -1);
 }
-async function writeIndexCache(cachePath, key, index, project) {
+async function writeIndexCache(ix, cachePath, key, index, project) {
   try {
-    const out = JSON.stringify({ version: INDEX_FORMAT_VERSION, ...project !== void 0 ? { project } : {}, key, index: serializeIndex(index) });
+    const out = JSON.stringify({ version: ix.INDEX_FORMAT_VERSION, ...project !== void 0 ? { project } : {}, key, index: ix.serializeIndex(index) });
     await writeFileAtomic(cachePath, out, { mode: 384 });
   } catch {
   }
@@ -30150,17 +30262,17 @@ async function indexCacheProject(cachePath) {
     handle = await import_node_fs8.promises.open(cachePath, "r");
     const buf = Buffer.alloc(INDEX_CACHE_HEAD_BYTES);
     const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
-    return indexHeadProject(buf.toString("utf8", 0, bytesRead));
+    return indexHeadProject(buf.toString("utf8", 0, bytesRead), (await Promise.resolve().then(() => (init_matching(), matching_exports))).INDEX_FORMAT_VERSION);
   } catch {
     return void 0;
   } finally {
     await handle?.close().catch(() => void 0);
   }
 }
-function indexHeadProject(head) {
+function indexHeadProject(head, version2) {
   try {
     const m = /^\{"version":(\d+),(?:"project":("(?:[^"\\]|\\.)*"),)?"key":/.exec(head);
-    if (!m || Number(m[1]) !== INDEX_FORMAT_VERSION) return void 0;
+    if (!m || Number(m[1]) !== version2) return void 0;
     if (m[2] === void 0) return null;
     const project = JSON.parse(m[2]);
     return typeof project === "string" && import_node_path7.default.isAbsolute(project) ? project : void 0;
@@ -30220,7 +30332,8 @@ async function prebuildIndexCache(filePath, lexicon) {
   if (lexicon.terms.length < INDEX_CACHE_MIN_TERMS) return;
   try {
     const merged = mergeLexicons(lexicon);
-    await writeIndexCache(cachePath, indexKey(merged), buildIndex(merged));
+    const ix = await Promise.resolve().then(() => (init_matching(), matching_exports));
+    await writeIndexCache(ix, cachePath, ix.indexKey(merged), ix.buildIndex(merged));
   } catch {
   }
 }
@@ -30952,8 +31065,6 @@ var init_store = __esm({
     init_repo_path();
     init_caps();
     init_sanitize();
-    init_matcher();
-    init_serialize();
     init_trust();
     init_parsed_hash();
     init_errors3();
@@ -31023,42 +31134,6 @@ var init_store = __esm({
         this.status = status;
       }
     };
-  }
-});
-
-// src/core/normalize.ts
-function normalize(text, lexicon, opts = {}) {
-  return normalizeWithIndex(text, buildIndex(lexicon), opts);
-}
-function normalizeWithIndex(text, index, opts = {}) {
-  const replacements = findReplacements(text, index, opts);
-  if (opts.dryRun || replacements.length === 0) {
-    return { input: text, output: text, replacements, changed: false };
-  }
-  const parts = [];
-  let at = 0;
-  for (const r of replacements) {
-    parts.push(text.slice(at, r.start), r.replacement);
-    at = r.end;
-  }
-  parts.push(text.slice(at));
-  const output = parts.join("");
-  return { input: text, output, replacements, changed: output !== text };
-}
-function diffSummary(result) {
-  if (result.replacements.length === 0) return "No changes.";
-  return result.replacements.map((r) => `"${r.original}" -> "${r.replacement}" (${r.reason}, ${r.confidence.toFixed(2)})`).join("\n");
-}
-function timeBudgetIncomplete(totalChars, budgetMs) {
-  return {
-    reasons: ["time"],
-    totalChars,
-    note: `Matching stopped at the ${budgetMs} ms budget; later text may still hold uncorrected names. Normalize the rest again, in smaller pieces, if it matters.`
-  };
-}
-var init_normalize = __esm({
-  "src/core/normalize.ts"() {
-    init_matcher();
   }
 });
 
@@ -58060,6 +58135,15 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
+    if (options?.capabilities?.tools) {
+      this.setToolRequestHandlers();
+    }
+    if (options?.capabilities?.resources) {
+      this.setResourceRequestHandlers();
+    }
+    if (options?.capabilities?.prompts) {
+      this.setPromptRequestHandlers();
+    }
   }
   /**
    * Access experimental features.
