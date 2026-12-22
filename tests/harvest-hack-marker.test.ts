@@ -22,6 +22,19 @@ afterEach(async () => {
 // HACK is a recognized comment marker: harvest reads the comment for the
 // names around it but never proposes the marker word itself.
 describe('harvest HACK marker', () => {
+  it('reports an isolated HACK marker at its one-based source line', async () => {
+    const dir = await repoWith('const x = 1;\n\n// HACK\nconst y = 2;\n');
+
+    expect(await harvestReport(dir, { git: false, symbols: true, markerLimit: 10 })).toEqual({
+      candidates: [],
+      filesScanned: 1,
+      truncated: false,
+      symbolsOnly: 0,
+      belowMinCount: 0,
+      markers: [{ marker: 'HACK', file: 'marker.ts', line: 3 }],
+    });
+  });
+
   it('keeps the relative source location of a name in a standalone HACK comment', async () => {
     const dir = await repoWith('// ordinary comment\n');
     await fs.mkdir(path.join(dir, 'src', 'nested'), { recursive: true });
