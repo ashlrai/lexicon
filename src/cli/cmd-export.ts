@@ -108,9 +108,10 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
   const format = resolveExportFormat(requested);
   if (format === undefined) {
     const error = `unknown export format "${requested}"`;
-    if (json) return refuse(io, true, error, exportFormatNextStep());
-    io.stderr(`lexicon: unknown export format "${safe(requested)}"\n`);
     const meant = suggestExportFormat(requested);
+    // --json named every format but not the near miss the text output offers.
+    if (json) return refuse(io, true, error, meant === undefined ? exportFormatNextStep() : `did you mean ${meant}? run: lexicon export ${meant} --json`);
+    io.stderr(`lexicon: unknown export format "${safe(requested)}"\n`);
     if (meant !== undefined) io.stderr(`Did you mean ${meant}? Run: lexicon export ${meant}\n`);
     io.stderr(formatList());
     return 1;
@@ -125,7 +126,7 @@ export async function runExport(requested: string | undefined, opts: ExportCliOp
     for (const value of opts.category) {
       const pieces = value.includes(',') ? value.split(',').filter((v) => v.trim() !== '') : [value];
       for (const piece of pieces) {
-        const category = parseCategory(piece, 'lexicon export <format>');
+        const category = parseCategory(piece, `lexicon export ${format}`);
         if (category && !categories.includes(category)) categories.push(category);
       }
     }

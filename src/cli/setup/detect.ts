@@ -12,6 +12,7 @@ import path from 'node:path';
 import { LIMITS, UNENCODABLE_NOTE, findUnencodableChar, hasControlChars, stripInvisible } from '../../core/index.js';
 import { findOnPath, findRunnableSync } from '../../util/which.js';
 import { CliRefusal } from '../args.js';
+import { suggestClient } from '../client-names.js';
 import { claudeConfigDir } from '../claude-settings.js';
 import { configPathFor } from '../cmd-install.js';
 import { SETUP_APPS, SETUP_CLIENTS } from './types.js';
@@ -79,6 +80,12 @@ export function unknownSetupApp(app: string): CliRefusal {
   );
 }
 
+/** `did you mean claude? ` for a near-miss --clients name, or ''. */
+function didYouMeanSetupClient(raw: string): string {
+  const meant = suggestClient(raw, SETUP_CLIENTS);
+  return meant ? `did you mean ${meant}? ` : '';
+}
+
 /** `a,b, c` or `none` -> validated client list. Throws on an unknown name. */
 export function parseClientList(value: string): SetupClient[] {
   const out: SetupClient[] = [];
@@ -88,7 +95,7 @@ export function parseClientList(value: string): SetupClient[] {
     if (!isSetupClient(name)) {
       throw new CliRefusal(
         `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(', ')}, none)`,
-        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(',')}; leave --clients out to detect the installed ones`,
+        `${didYouMeanSetupClient(raw)}pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(',')}; leave --clients out to detect the installed ones`,
       );
     }
     if (!out.includes(name)) out.push(name);

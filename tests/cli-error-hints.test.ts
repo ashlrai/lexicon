@@ -220,7 +220,7 @@ describe('CLI recovery commands', () => {
     { args: ['list', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon list --category brand' },
     // Catches: add, export and import all suggested `lexicon list --category brand`.
     { args: ['add', 'Foo', 'bar', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon add <canonical> <alias> --category brand' },
-    { args: ['export', 'wispr', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon export <format> --category brand' },
+    { args: ['export', 'wispr', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon export wispr --category brand' },
     { args: ['import', 'terms.csv', '--category', 'typo'], reason: 'unknown category "typo"', command: 'lexicon import <file> --category brand' },
     { args: ['harvest', 'missing directory'], reason: 'path does not exist', command: 'lexicon harvest' },
     { args: ['harvest', 'terms.csv'], reason: 'not a directory', command: 'lexicon harvest' },
@@ -305,6 +305,35 @@ describe('CLI recovery commands', () => {
     expect(result.stderr).toContain(expected);
     expect(result.stderr).not.toContain('wispr');
     expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  // Catches: install previews unless --apply and uninstall writes unless
+  // --dry-run, so each one's flag on the other got only a flag list, and
+  // `serve --stop` was told "Did you mean --show?" (which prints the token).
+  it.each([
+    { args: ['install', 'claude', '--dry-run'], expected: '(lexicon install already previews and writes nothing without --apply: drop --dry-run; ' },
+    { args: ['uninstall', 'claude', '--apply'], expected: '(lexicon uninstall writes by default: drop --apply, or pass --dry-run to preview first; ' },
+    { args: ['serve', '--stop'], expected: '(lexicon serve runs in the foreground: stop it with Ctrl-C in its terminal, or remove the login service with lexicon serve --uninstall; ' },
+    { args: ['daemon', '--stop'], expected: '(lexicon daemon runs in the foreground: stop it with Ctrl-C in its terminal; ' },
+  ])('$args: a flag from the other mode says which way the command defaults', ({ args, expected }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(expected);
+    expect(result.stderr).not.toContain('Did you mean --show');
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  // Catches: `install claude-code` (the product name) named every client but
+  // not the one meant.
+  it.each([
+    { args: ['install', 'claude-code'], hint: 'lexicon: did you mean claude? run: lexicon install claude\n' },
+    { args: ['install', 'vs-code', '--apply'], hint: 'lexicon: did you mean vscode? run: lexicon install vscode --apply\n' },
+    { args: ['uninstall', 'Claude Desktop'], hint: 'lexicon: did you mean claude-desktop? run: lexicon uninstall claude-desktop --dry-run to see what would be removed\n' },
+  ])('$args: a near-miss client name gets the exact command', ({ args, hint }) => {
+    const result = run(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown client');
+    expect(result.stderr).toContain(hint);
   });
 
   it.each([

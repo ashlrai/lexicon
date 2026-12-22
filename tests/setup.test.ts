@@ -740,6 +740,8 @@ describe('runSetup --yes', () => {
   it('rejects bad --clients / --app before touching anything', async () => {
     const f = fakes();
     await expect(run({ yes: true, clients: 'emacs' }, f)).rejects.toThrow(/unknown client "emacs"/);
+    // Catches: `--clients claude-code` named every client but not the one meant.
+    await expect(run({ yes: true, clients: 'cursor,claude-code' }, f)).rejects.toMatchObject({ nextStep: expect.stringMatching(/^did you mean claude\? /) });
     await expect(run({ yes: true, clients: 'none', app: 'dragon' }, f)).rejects.toThrow(/unknown app "dragon"/);
     expect(existsSync(globalPath)).toBe(false);
   });

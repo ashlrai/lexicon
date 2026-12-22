@@ -39,6 +39,7 @@ import { CODEX_TABLE, INSTALL_CLIENTS, claudeSettingsPathFor, codexServerElsewhe
 import type { InstallClient, InstallTarget } from './cmd-install.js';
 import { plain } from '../util/text.js';
 import { printJson } from './args.js';
+import { suggestClient } from './client-names.js';
 
 export interface UninstallOptions extends CommonOptions {
   /** Print what would be removed; write nothing. */
@@ -422,9 +423,12 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   const clients = INSTALL_CLIENTS.filter((c) => c !== 'generic');
   const name = (client ?? '').toLowerCase();
   if (!(clients as readonly string[]).includes(name)) {
+    const meant = client === undefined ? undefined : suggestClient(name, clients);
     throw new CliRefusal(
       client === undefined ? 'name the client to uninstall lexicon from' : `unknown client "${client}" (expected one of: ${clients.join(', ')})`,
-      `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(', ')})`,
+      meant
+        ? `did you mean ${meant}? run: lexicon uninstall ${meant} --dry-run to see what would be removed`
+        : `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(', ')})`,
     );
   }
   const scope = opts.scope ?? (opts.project ? 'project' : 'user');

@@ -14173,7 +14173,9 @@ function networkErrorReason(err) {
     const members2 = cause?.errors;
     cause = Array.isArray(members2) && members2.length > 0 ? members2[0] : cause instanceof Error ? cause.cause : void 0;
   }
-  return errorMessage(err);
+  const reason = err instanceof Error && err.cause instanceof Error ? err.cause.message.trim() : "";
+  const own2 = errorMessage(err);
+  return reason && reason !== own2 ? `${own2} (${reason})` : own2;
 }
 function isEnoent(err) {
   return errorCode(err) === "ENOENT";
@@ -43658,7 +43660,32 @@ var init_claude_settings = __esm({
 });
 
 // src/cli/client-names.ts
-var INSTALL_CLIENTS, SETUP_CLIENTS, SETUP_APPS;
+function foldClientName(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function withinTwoEdits(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return prev[b.length] <= 2;
+}
+function suggestClient(raw, clients) {
+  const folded = foldClientName(raw);
+  if (!folded) return void 0;
+  const exact = clients.find((c) => foldClientName(c) === folded);
+  if (exact) return exact;
+  const alias = CLIENT_ALIASES[folded];
+  if (alias && clients.includes(alias)) return alias;
+  if (folded.length < 4) return void 0;
+  return clients.find((c) => c !== "generic" && withinTwoEdits(folded, foldClientName(c)));
+}
+var INSTALL_CLIENTS, SETUP_CLIENTS, SETUP_APPS, CLIENT_ALIASES;
 var init_client_names = __esm({
   "src/cli/client-names.ts"() {
     INSTALL_CLIENTS = [
@@ -43673,6 +43700,23 @@ var init_client_names = __esm({
     ];
     SETUP_CLIENTS = INSTALL_CLIENTS.filter((c) => c !== "generic");
     SETUP_APPS = ["wispr", "superwhisper", "macos", "none"];
+    CLIENT_ALIASES = {
+      claudecode: "claude",
+      claudecli: "claude",
+      cc: "claude",
+      claudeapp: "claude-desktop",
+      desktop: "claude-desktop",
+      code: "vscode",
+      visualstudiocode: "vscode",
+      copilot: "vscode",
+      githubcopilot: "vscode",
+      codexcli: "codex",
+      openaicodex: "codex",
+      geminicli: "gemini",
+      cursorai: "cursor",
+      windsurfide: "windsurf",
+      codeium: "windsurf"
+    };
   }
 });
 
@@ -44213,9 +44257,10 @@ async function installText(client, opts, io, deps) {
   const project = scope === "project";
   const name = (client ?? "generic").toLowerCase();
   if (!isInstallClient(name)) {
+    const meant = suggestClient(name, INSTALL_CLIENTS);
     throw new CliRefusal(
       `unknown client "${client}" (expected one of: ${INSTALL_CLIENTS.join(", ")})`,
-      "name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client"
+      meant ? `did you mean ${meant}? run: lexicon install ${meant}${opts.apply ? " --apply" : ""}` : "name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client"
     );
   }
   if (name === "generic") {
@@ -45578,9 +45623,10 @@ async function uninstallText(client, opts, io, deps, changes) {
   const clients = INSTALL_CLIENTS.filter((c) => c !== "generic");
   const name = (client ?? "").toLowerCase();
   if (!clients.includes(name)) {
+    const meant = client === void 0 ? void 0 : suggestClient(name, clients);
     throw new CliRefusal(
       client === void 0 ? "name the client to uninstall lexicon from" : `unknown client "${client}" (expected one of: ${clients.join(", ")})`,
-      `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(", ")})`
+      meant ? `did you mean ${meant}? run: lexicon uninstall ${meant} --dry-run to see what would be removed` : `run lexicon uninstall <client> --dry-run to see what would be removed (one of: ${clients.join(", ")})`
     );
   }
   const scope = opts.scope ?? (opts.project ? "project" : "user");
@@ -45646,6 +45692,7 @@ var init_cmd_uninstall = __esm({
     init_cmd_install();
     init_text();
     init_args();
+    init_client_names();
     isLexiconTable = (l) => isTomlTableHeader(l, CODEX_TABLE);
     isLexiconAnyTable = (l) => isTomlTableHeader(l, CODEX_TABLE, { orSubTable: true });
     TABLE_RE = /^\s*\[/;
@@ -45715,6 +45762,10 @@ function unknownSetupApp(app) {
     `pass one of them, e.g. --app ${SETUP_APPS[0]}, or --app none to skip the dictation export; lexicon export lists every other format`
   );
 }
+function didYouMeanSetupClient(raw) {
+  const meant = suggestClient(raw, SETUP_CLIENTS);
+  return meant ? `did you mean ${meant}? ` : "";
+}
 function parseClientList(value) {
   const out = [];
   for (const raw of value.split(",")) {
@@ -45723,7 +45774,7 @@ function parseClientList(value) {
     if (!isSetupClient(name)) {
       throw new CliRefusal(
         `unknown client "${raw.trim()}" (expected one of: ${SETUP_CLIENTS.join(", ")}, none)`,
-        `pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
+        `${didYouMeanSetupClient(raw)}pass a comma-separated list of those names, e.g. --clients ${SETUP_CLIENTS.slice(0, 2).join(",")}; leave --clients out to detect the installed ones`
       );
     }
     if (!out.includes(name)) out.push(name);
@@ -45830,6 +45881,7 @@ var init_detect = __esm({
     init_core3();
     init_which();
     init_args();
+    init_client_names();
     init_claude_settings();
     init_cmd_install();
     init_types2();

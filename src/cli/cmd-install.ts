@@ -49,7 +49,7 @@ import type { ClaudeMcpRegistration, ClaudeRegistrationFiles } from './claude-se
 // ---------------------------------------------------------------------------
 
 export { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
-import { INSTALL_CLIENTS, type InstallClient } from './client-names.js';
+import { INSTALL_CLIENTS, suggestClient, type InstallClient } from './client-names.js';
 import { plain } from '../util/text.js';
 import { printJson } from './args.js';
 
@@ -915,9 +915,12 @@ async function installText(
 
   const name = (client ?? 'generic').toLowerCase();
   if (!isInstallClient(name)) {
+    const meant = suggestClient(name, INSTALL_CLIENTS);
     throw new CliRefusal(
       `unknown client "${client}" (expected one of: ${INSTALL_CLIENTS.join(', ')})`,
-      'name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client',
+      meant
+        ? `did you mean ${meant}? run: lexicon install ${meant}${opts.apply ? ' --apply' : ''}`
+        : 'name one of them, e.g. lexicon install cursor; lexicon install with no client prints a config block to paste into any other MCP client',
     );
   }
 

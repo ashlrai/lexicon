@@ -1575,6 +1575,18 @@ describe('export', () => {
       });
     });
 
+    // Catches: the text output offered "Did you mean wispr?" but --json only
+    // listed every format; and --category's example said `<format>` though
+    // the format was already known.
+    it('a near-miss format under --json names the one meant, and --category uses the real format', async () => {
+      const near = makeIO();
+      expect(await runExport('wisper', { json: true }, near)).toBe(1);
+      expect(JSON.parse(near.out).nextStep).toBe('did you mean wispr? run: lexicon export wispr --json');
+      await expect(runExport('wispr', { json: true, category: ['nope'] }, makeIO())).rejects.toMatchObject({
+        nextStep: 'use one of the listed categories, for example: lexicon export wispr --category brand',
+      });
+    });
+
     it('a missing format answers { ok: false, error, nextStep } naming the formats', async () => {
       const missing = makeIO();
       expect(await runExport(undefined, { out: 'x.md', json: true }, missing)).toBe(1);
