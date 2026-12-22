@@ -263,6 +263,26 @@ describe('a download that fails says why', () => {
     expect(nextStepOf(thrown)).not.toContain('check the network');
   });
 
+  // Catches: a failed download left its `\r` progress line open, so the error
+  // that followed was printed on it ("...100% (141 MB / 141 MB)lexicon voice: ...").
+  it('ends the progress line before a failed download reports its error', async () => {
+    const d = tmp();
+    const globalPath = path.join(d, 'lexicon.yaml');
+    const events: string[] = [];
+    const download = async (_u: string, _d: string, onProgress: (p: { received: number; total?: number }) => void): Promise<void> => {
+      onProgress({ received: 50, total: 100 });
+      throw new Error('fetch failed');
+    };
+    await ensureModel('base.en', { globalPath, env: {}, fallbackDirs: [], download, log: (s) => events.push(`log:${s}`), progress: (s) => events.push(`progress:${s}`) }).catch(() => undefined);
+    expect(events.slice(-2)).toEqual([expect.stringMatching(/^progress:downloading ggml-base\.en\.bin 50%/), 'log:']);
+
+    // No progress was drawn, so there is no line to end.
+    const quiet: string[] = [];
+    const early = async (): Promise<void> => { throw new Error('fetch failed'); };
+    await ensureModel('base.en', { globalPath, env: {}, fallbackDirs: [], download: early, log: (s) => quiet.push(s), progress: () => undefined }).catch(() => undefined);
+    expect(quiet.at(-1)).not.toBe('');
+  });
+
   it('says the disk is full, with the model size, rather than blaming the network', async () => {
     const d = tmp();
     const globalPath = path.join(d, 'lexicon.yaml');
