@@ -13,6 +13,27 @@ import { withScratchRepo } from './helpers/scratch-repo.js';
 // extraction paths, which the generic set does not consult.
 
 describe('NOTE marker contract', () => {
+  it.each(['\n', '\r\n', '\r'])('reports only the isolated NOTE marker and its one-based line (%j)', async (newline) => {
+    await withScratchRepo(async (repo) => {
+      await fs.writeFile(path.join(repo, 'note.ts'), [
+        'const label = "NOTE_suffix";',
+        '',
+        '// NOTE',
+        '// an unrelated note',
+        'const value = 1;',
+      ].join(newline));
+
+      expect(await harvestReport(repo, { git: false, symbols: true, markerLimit: 10 })).toEqual({
+        candidates: [],
+        truncated: false,
+        filesScanned: 1,
+        belowMinCount: 0,
+        symbolsOnly: 0,
+        markers: [{ marker: 'NOTE', file: 'note.ts', line: 3 }],
+      });
+    });
+  });
+
   it('counts the name in a NOTE comment as source evidence, never the marker', async () => {
     await withScratchRepo(async (repo) => {
       await fs.writeFile(path.join(repo, 'note.ts'), '// NOTE: revisit QuasarWidget\n');
