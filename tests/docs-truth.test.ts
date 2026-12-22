@@ -327,6 +327,24 @@ describe('docs truth: repository docs match live files, scripts, benchmarks and 
     expect(llms).toContain('call \\`lexicon_doctor\\` and read \\`ready\\`');
   });
 
+  it('names only functions and constants in docs/CONTRACT.md that still exist in the source', () => {
+    const sourceFiles: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) walk(rel);
+        else if (/\.(ts|tsx|mjs)$/.test(entry.name)) sourceFiles.push(rel);
+      }
+    };
+    for (const dir of ['src', 'extension/src', 'scripts', 'web/lib']) walk(dir);
+    const words = new Set<string>();
+    for (const rel of sourceFiles) for (const w of read(rel).match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) words.add(w);
+    // `name(` calls and UPPER_SNAKE constants, the two forms a rename or a removal leaves stale.
+    const named = [...read('docs/CONTRACT.md').matchAll(/`(?:([a-z][A-Za-z0-9]{3,})\(|([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`)/g)].map((m) => m[1] ?? m[2]!);
+    const stale = [...new Set(named)].filter((n) => !words.has(n));
+    expect(stale, 'named in docs/CONTRACT.md but absent from the source').toEqual([]);
+  });
+
   it('keeps docs/ARCHITECTURE.md module map aligned with src/util and src/core files', () => {
     const arch = read('docs/ARCHITECTURE.md');
     const mapBlock = arch.split('## Module map')[1].split('```text')[1].split('```')[0];
