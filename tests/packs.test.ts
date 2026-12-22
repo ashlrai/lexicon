@@ -417,6 +417,21 @@ describe('loadPack', () => {
     expect(await listPacks({ dir: path.join(dir, 'missing') })).toEqual([]);
   });
 
+  it('says which header fields are required and how to write them, not zod defaults', async () => {
+    await fs.writeFile(path.join(dir, 'bare.yaml'), 'description: x\n');
+    const err: Error & { nextStep?: string } = await loadPack('bare', { dir }).then(
+      () => { throw new Error('expected loadPack to reject'); },
+      (e: Error & { nextStep?: string }) => e,
+    );
+    expect(err.message).toContain('  - name: is required: add name: my-pack (lowercase letters, digits and dashes)');
+    expect(err.message).toContain('  - title: is required: add title: My pack');
+    expect(err.message).toContain('  - terms: is required: add terms: a list that starts every term with "- "');
+    expect(err.message).not.toContain('Invalid input');
+    expect(err.nextStep).toContain('lexicon pack validate <file>');
+    await fs.writeFile(path.join(dir, 'list.yaml'), '- a\n- b\n');
+    await expect(loadPack('list', { dir })).rejects.toThrow(/\(root\): a pack file is a mapping that starts with name:, title: and terms:/);
+  });
+
   it('reads community manifest fields and defaults them for the vendored packs', async () => {
     await fs.writeFile(
       path.join(dir, 'community.yaml'),

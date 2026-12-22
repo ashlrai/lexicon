@@ -110,6 +110,7 @@ describe('lexicon import', () => {
       const io = makeIO();
       expect(await runImport('empty.txt', { cwd: dir }, io)).toBe(0);
       expect(io.out).toBe('nothing to import (text): imported 0 terms (0 new, 0 merged, 0 skipped)\n');
+      expect(io.err).toBe('lexicon: the file holds no text terms (it is empty, or only a header row); check it is the dictionary export, or name the format with --format <name> (see lexicon import --help)\n');
       await expect(fs.access(globalPath)).rejects.toThrow();
     });
 

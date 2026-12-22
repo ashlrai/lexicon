@@ -117,7 +117,7 @@ class LexiconCommand extends Command {
           : this.registeredArguments.length > 0
             ? `it takes ${this.usage()} (quote a value with spaces)`
             : 'it takes no arguments, only options';
-      const verb = subs.length > 0 ? subcommandVerbHint(this.name(), this.args[0] ?? '') : undefined;
+      const verb = subcommandVerbHint(this.name(), this.args[0] ?? '');
       message = `${message}\n(${verb ? `${verb}; ` : ''}${takes}; see: ${where} --help)`;
       this.showHelpAfterError(false);
     } else if (options?.code === 'commander.optionMissingArgument') {
