@@ -15,6 +15,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../util/atomic.js';
 import { MAX_CORRECTION_LENGTH, learnCorrection } from './learn.js';
+import { sameSpelling } from './spellings.js';
 import type { LearnResult } from './learn.js';
 import { resolveGlobalPath, resolvePaths, withLexiconLock } from './store.js';
 import type { StoreOptions } from './store.js';
@@ -100,12 +101,10 @@ export function queueRefusal(heard: string, meant: string): string | undefined {
 
 /** True when `heard` already resolves to `meant` in `lexicon` (nothing to review). */
 export function alreadyKnown(lexicon: Lexicon, heard: string, meant: string): boolean {
-  const h = norm(heard).toLowerCase();
-  const m = norm(meant).toLowerCase();
+  const h = norm(heard);
+  const m = norm(meant);
   return lexicon.terms.some(
-    (t) =>
-      t.canonical.toLowerCase() === m &&
-      (t.canonical.toLowerCase() === h || t.aliases.some((a) => a.toLowerCase() === h)),
+    (t) => sameSpelling(t.canonical, m) && (sameSpelling(t.canonical, h) || t.aliases.some((a) => sameSpelling(a, h))),
   );
 }
 
