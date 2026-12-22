@@ -57,7 +57,7 @@ function nodeArgs(script: string): string[] {
   return /\.[cm]?js$/.test(script) ? [script] : ['--import', 'tsx', script];
 }
 
-function run(script: string, args: readonly string[], traceFile?: string, stdin?: string): { code: number | null; stdout: string; stderr: string; urls: string } {
+function run(script: string, args: readonly string[], traceFile?: string, stdin?: string, env: Record<string, string> = {}): { code: number | null; stdout: string; stderr: string; urls: string } {
   // A file URL, not a filesystem path. On Windows `node --import C:\...`
   // is not a valid specifier, so the process exits before the CLI runs and
   // the hook never creates the trace file.
@@ -66,7 +66,7 @@ function run(script: string, args: readonly string[], traceFile?: string, stdin?
     encoding: 'utf8',
     input: stdin,
     timeout: 15_000,
-    env: { ...process.env, ...(traceFile ? { LEXICON_IMPORT_TRACE: traceFile } : {}) },
+    env: { ...process.env, ...env, ...(traceFile ? { LEXICON_IMPORT_TRACE: traceFile } : {}) },
   });
   const urls = traceFile ? readFileSync(traceFile, 'utf8') : '';
   const stderr = [r.error?.message, r.stderr].filter((part) => part).join('\n');
@@ -130,6 +130,22 @@ describe('CLI startup', () => {
       expect(r.urls).toContain('/node_modules/commander/');
     }
     for (const heavy of HELP_SKIPS) expect(r.urls, heavy).not.toContain(heavy);
+  });
+
+  it('does not import the core barrel, exporters, importers or packs for stats', () => {
+    const file = traceFile();
+    const home = mkdtempSync(path.join(tmpdir(), 'lexicon-stats-home-'));
+    traceDirs.push(home);
+    const lexicon = path.join(home, 'lexicon.yaml');
+    writeFileSync(lexicon, 'version: 1\nterms:\n  - canonical: Ashlr.AI\n    aliases: [ashler ai]\n');
+    const r = run(CLI, ['stats', '--json'], file, undefined, { HOME: home, XDG_CONFIG_HOME: home, LEXICON_PATH: lexicon });
+    expect(r.code, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, termCount: 1 });
+    // From dist the modules are folded into chunks and the trace sees chunk
+    // files, so only the source run can name them.
+    for (const heavy of ['/src/core/index.ts', '/dist/core/index.js', '/src/core/exporters/index.ts', '/src/core/importers/index.ts', '/src/core/packs.ts', '/src/core/registry.ts', '/src/core/harvest.ts']) {
+      expect(r.urls, heavy).not.toContain(heavy);
+    }
   });
 
   it('does not import the lexicon core while answering MCP initialize', () => {
