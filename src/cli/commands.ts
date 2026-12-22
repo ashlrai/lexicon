@@ -58,8 +58,10 @@ import path from 'node:path';
 // every term command, and the barrel's `export *` graph (exporters,
 // importers, packs, registry, pending, ...) is evaluated wherever the barrel
 // is instantiated -- for `lexicon list` that was most of the bundle's payload.
-import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo.js';
+import { DEMO_LEXICON, isEmptyLexicon } from '../core/demo-lexicon.js';
 import { commandLine } from '../util/shell.js';
+// The matcher, index and suggestion code load when a command needs them; `path`, `list` and `remove` skip about 200 KB (see core/matching.ts).
+const matchingModule = () => import('../core/matching.js');
 import { TERM_CATEGORIES, emptyLexicon } from '../core/types.js';
 import {
   addTerm,
@@ -79,8 +81,6 @@ import {
   INDEX_CACHE_FILE_NAME,
 } from '../core/store.js';
 import { conflictNote, unchangedTermNote } from '../core/conflict-note.js';
-import { diffSummary, normalizeWithIndex } from '../core/normalize.js';
-import { buildIndex } from '../core/matcher/build.js';
 import {
   emptyLexiconNote,
   noTermMatchesNote,
@@ -89,8 +89,6 @@ import {
   onlyUntrustedTerms,
   pageTermList,
 } from '../core/notes.js';
-import { spellingConflicts } from '../core/learn.js';
-import { suggestAliases } from '../core/suggest.js';
 import {
   TrustRegistryUnreadableError,
   getTrustPath,
@@ -355,7 +353,7 @@ export async function runAdd(
     // A never word is excluded as given (`--suggest --never sass` on SaaS): the
     // store refuses an alias that is also a never word, since it never applies.
     const have = new Set([...aliases, ...(opts.never ?? []).map((w) => w.trim())].map((a) => a.toLowerCase()));
-    suggested = suggestAliases(trimmed).filter((s) => {
+    suggested = (await import('../core/suggest.js')).suggestAliases(trimmed).filter((s) => {
       const key = s.toLowerCase();
       if (key === trimmed.toLowerCase() || have.has(key)) return false;
       have.add(key);
@@ -420,7 +418,7 @@ export async function runAdd(
   // The check reads the merged terms only, so a skipped (untrusted) project
   // file is never parsed for it (parseSkipped: false).
   const conflicts = await loadLexicon({ ...storeOpts(opts, cwd, opts.dryRun === true), parseSkipped: false, hydrateHits: false }).then(
-    (loaded) => spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
+    async (loaded) => (await import('../core/learn.js')).spellingConflicts(loaded.merged, result.term.aliases, result.term.canonical),
     () => [],
   );
   // An alias that is the canonical in another case (`add Yod yod`) is
@@ -935,8 +933,9 @@ export async function runNormalize(
     // are built in memory and never cached; --dry-run writes nothing at all.
     const index =
       useExample || opts.includeUntrusted === true
-        ? buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
+        ? (await matchingModule()).buildIndex(useExample ? DEMO_LEXICON : loaded.merged)
         : await loadMatcherIndex(loaded, { write: opts.dryRun !== true, cacheText: indexCacheText });
+    const { diffSummary, normalizeWithIndex } = await matchingModule();
     const result = normalizeWithIndex(text, index, normalizeOpts);
     // The summary goes to stderr whatever stdout carries, so `--json --diff`
     // keeps both. `--dry-run` alone shows it too: it promises to report the

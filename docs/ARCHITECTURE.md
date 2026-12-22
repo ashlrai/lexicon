@@ -69,6 +69,8 @@ src/
     packs.ts                listPacks(), loadPack(), installPack(): the curated lexicons in packs/*.yaml
     registry.ts             community pack registry: publish and install packs from git
     demo.ts                 demonstrate(): the before/after pair the setup wizard and the site both show
+    demo-lexicon.ts         DEMO_LEXICON and isEmptyLexicon, split from demo.ts so `list` and `path` skip the normalizer
+    matching.ts             the one lazy-import door to the matcher, index cache and normalizer for store.ts and the CLI
     exporters/              exportLexicon(), one file per format (16)
     importers/              importLexicon(), detectImportFormat(), one file per format (8)
     index.ts                the only cross-module import path; the npm package entry point
