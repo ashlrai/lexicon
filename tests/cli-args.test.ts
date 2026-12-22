@@ -126,6 +126,16 @@ describe('unknownCommandHint', () => {
     expect(unknownCommandHint('category')).toContain('--category brand');
     for (const word of ['history', 'sync', 'merge', 'apply']) expect(unknownCommandHint(word)).toMatch(/^(there is no|terms merge)/);
   });
+  it('points guessed job words at the command that does the job', () => {
+    expect(unknownCommandHint('explain')).toContain('normalize --diff');
+    expect(unknownCommandHint('fix')).toContain('doctor --fix');
+    expect(unknownCommandHint('clipboard')).toContain('lexicon daemon');
+    expect(unknownCommandHint('watch')).toContain('lexicon daemon --once');
+    for (const word of ['record', 'dictate', 'transcribe']) expect(unknownCommandHint(word)).toContain('lexicon voice');
+    expect(unknownCommandHint('stop')).toContain('voice --toggle');
+    expect(unknownCommandHint('upgrade')).toContain('npm install -g @ashlr/lexicon@latest');
+    expect(unknownCommandHint('packs')).toContain('lexicon pack list');
+  });
   it('is undefined for anything else, including Object.prototype names', () => {
     expect(unknownCommandHint('lisst')).toBeUndefined();
     expect(unknownCommandHint('constructor')).toBeUndefined();
@@ -175,6 +185,18 @@ describe('borrowed-verb hints', () => {
     expect(subcommandVerbHint('pending', 'rm')).toContain('lexicon pending reject');
     expect(subcommandVerbHint('terms', 'new')).toContain('lexicon terms add');
     expect(subcommandVerbHint('terms', 'remove')).toContain('lexicon remove');
+  });
+
+  it('subcommandVerbHint maps a verb tried on voice, daemon, serve or doctor to the flag that does it', () => {
+    expect(subcommandVerbHint('voice', 'start')).toContain('stops on Enter');
+    expect(subcommandVerbHint('voice', 'stop')).toContain('--toggle');
+    expect(subcommandVerbHint('voice', 'status')).toContain('--status');
+    expect(subcommandVerbHint('voice', 'models')).toContain('--model <name>');
+    expect(subcommandVerbHint('daemon', 'once')).toContain('--once');
+    expect(subcommandVerbHint('serve', 'token')).toContain('--show');
+    expect(subcommandVerbHint('serve', 'stop')).toContain('--uninstall');
+    expect(subcommandVerbHint('doctor', 'fix')).toContain('--fix');
+    expect(subcommandVerbHint('doctor', 'constructor')).toBeUndefined();
   });
 
   it('subcommandVerbHint is undefined for an unknown command or verb, never a prototype member', () => {

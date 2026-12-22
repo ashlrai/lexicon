@@ -37970,10 +37970,21 @@ async function packNames(dir) {
 function invalidPack(message) {
   return actionableError(message, "fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack");
 }
+function packIssueMessage(issue2) {
+  if (issue2.path.length === 0 && issue2.code === "invalid_type") {
+    return 'a pack file is a mapping that starts with name:, title: and terms:, e.g. "name: my-pack"';
+  }
+  if (issue2.code === "invalid_type" && issue2.message.endsWith("received undefined")) {
+    const field = String(issue2.path[0] ?? "");
+    const example = Object.hasOwn(PACK_FIELD_EXAMPLES, field) ? PACK_FIELD_EXAMPLES[field] : void 0;
+    return example === void 0 ? "is required" : `is required: add ${example}`;
+  }
+  return issue2.message;
+}
 function parsePack(raw, file, expectedName) {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
-    const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`);
+    const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${packIssueMessage(i)}`);
     throw invalidPack(`Invalid pack at ${file}:
 ${lines.join("\n")}`);
   }
@@ -38171,7 +38182,7 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs14, import_node_path14, import_node_url2, import_yaml8, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, SETTINGS_KEYS;
+var import_node_fs14, import_node_path14, import_node_url2, import_yaml8, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, PACK_FIELD_EXAMPLES, SETTINGS_KEYS;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs14 = __toESM(require_node_fs());
@@ -38208,6 +38219,11 @@ var init_packs = __esm({
       homepage: string2().trim().max(200).default(""),
       terms: array(unknown()).min(1, "a pack needs at least one term")
     });
+    PACK_FIELD_EXAMPLES = {
+      name: "name: my-pack (lowercase letters, digits and dashes)",
+      title: "title: My pack",
+      terms: 'terms: a list that starts every term with "- ", e.g. "  - canonical: Ashlr.AI"'
+    };
     SETTINGS_KEYS = ["minConfidence", "phonetic", "fuzzy", "protectedWords", "skipCode", "packs"];
   }
 });
@@ -49255,6 +49271,11 @@ function printReport(report2, io) {
   } else if (counts.total === 0) {
     io.stdout(`nothing to import (${report2.format}): ${summary}
 `);
+    io.stderr(
+      report2.skipped.length > 0 ? `lexicon: every entry was skipped (reasons below); fix those lines, or name the right format with --format <name> (see lexicon import --help)
+` : `lexicon: the file holds no ${report2.format} terms (it is empty, or only a header row); check it is the dictionary export, or name the format with --format <name> (see lexicon import --help)
+`
+    );
   } else {
     io.stdout(`${summary}${where} [${report2.format}]
 `);

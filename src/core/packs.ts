@@ -167,10 +167,35 @@ function invalidPack(message: string): Error {
   return actionableError(message, 'fix what is listed in that file, then check it again with: lexicon pack validate <file>; lexicon pack show developer prints a working pack');
 }
 
+/** What to write for a required pack field that is missing, by field. */
+const PACK_FIELD_EXAMPLES: Readonly<Record<string, string>> = {
+  name: 'name: my-pack (lowercase letters, digits and dashes)',
+  title: 'title: My pack',
+  terms: 'terms: a list that starts every term with "- ", e.g. "  - canonical: Ashlr.AI"',
+};
+
+/**
+ * One problem of a pack file's header as a sentence. Zod's default for a
+ * field left out (`Invalid input: expected string, received undefined`) does
+ * not say the field is required or how to write it. Messages the schema sets
+ * itself pass through; so do all other zod messages.
+ */
+function packIssueMessage(issue: { code: string; message: string; path: readonly PropertyKey[] }): string {
+  if (issue.path.length === 0 && issue.code === 'invalid_type') {
+    return 'a pack file is a mapping that starts with name:, title: and terms:, e.g. "name: my-pack"';
+  }
+  if (issue.code === 'invalid_type' && issue.message.endsWith('received undefined')) {
+    const field = String(issue.path[0] ?? '');
+    const example = Object.hasOwn(PACK_FIELD_EXAMPLES, field) ? PACK_FIELD_EXAMPLES[field] : undefined;
+    return example === undefined ? 'is required' : `is required: add ${example}`;
+  }
+  return issue.message;
+}
+
 function parsePack(raw: unknown, file: string, expectedName?: string): Pack {
   const head = PackFileSchema.safeParse(raw);
   if (!head.success) {
-    const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${i.message}`);
+    const lines = head.error.issues.map((i) => `  - ${i.path.length > 0 ? i.path.join('.') : '(root)'}: ${packIssueMessage(i)}`);
     throw invalidPack(`Invalid pack at ${file}:\n${lines.join('\n')}`);
   }
   if (expectedName !== undefined && head.data.name !== expectedName) {

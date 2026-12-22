@@ -245,6 +245,13 @@ function printReport(report: ImportReport, io: IO): void {
     io.stdout(`dry run (${report.format}): would have ${summary}${where}\n`);
   } else if (counts.total === 0) {
     io.stdout(`nothing to import (${report.format}): ${summary}\n`);
+    // Why, and what to try: a successful exit with no reason left the user
+    // guessing whether the file, the format or the content was wrong.
+    io.stderr(
+      report.skipped.length > 0
+        ? `lexicon: every entry was skipped (reasons below); fix those lines, or name the right format with --format <name> (see lexicon import --help)\n`
+        : `lexicon: the file holds no ${report.format} terms (it is empty, or only a header row); check it is the dictionary export, or name the format with --format <name> (see lexicon import --help)\n`,
+    );
   } else {
     io.stdout(`${summary}${where} [${report.format}]\n`);
   }

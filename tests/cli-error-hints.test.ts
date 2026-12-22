@@ -279,6 +279,10 @@ describe('CLI recovery commands', () => {
     { args: ['remove', 'Ashlr', 'AI'], hint: 'it takes [options] <canonical> (quote a value with spaces); see: lexicon remove --help' },
     { args: ['export', 'wispr', 'extra'], hint: 'it takes [options] [format] (quote a value with spaces); see: lexicon export --help' },
     { args: ['suggest', 'foo'], hint: 'it takes no arguments, only options; see: lexicon suggest --help' },
+    { args: ['voice', 'status'], hint: 'Did you mean lexicon voice --status?; it takes no arguments, only options; see: lexicon voice --help' },
+    { args: ['voice', 'stop'], hint: 'Did you mean lexicon voice --toggle? Run it once to start recording and again to stop and transcribe; it takes no arguments, only options; see: lexicon voice --help' },
+    { args: ['serve', 'token'], hint: 'Did you mean lexicon serve --show? It prints the URL and bearer token; it takes no arguments, only options; see: lexicon serve --help' },
+    { args: ['doctor', 'fix'], hint: 'Did you mean lexicon doctor --fix? It previews the safe repairs; add --apply to make them; it takes no arguments, only options; see: lexicon doctor --help' },
   ])('$args: too many arguments says what the command takes', ({ args, hint }) => {
     const result = run(args);
     expect(result.status).toBe(1);
