@@ -35422,9 +35422,10 @@ var init_macos2 = __esm({
 });
 
 // src/core/importers/markdown.ts
-function splitTableRow(line2) {
-  const text = line2.trim();
-  if (!text.startsWith("|")) return void 0;
+function splitTableRow(line2, bare = false) {
+  const trimmed = line2.trim();
+  const text = trimmed.startsWith("|") ? trimmed : bare && /(?<!\\)\|/.test(trimmed) ? `|${trimmed}` : void 0;
+  if (text === void 0) return void 0;
   const cells = [];
   let cell = "";
   for (let i = 1; i < text.length; i++) {
@@ -35518,13 +35519,25 @@ function sectionLines(lines) {
   return { start: 0, end: lines.length };
 }
 function isLexiconTableHeader(cells) {
-  return !!cells && cells.length >= 2 && cells[0].toLowerCase() === "canonical";
+  return !!cells && cells.length >= 2 && unwrapInline(cells[0]).toLowerCase() === "canonical";
+}
+function isSeparatorRow(cells) {
+  return !!cells && cells.length > 0 && cells.every((c) => SEPARATOR_CELL.test(c));
+}
+function opensLexiconTable(lines, i) {
+  const text = lines[i].trim();
+  if (text.startsWith("|")) return isLexiconTableHeader(splitTableRow(text));
+  return isLexiconTableHeader(splitTableRow(text, true)) && i + 1 < lines.length && isSeparatorRow(splitTableRow(lines[i + 1], true));
+}
+function unwrapInline(cell) {
+  const m = INLINE_WRAP.exec(cell.trim());
+  return m && !m[2].includes(m[1]) ? m[2].trim() : cell.trim();
 }
 function looksLikeMarkdown(content) {
   const lines = stripBom(content).split(/\r?\n/);
   const heading = CLAUDE_MD_HEADING.toLowerCase();
   if (lines.some((l) => l.trim().toLowerCase() === heading)) return true;
-  if (lines.some((l) => isLexiconTableHeader(splitTableRow(l)))) return true;
+  if (lines.some((_, i) => opensLexiconTable(lines, i))) return true;
   const nonBlank2 = lines.map((l) => l.trim()).filter(Boolean);
   return nonBlank2.length > 0 && nonBlank2.every((l) => BULLET.test(l));
 }
@@ -35536,19 +35549,19 @@ function parseMarkdownImport(content) {
   for (let i = start; i < end; i++) {
     const lineNo = i + 1;
     const text = lines[i].trim();
-    const cells = splitTableRow(text);
+    if (opensLexiconTable(lines, i)) {
+      inTable = true;
+      continue;
+    }
+    const cells = text === "" ? void 0 : splitTableRow(text, inTable);
     if (cells) {
-      if (isLexiconTableHeader(cells)) {
-        inTable = true;
-        continue;
-      }
       if (!inTable) continue;
-      if (cells.length > 0 && cells.every((c) => SEPARATOR_CELL.test(c))) continue;
+      if (isSeparatorRow(cells)) continue;
       if (cells.length < 2) {
         out.skipped.push({ line: lineNo, reason: "table row needs a canonical and an aliases cell" });
         continue;
       }
-      const { row: row2, skip: skip2 } = rowFor(lineNo, cells[0], splitAliases(cells[1]), parseNoteCell(cells[2]));
+      const { row: row2, skip: skip2 } = rowFor(lineNo, unwrapInline(cells[0]), splitAliases(cells[1]).map(unwrapInline), parseNoteCell(cells[2]));
       if (row2) out.rows.push(row2);
       if (skip2) out.skipped.push(skip2);
       continue;
@@ -35564,7 +35577,7 @@ function parseMarkdownImport(content) {
   }
   return out;
 }
-var BULLET, SEPARATOR_CELL, HEADING;
+var BULLET, SEPARATOR_CELL, HEADING, INLINE_WRAP;
 var init_markdown2 = __esm({
   "src/core/importers/markdown.ts"() {
     init_claudeMd();
@@ -35573,6 +35586,7 @@ var init_markdown2 = __esm({
     BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
     SEPARATOR_CELL = /^:?-{3,}:?$/;
     HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+    INLINE_WRAP = /^(\*\*|`)(?=\S)(.+?)(?<=\S)\1$/;
   }
 });
 
@@ -35788,9 +35802,21 @@ function importLexicon(content, format, opts = {}) {
   }
   const resolved = format === "auto" ? detectImportFormat(content, opts.filename) : format;
   const raw = PARSERS[resolved](content);
-  const { terms, skipped } = mergeRows(raw.rows, opts.source);
+  const rows = [];
+  const refused = [];
+  for (const row of raw.rows) {
+    const problem = rowProblem(row.term);
+    if (problem === void 0) rows.push(row);
+    else refused.push({ line: row.line, reason: problem });
+  }
+  const { terms, skipped } = mergeRows(rows, opts.source);
   assertNoLostCharacters(terms, opts.filename);
-  return { terms, format: resolved, skipped: [...raw.skipped, ...skipped].sort((a, b) => a.line - b.line) };
+  return { terms, format: resolved, skipped: [...raw.skipped, ...refused, ...skipped].sort((a, b) => a.line - b.line) };
+}
+function rowProblem(term) {
+  if (hasControlChars(stripInvisible(term.canonical).trim())) return "canonical holds a line break or control character (a snippet, not a word)";
+  if (term.aliases.some((a) => hasControlChars(stripInvisible(a).trim()))) return "an alias holds a line break or control character (a snippet, not a word)";
+  return void 0;
 }
 function assertNoLostCharacters(terms, filename) {
   for (const term of terms) {
@@ -35843,6 +35869,7 @@ var import_yaml6, IMPORT_FORMAT_INFO, PARSERS;
 var init_importers = __esm({
   "src/core/importers/index.ts"() {
     init_caps();
+    init_sanitize();
     import_yaml6 = __toESM(require_dist2());
     init_yaml_guard();
     init_encoding();
@@ -49327,7 +49354,18 @@ async function runImport(file, opts, io, readInput = defaultReadInput) {
     }
   } else {
     for (const term of result.terms) {
-      const added = await addTerm(term, { scope, cwd, ...opts.leaveUntrusted ? { leaveUntrusted: true } : {} });
+      let added;
+      try {
+        added = await addTerm(term, { scope, cwd, ...opts.leaveUntrusted ? { leaveUntrusted: true } : {} });
+      } catch (err) {
+        const done = report2.terms.length;
+        if (done === 0 || !isInputError(err)) throw err;
+        const stopped = new InputError(
+          `${errorMessage(err)} The import stopped there: ${plural(done, "term")} before it imported, ${result.terms.length - done} from it on did not.`
+        );
+        const step = nextStepOf(err);
+        throw step === void 0 ? stopped : Object.assign(stopped, { nextStep: step });
+      }
       report2.path ??= added.file.path;
       const shown = opts.leaveUntrusted && scope === "project" ? { canonical: term.canonical, aliases: term.aliases } : added.term;
       report2.terms.push({ canonical: shown.canonical, aliases: shown.aliases, created: added.created });
@@ -49440,6 +49478,7 @@ var init_cmd_import = __esm({
     init_io();
     init_cmd_import_guided();
     init_errors3();
+    init_text();
     init_args();
     SOURCES2 = TERM_SOURCES;
     GUIDED_ONLY_FLAGS = [

@@ -5,6 +5,7 @@
  * the terms with addTerm.
  */
 import { IMPORT_FORMATS } from '../caps.js';
+import { hasControlChars, stripInvisible } from '../sanitize.js';
 import { parse as parseYaml } from 'yaml';
 import { guardYamlImport } from './yaml-guard.js';
 import type { Term, TermSource } from '../types.js';
@@ -186,9 +187,34 @@ export function importLexicon(content: string, format: ImportFormat, opts: Impor
   }
   const resolved: ConcreteImportFormat = format === 'auto' ? detectImportFormat(content, opts.filename) : format;
   const raw = PARSERS[resolved](content);
-  const { terms, skipped } = mergeRows(raw.rows, opts.source);
+  const rows: ImportRow[] = [];
+  const refused: ImportSkip[] = [];
+  for (const row of raw.rows) {
+    const problem = rowProblem(row.term);
+    if (problem === undefined) rows.push(row);
+    else refused.push({ line: row.line, reason: problem });
+  }
+  const { terms, skipped } = mergeRows(rows, opts.source);
   assertNoLostCharacters(terms, opts.filename);
-  return { terms, format: resolved, skipped: [...raw.skipped, ...skipped].sort((a, b) => a.line - b.line) };
+  return { terms, format: resolved, skipped: [...raw.skipped, ...refused, ...skipped].sort((a, b) => a.line - b.line) };
+}
+
+/**
+ * Why `term` is a snippet rather than a word, or undefined when it is a word:
+ * its canonical or an alias holds a line break or another control character
+ * (invisible characters stripped first, as the schema does). Such a row is
+ * skipped with its line, as espanso's multi-line replacements are. It used to
+ * reach `addTerm`, whose schema refuses it: a macOS Text Replacements export
+ * with one multi-line phrase (an email signature, an address) ended
+ * `lexicon import` with exit 1 after the terms before it were written, and
+ * `--dry-run` had promised the whole file. A word over the length cap is
+ * still refused at write time, as before: that is a typo to fix, not a
+ * snippet to leave out.
+ */
+function rowProblem(term: Term): string | undefined {
+  if (hasControlChars(stripInvisible(term.canonical).trim())) return 'canonical holds a line break or control character (a snippet, not a word)';
+  if (term.aliases.some((a) => hasControlChars(stripInvisible(a).trim()))) return 'an alias holds a line break or control character (a snippet, not a word)';
+  return undefined;
 }
 
 /**

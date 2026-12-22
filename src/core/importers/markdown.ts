@@ -29,10 +29,18 @@ const BULLET = /^[-*+]\s+\*\*(.+?)\*\*(?:\s+\(([^)]*)\))?\s*(?::\s*(.*))?$/;
 const SEPARATOR_CELL = /^:?-{3,}:?$/;
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 
-/** Split a markdown table row into trimmed cells, honouring `\|` escapes. */
-function splitTableRow(line: string): string[] | undefined {
-  const text = line.trim();
-  if (!text.startsWith('|')) return undefined;
+/**
+ * Split a markdown table row into trimmed cells, honouring `\|` escapes. A
+ * row must start with `|` unless `bare` is set: GFM also allows a table
+ * without its outer pipes (`Canonical | Sounds like`), which is how many
+ * hand-kept CLAUDE.md tables are written, and that whole table was ignored.
+ * A bare line is only read as a row where a table is known to be (see
+ * `parseMarkdownImport`), so prose holding a `|` elsewhere is left alone.
+ */
+function splitTableRow(line: string, bare = false): string[] | undefined {
+  const trimmed = line.trim();
+  const text = trimmed.startsWith('|') ? trimmed : bare && /(?<!\\)\|/.test(trimmed) ? `|${trimmed}` : undefined;
+  if (text === undefined) return undefined;
   const cells: string[] = [];
   let cell = '';
   for (let i = 1; i < text.length; i++) {
@@ -146,14 +154,48 @@ function sectionLines(lines: readonly string[]): { start: number; end: number } 
 }
 
 function isLexiconTableHeader(cells: readonly string[] | undefined): boolean {
-  return !!cells && cells.length >= 2 && cells[0].toLowerCase() === 'canonical';
+  return !!cells && cells.length >= 2 && unwrapInline(cells[0]).toLowerCase() === 'canonical';
+}
+
+function isSeparatorRow(cells: readonly string[] | undefined): boolean {
+  return !!cells && cells.length > 0 && cells.every((c) => SEPARATOR_CELL.test(c));
+}
+
+/**
+ * Whether `lines[i]` opens a lexicon table: a `Canonical` header row, written
+ * with its outer pipes, or without them and followed by a separator row (the
+ * separator is what makes a bare `Canonical | ...` line a table in GFM).
+ */
+function opensLexiconTable(lines: readonly string[], i: number): boolean {
+  const text = lines[i].trim();
+  if (text.startsWith('|')) return isLexiconTableHeader(splitTableRow(text));
+  return isLexiconTableHeader(splitTableRow(text, true)) && i + 1 < lines.length && isSeparatorRow(splitTableRow(lines[i + 1], true));
+}
+
+/**
+ * Bold or code a hand-written cell puts around a name. Not `_` or a single
+ * `*`: `__init__` and `_id_` are identifiers people keep as canonicals.
+ */
+const INLINE_WRAP = /^(\*\*|`)(?=\S)(.+?)(?<=\S)\1$/;
+
+/**
+ * `cell` without one wrapping pair of `**` or backticks:
+ * `| **Ashlr.AI** | ... |` (bold to make the name stand out) imported the
+ * canonical as "**Ashlr.AI**", asterisks and all, and the matcher then wrote
+ * them into every transcript. Only a pair around the whole cell is removed,
+ * so `a**b**` keeps its characters.
+ */
+function unwrapInline(cell: string): string {
+  const m = INLINE_WRAP.exec(cell.trim());
+  // `**A** and **B**` is two bold runs, not one wrapped name.
+  return m && !m[2].includes(m[1]) ? m[2].trim() : cell.trim();
 }
 
 export function looksLikeMarkdown(content: string): boolean {
   const lines = stripBom(content).split(/\r?\n/);
   const heading = CLAUDE_MD_HEADING.toLowerCase();
   if (lines.some((l) => l.trim().toLowerCase() === heading)) return true;
-  if (lines.some((l) => isLexiconTableHeader(splitTableRow(l)))) return true;
+  if (lines.some((_, i) => opensLexiconTable(lines, i))) return true;
   // A bare `lexicon export markdown`: every non-blank line is a bold bullet.
   const nonBlank = lines.map((l) => l.trim()).filter(Boolean);
   return nonBlank.length > 0 && nonBlank.every((l) => BULLET.test(l));
@@ -168,20 +210,21 @@ export function parseMarkdownImport(content: string): RawImport {
   for (let i = start; i < end; i++) {
     const lineNo = i + 1;
     const text = lines[i].trim();
-    const cells = splitTableRow(text);
+    if (opensLexiconTable(lines, i)) {
+      inTable = true;
+      continue;
+    }
+    // A blank line ends a table; inside one a row may leave out its outer pipes.
+    const cells = text === '' ? undefined : splitTableRow(text, inTable);
 
     if (cells) {
-      if (isLexiconTableHeader(cells)) {
-        inTable = true;
-        continue;
-      }
       if (!inTable) continue; // some other table
-      if (cells.length > 0 && cells.every((c) => SEPARATOR_CELL.test(c))) continue;
+      if (isSeparatorRow(cells)) continue;
       if (cells.length < 2) {
         out.skipped.push({ line: lineNo, reason: 'table row needs a canonical and an aliases cell' });
         continue;
       }
-      const { row, skip } = rowFor(lineNo, cells[0], splitAliases(cells[1]), parseNoteCell(cells[2]));
+      const { row, skip } = rowFor(lineNo, unwrapInline(cells[0]), splitAliases(cells[1]).map(unwrapInline), parseNoteCell(cells[2]));
       if (row) out.rows.push(row);
       if (skip) out.skipped.push(skip);
       continue;
