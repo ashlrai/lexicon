@@ -36,9 +36,18 @@ describe('networkErrorReason', () => {
     expect(networkErrorReason(timeout)).toContain('timed out');
   });
 
-  it('keeps the original message when nothing known is on the cause', () => {
+  // Catches: `--registry https://host:1/` (a port fetch refuses) read only
+  // "fetch failed": the cause had a message but no code in the table.
+  it('appends the cause message when its code is unknown or missing', () => {
+    expect(networkErrorReason(new TypeError('fetch failed', { cause: new Error('bad port') }))).toBe('fetch failed (bad port)');
+    const tls = Object.assign(new Error('self-signed certificate in certificate chain'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' });
+    expect(networkErrorReason(new TypeError('fetch failed', { cause: tls }))).toBe('fetch failed (self-signed certificate in certificate chain)');
+  });
+
+  it('keeps the original message when the cause adds nothing', () => {
     expect(networkErrorReason(new Error('fetch failed'))).toBe('fetch failed');
-    expect(networkErrorReason(new TypeError('fetch failed', { cause: new Error('odd') }))).toBe('fetch failed');
+    expect(networkErrorReason(new TypeError('fetch failed', { cause: new Error('fetch failed') }))).toBe('fetch failed');
+    expect(networkErrorReason(new TypeError('fetch failed', { cause: new Error('  ') }))).toBe('fetch failed');
     expect(networkErrorReason('plain string')).toBe('plain string');
   });
 });

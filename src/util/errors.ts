@@ -51,7 +51,11 @@ export function networkErrorReason(err: unknown): string {
     const members = (cause as { errors?: unknown } | null)?.errors;
     cause = Array.isArray(members) && members.length > 0 ? members[0] : cause instanceof Error ? cause.cause : undefined;
   }
-  return errorMessage(err);
+  // No known code, but the cause says why (`bad port`, a certificate error
+  // outside the table): `fetch failed` alone named no reason at all.
+  const reason = err instanceof Error && err.cause instanceof Error ? err.cause.message.trim() : '';
+  const own = errorMessage(err);
+  return reason && reason !== own ? `${own} (${reason})` : own;
 }
 
 /** True when `err` is a Node "no such file or directory" system error. */

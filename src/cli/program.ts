@@ -104,7 +104,21 @@ class LexiconCommand extends Command {
         .join(' ');
       const sample = positional ? positionalArgExample(where, positional.name()) : undefined;
       const asArgument = positional ? `--${flag} is an argument, not an option: ${where} ${shape}${sample ? ` (e.g. ${sample})` : ''}; ` : '';
-      message = `${message}\n(${asArgument}${where} takes ${takes}; see: ${where} --help)`;
+      // install previews unless --apply; uninstall writes unless --dry-run.
+      // Reaching for the other command's flag is the likely slip, and the
+      // bare flag list did not say which way this one defaults.
+      const has = (long: string): boolean => flags.includes(long);
+      const slip =
+        flag === 'dry-run' && has('--apply')
+          ? `${where} already previews and writes nothing without --apply: drop --dry-run; `
+          : flag === 'apply' && has('--dry-run')
+            ? `${where} writes by default: drop --apply, or pass --dry-run to preview first; `
+            : flag === 'stop' && (where === 'lexicon serve' || where === 'lexicon daemon')
+              ? `${where} runs in the foreground: stop it with Ctrl-C in its terminal${where === 'lexicon serve' ? ', or remove the login service with lexicon serve --uninstall' : ''}; `
+              : '';
+      // Commander's own guess for --stop is --show, which prints the bearer token.
+      if (flag === 'stop' && slip) message = message.replace(/\n\(Did you mean [^)]*\)/, '');
+      message = `${message}\n(${slip}${asArgument}${where} takes ${takes}; see: ${where} --help)`;
       this.showHelpAfterError(false);
     } else if (options?.code === 'commander.excessArguments') {
       // Bare "too many arguments for 'pack'" names no way out: say what the
