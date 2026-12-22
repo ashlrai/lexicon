@@ -1662,6 +1662,17 @@ describe('lexicon voice (foreground)', () => {
     );
   });
 
+  // Catches: Node's `fetch failed` hid the real reason (DNS, refused, certificate).
+  it('a failed model download says why when the network error has a cause', async () => {
+    const h = await harness();
+    h.deps.waitForStop = async () => 'enter';
+    h.deps.download = async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND huggingface.co'), { code: 'ENOTFOUND' }) });
+    };
+    expect(await runVoice({ ...h.opts, model: 'small.en' }, h.io, h.deps)).toBe(EXIT_ERROR);
+    expect(h.err.join('')).toContain('could not download whisper model small.en: the host name did not resolve (ENOTFOUND); check the network');
+  });
+
   it('LEXICON_WHISPER_MODELS overrides the models directory', async () => {
     const h = await harness();
     const alt = path.join(h.dir, 'alt-models');

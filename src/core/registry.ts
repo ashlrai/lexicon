@@ -42,7 +42,7 @@ import { sha256Hex } from '../util/hash.js';
 import type { StoreOptions } from './store.js';
 import type { LoadedLexicon, Term, TermScope } from './types.js';
 import { STOPLIST } from './stoplist.js';
-import { actionableError, errorMessage, isEnoent, nextStepOf } from '../util/errors.js';
+import { actionableError, errorMessage, isEnoent, networkErrorReason, nextStepOf } from '../util/errors.js';
 import { isRecord } from '../util/record.js';
 import { redactSecrets, safeUrlLabel } from './redact.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
@@ -202,7 +202,7 @@ async function boundedFetch(url: string): Promise<Buffer> {
     res = await fetch(url, { signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS) });
   } catch (err) {
     // fetch's own message can quote the URL (a URL with a password, for one).
-    throw actionableError(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(errorMessage(err), [url])}`, REGISTRY_FETCH_NEXT_STEP);
+    throw actionableError(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(networkErrorReason(err), [url])}`, REGISTRY_FETCH_NEXT_STEP);
   }
   // fetch follows redirects, including an https -> http downgrade.
   if (res.url) {

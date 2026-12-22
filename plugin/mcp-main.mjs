@@ -14108,6 +14108,17 @@ function errorCode(err) {
   const code = typeof err === "object" && err !== null ? err.code : void 0;
   return typeof code === "string" ? code : void 0;
 }
+function networkErrorReason(err) {
+  if (err instanceof Error && err.name === "TimeoutError") return "no answer before the request timed out";
+  let cause = err instanceof Error ? err.cause : void 0;
+  for (let depth = 0; cause !== void 0 && depth < 4; depth += 1) {
+    const code = errorCode(cause);
+    if (code !== void 0 && Object.hasOwn(NETWORK_REASONS, code)) return `${NETWORK_REASONS[code]} (${code})`;
+    const members2 = cause?.errors;
+    cause = Array.isArray(members2) && members2.length > 0 ? members2[0] : cause instanceof Error ? cause.cause : void 0;
+  }
+  return errorMessage(err);
+}
 function isEnoent(err) {
   return errorCode(err) === "ENOENT";
 }
@@ -14126,9 +14137,23 @@ function unexpectedErrorHint(err) {
   if (err instanceof Error && (err.name === "CliRefusal" || err.name === "TrustRegistryUnreadableError")) return void 0;
   return UNEXPECTED_ERROR_NEXT_STEP;
 }
-var InputError, UNEXPECTED_ERROR_NEXT_STEP;
+var NETWORK_REASONS, InputError, UNEXPECTED_ERROR_NEXT_STEP;
 var init_errors3 = __esm({
   "src/util/errors.ts"() {
+    NETWORK_REASONS = {
+      ECONNREFUSED: "connection refused (nothing is listening at that address)",
+      ECONNRESET: "connection reset by the server",
+      ENOTFOUND: "the host name did not resolve",
+      EAI_AGAIN: "the host name did not resolve (DNS did not answer)",
+      ETIMEDOUT: "the connection timed out",
+      UND_ERR_CONNECT_TIMEOUT: "the connection timed out",
+      EHOSTUNREACH: "the host is unreachable",
+      ENETUNREACH: "the network is unreachable",
+      CERT_HAS_EXPIRED: "the server certificate has expired",
+      DEPTH_ZERO_SELF_SIGNED_CERT: "the server certificate is self-signed",
+      UNABLE_TO_VERIFY_LEAF_SIGNATURE: "the server certificate could not be verified",
+      ERR_TLS_CERT_ALTNAME_INVALID: "the server certificate is for a different host name"
+    };
     InputError = class extends Error {
       constructor(message) {
         super(message);
@@ -37266,7 +37291,7 @@ async function boundedFetch(url) {
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS) });
   } catch (err) {
-    throw actionableError(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(errorMessage(err), [url])}`, REGISTRY_FETCH_NEXT_STEP);
+    throw actionableError(`registry: GET ${safeUrlLabel(url)} failed: ${redactSecrets(networkErrorReason(err), [url])}`, REGISTRY_FETCH_NEXT_STEP);
   }
   if (res.url) {
     try {

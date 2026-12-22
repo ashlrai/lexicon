@@ -13,7 +13,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { findPackageRoot } from '../util/package.js';
-import { actionableError, errorCode, errorMessage, nextStepOf } from '../util/errors.js';
+import { actionableError, errorCode, errorMessage, networkErrorReason, nextStepOf } from '../util/errors.js';
 import { renameReplacing, uniqueSuffix } from '../util/atomic.js';
 import { statIfPresentSync } from '../util/fs.js';
 
@@ -522,7 +522,7 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
       );
     }
     // The failure alone ("fetch failed") said nothing about what to do next.
-    const why = errorMessage(e);
+    const why = networkErrorReason(e);
     throw actionableError(
       `could not download whisper model ${resolved.name}: ${why}; check the network and try again, ` +
         `or save ${resolved.url} as ${resolved.path} yourself, or pass --model <file> with a ggml model you have`,
