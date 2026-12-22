@@ -101,7 +101,7 @@ Run `npm run build:bundle` before committing any change that the MCP server or t
 
 ```bash
 npm ci                  # lockfile install; runs prepare (build + build:bundle)
-npm run build           # tsc -> dist/, then esbuild bundles dist/cli/run.js (scripts/build-cli-bundle.mjs)
+npm run build           # tsc -> dist/, then esbuild bundles dist/cli/run.js and dist/mcp/server.js (scripts/build-cli-bundle.mjs)
 npm run build:bundle    # esbuild -> plugin/mcp-server.mjs + plugin/mcp-main.mjs + plugin/hook.mjs + plugin/hook-main.mjs (commit these)
 npm run check:bundle    # rebuild and fail if plugin/ differs from the checked-in files (the daily CI suite runs the same check)
 npm run dev             # tsc --watch into dist/
@@ -157,7 +157,7 @@ web/             the Next.js marketing site for lexicon.ashlr.ai (web/lib/genera
 apps/macos/      LexiconBar, the SwiftPM menu bar app
 apps/windows/    LexiconBar for Windows, the tray app (see docs/WINDOWS-APP.md for what is verified)
 packaging/       the Homebrew formula
-site/            the demo site published to GitHub Pages, plus install.sh
+site/            the demo site published to GitHub Pages (the build copies scripts/install.sh in)
 tests/           vitest; one file per module, e2e.test.ts for whole-journey subprocess tests, fixtures/fake-repo for harvest (vitest also picks up src/**/*.test.ts and bench/**/*.test.ts)
 test/            node --test files that `npm test` runs before vitest
 bench/           accuracy benchmark corpora and runners (synthetic and audio)
@@ -196,7 +196,7 @@ tests/
   store.test.ts       suggest.test.ts     exporters.test.ts   hook.test.ts      learn.test.ts
   matcher.test.ts     cli.test.ts         importers.test.ts   install.test.ts   stats.test.ts
   daemon.test.ts      review.test.ts      serve.test.ts       voice.test.ts     setup.test.ts
-  suggest-terms.test.ts                   extension.test.ts (jsdom; skipped below Node 22 with extension-*.test.ts and exporters-xml.test.ts)
+  suggest-terms.test.ts                   extension.test.ts (jsdom; skipped below Node 22 with four of the extension-*.test.ts files and exporters-xml.test.ts)
   e2e.test.ts (real CLI/hook/MCP as subprocesses)
   fixtures/fake-repo/ a small repo (package.json, README.md, src/, scripts/, node_modules/) for harvest tests
 bench/bench.test.ts   accuracy regression guard over the benchmark corpus (npx vitest run bench; also non-english.test.ts, run.test.ts)

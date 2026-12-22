@@ -264,6 +264,10 @@ describe('docs truth: repository docs match live files, scripts, benchmarks and 
     const wiki = read('.devin/wiki.json');
     expect(wiki).not.toContain('src/ambiguity');
     expect(wiki).not.toContain('"Ambiguity engine"');
+    // The design page for that module went with it: no index row or wiki note may point at it.
+    expect(existsSync(path.join(root, 'docs/design/two-stage-correction.md'))).toBe(false);
+    expect(read('docs/README.md')).not.toContain('two-stage-correction');
+    expect(wiki).not.toContain('two-stage-correction');
   });
 
   it('references only real npm scripts in root and docs markdown', () => {

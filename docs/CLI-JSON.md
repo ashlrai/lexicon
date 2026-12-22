@@ -60,13 +60,15 @@ value. Two things follow:
 Every refusal is one envelope on stdout with `ok: false`, `data.ok: false`,
 `data.error` and `data.nextStep`, and the command exits 1:
 
-| Situation | Example `data.error` | `data.nextStep` |
+| Situation | `data.error` starts with | `data.nextStep` |
 |---|---|---|
 | Unknown option | `unknown option '--bogus'` | `see the usage: lexicon list --help` |
 | Missing argument | `missing required argument 'canonical'` | `see the usage: lexicon add --help` |
 | Too many arguments, an unknown command included | `too many arguments for 'remove'. Expected 1 argument but got 2.` | `see the usage: lexicon remove --help` |
 | Version other than `v1` | `unsupported JSON version: v2` | `use --json=v1` |
 | A command with no single result (`edit`, `review`, `mcp`, `hook`, the clipboard watcher) | `review is interactive and has no --json output` | the commands or MCP tools to use instead |
+
+Match `data.error` by its first line. An unknown option or an extra argument adds a second line after `\n` that names what the command takes, such as `(lexicon list takes [options]; options: --json, ...; see: lexicon list --help)`.
 
 Argument errors print the same document under plain `--json`, without the
 envelope. The usual human message also goes to stderr; an unsupported version

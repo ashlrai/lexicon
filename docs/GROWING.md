@@ -107,6 +107,7 @@ id        heard           meant       seen  last
 --------  --------------  ----------  ----  ----------  -------------
 8e411c5c  cooper netties  Kubernetes  1     2026-11-22
 c828fd47  Ashlar          Ashlr.AI    1     2026-11-22  already known
+accept: lexicon pending accept <id...>   reject: lexicon pending reject <id...>   (or --all)
 ```
 
 - **Ids** are eight hex characters derived from the heard and meant spellings, so the same correction keeps the same id; `seen` counts how often it was noticed. Name several ids at once, or pass `--all`. An id the queue does not hold is reported on stderr and exits 1; naming none without `--all` is refused.
