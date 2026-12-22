@@ -709,6 +709,15 @@ function validatedPack(bytes: Buffer, entry: RegistryIndexEntry): Pack {
   return pack;
 }
 
+/** Rollback of a failed registry install or removal: each file back to the bytes read before it (`undefined` = it did not exist), last written first. */
+async function restoreFiles(files: readonly string[], before: readonly (Buffer | undefined)[]): Promise<void> {
+  for (let i = files.length - 1; i >= 0; i--) {
+    const prev = before[i];
+    if (prev === undefined) await fs.rm(files[i], { force: true });
+    else await writeFileAtomic(files[i], prev.toString('utf8'));
+  }
+}
+
 /** Serialize lexicon and scoped metadata together; rejected writes preserve the last good cache. */
 async function commitPack(
   pack: Pack, bytes: Buffer, entry: RegistryIndexEntry, indexSource: string,
@@ -749,11 +758,7 @@ async function commitPack(
       return result;
     } catch (err) {
       try {
-        for (let i = files.length - 1; i >= 0; i--) {
-          const prev = before[i];
-          if (prev === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], prev.toString('utf8'));
-        }
+        await restoreFiles(files, before);
         // An unpinned install never touched the registry: restoring the bytes
         // restores the status, and a refresh would bless a changed file.
         // The pin goes back to what it was, not to a hash of the restored
@@ -1011,11 +1016,7 @@ export async function uninstallRegistryPack(
       return { ...result, registryRemoved: true };
     } catch (err) {
       try {
-        for (let i = files.length - 1; i >= 0; i--) {
-          const prev = before[i];
-          if (prev === undefined) await fs.rm(files[i], { force: true });
-          else await writeFileAtomic(files[i], prev.toString('utf8'));
-        }
+        await restoreFiles(files, before);
         if (scoped.scope === 'project') await restoreTrustEntry(target, pinBefore, scoped);
       } catch (rollback) {
         throw actionableError(

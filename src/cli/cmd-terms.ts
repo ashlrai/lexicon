@@ -11,7 +11,7 @@ import { unchangedTermNote } from '../core/conflict-note.js';
 import { addTerm } from '../core/store.js';
 import type { Term, TermScope } from '../core/index.js';
 import { dryRunPlan } from './dry-run-plan.js';
-import { bold, dim, emptyCanonical, fail, green, jsonOk, line, refuse, resolveCwd, safe, safeMessage, storeOpts } from './io.js';
+import { bold, dim, emptyCanonical, fail, green, jsonOk, line, projectTrustPinLine, refuse, resolveCwd, safe, safeMessage, storeOpts } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 
 export interface TermsAddOptions extends CommonOptions {
@@ -76,8 +76,7 @@ export async function runTermsAdd(canonical: string, opts: TermsAddOptions, io: 
     }
     line(io, `aliases: ${saved.aliases.length > 0 ? safe(saved.aliases.join(', ')) : dim('(none)')}`);
     if (saved.context !== undefined && saved.context.length > 0) line(io, `context: ${safe(saved.context.join(', '))}`);
-    if (scope === 'project' && !opts.dryRun) line(io, dim(`project lexicon trusted at its new content (${safeMessage(result.file.path)})`));
-    if (scope === 'project' && opts.dryRun) line(io, dim(`a real run also re-pins the project lexicon's trust (${safeMessage(result.file.path)})`));
+    if (scope === 'project') line(io, projectTrustPinLine(result.file.path, opts.dryRun));
     return 0;
   } catch (err) {
     return fail(io, err, opts.json);

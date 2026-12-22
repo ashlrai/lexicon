@@ -226,7 +226,7 @@ function normalizeRoute(route) {
 /**
  * Every route path `lexicon serve` dispatches, read out of the `route()`
  * function in src/serve/server.ts: the `pathname === '...'` literals, the
- * `pathname === PAIR_PATH` constant, and the two regex routes (`/packs/:name`
+ * `pathname === PAIR_PATH` constant (src/serve/defaults.ts), and the two regex routes (`/packs/:name`
  * and `/export/:format`), whose parameter names are normalized away.
  *
  * Counts paths, not method+path pairs: `/packs/:name` answers both POST and
@@ -241,9 +241,11 @@ function serveRoutes() {
   if (at < 0) throw new Error('could not find `async function route(` in src/serve/server.ts');
   const body = block(src, src.indexOf('{', at));
 
-  // Module-level string constants (PAIR_PATH) and regex constants (PACK_ROUTE_RE).
+  // Module-level string constants (PAIR_PATH, which lives in defaults.ts) and
+  // regex constants (PACK_ROUTE_RE).
   const strings = new Map();
-  for (const m of src.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']*)'/g)) strings.set(m[1], m[2]);
+  const constants = `${readFileSync(path.join(root, 'src/serve/defaults.ts'), 'utf8')}\n${src}`;
+  for (const m of constants.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']*)'/g)) strings.set(m[1], m[2]);
   const regexes = new Map();
   for (const m of src.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*\/((?:[^/\\\n]|\\.)+)\//g)) regexes.set(m[1], m[2]);
 

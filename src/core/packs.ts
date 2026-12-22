@@ -314,6 +314,15 @@ async function writePacksSetting(file: LexiconFile, packs: string[], opts: Store
   }
 }
 
+/** The store options a pack install or removal passes down: where the files are and whether to write, nothing else from the caller's bag. */
+function packStoreOptions(opts: StoreOptions): StoreOptions {
+  return {
+    ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
+    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
+    ...(opts.dryRun === true ? { dryRun: true } : {}),
+  };
+}
+
 /**
  * Install an already-loaded pack. `recordAs` is the name recorded in the
  * file's `settings.packs`: the plain pack name for the vendored packs, the
@@ -332,11 +341,7 @@ export async function installLoadedPack(
 ): Promise<InstallPackResult> {
   const scope: TermScope = opts.scope ?? 'global';
   const leaveUntrusted = opts.leaveUntrusted === true;
-  const storeOpts: StoreOptions = {
-    ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
-    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun === true ? { dryRun: true } : {}),
-  };
+  const storeOpts = packStoreOptions(opts);
   // One lock around the whole install, not one per term. `addTerms` takes
   // the same lock and the lock is re-entrant, so this costs nothing extra and
   // closes the window that mattered: `file` below is the snapshot `addTerms`
@@ -471,11 +476,7 @@ export async function uninstallLoadedPack(
   recordAs: string,
   opts: StoreOptions & PackOptions & { scope?: TermScope } = {},
 ): Promise<UninstallPackResult> {
-  const storeOpts: StoreOptions = {
-    ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
-    ...(opts.globalPath !== undefined ? { globalPath: opts.globalPath } : {}),
-    ...(opts.dryRun === true ? { dryRun: true } : {}),
-  };
+  const storeOpts = packStoreOptions(opts);
   const packTerms = new Map(pack.lexicon.terms.map((t) => [lower(t.canonical), t]));
   const paths = resolvePaths(storeOpts);
   const targets: { path: string; scope: TermScope }[] = [];

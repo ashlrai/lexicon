@@ -480,6 +480,11 @@ export function skippedProjectJson(
  * file (removeTerm edits one file), with the command that removes only that
  * copy: `--project` or `--global`.
  */
+/** After a project-scope `add` / `terms add`: the file's trust pin moved with the write (or would, in a dry run). */
+export function projectTrustPinLine(filePath: string, dryRun: boolean | undefined): string {
+  return dim(dryRun ? `a real run also re-pins the project lexicon's trust (${safeMessage(filePath)})` : `project lexicon trusted at its new content (${safeMessage(filePath)})`);
+}
+
 export function stillInLine(canonical: string, holder: TermHolder): string {
   const command = shownCommand(['lexicon', 'remove', canonical, `--${holder.scope}`]);
   return `warn: ${safe(canonical)} is still in the ${holder.scope} lexicon (${safeMessage(holder.path)}) and keeps correcting from there; to remove that copy too: ${command}`;

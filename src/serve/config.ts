@@ -7,7 +7,7 @@
  * Optional `allowedOrigins` lets the user whitelist extra CORS origins; the
  * three browser-extension schemes are always allowed. `*` is never honoured.
  */
-import { DEFAULT_HOST, DEFAULT_PORT } from './defaults.js';
+import { DEFAULT_HOST, DEFAULT_PORT, TOKEN_RE, isHealthBody } from './defaults.js';
 import { randomBytes } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { promises as fs, readFileSync } from 'node:fs';
@@ -27,7 +27,6 @@ const SERVE_FILE_MODE = 0o600;
 
 export const SERVE_FILE_NAME = 'serve.json';
 /** Fixed default so clients can find the server without discovery. */
-export { DEFAULT_HOST, DEFAULT_PORT };
 /** Origin schemes that always receive CORS headers (browser extensions only). */
 export const EXTENSION_ORIGIN_PREFIXES: readonly string[] = [
   'chrome-extension://',
@@ -45,15 +44,6 @@ export interface ServeConfig {
   /** Extra exact-match origins that receive CORS headers. Optional, user-edited. */
   allowedOrigins?: string[];
 }
-
-/**
- * Either case of hex: a hand-edited token in upper case was "no usable token"
- * and replaced, breaking every client given it. The bearer check stays exact
- * and constant-time (`tokenMatches` in server.ts compares the bytes), so
- * `ABCD...` and `abcd...` are different tokens; the case only stops counting
- * as malformed.
- */
-const TOKEN_RE = /^[0-9a-fA-F]{32,128}$/;
 
 /** `<dirname(global lexicon)>/serve.json`; follows LEXICON_PATH and XDG_CONFIG_HOME. */
 export function getServePath(opts: StoreOptions = {}): string {
@@ -364,14 +354,13 @@ export type HealthProbe =
 /**
  * True when a 2xx /health body has lexicon serve's shape (server.ts
  * HealthResponse): `ok` true, a non-empty `version` string and a
- * whole-number `terms`, the shape the browser extension checks
- * (extension/src/background-core.ts isLexiconHealth, which also takes a
- * boolean `ok` and leaves the value to its own code). Any `{ ok: true }`
+ * whole-number `terms`: `isHealthBody` (defaults.ts, the shape the browser
+ * extension checks too) with `ok` true. Any `{ ok: true }`
  * used to count, so another program on the port that answered that was
  * reported as lexicon serve by `lexicon serve --status` and MCP `serve_status`.
  */
 export function isLexiconHealth(body: unknown): body is { ok: true; version: string; terms: number } {
-  return isRecord(body) && body.ok === true && typeof body.version === 'string' && body.version.length > 0 && Number.isInteger(body.terms) && (body.terms as number) >= 0;
+  return isHealthBody(body) && body.ok === true;
 }
 
 /** The next step for each way /health can fail, shared by `lexicon serve --status --json` and MCP `serve_status`. */

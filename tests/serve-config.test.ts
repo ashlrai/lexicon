@@ -7,9 +7,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_HOST, DEFAULT_PORT } from '../src/serve/defaults.js';
 import {
-  DEFAULT_HOST,
-  DEFAULT_PORT,
   EXTENSION_ORIGIN_PREFIXES,
   FOREIGN_HEALTH_ERROR,
   SERVE_STATUS_HINTS,

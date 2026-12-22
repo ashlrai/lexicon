@@ -128,6 +128,7 @@ import {
   shownCommand,
   shownWord,
   skippedProjectJson,
+  projectTrustPinLine,
   stillInLine,
   storeOpts,
   untrustedAliasLine,
@@ -470,8 +471,7 @@ export async function runAdd(
   line(io, `aliases: ${saved.length > 0 ? safe(saved.join(', ')) + dim(suggestedNote) : dim('(none)')}`);
   for (const alias of sameAsCanonical) line(io, `note: ${safe(alias)} was not added as an alias of ${safe(result.term.canonical)}: it ${SAME_AS_CANONICAL_REASON}`);
   for (const c of conflicts) line(io, conflictLine(c));
-  if (scope === 'project' && !opts.dryRun) line(io, dim(`project lexicon trusted at its new content (${safeMessage(result.file.path)})`));
-  if (scope === 'project' && opts.dryRun) line(io, dim(`a real run also re-pins the project lexicon's trust (${safeMessage(result.file.path)})`));
+  if (scope === 'project') line(io, projectTrustPinLine(result.file.path, opts.dryRun));
   return 0;
 }
 
