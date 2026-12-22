@@ -47,6 +47,7 @@ import type {
   TermScope,
 } from './types.js';
 import { formatJson, stripBom, yamlErrorLine } from '../util/text.js';
+import { loadYaml } from '../util/yaml.js';
 
 export interface StoreOptions {
   /** Directory to start the project-file walk-up from. Default process.cwd(). */
@@ -198,11 +199,10 @@ export function defaultProjectPath(cwd: string = process.cwd()): string {
 // ---------------------------------------------------------------------------
 
 /**
- * yaml and the zod schema load on first real parse, not at import: every read
+ * yaml (`loadYaml`) and the zod schema load on first real parse, not at import: every read
  * goes through the parse caches first, so a warm `list`, `normalize` or prompt
  * never evaluates them (~1 MB of module code every command used to load).
  */
-const yamlModule = () => import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
 const schemaModule = () => import('./schema.js');
 
 export async function readLexiconFile(filePath: string, scope: TermScope): Promise<LexiconFile> {
@@ -280,7 +280,7 @@ function schemaProblems(message: string): string {
 }
 
 async function parseLexiconText(text: string, filePath: string, scope: TermScope): Promise<LexiconFile> {
-  const [{ parse: parseYaml }, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
+  const [{ parse: parseYaml }, { parseLexicon }] = await Promise.all([loadYaml(), schemaModule()]);
   let raw: unknown;
   try {
     // prettyErrors embeds up to ~80 characters of the offending source line,
@@ -1304,7 +1304,7 @@ async function prepareLexiconWrite(file: LexiconFile): Promise<{ text: string; r
   await pinCommittedHits(file);
   const ordered = orderLexicon(file.lexicon);
   const existing = await readLexiconText(file.path).catch(() => undefined);
-  const [yaml, { parseLexicon }] = await Promise.all([yamlModule(), schemaModule()]);
+  const [yaml, { parseLexicon }] = await Promise.all([loadYaml(), schemaModule()]);
   const header = HEADER_COMMENT.split('\n')
     .map((line) => (line ? `# ${line}` : '#'))
     .join('\n');

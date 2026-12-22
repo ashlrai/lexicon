@@ -23615,6 +23615,15 @@ var require_dist2 = __commonJS({
   }
 });
 
+// src/util/yaml.ts
+function loadYaml() {
+  return Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
+}
+var init_yaml = __esm({
+  "src/util/yaml.ts"() {
+  }
+});
+
 // src/core/edit-check.ts
 var edit_check_exports = {};
 __export(edit_check_exports, {
@@ -29920,7 +29929,7 @@ function schemaProblems(message) {
   ${detail}` : detail.replace(/^- /, "");
 }
 async function parseLexiconText(text, filePath, scope) {
-  const [{ parse: parseYaml6 }, { parseLexicon: parseLexicon2 }] = await Promise.all([yamlModule(), schemaModule()]);
+  const [{ parse: parseYaml6 }, { parseLexicon: parseLexicon2 }] = await Promise.all([loadYaml(), schemaModule()]);
   let raw;
   try {
     raw = parseYaml6(text, { prettyErrors: false });
@@ -30381,7 +30390,7 @@ async function prepareLexiconWrite(file) {
   await pinCommittedHits(file);
   const ordered = orderLexicon(file.lexicon);
   const existing = await readLexiconText(file.path).catch(() => void 0);
-  const [yaml, { parseLexicon: parseLexicon2 }] = await Promise.all([yamlModule(), schemaModule()]);
+  const [yaml, { parseLexicon: parseLexicon2 }] = await Promise.all([loadYaml(), schemaModule()]);
   const header = HEADER_COMMENT.split("\n").map((line2) => line2 ? `# ${line2}` : "#").join("\n");
   const text = (existing && updateInPlace(existing.text, ordered, yaml)) ?? `${header}
 
@@ -31083,7 +31092,7 @@ function dedupeAliases(aliases, canonical) {
   const canon = spellingKey(canonical);
   return dedupeCaseInsensitive(aliases).filter((a) => spellingKey(a) !== canon);
 }
-var import_node_fs8, import_node_os3, import_node_path7, MAX_LEXICON_BYTES, HEADER_COMMENT, yamlModule, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, FOREIGN_WRITE_BITS, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
+var import_node_fs8, import_node_os3, import_node_path7, MAX_LEXICON_BYTES, HEADER_COMMENT, schemaModule, PARSE_CACHE_FILE_NAME, PARSE_CACHE_MIN_BYTES, FOREIGN_WRITE_BITS, PARSE_CACHE_VERSION, TERM_CATEGORY_SET, TERM_SCOPE_SET, TERM_SOURCE_SET, STALE_GLOBAL_MIN_BYTES, PARSE_FAILURE_FILE_NAME, PARSE_FAILURE_VERSION, CACHE_ENTRIES, PROJECT_PARSE_CACHE_FILE_NAME, PROJECT_PARSE_CACHE_VERSION, INDEX_CACHE_FILE_NAME, INDEX_CACHE_MIN_TERMS, INDEX_CACHE_HEAD_BYTES, TERM_KEY_ORDER, HITS_FILE_NAME, MAX_HITS_BYTES, ProjectTrustError;
 var init_store = __esm({
   "src/core/store.ts"() {
     import_node_fs8 = __toESM(require_node_fs());
@@ -31103,6 +31112,7 @@ var init_store = __esm({
     init_spellings();
     init_types();
     init_text();
+    init_yaml();
     init_spellings();
     MAX_LEXICON_BYTES = 2 * 1024 * 1024;
     HEADER_COMMENT = [
@@ -31114,7 +31124,6 @@ var init_store = __esm({
       "agent), never (words that must not be rewritten to this canonical).",
       "settings: minConfidence, phonetic, fuzzy, protectedWords, skipCode."
     ].join("\n");
-    yamlModule = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     schemaModule = () => Promise.resolve().then(() => (init_schema(), schema_exports));
     PARSE_CACHE_FILE_NAME = "parse-cache.json";
     PARSE_CACHE_MIN_BYTES = 32;
@@ -34442,14 +34451,14 @@ function exportEspanso(lexicon, _opts = {}, sink) {
     );
   }
   if (sink) sink.rows = matches.length;
-  const body = (0, import_yaml2.stringify)({ matches }, { lineWidth: 0, defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" });
+  const body = (0, import_yaml3.stringify)({ matches }, { lineWidth: 0, defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" });
   return leftOut.length > 0 ? `${leftOut.join("\n")}
 ${body}` : body;
 }
-var import_yaml2, ESPANSO_VAR_RE;
+var import_yaml3, ESPANSO_VAR_RE;
 var init_espanso = __esm({
   "src/core/exporters/espanso.ts"() {
-    import_yaml2 = __toESM(require_dist2());
+    import_yaml3 = __toESM(require_dist2());
     init_shared();
     init_text();
     ESPANSO_VAR_RE = /\{\{\s*(\w+)(\.(\w+))?\s*\}\}/;
@@ -34886,7 +34895,7 @@ var init_exporters = __esm({
 function guardYamlImport(content) {
   let depth = 0;
   let quoted = false;
-  for (const token of new import_yaml3.Lexer().lex(content)) {
+  for (const token of new import_yaml4.Lexer().lex(content)) {
     if (token === "[" || token === "{") {
       if (++depth > 128) {
         throw actionableError(
@@ -34907,10 +34916,10 @@ function guardYamlImport(content) {
     quoted = nextQuoted;
   }
 }
-var import_yaml3;
+var import_yaml4;
 var init_yaml_guard = __esm({
   "src/core/importers/yaml-guard.ts"() {
-    import_yaml3 = __toESM(require_dist2());
+    import_yaml4 = __toESM(require_dist2());
     init_errors3();
   }
 });
@@ -35205,21 +35214,21 @@ function parseEspansoImport(content) {
   } catch (err) {
     throw actionableError(`espanso: invalid YAML (${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
-  const lineCounter = new import_yaml4.LineCounter();
-  const doc = (0, import_yaml4.parseDocument)(text, { lineCounter });
+  const lineCounter = new import_yaml5.LineCounter();
+  const doc = (0, import_yaml5.parseDocument)(text, { lineCounter });
   if (doc.errors.length > 0) {
     throw actionableError(`espanso: invalid YAML (${doc.errors[0].message.split("\n")[0]})`, INVALID_IMPORT_NEXT_STEP);
   }
   const root = doc.contents;
-  const matches = (0, import_yaml4.isMap)(root) ? root.get("matches", true) : void 0;
-  if (!(0, import_yaml4.isSeq)(matches)) {
+  const matches = (0, import_yaml5.isMap)(root) ? root.get("matches", true) : void 0;
+  if (!(0, import_yaml5.isSeq)(matches)) {
     throw actionableError("espanso: expected a top-level `matches:` list", WRONG_IMPORT_FORMAT_NEXT_STEP);
   }
   const out = { rows: [], skipped: [] };
   matches.items.forEach((node2, i) => {
-    const offset = (0, import_yaml4.isNode)(node2) && node2.range ? node2.range[0] : void 0;
+    const offset = (0, import_yaml5.isNode)(node2) && node2.range ? node2.range[0] : void 0;
     const line2 = offset === void 0 ? i + 1 : lineCounter.linePos(offset).line;
-    const entry = (0, import_yaml4.isMap)(node2) ? node2.toJSON() : void 0;
+    const entry = (0, import_yaml5.isMap)(node2) ? node2.toJSON() : void 0;
     if (!isRecord(entry)) {
       out.skipped.push({ line: line2, reason: "match is not a mapping" });
       return;
@@ -35269,11 +35278,11 @@ function parseEspansoImport(content) {
   });
   return out;
 }
-var import_yaml4;
+var import_yaml5;
 var init_espanso2 = __esm({
   "src/core/importers/espanso.ts"() {
     init_yaml_guard();
-    import_yaml4 = __toESM(require_dist2());
+    import_yaml5 = __toESM(require_dist2());
     init_shared2();
     init_errors3();
     init_text();
@@ -35289,7 +35298,7 @@ function parseJsonImport(content) {
   let raw;
   try {
     guardYamlImport(content);
-    raw = (0, import_yaml5.parse)(stripBom(content), { prettyErrors: false });
+    raw = (0, import_yaml6.parse)(stripBom(content), { prettyErrors: false });
   } catch (err) {
     throw actionableError(`json: invalid JSON/YAML (${yamlErrorLine(err, content)}${errorMessage(err)})`, INVALID_IMPORT_NEXT_STEP);
   }
@@ -35309,10 +35318,10 @@ function parseJsonImport(content) {
   });
   return { rows, skipped: [] };
 }
-var import_yaml5;
+var import_yaml6;
 var init_json3 = __esm({
   "src/core/importers/json.ts"() {
-    import_yaml5 = __toESM(require_dist2());
+    import_yaml6 = __toESM(require_dist2());
     init_yaml_guard();
     init_schema();
     init_shared2();
@@ -35735,7 +35744,7 @@ function detectImportFormat(content, filename) {
       jsonError2 = errorMessage(err);
       try {
         guardYamlImport(trimmed);
-        const yaml = (0, import_yaml6.parse)(trimmed, { prettyErrors: false });
+        const yaml = (0, import_yaml7.parse)(trimmed, { prettyErrors: false });
         if (looksLikeLexiconJson(yaml)) return "json";
       } catch {
       }
@@ -35839,11 +35848,11 @@ function mergeRows(rows, source) {
   }
   return { terms: [...byKey.values()].map((e) => e.term), skipped };
 }
-var import_yaml6, IMPORT_FORMAT_INFO, PARSERS;
+var import_yaml7, IMPORT_FORMAT_INFO, PARSERS;
 var init_importers = __esm({
   "src/core/importers/index.ts"() {
     init_caps();
-    import_yaml6 = __toESM(require_dist2());
+    import_yaml7 = __toESM(require_dist2());
     init_yaml_guard();
     init_encoding();
     init_spellings();
@@ -36305,7 +36314,7 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await yamlModule2()).parse(text);
+    doc = (await loadYaml()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -36335,7 +36344,7 @@ async function readPendingFile(file) {
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await yamlModule2()).stringify(doc), { mode: 384 });
+  await writeFileAtomic(file, HEADER + (await loadYaml()).stringify(doc), { mode: 384 });
 }
 async function queueCorrections(corrections, opts = {}) {
   const file = pendingPath(opts);
@@ -36434,7 +36443,7 @@ async function acceptPending(sel, opts = {}, learn = learnCorrection) {
     return { accepted, unknown: unknown2, file };
   }));
 }
-var import_node_fs12, import_node_path11, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, yamlModule2, PendingFileError, HEADER;
+var import_node_fs12, import_node_path11, PENDING_FILE_NAME, MAX_PENDING, MAX_PENDING_BYTES, MAX_REJECTED, PendingFileError, HEADER;
 var init_pending = __esm({
   "src/core/pending.ts"() {
     import_node_fs12 = __toESM(require_node_fs());
@@ -36446,12 +36455,12 @@ var init_pending = __esm({
     init_errors3();
     init_hash();
     init_record();
+    init_yaml();
     init_text();
     PENDING_FILE_NAME = "pending-aliases.yaml";
     MAX_PENDING = 200;
     MAX_PENDING_BYTES = 256 * 1024;
     MAX_REJECTED = 500;
-    yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     PendingFileError = class extends Error {
       nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
     };
@@ -37438,7 +37447,7 @@ function resolvedDeps(deps) {
 function parseIndexYaml(text, source) {
   let raw;
   try {
-    raw = (0, import_yaml7.parse)(text, { prettyErrors: false });
+    raw = (0, import_yaml9.parse)(text, { prettyErrors: false });
   } catch (err) {
     throw actionableError(`invalid registry index at ${sourceLabel(source)}: ${yamlErrorLine(err, text)}${errorMessage(err)}`, INVALID_REGISTRY_INDEX_NEXT_STEP);
   }
@@ -37927,12 +37936,12 @@ function validateCommunityPack(pack) {
   }
   return { errors, warnings };
 }
-var import_node_fs13, import_node_path13, import_yaml7, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
+var import_node_fs13, import_node_path13, import_yaml9, REGISTRY_REF_RE, RegistryIndexEntrySchema, RegistryIndexSchema, MAX_REGISTRY_FILE_BYTES, REGISTRY_FETCH_TIMEOUT_MS, REGISTRY_FETCH_NEXT_STEP, INVALID_REGISTRY_INDEX_NEXT_STEP, REJECTED_COMMUNITY_PACK_NEXT_STEP, RegistryPackStateSchema, RegistryPacksSchema, REGISTRIES_ENV;
 var init_registry = __esm({
   "src/core/registry.ts"() {
     import_node_fs13 = __toESM(require_node_fs());
     import_node_path13 = __toESM(require_node_path());
-    import_yaml7 = __toESM(require_dist2());
+    import_yaml9 = __toESM(require_dist2());
     init_zod();
     init_harvest();
     init_collate();
@@ -38072,7 +38081,7 @@ async function loadPackFile(file, expectedName) {
 function parsePackText(text, file, expectedName) {
   let raw;
   try {
-    raw = (0, import_yaml8.parse)(text, { prettyErrors: false });
+    raw = (0, import_yaml10.parse)(text, { prettyErrors: false });
   } catch (err) {
     throw invalidPack(`Invalid pack at ${file}: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
@@ -38227,13 +38236,13 @@ async function uninstallLoadedPack(pack, recordAs, opts = {}) {
 async function uninstallPack(name, opts = {}) {
   return uninstallLoadedPack(await loadPack(name, opts), name, opts);
 }
-var import_node_fs14, import_node_path14, import_node_url2, import_yaml8, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, PACK_FIELD_EXAMPLES, SETTINGS_KEYS;
+var import_node_fs14, import_node_path14, import_node_url2, import_yaml10, PACKS_DIR_NAME, PACK_NAME_RE, DEFAULT_PACKS, PackNotFoundError, PackFileSchema, PACK_FIELD_EXAMPLES, SETTINGS_KEYS;
 var init_packs = __esm({
   "src/core/packs.ts"() {
     import_node_fs14 = __toESM(require_node_fs());
     import_node_path14 = __toESM(require_node_path());
     import_node_url2 = __toESM(require_node_url());
-    import_yaml8 = __toESM(require_dist2());
+    import_yaml10 = __toESM(require_dist2());
     init_zod();
     init_schema();
     init_collate();

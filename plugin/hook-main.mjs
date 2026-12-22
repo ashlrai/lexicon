@@ -21044,6 +21044,13 @@ function globalLexiconPath(env = process.env, home = import_node_os2.default.hom
 init_spellings();
 init_types();
 init_text2();
+
+// src/util/yaml.ts
+function loadYaml() {
+  return Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
+}
+
+// src/core/store.ts
 var MAX_LEXICON_BYTES = 2 * 1024 * 1024;
 var HEADER_COMMENT = [
   "Lexicon: personal vocabulary for voice-to-agents.",
@@ -21084,7 +21091,6 @@ function resolvePaths(opts = {}) {
   const global = resolveGlobalPath(opts);
   return project ? { global, project } : { global };
 }
-var yamlModule = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var schemaModule = () => Promise.resolve().then(() => (init_schema(), schema_exports));
 async function readLexiconFile(filePath, scope) {
   const read = await readLexiconText(filePath);
@@ -21125,7 +21131,7 @@ function schemaProblems(message) {
   ${detail}` : detail.replace(/^- /, "");
 }
 async function parseLexiconText(text, filePath, scope) {
-  const [{ parse: parseYaml2 }, { parseLexicon: parseLexicon2 }] = await Promise.all([yamlModule(), schemaModule()]);
+  const [{ parse: parseYaml2 }, { parseLexicon: parseLexicon2 }] = await Promise.all([loadYaml(), schemaModule()]);
   let raw;
   try {
     raw = parseYaml2(text, { prettyErrors: false });
@@ -21954,7 +21960,6 @@ init_text2();
 var PENDING_FILE_NAME = "pending-aliases.yaml";
 var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
-var yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var PendingFileError = class extends Error {
   nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
 };
@@ -22006,7 +22011,7 @@ async function readPendingFile(file) {
   }
   let doc;
   try {
-    doc = (await yamlModule2()).parse(text);
+    doc = (await loadYaml()).parse(text);
   } catch {
     throw new PendingFileError(`${file} is not valid YAML`);
   }
@@ -22036,7 +22041,7 @@ async function readPendingFile(file) {
 async function writePending(file, entries2, rejected) {
   const doc = { version: 1, pending: entries2 };
   if (rejected.length > 0) doc.rejected = rejected;
-  await writeFileAtomic(file, HEADER + (await yamlModule2()).stringify(doc), { mode: 384 });
+  await writeFileAtomic(file, HEADER + (await loadYaml()).stringify(doc), { mode: 384 });
 }
 async function queueCorrections(corrections, opts = {}) {
   const file = pendingPath(opts);

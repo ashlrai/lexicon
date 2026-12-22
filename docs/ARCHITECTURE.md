@@ -31,6 +31,7 @@ src/
     sleep.ts                sleep(ms) timer helper
     text.ts                 browser-safe string helpers (stripBom)
     xml.ts                  XML entity escaping and decoding for exports and service files
+    yaml.ts                 loadYaml(): the lazy yaml import (default-export fallback for the CJS bundle)
   core/                     pure library, no CLI or MCP concerns
     types.ts                shared types; dependency-free
     caps.ts                 numbers and name lists help text and tool schemas need at startup; imports nothing
