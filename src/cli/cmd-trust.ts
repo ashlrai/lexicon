@@ -111,6 +111,14 @@ function fail(
   return 1;
 }
 
+/**
+ * What repairs an unusable `trust.json`, after an error line that names it:
+ * `doctor --fix --apply` backs the file up and moves it aside, which "move it
+ * aside" used to leave the user to do by hand.
+ */
+const TRUST_REGISTRY_FIX =
+  'fix the JSON in that file, or move it aside with a backup (lexicon doctor --fix --apply; every project then reads as untrusted until you run `lexicon trust` in it again)';
+
 /** A `TrustRegistryUnreadableError`: the registry file is named whole and was not touched. */
 function registryFail(io: IO, json: boolean | undefined, action: 'trust' | 'untrust', filePath: string, err: unknown): number {
   const { path: registryPath, problem } = err as { path: string; problem: string };
@@ -120,7 +128,7 @@ function registryFail(io: IO, json: boolean | undefined, action: 'trust' | 'untr
     action,
     filePath,
     `the trust registry at ${registryPath} ${problem}; it was left as it is and nothing was ${action === 'trust' ? 'trusted' : 'untrusted'}`,
-    `fix the JSON in ${registryPath}, or move it aside (every project then reads as untrusted until you run \`lexicon trust\` in it again), and retry`,
+    `${TRUST_REGISTRY_FIX}, and retry`,
   );
 }
 
@@ -317,7 +325,7 @@ async function runTrustList(cwd: string, opts: TrustOptions, io: IO): Promise<nu
   if (problem !== undefined) {
     const registryPath = getTrustPath({ cwd });
     const error = `the trust registry at ${registryPath} ${problem}, so the trusted project lexicons cannot be listed; every project reads as untrusted until it is fixed`;
-    const nextStep = `fix the JSON in ${registryPath}, or move it aside (then run \`lexicon trust\` in each project again)`;
+    const nextStep = TRUST_REGISTRY_FIX;
     if (opts.json) printJson(io, { ...jsonError(error, nextStep), registry: registryPath });
     io.stderr(`lexicon: ${safeMessage(error)}\n`);
     io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);

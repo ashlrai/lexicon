@@ -10,7 +10,7 @@ import * as z from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ImportFormat, LoadOptions, LoadedLexicon, MatcherIndex, TermSuggestion } from '../core/index.js';
-import { LEXICON_READ_ERROR_RE, unreadableLexiconEdit } from '../cli/lexicon-edit-hint.js';
+import { unreadableLexiconEdit, unreadableLexiconFix } from '../cli/lexicon-edit-hint.js';
 import { systemErrorHint, systemErrorMessage } from '../cli/system-error.js';
 import { errorMessage, nextStepOf } from '../util/errors.js';
 import { sleep } from '../util/sleep.js';
@@ -257,8 +257,9 @@ export function withLexiconFix(message: string): string {
   // A file that could not be read at all (store.ts `Cannot read lexicon at
   // <path>: ...`: a LEXICON_PATH under a file, a permission error) has no
   // parse error for an editor to fix; the path itself is the fix.
-  if (LEXICON_READ_ERROR_RE.test(message)) {
-    return `${message}\nNothing was read or changed. Ask the user to make that path readable, or to point LEXICON_PATH in this server's environment at a file in an existing directory (or unset it), then check it with lexicon_doctor.`;
+  const readFix = unreadableLexiconFix(message);
+  if (readFix !== undefined) {
+    return `${message}\nNothing was read or changed. Ask the user to ${readFix} (LEXICON_PATH is read from this server's environment), then check it with lexicon_doctor.`;
   }
   const edit = unreadableLexiconEdit(message);
   if (!edit) return message;

@@ -717,6 +717,11 @@ describe('addTerm', () => {
     await addTerm({ canonical: 'Vox', aliases: [], never: ['voxx'] }, { cwd: tmp, globalPath });
     await expect(addTerm({ canonical: 'Vox', aliases: ['Voxx'] }, { cwd: tmp, globalPath })).rejects.toThrow(/"Voxx" would be both an alias and a never word of "Vox"/);
     expect((await readLexiconFile(globalPath, 'global')).lexicon.terms.find((t) => t.canonical === 'Wex')?.never).toBeUndefined();
+    // Catches: "drop it from one of the two" named no command. The step depends on where the clash is stored.
+    const step = async (term: Term): Promise<string | undefined> => nextStepOf(await addTerm(term, { cwd: tmp, globalPath }).catch((e: unknown) => e));
+    expect(await step({ canonical: 'Wex', aliases: [], never: ['wexx'] })).toContain('drop the alias first (lexicon remove Wex --alias wexx)');
+    expect(await step({ canonical: 'Vox', aliases: ['voxx'] })).toContain("delete it from that term's never list first (lexicon edit opens the file)");
+    expect(await step({ canonical: 'New Co', aliases: ['newco'], never: ['newco'] })).toBe('run the command again with "newco" as an alias or as a never word, not both');
     expect(before).toContain('wexx');
     // A generated alias that is a never word is left out, not refused.
     const created = await addTerm({ canonical: 'SaaS', aliases: [], never: ['sass'] }, { cwd: tmp, globalPath, defaultAliases: ['sass', 'SaS'] });

@@ -21865,7 +21865,8 @@ var MAX_PENDING = 200;
 var MAX_PENDING_BYTES = 256 * 1024;
 var yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist())).then((mod) => mod.default ?? mod);
 var PendingFileError = class extends Error {
-  nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
+  // `doctor --fix` already knows this file: it backs it up and moves it aside.
+  nextStep = "repair the pending file named above in an editor, or move it aside (backed up) to start a fresh queue: lexicon doctor --fix --apply. Check with: lexicon pending list";
 };
 var HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
 function pendingPathFor(globalLexiconPath2) {

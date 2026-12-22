@@ -1404,7 +1404,7 @@ describe('a lexicon file that does not parse', () => {
       failures.push((tool.content ?? []).map((c) => c.text ?? '').join('\n'));
       for (const message of failures) {
         expect(message).toContain('Cannot read lexicon at');
-        expect(message).toContain('Ask the user to make that path readable, or to point LEXICON_PATH');
+        expect(message).toContain("Ask the user to point LEXICON_PATH at a file in an existing directory (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or unset it (LEXICON_PATH is read from this server's environment)");
         expect(message).toContain('then check it with lexicon_doctor');
         expect(message).not.toContain('lexicon edit');
       }

@@ -181,7 +181,9 @@ describe('failures every pending command shares', () => {
   it('a pending file that is not a queue is named, with what to do, and never overwritten', async () => {
     const file = pendingPathFor(globalPath);
     await fs.writeFile(file, 'pending: {not: [a list\n');
-    const nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
+    // Catches: "move it aside" named no command, though doctor --fix backs the file up and moves it.
+    const nextStep =
+      'repair the pending file named above in an editor, or move it aside (backed up) to start a fresh queue: lexicon doctor --fix --apply. Check with: lexicon pending list';
     const runs = [
       (extra: { json?: boolean }, io: ReturnType<typeof makeIO>) => runPendingList({ ...o, ...extra }, io),
       (extra: { json?: boolean }, io: ReturnType<typeof makeIO>) => runPendingAccept([], { ...o, all: true, ...extra }, io),

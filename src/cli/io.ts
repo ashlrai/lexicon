@@ -25,7 +25,7 @@ import { errorMessage, nextStepOf, unexpectedErrorHint } from '../util/errors.js
 import { statIfPresentSync } from '../util/fs.js';
 import { CliRefusal, printJsonError, type IO } from './args.js';
 import { EXIT_FAILURE, EXIT_USAGE } from './exit-codes.js';
-import { unreadableLexiconEdit } from './lexicon-edit-hint.js';
+import { unreadableLexiconEdit, unreadableLexiconFix } from './lexicon-edit-hint.js';
 import { systemErrorHint, systemErrorMessage } from './system-error.js';
 
 // Help and usage-error helpers live in args.ts so --help does not load this
@@ -432,9 +432,8 @@ export function refuse(io: IO, json: boolean | undefined, error: string, nextSte
  * `.lexicon.yaml`, so the basename picks the `edit` flag that opens it.
  */
 export function unreadableLexiconHint(message: string): string | undefined {
-  if (/^Cannot read lexicon at /.test(message)) {
-    return 'the command stopped and nothing was changed; make that path readable or point LEXICON_PATH at a file in an existing directory (or unset it), then check it with: lexicon doctor';
-  }
+  const readFix = unreadableLexiconFix(message);
+  if (readFix !== undefined) return `the command stopped and nothing was changed; ${readFix}, then check it with: lexicon doctor`;
   const edit = unreadableLexiconEdit(message);
   return edit ? `the command stopped and nothing was changed; fix that file first (run: ${edit}), then check it with: lexicon doctor` : undefined;
 }

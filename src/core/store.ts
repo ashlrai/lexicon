@@ -35,6 +35,7 @@ import { blockingFile, findBlockingFile, withFileLock, writeFileAtomic } from '.
 import type { FileLockOptions } from '../util/atomic.js';
 import { isBoundedReadError, readBoundedRegularFile } from '../util/bounded-read.js';
 import { isRecord } from '../util/record.js';
+import { shellWord } from '../util/shell.js';
 import { globalLexiconPath } from '../util/xdg.js';
 import { canonicalPath } from '../util/repo-path.js';
 import { dedupeCaseInsensitive, sameSpelling, spellingKey } from './spellings.js';
@@ -2248,9 +2249,25 @@ function assertNoNeverAliasClash(file: LexiconFile, incoming: Term, opts: AddTer
   const aliases = new Set([...(existing?.aliases ?? []), ...incoming.aliases].map(spellingKey));
   const clash = incoming.aliases.find((a) => never.has(spellingKey(a))) ?? (incoming.never ?? []).find((w) => aliases.has(spellingKey(w)));
   if (clash === undefined) return;
-  throw new InputError(
-    `term not added: "${clash}" would be both an alias and a never word of "${existing?.canonical ?? incoming.canonical}", ` +
-      'and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two',
+  const canonical = existing?.canonical ?? incoming.canonical;
+  // The step depends on where the clash is: an alias already in the file has
+  // a command that drops it, a stored never word is edited out, and a pair
+  // given in this same call just needs one of them leaving out.
+  const key = spellingKey(clash);
+  const storedAlias = (existing?.aliases ?? []).some((a) => spellingKey(a) === key);
+  const storedNever = (existing?.never ?? []).some((w) => spellingKey(w) === key);
+  throw Object.assign(
+    new InputError(
+      `term not added: "${clash}" would be both an alias and a never word of "${canonical}", ` +
+        'and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two',
+    ),
+    {
+      nextStep: storedAlias
+        ? `to make "${clash}" a never word, drop the alias first (lexicon remove ${shellWord(canonical)} --alias ${shellWord(clash)}), then run the command again; to keep it as an alias, leave it out of never`
+        : storedNever
+          ? `to make "${clash}" an alias, delete it from that term's never list first (lexicon edit opens the file), then run the command again; to keep it a never word, leave it out of the aliases`
+          : `run the command again with "${clash}" as an alias or as a never word, not both`,
+    },
   );
 }
 

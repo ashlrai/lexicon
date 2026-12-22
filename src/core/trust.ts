@@ -119,8 +119,8 @@ export class TrustRegistryUnreadableError extends Error {
   constructor(registryPath: string, problem: string) {
     super(
       `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. ` +
-        'Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside ' +
-        '(then run `lexicon trust` again in each project), and retry.',
+        'Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside with a backup ' +
+        '(lexicon doctor --fix --apply, then run `lexicon trust` again in each project), and retry.',
     );
     this.name = 'TrustRegistryUnreadableError';
     this.path = registryPath;

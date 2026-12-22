@@ -10206,6 +10206,37 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
+    function removeDotSegmentsRelative(path31) {
+      if (path31 === "" || path31[0] === "/") {
+        return removeDotSegments(path31);
+      }
+      const segments = path31.split("/");
+      const last = segments.length - 1;
+      const output = [];
+      let trailingDirectory = false;
+      for (let i = 0; i <= last; i++) {
+        const segment = segments[i];
+        if (segment === "." || segment === "..") {
+          if (segment === "..") {
+            if (output.length !== 0 && output[output.length - 1] !== "..") {
+              output.pop();
+            } else {
+              output.push("..");
+            }
+          }
+          trailingDirectory = i === last;
+        } else {
+          output.push(segment);
+        }
+      }
+      if (trailingDirectory && output[output.length - 1] !== "..") {
+        output.push("");
+      }
+      if (output.length === 0 || output[0] === "" || output[0].includes(":")) {
+        output.unshift(".");
+      }
+      return output.join("/");
+    }
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
@@ -10466,6 +10497,7 @@ var require_utils = __commonJS({
       encodeFragment,
       escapePreservingEscapes,
       removeDotSegments,
+      removeDotSegmentsRelative,
       isIPv4: isIPv42,
       isUUID,
       normalizeIPv6,
@@ -10689,16 +10721,18 @@ var require_schemes = __commonJS({
 var require_fast_uri = __commonJS({
   "node_modules/fast-uri/index.js"(exports, module) {
     "use strict";
-    var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
+    var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4: isIPv42, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
     var VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
     var MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-    function decodeValidScheme(scheme) {
-      const decodedScheme = unescape(String(scheme));
-      if (!VALID_SCHEME.test(decodedScheme)) {
+    var MALFORMED_HOST_ERROR = "URI host is malformed.";
+    var FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
+    function validateScheme(scheme) {
+      const stringScheme = String(scheme);
+      if (!VALID_SCHEME.test(stringScheme)) {
         throw new TypeError(MALFORMED_SCHEME_ERROR);
       }
-      return decodedScheme;
+      return stringScheme;
     }
     function normalize2(uri, options) {
       if (typeof uri === "string") {
@@ -10735,6 +10769,9 @@ var require_fast_uri = __commonJS({
       const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
       const resolvedHost = resolved.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv42(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
+        throw new Error(MALFORMED_HOST_ERROR);
+      }
       canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
       if (resolved.error && !encodedASCIIHost) {
@@ -10776,14 +10813,15 @@ var require_fast_uri = __commonJS({
             if (relative2.path[0] === "/") {
               target.path = removeDotSegments(relative2.path);
             } else {
-              if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
+              const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
+              if (baseHasAuthority && !base.path) {
                 target.path = "/" + relative2.path;
               } else if (!base.path) {
                 target.path = relative2.path;
               } else {
                 target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative2.path;
               }
-              target.path = removeDotSegments(target.path);
+              target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
             }
             target.query = relative2.query;
           }
@@ -10821,12 +10859,13 @@ var require_fast_uri = __commonJS({
       const options = Object.assign({}, opts);
       const uriTokens = [];
       if (component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
       }
       const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
       if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
       const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-      const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
+      const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
+      const pathNoScheme = !options.skipEscape && schemelessReference;
       if (component.path !== void 0) {
         if (!options.skipEscape) {
           component.path = serializePathEncoding(component.path, pathNoScheme);
@@ -10835,7 +10874,7 @@ var require_fast_uri = __commonJS({
         }
       }
       if (options.reference !== "suffix" && component.scheme) {
-        component.scheme = decodeValidScheme(component.scheme);
+        component.scheme = validateScheme(component.scheme);
         uriTokens.push(component.scheme, ":");
       }
       const authority = recomposeAuthority(component);
@@ -10851,9 +10890,9 @@ var require_fast_uri = __commonJS({
       if (component.path !== void 0) {
         let s = component.path;
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
-          s = removeDotSegments(s);
+          s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
         }
-        if (pathNoScheme) {
+        if (schemelessReference) {
           s = serializePathEncoding(s, true);
         }
         if (authority === void 0 && s[0] === "/" && s[1] === "/") {
@@ -10900,15 +10939,33 @@ var require_fast_uri = __commonJS({
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
+      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
+        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+        return true;
+      }
       if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+        let url;
         try {
-          parsed.host = new URL("http://" + parsed.host).hostname;
+          url = new URL("http://" + parsed.host);
         } catch (e) {
           parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
           return true;
         }
+        if (!isHostOnlyURL(url)) {
+          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+          return true;
+        }
+        parsed.host = url.hostname;
       }
       return false;
+    }
+    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
+      return Boolean(
+        parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
+      );
+    }
+    function isHostOnlyURL(url) {
+      return url.username === "" && url.password === "" && url.port === "" && url.pathname === "/" && url.search === "" && url.hash === "" && url.hostname !== "";
     }
     function parseWithStatus(uri, opts) {
       const options = Object.assign({}, opts);
@@ -10964,9 +11021,8 @@ var require_fast_uri = __commonJS({
         parsed.query = matches[7];
         parsed.fragment = matches[8];
         if (parsed.scheme !== void 0) {
-          const decodedScheme = unescape(parsed.scheme);
-          if (VALID_SCHEME.test(decodedScheme)) {
-            parsed.scheme = decodedScheme.toLowerCase();
+          if (VALID_SCHEME.test(parsed.scheme)) {
+            parsed.scheme = parsed.scheme.toLowerCase();
           } else {
             parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
             malformedScheme = true;
@@ -10994,7 +11050,7 @@ var require_fast_uri = __commonJS({
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
             parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
-              parsed.error = parsed.error || "URI host is malformed.";
+              parsed.error = parsed.error || MALFORMED_HOST_ERROR;
               malformedAuthorityOrPort = true;
             }
           } else {
@@ -11022,7 +11078,7 @@ var require_fast_uri = __commonJS({
           if (!isIP) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = reescapeHostDelimiters(host, isIP);
+          parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -14082,24 +14138,6 @@ var require_node_fs = __commonJS({
   }
 });
 
-// src/cli/lexicon-edit-hint.ts
-function lexiconParseErrorFile(message) {
-  return LEXICON_PARSE_ERROR_FILE_RE.exec(message)?.[1];
-}
-function unreadableLexiconEdit(message) {
-  const file = lexiconParseErrorFile(message);
-  if (file === void 0) return void 0;
-  return file.split(/[/\\]/).pop() === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
-}
-var LEXICON_PARSE_ERROR_RE, LEXICON_READ_ERROR_RE, LEXICON_PARSE_ERROR_FILE_RE;
-var init_lexicon_edit_hint = __esm({
-  "src/cli/lexicon-edit-hint.ts"() {
-    LEXICON_PARSE_ERROR_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
-    LEXICON_READ_ERROR_RE = /^Cannot read lexicon at /;
-    LEXICON_PARSE_ERROR_FILE_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /;
-  }
-});
-
 // src/util/errors.ts
 function errorMessage(err) {
   return err instanceof Error ? err.message : String(err);
@@ -14250,6 +14288,83 @@ var init_shell = __esm({
   }
 });
 
+// src/cli/lexicon-edit-hint.ts
+function unreadableLexiconFix(message) {
+  if (!LEXICON_READ_ERROR_RE.test(message)) return void 0;
+  const file = LEXICON_PERMISSION_ERROR_RE.exec(message)?.[1];
+  if (file === void 0) {
+    return "point LEXICON_PATH at a file in an existing directory (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or unset it";
+  }
+  const word = shellWord(file.startsWith("-") ? `./${file}` : file);
+  const chmod = `make that file readable by you (chmod u+rw ${sanitizeForDisplayMax(word, Infinity) === word ? word : "<file>"})`;
+  return file.split(/[/\\]/).pop() === ".lexicon.yaml" ? chmod : `${chmod}, or point LEXICON_PATH at a file you own`;
+}
+function lexiconParseErrorFile(message) {
+  return LEXICON_PARSE_ERROR_FILE_RE.exec(message)?.[1];
+}
+function unreadableLexiconEdit(message) {
+  const file = lexiconParseErrorFile(message);
+  if (file === void 0) return void 0;
+  return file.split(/[/\\]/).pop() === ".lexicon.yaml" ? "lexicon edit --project" : "lexicon edit";
+}
+var LEXICON_PARSE_ERROR_RE, LEXICON_READ_ERROR_RE, LEXICON_PERMISSION_ERROR_RE, LEXICON_PARSE_ERROR_FILE_RE;
+var init_lexicon_edit_hint = __esm({
+  "src/cli/lexicon-edit-hint.ts"() {
+    init_sanitize();
+    init_shell();
+    LEXICON_PARSE_ERROR_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at /;
+    LEXICON_READ_ERROR_RE = /^Cannot read lexicon at /;
+    LEXICON_PERMISSION_ERROR_RE = /^Cannot read lexicon at (.+): permission denied \((?:EACCES|EPERM)\)$/s;
+    LEXICON_PARSE_ERROR_FILE_RE = /^(?:Failed to parse lexicon YAML|Invalid lexicon) at (.+?): /;
+  }
+});
+
+// builtin-cjs:node:os
+var require_node_os = __commonJS({
+  "builtin-cjs:node:os"(exports, module) {
+    module.exports = __require("node:os");
+  }
+});
+
+// src/util/xdg.ts
+function absoluteOr(value, fallback) {
+  const trimmed = value?.trim();
+  if (!trimmed) return fallback();
+  return import_node_path.default.isAbsolute(trimmed) ? trimmed : fallback();
+}
+function usableHome(home) {
+  const trimmed = home.trim();
+  if (trimmed && import_node_path.default.isAbsolute(trimmed)) return home;
+  let fromUserDb;
+  try {
+    fromUserDb = import_node_os.default.userInfo().homedir;
+  } catch {
+  }
+  if (fromUserDb && import_node_path.default.isAbsolute(fromUserDb)) return fromUserDb;
+  const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
+  throw actionableError(
+    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
+    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
+  );
+}
+function homeDir() {
+  return usableHome(import_node_os.default.homedir());
+}
+function xdgConfigHome(env = process.env, home = import_node_os.default.homedir()) {
+  return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path.default.join(usableHome(home), ".config"));
+}
+function globalLexiconPath(env = process.env, home = import_node_os.default.homedir()) {
+  return env.LEXICON_PATH || import_node_path.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
+}
+var import_node_path, import_node_os;
+var init_xdg = __esm({
+  "src/util/xdg.ts"() {
+    import_node_path = __toESM(require_node_path());
+    import_node_os = __toESM(require_node_os());
+    init_errors3();
+  }
+});
+
 // src/cli/system-error.ts
 function systemErrorMessage(err) {
   const code = errorCode(err);
@@ -14273,6 +14388,25 @@ function systemErrorMessage(err) {
   if (!match || match[1] !== code || !Object.hasOwn(SYSCALL_ACTIONS, match[3])) return void 0;
   const [, , reason, syscall, from, to] = match;
   return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === void 0 ? "" : ` to ${to}`}: ${reason} (${code})`;
+}
+function realOr(p) {
+  try {
+    return (0, import_node_fs.realpathSync)(p);
+  } catch {
+    return import_node_path2.default.resolve(p);
+  }
+}
+function isLexiconFile(file) {
+  if (typeof file !== "string" || !file) return true;
+  if (import_node_path2.default.basename(file).startsWith("lexicon.yaml")) return true;
+  let folder;
+  try {
+    folder = import_node_path2.default.dirname(globalLexiconPath());
+  } catch {
+    return true;
+  }
+  const rel = import_node_path2.default.relative(realOr(folder), realOr(import_node_path2.default.dirname(file)));
+  return rel === "" || !rel.startsWith("..") && !import_node_path2.default.isAbsolute(rel);
 }
 function pathExists(file) {
   try {
@@ -14314,23 +14448,25 @@ function systemErrorHint(err) {
   }
   if (code === void 0 || !Object.hasOwn(SYSTEM_ERROR_HINTS, code)) return void 0;
   const { path: file, port } = err;
-  const template = (code === "EACCES" || code === "EPERM") && typeof file === "string" && file && !pathExists(file) ? CREATE_REFUSED_HINT : SYSTEM_ERROR_HINTS[code];
+  const hint = (code === "EACCES" || code === "EPERM") && typeof file === "string" && file && !pathExists(file) ? CREATE_REFUSED_HINT : SYSTEM_ERROR_HINTS[code];
+  const template = typeof hint === "string" ? hint : `${hint[0]}${isLexiconFile(file) ? hint[1] : hint[2]}`;
   return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
     if (placeholder === "<port>") return typeof port === "number" ? String(port) : placeholder;
     if (typeof file !== "string" || !file) return placeholder;
-    const target = placeholder === "<dir>" ? import_node_path.default.dirname(file) : file;
+    const target = placeholder === "<dir>" ? import_node_path2.default.dirname(file) : file;
     const word = shellWord(target.startsWith("-") ? `./${target}` : target);
     return sanitizeForDisplayMax(word, Infinity) === word ? word : placeholder;
   });
 }
-var import_node_fs, import_node_path, SYSCALL_ACTIONS, SOCKET_REASONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT;
+var import_node_fs, import_node_path2, SYSCALL_ACTIONS, SOCKET_REASONS, SYSTEM_ERROR_HINTS, CREATE_REFUSED_HINT;
 var init_system_error = __esm({
   "src/cli/system-error.ts"() {
     import_node_fs = __toESM(require_node_fs());
-    import_node_path = __toESM(require_node_path());
+    import_node_path2 = __toESM(require_node_path());
     init_sanitize();
     init_errors3();
     init_shell();
+    init_xdg();
     SYSCALL_ACTIONS = {
       open: "open",
       read: "read",
@@ -14357,24 +14493,28 @@ var init_system_error = __esm({
       EHOSTUNREACH: "host unreachable"
     };
     SYSTEM_ERROR_HINTS = {
-      EACCES: "permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
-      EPERM: "the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor",
-      EROFS: "that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable",
+      EACCES: ["permission denied: make that path readable and writable by you (chmod u+rw <file>)", ", or point LEXICON_PATH at a file you own; check with: lexicon doctor", ", then run the command again"],
+      EPERM: ["the operating system refused the operation: make that path writable by you (chmod u+rw <file>)", ", or point LEXICON_PATH at a file you own; check with: lexicon doctor", ", or pass a path you own, then run the command again"],
+      EROFS: ["that location is read-only: ", "point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable", "pass a path on a writable volume (your home directory works), or remount it writable"],
       ENOSPC: "the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written",
       ENOENT: "a file or directory in that path does not exist: check the spelling, create the folder first (mkdir -p <dir>), or run lexicon init if it is the lexicon itself",
-      ENOTDIR: "part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory",
-      EISDIR: "that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)",
+      ENOTDIR: ["part of that path is a file where a directory is needed: fix the path", ", or point LEXICON_PATH at a file in a real directory", " (ls -ld <dir> shows what is there), then run the command again"],
+      EISDIR: ["that path is a directory where a file is needed: pass a file path", ", or point LEXICON_PATH at a file (not a folder)", " (ls <file> lists what is in the folder)"],
       EEXIST: "that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it",
       EBUSY: "that file is in use by another program: close it (or wait for the other lexicon command to finish), then run the command again",
       EMFILE: "too many open files: close other programs or raise the limit (ulimit -n 4096), then run the command again",
-      ELOOP: "that path is a symlink loop: remove the link (rm <link>) or point LEXICON_PATH at a real file",
-      ENAMETOOLONG: "that path is too long: use a shorter path, or point LEXICON_PATH at a file with a shorter name",
+      ELOOP: ["that path is a symlink loop: remove the link (rm <link>)", " or point LEXICON_PATH at a real file", ", or pass the path of the real file"],
+      ENAMETOOLONG: ["that path is too long: use a shorter path", ", or point LEXICON_PATH at a file with a shorter name", ", then run the command again"],
       EADDRINUSE: "that port is already taken: stop the other process (lsof -i :<port> finds it), or pick another with --port",
       ECONNREFUSED: "nothing is listening there: start it first (for the local API: lexicon serve), or check the address and port",
       ENOTFOUND: "the host name did not resolve: check your network connection and the address, then run the command again",
       ETIMEDOUT: "the connection timed out: check your network connection, then run the command again"
     };
-    CREATE_REFUSED_HINT = "permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor";
+    CREATE_REFUSED_HINT = [
+      "permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>)",
+      ", or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor",
+      ", or pass a path in a folder you own, then run the command again"
+    ];
   }
 });
 
@@ -14408,25 +14548,25 @@ function locatePackage(from) {
   return located.get(from);
 }
 function locatePackageUncached(from) {
-  let dir = from.startsWith("file:") ? import_node_path2.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path2.default.resolve(from);
+  let dir = from.startsWith("file:") ? import_node_path3.default.dirname((0, import_node_url.fileURLToPath)(from)) : import_node_path3.default.resolve(from);
   for (; ; ) {
     try {
-      const pkg = JSON.parse((0, import_node_fs2.readFileSync)(import_node_path2.default.join(dir, "package.json"), "utf8"));
+      const pkg = JSON.parse((0, import_node_fs2.readFileSync)(import_node_path3.default.join(dir, "package.json"), "utf8"));
       if (isRecord(pkg) && pkg.name === PACKAGE_NAME) {
         return { root: dir, version: typeof pkg.version === "string" ? pkg.version : UNKNOWN_VERSION };
       }
     } catch {
     }
-    const parent = import_node_path2.default.dirname(dir);
+    const parent = import_node_path3.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
 }
-var import_node_fs2, import_node_path2, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
+var import_node_fs2, import_node_path3, import_node_url, PACKAGE_NAME, UNKNOWN_VERSION, located;
 var init_package = __esm({
   "src/util/package.ts"() {
     import_node_fs2 = __toESM(require_node_fs());
-    import_node_path2 = __toESM(require_node_path());
+    import_node_path3 = __toESM(require_node_path());
     import_node_url = __toESM(require_node_url());
     init_record();
     PACKAGE_NAME = "@ashlr/lexicon";
@@ -14447,20 +14587,20 @@ var init_cli_hint = __esm({
 // src/util/repo-path.ts
 function joinGitPath(root, gitRel, platform = process.platform) {
   const parts = gitRel.split(/[/\\]/).filter((part) => part !== "" && part !== ".");
-  const p = platform === "win32" ? import_node_path3.default.win32 : import_node_path3.default.posix;
+  const p = platform === "win32" ? import_node_path4.default.win32 : import_node_path4.default.posix;
   return p.join(root, ...parts);
 }
 function findGitRoot(start, exists = import_node_fs3.existsSync) {
-  let dir = import_node_path3.default.resolve(start);
+  let dir = import_node_path4.default.resolve(start);
   for (; ; ) {
-    if (exists(import_node_path3.default.join(dir, ".git"))) return dir;
-    const parent = import_node_path3.default.dirname(dir);
+    if (exists(import_node_path4.default.join(dir, ".git"))) return dir;
+    const parent = import_node_path4.default.dirname(dir);
     if (parent === dir) return void 0;
     dir = parent;
   }
 }
 async function canonicalPath(filePath) {
-  const resolved = import_node_path3.default.resolve(filePath);
+  const resolved = import_node_path4.default.resolve(filePath);
   try {
     return await import_node_fs3.promises.realpath(resolved);
   } catch {
@@ -14468,7 +14608,7 @@ async function canonicalPath(filePath) {
   }
 }
 function canonicalPathSync(filePath) {
-  const resolved = import_node_path3.default.resolve(filePath);
+  const resolved = import_node_path4.default.resolve(filePath);
   try {
     return import_node_fs3.realpathSync.native(resolved);
   } catch {
@@ -14477,30 +14617,30 @@ function canonicalPathSync(filePath) {
 }
 function canonicalNewPathSync(filePath) {
   try {
-    return import_node_fs3.realpathSync.native(import_node_path3.default.resolve(filePath));
+    return import_node_fs3.realpathSync.native(import_node_path4.default.resolve(filePath));
   } catch {
-    return import_node_path3.default.join(canonicalPathSync(import_node_path3.default.dirname(filePath)), import_node_path3.default.basename(filePath));
+    return import_node_path4.default.join(canonicalPathSync(import_node_path4.default.dirname(filePath)), import_node_path4.default.basename(filePath));
   }
 }
 async function canonicalPathDeep(filePath) {
-  const abs = import_node_path3.default.resolve(filePath);
+  const abs = import_node_path4.default.resolve(filePath);
   const suffix = [];
   for (let dir = abs; ; ) {
     try {
-      return import_node_path3.default.join(await import_node_fs3.promises.realpath(dir), ...suffix);
+      return import_node_path4.default.join(await import_node_fs3.promises.realpath(dir), ...suffix);
     } catch {
-      const parent = import_node_path3.default.dirname(dir);
+      const parent = import_node_path4.default.dirname(dir);
       if (parent === dir) return abs;
-      suffix.unshift(import_node_path3.default.basename(dir));
+      suffix.unshift(import_node_path4.default.basename(dir));
       dir = parent;
     }
   }
 }
-var import_node_fs3, import_node_path3;
+var import_node_fs3, import_node_path4;
 var init_repo_path = __esm({
   "src/util/repo-path.ts"() {
     import_node_fs3 = __toESM(require_node_fs());
-    import_node_path3 = __toESM(require_node_path());
+    import_node_path4 = __toESM(require_node_path());
   }
 });
 
@@ -14938,13 +15078,6 @@ var init_schema = __esm({
     LexiconSchema = /* @__PURE__ */ (() => schemas().lexicon)();
     MAX_LISTED_ISSUES = 20;
     LEXICON_KEYS = ["version", "terms", "settings"];
-  }
-});
-
-// builtin-cjs:node:os
-var require_node_os = __commonJS({
-  "builtin-cjs:node:os"(exports, module) {
-    module.exports = __require("node:os");
   }
 });
 
@@ -21031,7 +21164,7 @@ async function resolveMode(target, opts) {
   }
 }
 async function writeFileAtomic(target, data, opts = {}) {
-  await import_node_fs4.promises.mkdir(import_node_path4.default.dirname(import_node_path4.default.resolve(target)), { recursive: true });
+  await import_node_fs4.promises.mkdir(import_node_path5.default.dirname(import_node_path5.default.resolve(target)), { recursive: true });
   const real = await canonicalPath(target);
   const tmp = `${real}.${process.pid}.tmp`;
   const mode = await resolveMode(real, opts);
@@ -21183,12 +21316,12 @@ function startHeartbeat(lockPath, token, staleMs) {
   return () => clearInterval(timer);
 }
 async function findBlockingFile(dir) {
-  for (let p = dir; ; p = import_node_path4.default.dirname(p)) {
+  for (let p = dir; ; p = import_node_path5.default.dirname(p)) {
     try {
       return (await import_node_fs4.promises.stat(p)).isDirectory() ? void 0 : p;
     } catch {
     }
-    if (import_node_path4.default.dirname(p) === p) return void 0;
+    if (import_node_path5.default.dirname(p) === p) return void 0;
   }
 }
 async function blockingFile(dir) {
@@ -21196,16 +21329,16 @@ async function blockingFile(dir) {
 }
 async function acquire(lockPath, target, timeoutMs, staleMs) {
   const token = `${process.pid}-${Date.now().toString(36)}-${secureRandomBytes(8).toString("hex")}`;
-  const payload = JSON.stringify({ pid: process.pid, host: import_node_os.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
+  const payload = JSON.stringify({ pid: process.pid, host: import_node_os2.default.hostname(), token, at: (/* @__PURE__ */ new Date()).toISOString() });
   const deadline = Date.now() + timeoutMs;
   let wait = 4;
   for (; ; ) {
     let transient;
     try {
-      await import_node_fs4.promises.mkdir(import_node_path4.default.dirname(lockPath), { recursive: true });
+      await import_node_fs4.promises.mkdir(import_node_path5.default.dirname(lockPath), { recursive: true });
     } catch (err) {
       if (errorCode(err) === "EEXIST" || errorCode(err) === "ENOTDIR") {
-        const blocker = await blockingFile(import_node_path4.default.dirname(lockPath));
+        const blocker = await blockingFile(import_node_path5.default.dirname(lockPath));
         throw new FileLockError(target, lockPath, `${blocker} is not a directory, so the lock cannot be created next to it`, {
           nextStep: `${blocker} is a file where a directory has to be; move it aside or remove it (or point the lexicon elsewhere with LEXICON_PATH=<file>), then run the command again`
         });
@@ -21242,7 +21375,7 @@ async function breakIfStale(lockPath, staleMs) {
     return isEnoent(err);
   }
   const owner = parseOwner(before);
-  if (owner && owner.host === import_node_os.default.hostname()) {
+  if (owner && owner.host === import_node_os2.default.hostname()) {
     if (pidAlive(owner.pid)) return false;
   } else if (Date.now() - mtimeMs < staleMs) {
     return false;
@@ -21305,13 +21438,13 @@ function pidAlive(pid) {
     return errorCode(err) === "EPERM";
   }
 }
-var import_node_fs4, import_node_async_hooks, import_node_os, import_node_path4, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
+var import_node_fs4, import_node_async_hooks, import_node_os2, import_node_path5, BACKUP_SUFFIX, OLDER_BACKUP_SUFFIX, BACKUP_ROTATE_MS, LOCK_SUFFIX, DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_LOCK_STALE_MS, DEFAULT_LOCK_QUEUE_TIMEOUT_MS, WINDOWS_RENAME_RETRY_MS, FileLockError, ownedLocks, exitHookInstalled, heldLocks, queues, LOCK_ORDERING_NEXT_STEP;
 var init_atomic = __esm({
   "src/util/atomic.ts"() {
     import_node_fs4 = __toESM(require_node_fs());
     import_node_async_hooks = __toESM(require_node_async_hooks());
-    import_node_os = __toESM(require_node_os());
-    import_node_path4 = __toESM(require_node_path());
+    import_node_os2 = __toESM(require_node_os());
+    import_node_path5 = __toESM(require_node_path());
     init_errors3();
     init_sleep();
     init_repo_path();
@@ -21898,7 +22031,7 @@ var init_fs = __esm({
 
 // src/core/trust.ts
 function getTrustPath(opts = {}) {
-  return import_node_path5.default.join(import_node_path5.default.dirname(resolveGlobalPath(opts)), TRUST_FILE_NAME);
+  return import_node_path6.default.join(import_node_path6.default.dirname(resolveGlobalPath(opts)), TRUST_FILE_NAME);
 }
 async function hashFile(filePath) {
   try {
@@ -21970,7 +22103,7 @@ async function writeTrustRegistry(registry2, opts = {}) {
 }
 async function isInsideGlobalConfig(filePath, opts) {
   const [globalPath, target] = await Promise.all([canonicalPath(resolveGlobalPath(opts)), canonicalPath(filePath)]);
-  return { inside: target === globalPath || import_node_path5.default.dirname(target) === import_node_path5.default.dirname(globalPath), target };
+  return { inside: target === globalPath || import_node_path6.default.dirname(target) === import_node_path6.default.dirname(globalPath), target };
 }
 async function isTrusted(projectFile, opts = {}) {
   if (trustAllEnabled()) return "trusted";
@@ -22086,10 +22219,10 @@ function trustSummaryForModel(file) {
     fullPreview: TRUST_FULL_PREVIEW_NOTE
   };
 }
-var import_node_path5, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
+var import_node_path6, TRUST_FILE_NAME, TRUST_ALL_ENV, TrustRegistryUnreadableError, TrustContentChangedError, TRUST_PREVIEW_ROWS, TRUST_MODEL_SAMPLE_ROWS, TRUST_MODEL_SAMPLE_MAX_CHARS, TRUST_FULL_PREVIEW_NOTE;
 var init_trust = __esm({
   "src/core/trust.ts"() {
-    import_node_path5 = __toESM(require_node_path());
+    import_node_path6 = __toESM(require_node_path());
     init_collate();
     init_store();
     init_atomic();
@@ -22111,7 +22244,7 @@ var init_trust = __esm({
       problem;
       constructor(registryPath, problem) {
         super(
-          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside (then run \`lexicon trust\` again in each project), and retry.`
+          `the trust registry at ${registryPath} ${problem}, so it was left as it is and nothing was changed. Until it is fixed every project lexicon reads as untrusted. Fix the JSON in that file, or move it aside with a backup (lexicon doctor --fix --apply, then run \`lexicon trust\` again in each project), and retry.`
         );
         this.name = "TrustRegistryUnreadableError";
         this.path = registryPath;
@@ -22130,45 +22263,6 @@ var init_trust = __esm({
     TRUST_MODEL_SAMPLE_ROWS = 3;
     TRUST_MODEL_SAMPLE_MAX_CHARS = 40;
     TRUST_FULL_PREVIEW_NOTE = "This is a summary. The full preview (every canonical and its first alias) is for the user, not for you: ask them to run `lexicon trust` in a terminal in that repo, which shows it and asks before trusting.";
-  }
-});
-
-// src/util/xdg.ts
-function absoluteOr(value, fallback) {
-  const trimmed = value?.trim();
-  if (!trimmed) return fallback();
-  return import_node_path6.default.isAbsolute(trimmed) ? trimmed : fallback();
-}
-function usableHome(home) {
-  const trimmed = home.trim();
-  if (trimmed && import_node_path6.default.isAbsolute(trimmed)) return home;
-  let fromUserDb;
-  try {
-    fromUserDb = import_node_os2.default.userInfo().homedir;
-  } catch {
-  }
-  if (fromUserDb && import_node_path6.default.isAbsolute(fromUserDb)) return fromUserDb;
-  const what = trimmed ? `the relative path ${JSON.stringify(trimmed)}` : "empty";
-  throw actionableError(
-    `no usable home directory: HOME is ${what} and the user database has none; set HOME to an absolute path, or LEXICON_PATH to the lexicon file`,
-    "export HOME=<absolute path> (or LEXICON_PATH=<lexicon file>), then run the command again"
-  );
-}
-function homeDir() {
-  return usableHome(import_node_os2.default.homedir());
-}
-function xdgConfigHome(env = process.env, home = import_node_os2.default.homedir()) {
-  return absoluteOr(env.XDG_CONFIG_HOME, () => import_node_path6.default.join(usableHome(home), ".config"));
-}
-function globalLexiconPath(env = process.env, home = import_node_os2.default.homedir()) {
-  return env.LEXICON_PATH || import_node_path6.default.join(xdgConfigHome(env, home), "lexicon", "lexicon.yaml");
-}
-var import_node_path6, import_node_os2;
-var init_xdg = __esm({
-  "src/util/xdg.ts"() {
-    import_node_path6 = __toESM(require_node_path());
-    import_node_os2 = __toESM(require_node_os());
-    init_errors3();
   }
 });
 
@@ -30734,8 +30828,17 @@ function assertNoNeverAliasClash(file, incoming, opts) {
   const aliases = new Set([...existing?.aliases ?? [], ...incoming.aliases].map(spellingKey));
   const clash = incoming.aliases.find((a) => never2.has(spellingKey(a))) ?? (incoming.never ?? []).find((w) => aliases.has(spellingKey(w)));
   if (clash === void 0) return;
-  throw new InputError(
-    `term not added: "${clash}" would be both an alias and a never word of "${existing?.canonical ?? incoming.canonical}", and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two`
+  const canonical = existing?.canonical ?? incoming.canonical;
+  const key = spellingKey(clash);
+  const storedAlias = (existing?.aliases ?? []).some((a) => spellingKey(a) === key);
+  const storedNever = (existing?.never ?? []).some((w) => spellingKey(w) === key);
+  throw Object.assign(
+    new InputError(
+      `term not added: "${clash}" would be both an alias and a never word of "${canonical}", and a never word stops every correction of that spelling to the term, so the alias would never apply; drop it from one of the two`
+    ),
+    {
+      nextStep: storedAlias ? `to make "${clash}" a never word, drop the alias first (lexicon remove ${shellWord(canonical)} --alias ${shellWord(clash)}), then run the command again; to keep it as an alias, leave it out of never` : storedNever ? `to make "${clash}" an alias, delete it from that term's never list first (lexicon edit opens the file), then run the command again; to keep it a never word, leave it out of the aliases` : `run the command again with "${clash}" as an alias or as a never word, not both`
+    }
   );
 }
 async function addTerms(terms, opts = {}) {
@@ -30960,6 +31063,7 @@ var init_store = __esm({
     init_atomic();
     init_bounded_read();
     init_record();
+    init_shell();
     init_xdg();
     init_repo_path();
     init_spellings();
@@ -36339,7 +36443,8 @@ var init_pending = __esm({
     MAX_REJECTED = 500;
     yamlModule2 = () => Promise.resolve().then(() => __toESM(require_dist2())).then((mod) => mod.default ?? mod);
     PendingFileError = class extends Error {
-      nextStep = "repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list";
+      // `doctor --fix` already knows this file: it backs it up and moves it aside.
+      nextStep = "repair the pending file named above in an editor, or move it aside (backed up) to start a fresh queue: lexicon doctor --fix --apply. Check with: lexicon pending list";
     };
     HEADER = "# Lexicon: aliases noticed in your corrections, waiting for review.\n# Nothing here changes matching. Accept with: lexicon pending accept <id>\n# Reject with: lexicon pending reject <id>\n";
   }
@@ -43129,6 +43234,9 @@ function styler(output = process.stdout, env = process.env) {
 function shownCommand(words, platform = process.platform) {
   return sanitizeForDisplayMax(commandLine(words, platform), Number.POSITIVE_INFINITY);
 }
+function shownWord(word, platform = process.platform) {
+  return sanitizeForDisplayMax(shellWord(word, platform), Number.POSITIVE_INFINITY);
+}
 function safeLines(s) {
   return s.split("\n").map(safe).join("\n");
 }
@@ -43237,9 +43345,8 @@ function refuse(io, json, error2, nextStep, code = EXIT_USAGE) {
   return code;
 }
 function unreadableLexiconHint(message) {
-  if (/^Cannot read lexicon at /.test(message)) {
-    return "the command stopped and nothing was changed; make that path readable or point LEXICON_PATH at a file in an existing directory (or unset it), then check it with: lexicon doctor";
-  }
+  const readFix2 = unreadableLexiconFix(message);
+  if (readFix2 !== void 0) return `the command stopped and nothing was changed; ${readFix2}, then check it with: lexicon doctor`;
   const edit = unreadableLexiconEdit(message);
   return edit ? `the command stopped and nothing was changed; fix that file first (run: ${edit}), then check it with: lexicon doctor` : void 0;
 }
@@ -45292,6 +45399,9 @@ function report(ctx, change, detail) {
     line(ctx.io, dim(`   ${where}: ${detail ?? `no ${change.entry}`}, nothing to remove`));
   }
 }
+function configFix(read, file) {
+  return read.unreadable ? `make that file readable by you (chmod u+rw ${shownWord(file)})` : "fix the syntax at that line in an editor";
+}
 async function uninstallJson(ctx, target) {
   const entry = `${target.key}.lexicon`;
   const read = await readJsonFile(target.file);
@@ -45299,7 +45409,7 @@ async function uninstallJson(ctx, target) {
   if (read.error !== void 0) {
     throw new CliRefusal(
       `could not read ${target.file} (${read.error}); nothing was changed`,
-      `fix the file (or remove the "lexicon" entry under "${target.key}" by hand), then run this again`
+      `${configFix(read, target.file)}, or remove the "lexicon" entry under "${target.key}" by hand; then run again: ${ctx.again}`
     );
   }
   const { next, outcome } = removeServerFromJson(read.value, target.key);
@@ -45401,7 +45511,7 @@ async function removeClaudeHooks(ctx, settingsPath) {
   if (read.error !== void 0) {
     throw new CliRefusal(
       `could not read ${settingsPath} (${read.error}); nothing was changed there`,
-      "fix the file (or remove the lexicon hook entries by hand), then run this again"
+      `${configFix(read, settingsPath)}, or remove the lexicon hook entries by hand; then run again: ${ctx.again}`
     );
   }
   const { settings, removed } = removeHooksFromSettings(read.value);
@@ -45459,7 +45569,8 @@ async function uninstallText(client, opts, io, deps, changes) {
   const env = deps.env ?? process.env;
   const home = opts.home ? import_node_path25.default.resolve(opts.home) : homeDir();
   const cwd = resolveCwd(opts);
-  const ctx = { io, dryRun: opts.dryRun === true, changes };
+  const flags = [...opts.scope ? ["--scope", scope] : project ? ["--project"] : [], ...opts.home ? ["--home", home] : [], ...opts.dryRun ? ["--dry-run"] : []];
+  const ctx = { io, dryRun: opts.dryRun === true, changes, again: shownCommand(["lexicon", "uninstall", name, ...flags]) };
   let ok = true;
   if (name === "claude") {
     const settingsPath = deps.settingsPath ?? (opts.home && !project ? import_node_path25.default.join(claudeConfigDir(env, home), "settings.json") : claudeSettingsPathFor(scope, cwd, env));
@@ -58030,6 +58141,15 @@ var McpServer = class {
     this._promptHandlersInitialized = false;
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
+    if (options?.capabilities?.tools) {
+      this.setToolRequestHandlers();
+    }
+    if (options?.capabilities?.resources) {
+      this.setResourceRequestHandlers();
+    }
+    if (options?.capabilities?.prompts) {
+      this.setPromptRequestHandlers();
+    }
   }
   /**
    * Access experimental features.
@@ -59009,9 +59129,10 @@ Next step: ask the user to fix it: ${system}`;
 Next step: ${step}`;
 }
 function withLexiconFix(message) {
-  if (LEXICON_READ_ERROR_RE.test(message)) {
+  const readFix2 = unreadableLexiconFix(message);
+  if (readFix2 !== void 0) {
     return `${message}
-Nothing was read or changed. Ask the user to make that path readable, or to point LEXICON_PATH in this server's environment at a file in an existing directory (or unset it), then check it with lexicon_doctor.`;
+Nothing was read or changed. Ask the user to ${readFix2} (LEXICON_PATH is read from this server's environment), then check it with lexicon_doctor.`;
   }
   const edit = unreadableLexiconEdit(message);
   if (!edit) return message;

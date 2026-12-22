@@ -7,11 +7,12 @@
  * text through with no step at all. A leaf, like lexicon-edit-hint.ts, so the
  * MCP server can import it without loading the core barrel.
  */
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { sanitizeForDisplayMax } from '../core/sanitize.js';
 import { errorCode, errorMessage, isEnoent } from '../util/errors.js';
 import { shellWord } from '../util/shell.js';
+import { globalLexiconPath } from '../util/xdg.js';
 
 /** What each fs syscall was doing, for systemErrorMessage. */
 const SYSCALL_ACTIONS: Readonly<Record<string, string>> = {
@@ -70,28 +71,65 @@ export function systemErrorMessage(err: unknown): string | undefined {
  * '<file>'`), keyed by its errno code: why it happened and the command that
  * fixes it. Undefined for an error that carries no code in this table, so
  * the message stands alone as before.
+ *
+ * A hint is `[fix, forTheLexicon, forAnyOtherFile]`: the second part names
+ * LEXICON_PATH and `lexicon doctor`, which only help when the path is the
+ * lexicon's own (see `isLexiconFile`). An import file the user cannot read, or
+ * an `export --out` folder they cannot write, was told to move the lexicon.
  */
-const SYSTEM_ERROR_HINTS: Readonly<Record<string, string>> = {
-  EACCES: 'permission denied: make that path readable and writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
-  EPERM: 'the operating system refused the operation: make that path writable by you (chmod u+rw <file>), or point LEXICON_PATH at a file you own; check with: lexicon doctor',
-  EROFS: 'that location is read-only: point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable',
+type Hint = string | readonly [fix: string, lexicon: string, other: string];
+const SYSTEM_ERROR_HINTS: Readonly<Record<string, Hint>> = {
+  EACCES: ['permission denied: make that path readable and writable by you (chmod u+rw <file>)', ', or point LEXICON_PATH at a file you own; check with: lexicon doctor', ', then run the command again'],
+  EPERM: ['the operating system refused the operation: make that path writable by you (chmod u+rw <file>)', ', or point LEXICON_PATH at a file you own; check with: lexicon doctor', ', or pass a path you own, then run the command again'],
+  EROFS: ['that location is read-only: ', 'point LEXICON_PATH at a writable file (export LEXICON_PATH=~/.config/lexicon/lexicon.yaml), or remount it writable', 'pass a path on a writable volume (your home directory works), or remount it writable'],
   ENOSPC: 'the disk is full: free some space (df -h shows which volume), then run the command again; nothing was half-written',
   ENOENT: 'a file or directory in that path does not exist: check the spelling, create the folder first (mkdir -p <dir>), or run lexicon init if it is the lexicon itself',
-  ENOTDIR: 'part of that path is a file where a directory is needed: fix the path, or point LEXICON_PATH at a file in a real directory',
-  EISDIR: 'that path is a directory where a file is needed: pass a file path, or point LEXICON_PATH at a file (not a folder)',
+  ENOTDIR: ['part of that path is a file where a directory is needed: fix the path', ', or point LEXICON_PATH at a file in a real directory', ' (ls -ld <dir> shows what is there), then run the command again'],
+  EISDIR: ['that path is a directory where a file is needed: pass a file path', ', or point LEXICON_PATH at a file (not a folder)', ' (ls <file> lists what is in the folder)'],
   EEXIST: 'that file already exists: pass a different path, or remove it first (rm <file>) if you no longer need it',
   EBUSY: 'that file is in use by another program: close it (or wait for the other lexicon command to finish), then run the command again',
   EMFILE: 'too many open files: close other programs or raise the limit (ulimit -n 4096), then run the command again',
-  ELOOP: 'that path is a symlink loop: remove the link (rm <link>) or point LEXICON_PATH at a real file',
-  ENAMETOOLONG: 'that path is too long: use a shorter path, or point LEXICON_PATH at a file with a shorter name',
+  ELOOP: ['that path is a symlink loop: remove the link (rm <link>)', ' or point LEXICON_PATH at a real file', ', or pass the path of the real file'],
+  ENAMETOOLONG: ['that path is too long: use a shorter path', ', or point LEXICON_PATH at a file with a shorter name', ', then run the command again'],
   EADDRINUSE: 'that port is already taken: stop the other process (lsof -i :<port> finds it), or pick another with --port',
   ECONNREFUSED: 'nothing is listening there: start it first (for the local API: lexicon serve), or check the address and port',
   ENOTFOUND: 'the host name did not resolve: check your network connection and the address, then run the command again',
   ETIMEDOUT: 'the connection timed out: check your network connection, then run the command again',
 };
 
-const CREATE_REFUSED_HINT =
-  'permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>), or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor';
+const CREATE_REFUSED_HINT: Hint = [
+  'permission denied creating a file in <dir>: make that folder writable by you (chmod u+w <dir>)',
+  ', or point LEXICON_PATH at a file in a folder you own; check with: lexicon doctor',
+  ', or pass a path in a folder you own, then run the command again',
+];
+
+function realOr(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/**
+ * True when `file` is one of the lexicon's own files: the global lexicon, or
+ * anything beside it (its lock and temp files, trust.json, the pending queue).
+ * Those are the paths LEXICON_PATH moves. An error that names no path is taken
+ * as one, as before. Folders are compared resolved: macOS reports a lock under
+ * /private/var for a home under /var.
+ */
+function isLexiconFile(file: unknown): boolean {
+  if (typeof file !== 'string' || !file) return true;
+  if (path.basename(file).startsWith('lexicon.yaml')) return true;
+  let folder: string;
+  try {
+    folder = path.dirname(globalLexiconPath());
+  } catch {
+    return true;
+  }
+  const rel = path.relative(realOr(folder), realOr(path.dirname(file)));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
 
 function pathExists(file: string): boolean {
   try {
@@ -152,9 +190,10 @@ export function systemErrorHint(err: unknown): string | undefined {
   // Refused creating a file that is not there yet (a lock or temp file beside
   // the lexicon): the folder is what needs fixing, so `chmod u+rw <file>`
   // named a file that does not exist.
-  const template = (code === 'EACCES' || code === 'EPERM') && typeof file === 'string' && file && !pathExists(file)
+  const hint = (code === 'EACCES' || code === 'EPERM') && typeof file === 'string' && file && !pathExists(file)
     ? CREATE_REFUSED_HINT
     : SYSTEM_ERROR_HINTS[code];
+  const template = typeof hint === 'string' ? hint : `${hint[0]}${isLexiconFile(file) ? hint[1] : hint[2]}`;
   return template.replace(/<file>|<link>|<dir>|<port>/g, (placeholder) => {
     if (placeholder === '<port>') return typeof port === 'number' ? String(port) : placeholder;
     if (typeof file !== 'string' || !file) return placeholder;

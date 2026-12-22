@@ -19,7 +19,7 @@ import { readJsonFile, writeJsonFile } from '../util/json.js';
 import { isRecord } from '../util/record.js';
 import { homeDir } from '../util/xdg.js';
 import { writeFileAtomic } from '../util/atomic.js';
-import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, safeMessage, yellow } from './io.js';
+import { CliRefusal, bold, debugStack, dim, errorNextStep, green, jsonError, line, resolveCwd, safe, safePath, shownCommand, shownWord, safeMessage, yellow } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import {
   HOOK_EVENTS,
@@ -230,6 +230,8 @@ interface Ctx {
   io: IO;
   dryRun: boolean;
   changes: UninstallChange[];
+  /** This run as a command to paste once a config file it could not parse is fixed. */
+  again: string;
 }
 
 function report(ctx: Ctx, change: UninstallChange, detail?: string): void {
@@ -244,6 +246,11 @@ function report(ctx: Ctx, change: UninstallChange, detail?: string): void {
   }
 }
 
+/** What repairs a client config `readJsonFile` could not use: its permissions, or the syntax at the line the error names. */
+function configFix(read: { unreadable?: boolean }, file: string): string {
+  return read.unreadable ? `make that file readable by you (chmod u+rw ${shownWord(file)})` : 'fix the syntax at that line in an editor';
+}
+
 async function uninstallJson(ctx: Ctx, target: InstallTarget): Promise<void> {
   const entry = `${target.key}.lexicon`;
   const read = await readJsonFile(target.file);
@@ -251,7 +258,7 @@ async function uninstallJson(ctx: Ctx, target: InstallTarget): Promise<void> {
   if (read.error !== undefined) {
     throw new CliRefusal(
       `could not read ${target.file} (${read.error}); nothing was changed`,
-      `fix the file (or remove the "lexicon" entry under "${target.key}" by hand), then run this again`,
+      `${configFix(read, target.file)}, or remove the "lexicon" entry under "${target.key}" by hand; then run again: ${ctx.again}`,
     );
   }
   const { next, outcome } = removeServerFromJson(read.value, target.key);
@@ -374,7 +381,7 @@ async function removeClaudeHooks(ctx: Ctx, settingsPath: string): Promise<void> 
   if (read.error !== undefined) {
     throw new CliRefusal(
       `could not read ${settingsPath} (${read.error}); nothing was changed there`,
-      'fix the file (or remove the lexicon hook entries by hand), then run this again',
+      `${configFix(read, settingsPath)}, or remove the lexicon hook entries by hand; then run again: ${ctx.again}`,
     );
   }
   const { settings, removed } = removeHooksFromSettings(read.value);
@@ -440,7 +447,8 @@ async function uninstallText(client: string | undefined, opts: UninstallOptions,
   const env = deps.env ?? process.env;
   const home = opts.home ? path.resolve(opts.home) : homeDir();
   const cwd = resolveCwd(opts);
-  const ctx: Ctx = { io, dryRun: opts.dryRun === true, changes };
+  const flags = [...(opts.scope ? ['--scope', scope] : project ? ['--project'] : []), ...(opts.home ? ['--home', home] : []), ...(opts.dryRun ? ['--dry-run'] : [])];
+  const ctx: Ctx = { io, dryRun: opts.dryRun === true, changes, again: shownCommand(['lexicon', 'uninstall', name, ...flags]) };
   let ok = true;
 
   if (name === 'claude') {

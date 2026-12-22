@@ -247,7 +247,8 @@ describe('a trust.json that does not parse', () => {
     const io = makeIO();
     expect(await runTrust(projectPath, { yes: true }, io)).toBe(1);
     expect(io.err).toContain(`the trust registry at ${registryPath} is not valid JSON`);
-    expect(io.err).toContain(`move it aside`);
+    // Catches: "move it aside" left the user to do by hand what doctor --fix does with a backup.
+    expect(io.err).toContain('move it aside with a backup (lexicon doctor --fix --apply;');
     const json = makeIO();
     expect(await runUntrust(projectPath, { json: true }, json)).toBe(1);
     expect(JSON.parse(json.out)).toMatchObject({ ok: false, action: 'untrust', path: projectPath });
@@ -281,7 +282,7 @@ describe('a trust.json that does not parse', () => {
     expect(io.err).toContain(`the trust registry at ${registryPath} is not valid JSON`);
     const json = makeIO();
     expect(await runTrust(undefined, { cwd: path.dirname(projectPath), list: true, json: true }, json)).toBe(1);
-    expect(JSON.parse(json.out)).toMatchObject({ ok: false, registry: registryPath, nextStep: expect.stringContaining('move it aside') });
+    expect(JSON.parse(json.out)).toMatchObject({ ok: false, registry: registryPath, nextStep: expect.stringContaining('move it aside with a backup (lexicon doctor --fix --apply;') });
   });
 });
 

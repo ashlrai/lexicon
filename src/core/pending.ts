@@ -62,7 +62,9 @@ const yamlModule = (): Promise<typeof import('yaml')> =>
   import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
 
 export class PendingFileError extends Error {
-  readonly nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
+  // `doctor --fix` already knows this file: it backs it up and moves it aside.
+  readonly nextStep =
+    'repair the pending file named above in an editor, or move it aside (backed up) to start a fresh queue: lexicon doctor --fix --apply. Check with: lexicon pending list';
 }
 
 const HEADER =

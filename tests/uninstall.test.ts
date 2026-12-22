@@ -18,6 +18,8 @@ import type { UninstallDeps, UninstallOptions } from '../src/cli/cmd-uninstall.j
 import { isInstalledLexiconHook, launchCommandLine, mergeHookIntoSettings } from '../src/cli/claude-settings.js';
 import { shellWord } from '../src/core/index.js';
 import { makeIO } from './helpers.js';
+import { shownCommand } from '../src/cli/io.js';
+import { nextStepOf } from '../src/util/errors.js';
 
 const CLI_DIR = '/opt/lexicon/dist/cli';
 const SERVER = path.resolve(CLI_DIR, '../mcp/server.js');
@@ -127,6 +129,19 @@ describe('lexicon uninstall <json client>', () => {
     await fs.writeFile(file, '{ nope');
     await expect(uninstall('cursor')).rejects.toThrow(/could not read .*nothing was changed/);
     expect(await fs.readFile(file, 'utf8')).toBe('{ nope');
+    // Catches: "then run this again" named no command, and a file that could
+    // not be opened was told to fix its syntax.
+    const step = async (opts: UninstallOptions): Promise<string | undefined> =>
+      nextStepOf(await runUninstall('cursor', { home, cwd, ...opts }, makeIO(), { platform: 'darwin', env: { PATH: '' } }).catch((e: unknown) => e));
+    expect(await step({})).toBe(
+      `fix the syntax at that line in an editor, or remove the "lexicon" entry under "mcpServers" by hand; then run again: ${shownCommand(['lexicon', 'uninstall', 'cursor', '--home', home])}`,
+    );
+    expect(await step({ dryRun: true })).toMatch(/then run again: lexicon uninstall cursor --home .* --dry-run$/);
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      await fs.chmod(file, 0o000);
+      expect(await step({})).toContain(`make that file readable by you (chmod u+rw ${shellWord(file)}), or remove the "lexicon" entry`);
+      await fs.chmod(file, 0o600);
+    }
     await expect(uninstall('emacs')).rejects.toThrow(/unknown client "emacs"/);
     await expect(uninstall(undefined)).rejects.toThrow(/name the client/);
     await expect(uninstall('generic')).rejects.toThrow(/unknown client/);
