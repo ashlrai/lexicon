@@ -130,12 +130,16 @@ export interface TermPage {
  */
 export function pageTermList<T>(items: readonly T[], request: TermPageRequest = {}): { items: T[]; page?: TermPage } {
   if (request.offset === undefined && request.limit === undefined) return { items: [...items] };
-  const offset = request.offset ?? 0;
-  const end = request.limit === undefined ? items.length : Math.min(items.length, offset + request.limit);
+  // A bad number (negative, fractional, NaN) must not slice from the end or
+  // report a fractional `nextOffset`: clamp to a whole count of at least 0.
+  const whole = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
+  const offset = whole(request.offset ?? 0);
+  const limit = request.limit === undefined ? undefined : whole(request.limit);
+  const end = limit === undefined ? items.length : Math.min(items.length, offset + limit);
   const slice = items.slice(offset, end);
   const page: TermPage = {
     offset,
-    ...(request.limit !== undefined ? { limit: request.limit } : {}),
+    ...(limit !== undefined ? { limit } : {}),
     returned: slice.length,
     ...(end < items.length && slice.length > 0 ? { nextOffset: end } : {}),
   };

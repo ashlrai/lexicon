@@ -31166,7 +31166,7 @@ function confusions(s) {
   const softC = s.replace(/(?<!s)c(?=[eiy])/giu, (m) => m === "C" ? "S" : "s");
   if (!softC.toLowerCase().split(/\s+/).some((w) => STOPLIST.has(w))) tryAdd(softC);
   tryAdd(s.replace(new RegExp("(?<=\\p{L})y", "giu"), (m) => m === "Y" ? "I" : "i"));
-  tryAdd(s.replace(new RegExp("(\\p{L})\\1", "giu"), "$1"));
+  tryAdd(s.replace(new RegExp("(\\p{L})\\1", "giu"), (m, c) => m === c + c && c !== c.toLowerCase() ? m : c));
   return results;
 }
 var VOWELS, DIGRAPHS;
@@ -36409,12 +36409,14 @@ function noTermMatchesNote(context) {
 }
 function pageTermList(items, request = {}) {
   if (request.offset === void 0 && request.limit === void 0) return { items: [...items] };
-  const offset = request.offset ?? 0;
-  const end = request.limit === void 0 ? items.length : Math.min(items.length, offset + request.limit);
+  const whole = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  const offset = whole(request.offset ?? 0);
+  const limit = request.limit === void 0 ? void 0 : whole(request.limit);
+  const end = limit === void 0 ? items.length : Math.min(items.length, offset + limit);
   const slice = items.slice(offset, end);
   const page = {
     offset,
-    ...request.limit !== void 0 ? { limit: request.limit } : {},
+    ...limit !== void 0 ? { limit } : {},
     returned: slice.length,
     ...end < items.length && slice.length > 0 ? { nextOffset: end } : {}
   };

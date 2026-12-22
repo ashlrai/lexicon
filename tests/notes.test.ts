@@ -12,6 +12,7 @@ import {
   noTermMatchesNote,
   noTermsYet,
   onlyUntrustedTerms,
+  pageTermList,
   skippedProjectNote,
 } from '../src/core/notes.js';
 import { emptyLexiconHint } from '../src/daemon/clipboard.js';
@@ -209,5 +210,28 @@ describe('core notes', () => {
       .filter((f) => /lexicon has no terms yet|only terms are in the untrusted project lexicon|No term matches/.test(readFileSync(f, 'utf8')))
       .map((f) => path.relative(root, f));
     expect(copies).toEqual([]);
+  });
+});
+
+describe('pageTermList on numbers a caller got wrong', () => {
+  const items = [1, 2, 3, 4, 5];
+
+  it('returns the list untouched, with no page, when no page was asked for', () => {
+    expect(pageTermList(items)).toEqual({ items });
+  });
+
+  it('pages in order and names the next offset only while terms remain', () => {
+    expect(pageTermList(items, { limit: 2 })).toEqual({ items: [1, 2], page: { offset: 0, limit: 2, returned: 2, nextOffset: 2 } });
+    expect(pageTermList(items, { offset: 3, limit: 2 })).toEqual({ items: [4, 5], page: { offset: 3, limit: 2, returned: 2 } });
+    expect(pageTermList(items, { offset: 9 })).toEqual({ items: [], page: { offset: 9, returned: 0 } });
+  });
+
+  // Catches: offset -1 sliced from the end (returned the last term) and a
+  // fractional offset reported a fractional nextOffset.
+  it('treats a negative, fractional or NaN offset or limit as a whole count of at least 0', () => {
+    expect(pageTermList(items, { offset: -1 }).items).toEqual(items);
+    expect(pageTermList(items, { offset: 1.5, limit: 2 })).toEqual({ items: [2, 3], page: { offset: 1, limit: 2, returned: 2, nextOffset: 3 } });
+    expect(pageTermList(items, { offset: Number.NaN }).page?.offset).toBe(0);
+    expect(pageTermList(items, { limit: -1 })).toEqual({ items: [], page: { offset: 0, limit: 0, returned: 0 } });
   });
 });
