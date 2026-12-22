@@ -22,6 +22,25 @@ afterEach(async () => {
 // FIXME is a recognized comment marker: harvest reads the comment for the
 // names around it but never proposes the marker word itself.
 describe('harvest FIXME marker', () => {
+  it.each(['\n', '\r\n', '\r'])('reports only the isolated FIXME on line three (%j)', async (newline) => {
+    const dir = await repoWith([
+      'const x = 1;',
+      '',
+      '// FIXME',
+      '// fixme FIXME_2 PREFIXFIXME',
+      'const y = 2;',
+    ].join(newline));
+
+    expect(await harvestReport(dir, { git: false, minCount: 1, symbols: true, markerLimit: 10 })).toEqual({
+      candidates: [],
+      filesScanned: 1,
+      truncated: false,
+      symbolsOnly: 0,
+      belowMinCount: 0,
+      markers: [{ marker: 'FIXME', file: 'marker.ts', line: 3 }],
+    });
+  });
+
   it('leaves an ordinary candidate unchanged when a FIXME marker is present', async () => {
     const dir = await repoWith('class QuasarWidget {}\n');
     const options = { git: false, minCount: 1, symbols: true };
