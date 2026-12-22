@@ -493,6 +493,9 @@ export async function ensureModel(spec: string, opts: EnsureModelOptions): Promi
       }
     }, opts.signal);
   } catch (e) {
+    // End the carriage-return progress line, or the error that follows is
+    // printed on it ("...100% (141 MB / 141 MB)lexicon voice: ...").
+    if (lastPct !== -1) log('');
     if (opts.signal?.aborted) {
       throw actionableError(
         `the download of whisper model ${resolved.name} was interrupted; nothing was kept`,
