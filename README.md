@@ -16,6 +16,8 @@ Lexicon is one YAML file of the words you actually say. It rewrites the transcri
 [![GitHub stars](https://img.shields.io/github/stars/ashlrai/lexicon?logo=github)](https://github.com/ashlrai/lexicon/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/%40ashlr%2Flexicon?logo=npm&label=npm%20downloads)](https://www.npmjs.com/package/@ashlr/lexicon)
 [![Discord: The Dev Shack](https://img.shields.io/badge/Discord-The%20Dev%20Shack-5865F2?logo=discord&logoColor=white)](https://discord.gg/jBQrSU6XeD)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ashlrai-lexicon-9cdaa5a5/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ashlrai-lexicon-9cdaa5a5)
+
 
 [**Live demo**](https://ashlrai.github.io/lexicon/) · [**Docs**](docs/README.md) · [**llms.txt**](llms.txt) · [**llms-full.txt**](llms-full.txt) · [**lexicon.ashlr.ai**](https://lexicon.ashlr.ai)
 
