@@ -2,7 +2,7 @@
 
 ## New contributors
 
-Questions and work in progress go in [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+Questions and work in progress go in [Ashlr Engineering Lab](https://discord.gg/rtBcPuDJxG) on Discord.
 
 Fork `ashlrai/lexicon`, clone your fork, and create a branch from `main`. Follow [Setup](#setup) to build and test locally, then open a pull request against `main`. The [contribution workflow](#contribute-with-an-agent) applies to everyone.
 
