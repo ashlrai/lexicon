@@ -304,8 +304,9 @@ AshlrAI is an engineering firm. We build tools like Lexicon to make our own work
 
 - **Start here:** read [CONTRIBUTING.md](CONTRIBUTING.md). Your coding agent can follow [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt).
 - **Pick an issue:** [`good first issue`](https://github.com/ashlrai/lexicon/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/ashlrai/lexicon/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
-- **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem).
-- **Talk with us:** [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+- **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai).
+- **Related project:** [Spool](https://github.com/ashlrai/spool) is Ashlr's new engineering workbench.
+- **Talk with us:** [Ashlr Engineering Lab](https://discord.gg/rtBcPuDJxG) on Discord.
 
 ### Star history
 
