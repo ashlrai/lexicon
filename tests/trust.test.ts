@@ -222,7 +222,11 @@ describe('a trust.json that does not parse', () => {
       expect((err as Error).message).toContain(registryPath);
       expect((err as Error).message).toMatch(problem);
       expect((err as Error).message).toMatch(/nothing was changed/);
-      expect((err as Error).message).toMatch(/move it aside/);
+      // The fix is the error's nextStep (the CLI's second line), with the file and the command spelled out.
+      expect((err as Error).message).not.toMatch(/move it aside/);
+      expect((err as { nextStep?: string }).nextStep).toBe(
+        `fix the JSON in ${registryPath}, or move it aside (mv ${registryPath} ${registryPath}.bad) and run lexicon trust again in each project you trust; lexicon trust --list shows what is trusted`,
+      );
       expect(await fs.readFile(registryPath, 'utf8')).toBe(text);
     }
     expect(await isTrusted(file(projectPath), { globalPath })).toBe('untrusted');

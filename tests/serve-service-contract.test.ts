@@ -107,7 +107,7 @@ describe('lexicon serve --pair when the server cannot be paired with', () => {
 
     const json = memIO();
     expect(await runServe({ pair: true, json: true, globalPath }, json, deps)).toBe(1);
-    expect(JSON.parse(json.out.join(''))).toMatchObject({ ok: false, up: true, opened: false, url: 'http://127.0.0.1:41733/pair', error: 'no browser opener known for aix' });
+    expect(JSON.parse(json.out.join(''))).toMatchObject({ ok: false, up: true, opened: false, url: 'http://127.0.0.1:41733/pair', error: 'no browser opener known for aix', nextStep: 'open this URL in the browser that has the Lexicon extension' });
   });
 });
 
@@ -164,5 +164,16 @@ describe('a service command that never ran', () => {
     const err = io.err.join('');
     expect(err).toContain('could not run launchctl: spawn launchctl ENOENT; check that it is installed and on PATH, then run the command again');
     expect(err).not.toContain('exit error');
+  });
+
+  it('does not blame PATH when the system refused to start it', async () => {
+    const io = memIO();
+    const exec: ServeExec = async () => ({ code: null, stdout: '', stderr: 'spawn EPERM' });
+    await runServe({ install: true, globalPath }, io, { platform: 'darwin', home, env: {}, cliPath, exec });
+    const err = io.err.join('');
+    expect(err).toContain(
+      'could not run launchctl: spawn EPERM; the system refused to start it (a sandbox or restricted shell blocks launchctl): run the command again from a normal terminal session',
+    );
+    expect(err).not.toContain('on PATH');
   });
 });

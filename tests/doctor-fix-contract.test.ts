@@ -75,9 +75,10 @@ describe('doctor --fix output', () => {
     expect(r.lines).toEqual([
       'doctor --fix --apply:',
       `  fixed   create the missing global lexicon (empty, as lexicon init does): ${globalPath}`,
-      `  fixed   move aside the pending corrections queue, which is not valid YAML (queued corrections are kept only in the backup): ${pending}`,
+      expect.stringMatching(/^ {2}fixed {3}move aside the pending corrections queue, which is not valid YAML: line 1: .* \(queued corrections are kept only in the backup\): /),
       `          backup: ${pending}.bak-${STAMP}`,
     ]);
+    expect(r.lines[2].endsWith(pending)).toBe(true);
     // The queue is kept in the backup, byte for byte, and the original is gone.
     expect(await fs.readFile(`${pending}.bak-${STAMP}`, 'utf8')).toBe('pending: {not: [a list\n');
     expect(await names()).toEqual(['lexicon.yaml', 'parse-cache.json', `pending-aliases.yaml.bak-${STAMP}`]);

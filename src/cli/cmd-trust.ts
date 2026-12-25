@@ -30,6 +30,7 @@ import {
   untrustProject,
   isTrustContentChangedError,
   isTrustRegistryUnreadableError,
+  TrustRegistryUnreadableError,
   parsedContentHash,
   trustRegistryProblem,
 } from '../core/index.js';
@@ -38,7 +39,7 @@ import { jsonError, jsonOk, line, plural, renderTable, resolveCwd, safeMessage, 
 import type { CommonOptions, IO } from './io.js';
 import { PromptClosedError, createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
-import { errorMessage } from '../util/errors.js';
+import { errorMessage, nextStepOf } from '../util/errors.js';
 import { statIfPresentSync } from '../util/fs.js';
 import { printJson } from './args.js';
 
@@ -120,7 +121,7 @@ function registryFail(io: IO, json: boolean | undefined, action: 'trust' | 'untr
     action,
     filePath,
     `the trust registry at ${registryPath} ${problem}; it was left as it is and nothing was ${action === 'trust' ? 'trusted' : 'untrusted'}`,
-    `fix the JSON in ${registryPath}, or move it aside (every project then reads as untrusted until you run \`lexicon trust\` in it again), and retry`,
+    nextStepOf(err),
   );
 }
 
@@ -317,7 +318,7 @@ async function runTrustList(cwd: string, opts: TrustOptions, io: IO): Promise<nu
   if (problem !== undefined) {
     const registryPath = getTrustPath({ cwd });
     const error = `the trust registry at ${registryPath} ${problem}, so the trusted project lexicons cannot be listed; every project reads as untrusted until it is fixed`;
-    const nextStep = `fix the JSON in ${registryPath}, or move it aside (then run \`lexicon trust\` in each project again)`;
+    const { nextStep } = new TrustRegistryUnreadableError(registryPath, problem);
     if (opts.json) printJson(io, { ...jsonError(error, nextStep), registry: registryPath });
     io.stderr(`lexicon: ${safeMessage(error)}\n`);
     io.stderr(`lexicon: ${safeMessage(nextStep)}\n`);

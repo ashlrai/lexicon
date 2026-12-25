@@ -40,10 +40,10 @@ export function systemErrorMessage(err: unknown): string | undefined {
   const code = errorCode(err);
   if (code === undefined) return undefined;
   if (isSpawnError(err)) {
-    if (code !== 'ENOENT' && code !== 'EACCES' && code !== 'ETIMEDOUT') return undefined;
+    const reason = spawnFailureReason(err);
+    if (reason === undefined) return undefined;
     const bin = (err as { path?: unknown }).path;
-    const reason = code === 'ENOENT' ? 'it is not installed or is not on PATH' : code === 'EACCES' ? 'it exists but is not executable' : 'it did not finish in time';
-    return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason} (${code})`;
+    return `could not start ${typeof bin === 'string' && bin ? bin : 'the program'}: ${reason}`;
   }
   // A socket error (`listen EACCES: permission denied 127.0.0.1:1`, `connect
   // ECONNREFUSED 127.0.0.1:41733`) has no comma, so the fs pattern below never
@@ -64,6 +64,24 @@ export function systemErrorMessage(err: unknown): string | undefined {
   return `could not ${SYSCALL_ACTIONS[syscall]} ${from}${to === undefined ? '' : ` to ${to}`}: ${reason} (${code})`;
 }
 
+/** Why a subprocess could not be started, by errno. */
+const SPAWN_REASONS: Readonly<Record<string, string>> = {
+  ENOENT: 'it is not installed or is not on PATH',
+  EACCES: 'it exists but is not executable',
+  ETIMEDOUT: 'it did not finish in time',
+};
+
+/**
+ * Why a subprocess-start failure (`spawn vim ENOENT`) happened, in words with
+ * the errno kept for searching: `it is not installed or is not on PATH
+ * (ENOENT)`. Undefined for any other error or code, so a caller falls back to
+ * the error's own text.
+ */
+export function spawnFailureReason(err: unknown): string | undefined {
+  const code = errorCode(err);
+  if (code === undefined || !isSpawnError(err) || !Object.hasOwn(SPAWN_REASONS, code)) return undefined;
+  return `${SPAWN_REASONS[code]} (${code})`;
+}
 
 /**
  * What to do about a bare Node system error (`EACCES: permission denied, open

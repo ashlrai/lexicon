@@ -45,6 +45,7 @@ import type { InstallPackResult, RegistryDeps, RegistryRecordMismatch, RegistryI
 import { CliRefusal, PACK_NOT_FOUND_NEXT_STEP, bold, debugStack, dim, errorNextStep, fail, jsonError, jsonOk, line, plural, refuse, renderTable, resolveCwd, safe, shownCommand, shownWord, safeMessage, skippedProjectJson, storeOpts, warnSkippedProject } from './io.js';
 import type { CommonOptions, IO } from './io.js';
 import { errorMessage, isEnoent, nextStepOf } from '../util/errors.js';
+import { systemErrorMessage } from './system-error.js';
 import { createPrompter, isInteractive } from './prompt.js';
 import type { Prompter } from './prompt.js';
 import { printJson } from './args.js';
@@ -635,7 +636,9 @@ function failPackAdd(
   err: unknown,
 ): number {
   const ref = names[at]!;
-  const message = errorMessage(err);
+  // A Node system error as the sentence `fail` prints for every other command
+  // (`could not open <file>: permission denied (EACCES)`), not Node's raw text.
+  const message = systemErrorMessage(err) ?? errorMessage(err);
   // The refusal's own next step (a community ref without --registry), or the
   // pack list for a name that is no pack at all: `fail` gives every other
   // command both, and without them `pack add` left a typo with no way on.

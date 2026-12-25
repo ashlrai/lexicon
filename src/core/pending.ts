@@ -23,7 +23,8 @@ import type { Lexicon } from './types.js';
 import { errorMessage, isEnoent } from '../util/errors.js';
 import { sha256Hex } from '../util/hash.js';
 import { isRecord } from '../util/record.js';
-import { collapseWhitespace } from '../util/text.js';
+import { shellWord } from '../util/shell.js';
+import { collapseWhitespace, yamlErrorLine } from '../util/text.js';
 
 export const PENDING_FILE_NAME = 'pending-aliases.yaml';
 /** Most entries kept; past this the least recently seen are dropped. */
@@ -62,8 +63,21 @@ export interface RejectedAlias {
 const yamlModule = (): Promise<typeof import('yaml')> =>
   import('yaml').then((mod) => mod.default ?? (mod as unknown as typeof import('yaml')));
 
+/**
+ * A pending file that exists but cannot be used. The message is `<file>
+ * <problem>`; `nextStep` spells out the file and the command that sets it
+ * aside, since the queue holds only unreviewed suggestions and no terms.
+ */
 export class PendingFileError extends Error {
-  readonly nextStep = 'repair the pending file named above, or move it aside to start a fresh queue. Check with: lexicon pending list';
+  readonly nextStep: string;
+
+  constructor(file: string, problem: string) {
+    super(`${file} ${problem}`);
+    const word = shellWord(file);
+    this.nextStep =
+      `fix ${file} in an editor, or move it aside to start a fresh queue (mv ${word} ${word}.bad): ` +
+      'it holds only suggestions waiting for review, so no term is lost. Check with: lexicon pending list';
+  }
 }
 
 const HEADER =
@@ -135,7 +149,7 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
   let text: string;
   try {
     const stat = await fs.stat(file);
-    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(`${file} is larger than ${MAX_PENDING_BYTES} bytes`);
+    if (stat.size > MAX_PENDING_BYTES) throw new PendingFileError(file, `is larger than ${MAX_PENDING_BYTES} bytes`);
     text = await fs.readFile(file, 'utf8');
   } catch (err) {
     if (isEnoent(err)) return { entries: [], rejected: [] };
@@ -143,28 +157,30 @@ export async function readPendingFile(file: string): Promise<{ entries: PendingA
   }
   let doc: unknown;
   try {
-    doc = (await yamlModule()).parse(text);
-  } catch {
-    throw new PendingFileError(`${file} is not valid YAML`);
+    doc = (await yamlModule()).parse(text, { prettyErrors: false });
+  } catch (err) {
+    // The line and the parser's reason, never an excerpt (see store.ts
+    // parseLexiconText): the queue holds text taken from prompts.
+    throw new PendingFileError(file, `is not valid YAML: ${yamlErrorLine(err, text)}${errorMessage(err)}`);
   }
   if (doc === null || doc === undefined) return { entries: [], rejected: [] };
   if (!isRecord(doc) || (doc.pending !== undefined && !Array.isArray(doc.pending))) {
-    throw new PendingFileError(`${file} does not hold a pending list`);
+    throw new PendingFileError(file, `does not hold a pending list`);
   }
   const rawPending: readonly unknown[] = doc.pending ?? [];
   const entries: PendingAlias[] = [];
   for (const item of rawPending) {
-    if (!isEntry(item)) throw new PendingFileError(`${file} has an entry that is not a pending alias`);
+    if (!isEntry(item)) throw new PendingFileError(file, `has an entry that is not a pending alias`);
     entries.push(item);
   }
   const rawRejected = doc.rejected;
   if (rawRejected !== undefined && !Array.isArray(rawRejected)) {
-    throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+    throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
   }
   const rejected: RejectedAlias[] = [];
   for (const item of rawRejected ?? []) {
     if (!isRejected(item)) {
-      throw new PendingFileError(`${file} has a rejected list that is not id and rejectedAt pairs`);
+      throw new PendingFileError(file, `has a rejected list that is not id and rejectedAt pairs`);
     }
     rejected.push(item);
   }
